@@ -3206,11 +3206,13 @@ export class LocalRuntime {
           const current = questions?.current ? questions.questions[questions.current] : undefined;
           const signIn = current?.browserSignIn && !current.answer && !current.retired
             && current.revision === goal.revision && current.epoch === goal.epoch ? current : undefined;
+          const pendingBrowserAnswer = !!goal.outbox && meta.structuredQuestions === true &&
+            Object.values((await tx.doc(Questions, active.root.id)).questions).some(question => question.browserSignIn && question.answer?.requestId === goal.outbox!.requestId);
           goal.epoch++; goal.reworks = 0; goal.stalls = 0; goal.lastFingerprint = null;
           if (signIn) signIn.epoch = goal.epoch;
           else if (["failed", "needs_attention", "blocked", "waiting_user"].includes(goal.phase) || restarting && goal.phase === 'working') {
             goal.phase = "working"; goal.candidate = null; goal.review = null; goal.lastEvaluated = null;
-            goal.outbox = { requestId: `resume:${randomUUID()}`, content: 'Resume the original objective from saved files and history. Read task_status for user requirements. Use {"details":true} for exact confirmed scope and verification evidence and {"delegation":"list"} to find earlier child results. Inspect actual state before further actions and submit actual deliverables for verification.' };
+            if (!pendingBrowserAnswer) goal.outbox = { requestId: `resume:${randomUUID()}`, content: 'Resume the original objective from saved files and history. Read task_status for user requirements. Use {"details":true} for exact confirmed scope and verification evidence and {"delegation":"list"} to find earlier child results. Inspect actual state before further actions and submit actual deliverables for verification.' };
           }
           if (!signIn) { goal.reason = null; goal.question = null; }
           record("resumed", `New deadline ${meta.deadlineAt}, cost limit ${goal.costLimit ?? "unset"}, token limit ${goal.tokenLimit ?? "unset"}`);

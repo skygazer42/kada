@@ -119,7 +119,8 @@ test('conflicting legacy default holds keep user control until the owner explici
   assert.equal(runtime['browserHolds'].size, 1);
 });
 
-for (const target of ['root', 'member', 'room'] as const) test(`a saved ${target} decline waits through conflicting historical holds and resumes after explicit return`, async t => {
+for (const target of ['root', 'root-with-collaborators', 'member', 'room'] as const) test(`a saved ${target} decline waits through conflicting historical holds and resumes after explicit return`, async t => {
+  const root = target === 'root' || target === 'root-with-collaborators';
   const browser = new ComputerBridge();
   await browser.connect({ command: process.execPath, args: ['--import', 'tsx', fileURLToPath(new URL('./fixtures/computer-server.ts', import.meta.url)), '--browser', '--named'],
     env: { AGENT_BROWSER_SESSION: 'declined-conflicting-browser' }, tools: ['agent_browser_snapshot'], observationTools: ['agent_browser_snapshot'] });
@@ -128,10 +129,10 @@ for (const target of ['root', 'member', 'room'] as const) test(`a saved ${target
     const system = JSON.stringify(transcript.messages.filter(message => message.role === 'system'));
     const last = transcript.messages.findLastIndex(message => message.role === 'user'), input = String(transcript.messages[last]?.content);
     const results = transcript.messages.slice(last).filter(message => message.role === 'toolResult');
-    if (target === 'root' || system.includes('DECLINED_BROWSER_MEMBER_64')) {
+    if (root || system.includes('DECLINED_BROWSER_MEMBER_64')) {
       if (input.includes('The user declined the requested browser step.') || input.startsWith('ASSISTANT_BROWSER_STEP ') || input.startsWith('{') && JSON.parse(input).type === 'browser_step') {
         completedInputs++;
-        return target === 'root' ? call('task_submit', { summary: 'Original decline reached its root.', artifacts: [] }) : fauxAssistantMessage('Original decline reached its member.');
+        return root ? call('task_submit', { summary: 'Original decline reached its root.', artifacts: [] }) : fauxAssistantMessage('Original decline reached its member.');
       }
       assert(results.every(result => !result.isError));
       if (!results.some(result => result.toolName === 'computer_begin')) return call('computer_begin');
@@ -153,7 +154,7 @@ for (const target of ['root', 'member', 'room'] as const) test(`a saved ${target
     await runtime.sendRoomMessage(taskId, { memberId: member.id, message: 'Handle the original decline.', requestId: 'declined-original-turn' });
     questionId = (await until(() => runtime.roomBrowserQuestions(taskId), rows => rows.length === 1))[0]!.questionId;
   } else {
-    taskId = (await runtime.create('Handle the original declined browser request.', f.workspace, [], target === 'member' ? { collaborators: [member] } : {})).id;
+    taskId = (await runtime.create('Handle the original declined browser request.', f.workspace, [], target === 'member' || target === 'root-with-collaborators' ? { collaborators: [member] } : {})).id;
     const pending = await until(() => runtime.status(taskId), row => target === 'member' ? row.assistantWork.some(work => work.questions.length > 0) : row.status === 'waiting_user' && row.submission?.status === 'done');
     workId = pending.assistantWork[0]?.id;
     questionId = target === 'member' ? pending.assistantWork[0]!.questions[0]!.id : pending.userQuestion!.id;
@@ -171,17 +172,20 @@ for (const target of ['root', 'member', 'room'] as const) test(`a saved ${target
     const before = runtime['beforeRoomBrowserInput'].bind(runtime);
     runtime['beforeRoomBrowserInput'] = async (...args) => { try { return await before(...args); } catch (error) { errors.push(error); throw error; } finally { attempted.resolve(); } };
   }
-  const decline = () => target === 'root' ? runtime.browserSignIn(taskId, questionId, 'decline') : target === 'member'
+  const decline = () => root ? runtime.browserSignIn(taskId, questionId, 'decline') : target === 'member'
     ? runtime.assistantBrowserSignIn(taskId, workId!, questionId, 'decline') : runtime.roomBrowserSignIn(taskId, 'declined-original-turn', questionId, 'decline');
   await decline();
-  if (target !== 'root') await attempted.promise;
+  if (!root) await attempted.promise;
   assert.equal(errors.length, 0, 'A historical hold conflict must not permanently fault its saved native delivery.');
   assert.equal(completedInputs, 0);
   assert.equal(browser.status().mode, 'user');
-  if (target === 'root') {
+  if (root) {
     const saved = (await runtime.status(taskId)).goal!.outbox;
     assert(saved);
     await assert.rejects(runtime.followUp(taskId, 'An ordinary follow-up must not replace the pending browser input.', 'later-root-message'), /pending|previous.*input|original.*input/i);
+    assert.deepEqual((await runtime.status(taskId)).goal?.outbox, saved);
+    assert.equal(completedInputs, 0);
+    await runtime.pause(taskId); await runtime.resume(taskId);
     assert.deepEqual((await runtime.status(taskId)).goal?.outbox, saved);
     assert.equal(completedInputs, 0);
   }
