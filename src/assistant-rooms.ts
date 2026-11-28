@@ -14,6 +14,7 @@ import { Workspace } from './workspace.js';
 import { skillInstructions, type SkillState } from './skills.js';
 import { plain } from './goal.js';
 import type { RoutineBudget } from './routines.js';
+import { memberAppKey } from './member-apps.js';
 import { modelAccountRefusal, type AccountRefusal } from './routine-account-backoff.js';
 import { roomBrowserOwner, type BrowserPin, type ComputerBridge, type ComputerTaskBinding } from './computer.js';
 
@@ -24,7 +25,7 @@ export class RoomError extends Error {
 type Outcome = 'answered' | 'unanswered' | 'interrupted';
 type Speaker = { target: ConversationId; memberId: string; revision: number; name: string;
   workspace?: string; fileTools?: string[]; skillPins?: SkillState; canForward?: true; canReadFile?: true;
-  canAttachText?: true; canAttachFile?: true; canSaveFile?: true; browser?: BrowserPin; browserTools?: string[] };
+  canAttachText?: true; canAttachFile?: true; canSaveFile?: true; browser?: BrowserPin; browserTools?: string[]; appExtension?: string; appTools?: string[] };
 
 export type RoomBrowserScope = { turnId: string; stage: number; target: ConversationId; browser: BrowserPin };
 type RoomBrowserQuestion = RoomBrowserScope & { id: string; memberId: string; name: string; text: string;
@@ -39,6 +40,7 @@ type RoomBrowserOptions = {
   beforeInput(request: RoomBrowserRequest): Promise<boolean>;
   release(scope: RoomBrowserScope): void;
   extensions: Map<string, Extension>;
+  appsFor?(name: string): Extension | undefined;
 };
 type Attachment = { id: number; name: string; bytes: number };
 type Handoff = { receiver: Speaker; message: string };
@@ -54,7 +56,7 @@ export type RoomWorkAdmission = { occurrenceId?: string; budget: RoutineBudget; 
 export type RoomRoutineAdmission = RoomWorkAdmission & { occurrenceId: string };
 type Limits = { tokenLimit: number | null; costLimit: number };
 type RoomExecution = { members: AssistantCollaboratorPin[]; title: string; limits: Limits; durationMs: number;
-  extension?: Extension; browserFor?: (pin: BrowserPin) => Extension | undefined };
+  extension?: Extension; browserFor?: (pin: BrowserPin) => Extension | undefined; appsFor?: (name: string) => Extension | undefined };
 
 const roomQueueLimit = 8;
 const roomAttachmentLimit = 1024 * 1024;
@@ -215,7 +217,9 @@ function roomDelivery(options?: RoomBrowserOptions) { return defineTask<Delivery
           handoffMembers: remaining.map(member => ({ id: member.memberId, name: member.name })) };
         const browser = receiver.browser ? roomBrowserExtension(options, receiver.browser) : undefined;
         if (receiver.browser && !browser) return { status: 'sleeping', until: runtime.now() + 500, checkpoint: { phase: 'deliver', ...(forwarded ? { forwarded } : {}) } };
-        await configure(tx, receiver.target, { extensions: [assistantRooms, ...(browser ? [browser] : [])], tools: speakerTools(receiver, remaining, turn.attachments ?? [], browser) });
+        const apps = receiver.appExtension ? options?.appsFor?.(receiver.appExtension) : undefined;
+        if (receiver.appExtension && !apps) throw new RoomError(409, 'The original room member application tools are unavailable.');
+        await configure(tx, receiver.target, { extensions: [assistantRooms, ...(browser ? [browser] : []), ...(apps ? [apps] : [])], tools: speakerTools(receiver, remaining, turn.attachments ?? [], browser, apps) });
         await tx.appendEntry(RoomMessage, runtime.conversationId, { data: { role: 'handoff', text: next.message, requestId: input.requestId,
           memberId: speaker.memberId, revision: speaker.revision, name: speaker.name, at: runtime.now(),
           toMemberId: next.receiver.memberId, toName: next.receiver.name } });
@@ -341,6 +345,18 @@ async function currentStage(tx: Tx, conversation: ConversationId, now: number) {
   return { turn, key };
 }
 
+export function authorizeRoomApplication(api: ToolExecutionApi, context: Context, name: string, extension: string) {
+  return api.commit(async tx => {
+    const { turn } = await currentStage(tx, api.conversationId, api.now());
+    const live = await tx.doc(LiveDoc, api.conversationId);
+    if (turn.current.appExtension !== extension || !turn.current.appTools?.includes(name) ||
+      ![...(live.tools ?? []), ...(live.nestedTools ?? [])].some(tool => tool.taskId === api.taskId && tool.status === 'running') ||
+      !turn.limits || !await canContinue(tx, Object.values((await tx.doc(RoomState)).seats), turn.limits)) {
+      throw new RoomError(409, 'This application call is outside the original room member scope or budget.');
+    }
+  }, context);
+}
+
 async function openRoomWorkspace(path?: string) {
   if (!path) throw new Error('The original room workspace is missing.');
   const workspace = await Workspace.open(path, { create: false });
@@ -397,13 +413,14 @@ const RoomReadFile = defineTool({
   },
 });
 
-function speakerTools(speaker: Speaker, candidates: Speaker[], attachments: AssistantFile[], browser?: Extension) {
+function speakerTools(speaker: Speaker, candidates: Speaker[], attachments: AssistantFile[], browser?: Extension, apps?: Extension) {
   return [...(candidates.length ? [RoomHandoff] : []), ...(speaker.canReadFile && attachments.length ? [RoomReadFile] : []),
     ...(speaker.canAttachText && attachments.length < 5 ? [RoomAttachText] : []),
     ...(speaker.canAttachFile && attachments.length < 5 ? [RoomAttachFile] : []),
     ...(speaker.canSaveFile && attachments.length ? [RoomSaveFile] : []),
     ...roomNativeTools.filter(tool => speaker.fileTools?.includes(tool.name)),
-    ...(browser?.tools ?? []).filter(tool => speaker.browserTools?.includes(tool.name))];
+    ...(browser?.tools ?? []).filter(tool => speaker.browserTools?.includes(tool.name)),
+    ...(apps?.tools ?? []).filter(tool => speaker.appTools?.includes(tool.name))];
 }
 
 function describeAttachments(files: readonly AssistantFile[]) {
@@ -535,7 +552,7 @@ export function createRoomBrowsers(input: Omit<RoomBrowserOptions, 'extensions'>
         context.abortSignal?.throwIfAborted();
       },
     } satisfies Partial<GenerationHooks> }] }),
-    browserFor: (pin: BrowserPin) => roomBrowserExtension(options, pin) };
+    browserFor: (pin: BrowserPin) => roomBrowserExtension(options, pin), appsFor: options.appsFor };
 }
 
 function receipt(requestId: string, turn: Turn, status: Outcome | 'failed' | 'running' | 'queued') {
@@ -664,7 +681,9 @@ async function dispatchNextRoomTurn(tx: Tx, root: ConversationId, room: RoomExec
       ...(data.attachments?.length ? { attachments: data.attachments } : {}) };
     const browser = speaker.browser ? room.browserFor?.(speaker.browser) : undefined;
     if (speaker.browser && !browser) throw new RoomError(409, 'Reconnect the original room browser before starting its turn.');
-    await configure(tx, speaker.target, { extensions: [room.extension ?? assistantRooms, ...(browser ? [browser] : [])], tools: speakerTools(speaker, turn.candidates, turn.attachments ?? [], browser) });
+    const apps = speaker.appExtension ? room.appsFor?.(speaker.appExtension) : undefined;
+    if (speaker.appExtension && !apps) throw new RoomError(409, 'The original room member application tools are unavailable.');
+    await configure(tx, speaker.target, { extensions: [room.extension ?? assistantRooms, ...(browser ? [browser] : []), ...(apps ? [apps] : [])], tools: speakerTools(speaker, turn.candidates, turn.attachments ?? [], browser, apps) });
     turn.startedAt = Date.now();
     const budget = turn.budget ?? turn.routine?.budget;
     turn.deadlineAt = turn.startedAt + Math.min(room.durationMs, budget?.maxDurationMs ?? room.durationMs);
@@ -737,21 +756,25 @@ export async function sendRoomMessage(root: Conversation, room: RoomExecution & 
       const scopedFiles = allowWorkspaceTools && pin.workspace !== undefined;
       const readsSkill = allowWorkspaceTools && pin.tools.includes('read') && Boolean(pin.skillPins?.pins.length);
       const browser = allowWorkspaceTools && pin.browser ? room.browserFor?.(pin.browser) : undefined;
+      const appName = allowWorkspaceTools && pin.apps ? memberAppKey(pin.apps, pin.tools) : undefined;
+      const apps = appName ? room.appsFor?.(appName) : undefined;
+      if (appName && !apps) throw new RoomError(409, 'The original member application tools are unavailable.');
       if (allowWorkspaceTools && pin.browser && !browser) throw new RoomError(409, 'Reconnect the original room member browser before starting its turn.');
       const version = memberKey(pin.id, pin.revision, pin.workspace);
-      const readsPrivateFiles = pin.workspace !== undefined || pin.tools.includes(RoomReadFile.name) || Boolean(pin.skillPins?.pins.length) || !!pin.browser;
+      const readsPrivateFiles = pin.workspace !== undefined || pin.tools.includes(RoomReadFile.name) || Boolean(pin.skillPins?.pins.length) || !!pin.browser || !!pin.apps;
       const seat = !allowWorkspaceTools && readsPrivateFiles ? version + ':paired' : version;
       let target = state.seats[seat];
       if (target === undefined) {
         const anchor = await tx.createTask(Anchor, null, { ownership: { kind: 'conversation' }, background: true });
         target = (await tx.createConversation({ ownership: { kind: 'task', taskId: anchor } })).id;
         await configure(tx, target, { model: pin.model, thinkingLevel: pin.thinkingLevel ?? 'off', cwd: scopedFiles ? pin.workspace : workspace.root,
-          extensions: [room.extension ?? assistantRooms, ...(browser ? [browser] : [])], tools: [], instructions:
+          extensions: [room.extension ?? assistantRooms, ...(browser ? [browser] : []), ...(apps ? [apps] : [])], tools: [], instructions:
           `${pin.instructions}\n\nYou are ${pin.name} in a local assistant room. Answer the owner message as yourself. The recent room messages are context.` + (readsSkill ? skillInstructions(pin.skillPins, false, false) : '') });
         state.seats[seat] = target;
       }
       return { target, memberId: pin.id, revision: pin.revision, name: pin.name,
         ...(browser ? { browser: plain(pin.browser!), browserTools: browser.tools?.filter(tool => pin.tools.includes(tool.name)).map(tool => tool.name) ?? [] } : {}),
+        ...(apps ? { appExtension: apps.name, appTools: apps.tools?.map(tool => tool.name) ?? [] } : {}),
         ...(pin.workspace ? { workspace: pin.workspace } : {}),
         ...(scopedFiles ? { fileTools: pin.tools.filter(name => nativeFileTools.has(name)) } : readsSkill ? { fileTools: ['read'] } : {}),
         ...(readsSkill ? { skillPins: pin.skillPins } : {}),

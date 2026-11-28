@@ -19,6 +19,7 @@ import { Workspace } from './workspace.js';
 import { isPinnedSkillRead, skillInstructions } from './skills.js';
 import { localEnvironment } from './execution.js';
 import { getOrThrow } from '@earendil-works/pi-durable/env';
+import { memberAppKey } from './member-apps.js';
 
 export type AssistantPeerControl = {
   root: ConversationId; project: string; enabled: boolean; requiresConfirmation: boolean; deadlineAt: number; assistant?: AssistantPin;
@@ -31,6 +32,7 @@ type Options = {
   harness?: () => Harness;
   extensions: () => Extension[];
   withControl: AssistantPeerControlRunner;
+  appsFor?: (name: string) => Extension | undefined;
   browsers?: {
     select(pin: BrowserPin): Pick<ComputerBridge, 'forTask' | 'release'> | undefined;
     install(extension: Extension): void;
@@ -344,6 +346,7 @@ export function assistantPeersExtension(options: Options): Extension {
           ...(definition.skills === undefined ? {} : { skills: structuredClone(definition.skills) }),
           ...(definition.browserProfile ? { browserProfile: definition.browserProfile } : {}),
           ...('browser' in definition && definition.browser ? { browser: structuredClone(definition.browser as BrowserPin) } : {}),
+          ...('apps' in definition && definition.apps ? { apps: structuredClone(definition.apps as AssistantCollaboratorPin['apps']) } : {}),
           ...(definition.thinkingLevel ? { thinkingLevel: definition.thinkingLevel } : {}),
           ...('skillPins' in definition && definition.skillPins ? { skillPins: definition.skillPins } : {}),
           ...('workspace' in definition && typeof definition.workspace === 'string' ? { workspace: definition.workspace } : {}) };
@@ -356,8 +359,11 @@ export function assistantPeersExtension(options: Options): Extension {
         const seat = (await tx.doc(AssistantPeers)).seats[String(api.conversationId)], sourcePin = seat?.pin ?? control.assistant;
         const browser = memberBrowser(pin);
         if (pin.browser && !browser) throw new AssistantPeerError(409, 'Reconnect the original member browser before assigning its work.');
-        const eligible = new Set([...offered, ...(browser?.tools ?? [])].map(tool => tool.name));
-        const effective = pin.tools.filter(name => eligible.has(name) && tools.some(tool => tool.name === name) && (!sourcePin || sourcePin.tools.includes(name)));
+        const apps = pin.apps ? options.appsFor?.(memberAppKey(pin.apps, pin.tools)) : undefined;
+        if (pin.apps && !apps) throw new AssistantPeerError(409, 'The original collaborator application tools are unavailable.');
+        const appTools = new Set(apps?.tools?.map(tool => tool.name) ?? []);
+        const eligible = new Set([...offered, ...(browser?.tools ?? []), ...(apps?.tools ?? [])].map(tool => tool.name));
+        const effective = pin.tools.filter(name => eligible.has(name) && (tools.some(tool => tool.name === name) || appTools.has(name)) && (!sourcePin || sourcePin.tools.includes(name)));
         if (originalTools?.some(name => !effective.includes(name))) throw new AssistantPeerError(409, 'The original rework tool scope is no longer available from its source.');
         return { pin, mode, reworkOf: args.reworkOf ?? null, origin: { revision: goal.revision, epoch: goal.epoch }, parentId: parent?.id ?? null,
           sourceRole: sourcePin ? { id: sourcePin.id, revision: sourcePin.revision } : null, tools: originalTools ?? effective };
@@ -372,6 +378,8 @@ export function assistantPeersExtension(options: Options): Extension {
     }
     const fixed = intent;
     const browser = memberBrowser(fixed.pin);
+    const apps = fixed.pin.apps ? options.appsFor?.(memberAppKey(fixed.pin.apps, fixed.pin.tools)) : undefined;
+    if (fixed.pin.apps && !apps) throw new AssistantPeerError(409, 'The original collaborator application tools are unavailable.');
     if (fixed.pin.browser && !browser) throw new AssistantPeerError(409, 'Reconnect the original member browser before dispatching its work.');
     if (!stored?.work[requestId] && fixed.files.length) {
       const destination = await workspaceAt(fixed.pin.workspace);
@@ -382,7 +390,7 @@ export function assistantPeersExtension(options: Options): Extension {
       const goal = await tx.doc(GoalDoc), state = await tx.doc(AssistantPeers);
       if (!state.work[requestId] && !sameEpoch(goal, fixed.origin)) throw new AssistantPeerError(409, 'The original source goal changed before assistant work was accepted.');
       return claimAssistantWork(tx, { ...control, source: api.conversationId, now: api.now(), maxPeers: options.maxPeers, maxWorks: 32, maxDepth: 4,
-        collaborators: options.collaborators, tools: tools.map(tool => tool.name),
+        collaborators: options.collaborators, tools: [...tools, ...(apps?.tools ?? [])].map(tool => tool.name),
         parentId: fixed.parentId ?? undefined, sourceRole: fixed.sourceRole ?? undefined, goal: { ...goal, ...fixed.origin } },
       { requestId, assistant: fixed.pin, instructions: args.instructions, tools: fixed.tools, files: fixed.files, mode: fixed.mode, ...(fixed.reworkOf ? { reworkOf: fixed.reworkOf } : {}) }, async seat => {
         let conversation, anchor;
@@ -391,7 +399,8 @@ export function assistantPeersExtension(options: Options): Extension {
           anchor = await tx.createTask(Anchor, null, { ownership: { kind: 'conversation' }, background: true });
           conversation = await tx.createConversation({ ownership: { kind: 'task', taskId: anchor } });
           await configure(tx, conversation.id, { model: fixed.pin.model, thinkingLevel: fixed.pin.thinkingLevel ?? 'off', cwd: fixed.pin.workspace ?? options.workspace.root,
-            extensions: [...recipientExtensions, ...(browser ? [browser] : []), extension], tools: [...offered, ...(browser?.tools ?? [])].filter(tool => fixed.tools.includes(tool.name)),
+            extensions: [...recipientExtensions, ...(browser ? [browser] : []), ...(apps ? [apps] : []), extension],
+            tools: [...offered.filter(tool => !apps?.tools?.some(app => app.name === tool.name)), ...(browser?.tools ?? []), ...(apps?.tools ?? [])].filter(tool => fixed.tools.includes(tool.name)),
             ...(projectScoped ? { modelTools: null, instructions: 'Complete the original assistant assignment using your selected workspace and permission scope.' } : {}) });
         }
         const taskId = await tx.createTask(Delivery, { id: requestId }, { ownership: { kind: 'conversation' }, background: true });

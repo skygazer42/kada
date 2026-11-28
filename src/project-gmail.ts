@@ -10,7 +10,8 @@ import { publishAssistantBytes } from './assistant-files.js';
 import { Workspace, type FileSnapshot } from './workspace.js';
 
 type GmailSource = { id: string; revision: string; email: string; allowAssistant?: boolean };
-type BoundMailbox = { fingerprint: string; signal?: AbortSignal; routine?: true };
+type BoundMailbox = { fingerprint: string; signal?: AbortSignal; routine?: true; beforeDispatch?: () => Promise<void> };
+export type ApplicationReadGuard = (api: ToolExecutionApi, context: Context, tool: string) => Promise<void>;
 export type RoutineGmailBinding = { id: string; fingerprint: string };
 export type RoutineGmailMatch = RoutineGmailBinding & { messageIds: string[] };
 export const gmailMutations = ['draft_gmail_message','send_gmail_message','modify_gmail_message_labels'] as const;
@@ -230,6 +231,7 @@ export class ProjectGmail {
     const ensureSource = async () => {
       const current = (await this.read())[project];
       if (JSON.stringify(current) !== JSON.stringify(source)) throw new GmailError(409, 'The project Gmail source changed.');
+      await bound?.beforeDispatch?.();
     };
     await this.checkPermission(project, check);
     const timeout = AbortSignal.timeout(30_000);
@@ -341,7 +343,7 @@ export function projectGmailFiles(gmail: ProjectGmail, workspace: string, finger
   ]});
 }
 
-export function projectGmailExtension(gmail: ProjectGmail, workspace: string, fingerprint: string, messageIds?: readonly string[]) {
+export function projectGmailExtension(gmail: ProjectGmail, workspace: string, fingerprint: string, messageIds?: readonly string[], authorize?: ApplicationReadGuard) {
   const output = (value: unknown) => ({ output: [{ type: 'text' as const, text: JSON.stringify(value) }] });
   return defineExtension({ name: 'local_project_gmail', tools: [
     ...(messageIds ? [] : [defineTool({
@@ -350,7 +352,8 @@ export function projectGmailExtension(gmail: ProjectGmail, workspace: string, fi
       parameters: Type.Object({ query: Type.String({ minLength: 1, maxLength: 8192 }),
         pageToken: Type.Optional(Type.String({ minLength: 1, maxLength: 2048 })) }, { additionalProperties: false }),
       replay: 'safe',
-      execute: async (args, _api, context) => output(await gmail.search(workspace, args, { fingerprint, signal: context.abortSignal })),
+      execute: async (args, api, context) => output(await gmail.search(workspace, args, { fingerprint, signal: context.abortSignal,
+        ...(authorize ? { beforeDispatch: () => authorize(api, context, 'project_gmail_search') } : {}) })),
     })]),
     defineTool({
       name: 'project_gmail_read',
@@ -360,9 +363,10 @@ export function projectGmailExtension(gmail: ProjectGmail, workspace: string, fi
         offset: Type.Optional(Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER })),
         sha256: Type.Optional(Type.String({ pattern: checksum.source })) }, { additionalProperties: false }),
       replay: 'safe',
-      execute: async (args, _api, context) => {
+      execute: async (args, api, context) => {
         if (messageIds && !messageIds.includes(args.id)) throw new GmailError(403, 'This message is not part of this Gmail occurrence.');
-        return output(await gmail.message(workspace, args, { fingerprint, signal: context.abortSignal, ...(messageIds ? { routine: true } : {}) }));
+        return output(await gmail.message(workspace, args, { fingerprint, signal: context.abortSignal, ...(messageIds ? { routine: true } : {}),
+          ...(authorize ? { beforeDispatch: () => authorize(api, context, 'project_gmail_read') } : {}) }));
       },
     }),
   ] });

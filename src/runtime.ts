@@ -46,6 +46,7 @@ import { modelAccountRefusal, type AccountRefusal } from './routine-account-back
 import { reminderExtension } from './reminders.js';
 import { chatRoutinesExtension } from './chat-routines.js';
 import { chatTeamsExtension, type TeamInvocation } from './chat-teams.js';
+import { MemberApplications, memberAppKey } from './member-apps.js';
 import { historyExtension, historyInstructions, historyMatch, historyQuery, type HistoryMessage } from './history.js';
 import { projectCatalogExtension, projectCatalogSections, projectTasksExtension, type ProjectCatalogSection } from './project-tasks.js';
 import { chatWorkItemsExtension } from './chat-work-items.js';
@@ -62,9 +63,9 @@ import { chatMcpProposals } from './chat-mcp-proposals.js';
 import { AssistantPeers, AssistantPeerError, assistantWorkView, outstandingAssistantWork, readAssistantAnswer, retireAssistantWork,
   type AssistantPeerEpoch, type AssistantRetirement, type AssistantWork, type AssistantWorkQuestion, type AssistantWorkInput } from './assistant-peer-state.js';
 import { assistantPeersExtension, restoreAssistantStopBoundaries, settleAssistantStops, stopAssistantWork } from './assistant-peers.js';
-import { answerAssistantWork, answerAssistantBrowserWork, assistantWorkAvailability, guideAssistantWork, type AssistantInputRequest, type AssistantPeerControlRunner } from './assistant-peer-inputs.js';
+import { answerAssistantWork, answerAssistantBrowserWork, assistantWorkAvailability, guideAssistantWork, sourceAssistantWork, type AssistantInputRequest, type AssistantPeerControlRunner } from './assistant-peer-inputs.js';
 import { RoomError, advanceRoomQueue, answerRoomBrowser, createRoomBrowsers, interruptRoomQueue, originalRoomBrowserRequest, pendingRoomTurn, readRoomAttachment,
-  readRoomTurn, roomTurnBudgetExceeded, settleRoomRoutineBudgets, pendingRoomReports, acknowledgeRoomReport,
+  readRoomTurn, roomTurnBudgetExceeded, settleRoomRoutineBudgets, pendingRoomReports, acknowledgeRoomReport, authorizeRoomApplication,
   roomBrowserQuestions, roomMessageInput, roomTranscript, sendRoomMessage, type RoomBrowserRequest, type RoomBrowserScope } from './assistant-rooms.js';
 import { VoiceNoteError, VoiceNotes, readVoiceClip, saveVoiceReply, siliconFlowVoiceSynthesizer, siliconFlowVoiceTranscriber,
   transcriptionText, validateVoiceClip, verifyVoiceReply, voiceNoteKey, type VoiceSynthesizer, type VoiceTranscriber } from './voice-notes.js';
@@ -229,6 +230,7 @@ interface Active {
   enabled: boolean;
   retiring?: true;
   roomBrowsers?: ReturnType<typeof createRoomBrowsers>;
+  installMemberApps(members: readonly AssistantCollaboratorPin[]): Promise<void>;
   reviewExtensions: Extension[];
   executionExtensions: Extension[];
   childAdmission: SerialQueue;
@@ -278,6 +280,7 @@ export class LocalRuntime {
   readonly credentials: ApplicationCredentials;
   readonly assistants: Assistants;
   private readonly snapshots: WorkspaceSnapshots;
+  private readonly memberApps: MemberApplications;
   private inbox: NotificationStore;
   private active = new Map<string, Active>();
   private catalogHandoffs = new Map<string, {
@@ -298,6 +301,7 @@ export class LocalRuntime {
     this.mcp = new McpTools(config.dataDir);
     this.gmail = new ProjectGmail(config.dataDir, this.mcp);
     this.calendars = new ProjectCalendars(config.dataDir, this.mcp);
+    this.memberApps = new MemberApplications(this.mcp, this.gmail, this.calendars);
     this.credentials = new ApplicationCredentials(config.dataDir, options.credentialNetwork);
     this.assistants = new Assistants(config.dataDir, options.models, () => [...(this.options.browserProfiles?.keys() ?? [])],
       workspace => this.providers.selected(config.model, workspace));
@@ -684,6 +688,8 @@ export class LocalRuntime {
       const model = await this.providers.selected(this.config.model, destination.root);
       pin = { ...await this.pinAssistant(destination.root, ref, model, directory), workspace: destination.root };
     }
+    const apps = await this.memberApps.pin(pin.workspace ?? workspace, pin.tools);
+    if (apps) pin = { ...pin, apps };
     if (!pin.tools.some(name => name.startsWith('computer_'))) return pin;
     const computer = this.computerFor(pin.browserProfile);
     if (!computer) return pin;
@@ -917,6 +923,7 @@ export class LocalRuntime {
       const objective = name ?? meta.objective;
       if (objective === meta.objective && room.length === meta.room.length && room.every((pin, index) => pin === meta.room[index])) return roomSummary(meta);
       const active = await this.open(meta, false);
+      await active.installMemberApps(room);
       const turn = await pendingRoomTurn(active.harness, ctx);
       if (turn && [turn, ...turn.candidates].some(member => !room.some(pin => pin.id === member.memberId && pin.revision === member.revision &&
         pin.workspace === member.workspace))) {
@@ -1672,12 +1679,34 @@ export class LocalRuntime {
         ...(meta.preparation && !remote ? [verification] : []),
         ...(learning ? [learning] : []),
         ...(!remote && meta.schemaVersion === 3 && this.config.web !== false ? [webExtension(workspace)] : []), ...extra];
+      const participantApps = new Map<string, Extension>();
+      const installMemberApps = async (members: readonly AssistantCollaboratorPin[]) => { for (const member of members) if (member.apps) {
+        const name = memberAppKey(member.apps, member.tools);
+        if (participantApps.has(name)) continue;
+        const extension = await this.memberApps.extension(member.apps, member.tools, async (api, context, tool) => {
+          const active = this.active.get(meta.id);
+          if (active?.meta.control !== 'active') throw new RoomError(409, 'The original member host is not active.');
+          if (meta.room) return authorizeRoomApplication(api, context, tool, name);
+          await this.peerControl(active)(control => active.harness.commit(async tx => {
+            const state = await tx.doc(AssistantPeers), seat = state.seats[String(api.conversationId)];
+            const work = await sourceAssistantWork(tx, api.conversationId, control.root), live = await tx.doc(LiveDoc, api.conversationId);
+            if (!seat?.pin.apps || memberAppKey(seat.pin.apps, seat.pin.tools) !== name || !seat.tools.includes(tool) || !work ||
+              await assistantWorkAvailability(tx, control, work, api.now()) !== 'active' ||
+              ![...(live.tools ?? []), ...(live.nestedTools ?? [])].some(slot => slot.taskId === api.taskId && slot.status === 'running')) {
+              throw new AssistantPeerError(409, 'This application call is outside the original collaborator scope or budget.');
+            }
+          }, context));
+        });
+        participantApps.set(name, extension); registry.install(extension);
+      } };
+      await installMemberApps([...(meta.room ?? []), ...(meta.collaborators ?? [])]);
       if (team) {
         const peers = assistantPeersExtension({ roles: this.assistants, workspace, models: this.options.models, defaultModel: meta.model, maxPeers: meta.maxSubagents,
           pinAssistant: ref => this.pinAssistant(meta.workspace, ref, meta.model, this.directory(meta.id)),
           collaborators: team, extensions: () => extensions.filter(extension => extension.name !== 'local_assistant_peers'),
           harness: () => this.active.get(meta.id)!.harness,
           withControl: action => this.peerControl(this.active.get(meta.id)!)(action),
+          appsFor: name => participantApps.get(name),
           browsers: {
             select: pin => {
               const computer = this.computerFor(pin.profile);
@@ -1690,6 +1719,7 @@ export class LocalRuntime {
         extensions.push(peers); coordinatorOnly.push(peers);
       }
       const roomBrowsers = meta.room ? createRoomBrowsers({ taskId: meta.id, harness: () => this.active.get(meta.id)!.harness,
+        appsFor: name => participantApps.get(name),
         enabled: () => this.roomBrowserEnabled(meta.id),
         select: pin => {
           const computer = this.computerFor(pin.profile);
@@ -1727,7 +1757,7 @@ export class LocalRuntime {
           ...(meta.room ? { tools: [] } : meta.assistant ? { tools: assistantTools(initialExtensions.flatMap(extension => extension.tools ?? []), meta.assistant) } : {}),
           instructions: (meta.entrypoint === "chat" ? conversationInstructions(meta.workspace, !remote ? meta.chatReminders ?? false : false, !remote && meta.historyRecall === true, !remote && !!meta.chatWorkItems, !remote && !!meta.chatTeams) : this.instructions(meta, !!meta.preparation)) + (meta.assistant?.tools.includes('read') && (meta.entrypoint === 'chat' || meta.preparation) ? skillInstructions(meta.skillPins, false, false) : '') } });
         active = { harness, storage, root, meta, workspace, enabled: false, reviewExtensions: [readonly, review],
-          executionExtensions: extensions, childAdmission, preparationExtensions, chatExtensions, compactionCounts: new Map(), methods, skills, localContext, roomBrowsers };
+          executionExtensions: extensions, childAdmission, preparationExtensions, chatExtensions, compactionCounts: new Map(), methods, skills, localContext, roomBrowsers, installMemberApps };
         this.active.set(meta.id, active);
         if (meta.schemaVersion !== undefined && meta.entrypoint !== "chat") await this.updateGoal(active, (state, record) => {
           if (state.initialized) return;
