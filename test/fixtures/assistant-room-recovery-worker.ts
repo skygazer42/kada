@@ -6,6 +6,7 @@ import { BACKGROUND_CONTEXT as ctx } from '@earendil-works/chord/context';
 import { createModels, fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-works/pi-ai';
 import { defineDoc, type ConversationId } from '@earendil-works/pi-durable';
 import { LocalRuntime } from '../../src/runtime.js';
+import { roomMessageInput,sendRoomMessage } from '../../src/assistant-rooms.js';
 import { until } from '../helpers.js';
 
 const [phase, directory, mode] = process.argv.slice(2) as [string, string, string];
@@ -15,6 +16,7 @@ const provider = fauxProvider({ provider: model.provider, models: [{ id: model.m
 const generated = Promise.withResolvers<void>();
 const originalMessage = 'Original topic', handoffMessage = 'Handle the original room topic';
 const finalMessage = 'Finish the room chain', queue = mode === 'queue', delegated = mode !== 'direct' && !queue, chained = mode === 'chain';
+const workflow=mode==='workflow';
 const waiting = { message: 'Queued topic', requestId: 'queued-room-message' };
 let requests = 0;
 provider.setResponses(Array.from({ length: 4 }, () => async (context, options) => {
@@ -29,6 +31,7 @@ provider.setResponses(Array.from({ length: 4 }, () => async (context, options) =
   if (queue) assert(!JSON.stringify(input).includes(waiting.message));
   if (delegated && input.message === originalMessage) {
     assert.equal(phase, 'create', 'Recovery must continue from the original recipient.');
+    if(workflow)return fauxAssistantMessage('Original first workflow result.');
     return fauxAssistantMessage(fauxToolCall('room_handoff', { member_id: input.handoffMembers[0].id, message: handoffMessage }), { stopReason: 'toolUse' });
   }
   if (chained && input.message === handoffMessage) {
@@ -36,6 +39,7 @@ provider.setResponses(Array.from({ length: 4 }, () => async (context, options) =
     return fauxAssistantMessage(fauxToolCall('room_handoff', { member_id: input.handoffMembers[0].id, message: finalMessage }), { stopReason: 'toolUse' });
   }
   assert.equal(input.message, chained ? finalMessage : delegated ? handoffMessage : originalMessage);
+  if(workflow) {assert.equal(input.workflow.step,1);assert.equal(input.previousResult,'Original first workflow result.');}
   requests++;
   generated.resolve();
   if (phase === 'create') await setTimeout(60_000, undefined, { signal: options?.signal });
@@ -46,6 +50,16 @@ models.setProvider(provider.provider);
 const runtime = new LocalRuntime({ dataDir: directory, port: 4317, model, maxSubagents: 0, maxDurationMs: 120_000,
   web: false, review: false, discovery: false }, { models });
 const requestId = 'original-room-message';
+
+async function send(id:string,input:Record<string,unknown>) {
+  if(!workflow)return runtime.sendRoomMessage(id,input);
+  const meta=await runtime.metadata(id),active=await runtime['open'](meta,false),members=meta.room!;
+  const receipt=await sendRoomMessage(active.root,{id,workspace:active.workspace,...runtime['roomExecution']({...meta,room:members})},roomMessageInput(input),undefined,ctx,true,{
+    budget:{maxEstimatedCostUsd:1,maxDurationMs:120_000},requireAdmission:async()=>{},workflow:{id:'recovery',revision:1,roomRevision:1,title:'Workflow recovery',steps:[
+      {memberId:members[0]!.id,title:'First',instructions:originalMessage},{memberId:members[1]!.id,title:'Second',instructions:handoffMessage}]},
+  });
+  active.enabled=true;active.harness.resume();return receipt;
+}
 
 async function nativeSubmission(id: string) {
   const active = runtime['active'].get(id)!;
@@ -64,7 +78,7 @@ try {
     if (chained) peers.push(await runtime.assistants.create({ workspace, name: 'Reviewer', instructions: 'Review.', tools: [] }));
     const members = peers.map(({ id, revision }) => ({ id, revision }));
     const room = await runtime.createRoom({ title: 'Recovery', workspace, members });
-    const receipt = await runtime.sendRoomMessage(room.id, { memberId: read.id, message: originalMessage, requestId });
+    const receipt = await send(room.id, { memberId: read.id, message: originalMessage, requestId });
     await generated.promise;
     const queued = queue ? await runtime.sendRoomMessage(room.id, { memberId: write.id, ...waiting }) : undefined;
     if (queued) assert.equal(queued.status, 'queued');
@@ -86,9 +100,9 @@ try {
     await runtime.recover();
     const [room] = await runtime.listRooms();
     assert(room);
-    const view = await until(() => runtime.roomDetails(room.id), state => state.messages.length === (queue || chained ? 4 : delegated ? 3 : 2));
+    const view = await until(() => runtime.roomDetails(room.id), state => state.messages.length === (queue || chained || workflow ? 4 : delegated ? 3 : 2));
     const submissionId = await nativeSubmission(room.id);
-    const receipt = await runtime.sendRoomMessage(room.id, { memberId: room.members[0]!.id, message: originalMessage, requestId });
+    const receipt = await send(room.id, { memberId: room.members[0]!.id, message: originalMessage, requestId });
     const queued = queue ? await runtime.sendRoomMessage(room.id, { memberId: room.members[1]!.id, ...waiting }) : undefined;
     console.log(JSON.stringify({ submissionId, receipt, queued, messages: view.messages, requests }));
   }

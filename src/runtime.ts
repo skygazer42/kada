@@ -47,6 +47,7 @@ import { modelAccountRefusal, type AccountRefusal } from './routine-account-back
 import { reminderExtension } from './reminders.js';
 import { chatRoutinesExtension } from './chat-routines.js';
 import { chatTeamsExtension, type TeamInvocation } from './chat-teams.js';
+import { readTeamWorkflows,saveTeamWorkflow,teamWorkflowExtension,type TeamWorkflow } from './team-workflows.js';
 import { MemberApplications, memberAppKey } from './member-apps.js';
 import { historyExtension, historyInstructions, historyMatch, historyQuery, type HistoryMessage } from './history.js';
 import { HistoryRecallDoc,automaticHistoryExtension,recallDisclosure,recallMatch,recallTerms,type HistoryRecallSnapshot } from './history-recall.js';
@@ -113,6 +114,7 @@ export interface TaskMeta {
   chatReminders?: true | 'managed';
   chatRoutines?: true;
   chatTeams?: true|'projects';
+  chatTeamWorkflows?:true;
   chatWorkItems?: { project: string };
   chatAssistants?: { project: string };
   chatSkills?: { project: string };
@@ -869,7 +871,7 @@ export class LocalRuntime {
         ...(this.config.discovery === true && !this.options.legacyResources && localChat ? { discovery: true, userMemory: true as const, memoryTracking: true as const } : {}),
         ...(!room && (options.prepare || options.chat) ? { preparation: true } : {}),
         ...(options.chat ? { entrypoint: "chat" as const } : {}),
-        ...(options.chat && localChat ? { chatReminders: 'managed' as const, chatRoutines: true as const, chatTeams: 'projects' as const } : {}),
+        ...(options.chat && localChat ? { chatReminders: 'managed' as const, chatRoutines: true as const, chatTeams: 'projects' as const,chatTeamWorkflows:true as const } : {}),
         ...(workItemProject ? { chatWorkItems: { project: workItemProject } } : {}),
         ...(options.chat && gmail ? { chatGmail:gmail.fingerprint } : {}),
         ...(gmail && gmailTools.length ? { gmailWrite:{fingerprint:gmail.fingerprint,tools:gmailTools} } : {}),
@@ -1139,7 +1141,7 @@ export class LocalRuntime {
       members,id },async()=>{await this.chatTeamSource(sourceId,caller);});
   }
 
-  private async sendChatTeam(sourceId: string, input: { team_id: string; revision: number; member_id: string; message: string; budget: TaskBudget; files?: string[];scope?:AssistantCollaboratorRef[] }, caller: TeamInvocation) {
+  private async sendChatTeam(sourceId: string, input: { team_id: string; revision: number; member_id: string; message: string; budget: TaskBudget; files?: string[];scope?:AssistantCollaboratorRef[];workflow?:TeamWorkflow }, caller: TeamInvocation) {
     return this.changes.run(async () => {
       const { source, target } = await this.chatTeamTarget(sourceId, input.team_id, caller);
       const active = await this.open(target, false), budget = budgetValues(input.budget);
@@ -1148,9 +1150,10 @@ export class LocalRuntime {
       const requestId = 'team-' + createHash('sha256').update(JSON.stringify([sourceId, caller.taskId])).digest('hex');
       const turn = await sendRoomMessage(active.root, { id: target.id, workspace: active.workspace, ...this.roomExecution(target) },
         roomMessageInput({ memberId: input.member_id, message: input.message, requestId, roomRevision: input.revision, files: input.files }), blocked, ctx, true,
-        { budget, reportTo: { sourceTaskId: source.id, revision: input.revision },
+        { budget, reportTo: { sourceTaskId: source.id, revision: input.revision },...(input.workflow?{workflow:input.workflow}:{}),
           requireAdmission: async () => {
             await this.chatTeamSource(sourceId, caller);
+            if(input.workflow&&!source.chatTeamWorkflows)throw new RoomError(409,'Saved team workflows are unavailable in this original chat.');
             if(input.scope!==undefined||!sameTeamWorkspace(roomSummary(target),source.workspace)) {
               const scope=input.scope?.map(assistantCollaboratorRef);
               if(source.chatTeams!=='projects'||!scope||scope.length!==target.room.length||new Set(scope.map(member=>member.id)).size!==scope.length||
@@ -1171,8 +1174,14 @@ export class LocalRuntime {
       const turn = await readRoomTurn(active.harness, requestId, ctx);
       if (!turn) throw new RoomError(404, 'The original team request was not found.');
       return { teamId, title: target.objective, requestId: turn.requestId, memberId: turn.memberId, status: turn.status,
-        messageEntryId: turn.messageEntryId, answerEntryId: turn.answerEntryId, ...(turn.summary ? { summary: turn.summary } : {}) };
+        messageEntryId: turn.messageEntryId, answerEntryId: turn.answerEntryId, ...(turn.summary ? { summary: turn.summary } : {}),...(turn.workflow?{workflow:turn.workflow}:{}) };
     });
+  }
+
+  private async workflowTarget(sourceId:string,teamId:string,caller:TeamInvocation) {
+    const found=await this.chatTeamTarget(sourceId,teamId,caller);
+    if(!found.source.chatTeamWorkflows)throw new RoomError(409,'Saved team workflows are unavailable in this original chat.');
+    return {meta:found.target,active:await this.open(found.target,false)};
   }
 
   private async listThreads(sourceId: string, offset: number) {
@@ -1685,6 +1694,23 @@ export class LocalRuntime {
           send: (input, caller) => this.sendChatTeam(meta.id, input, caller),
           result: (id, requestId, caller) => this.chatTeamResult(meta.id, id, requestId, caller),
         },meta.chatTeams==='projects')] : []),
+        ...(!remote&&meta.chatTeamWorkflows?[teamWorkflowExtension({
+          list:async(id,workflowId,caller)=>{
+            const {active}=await this.workflowTarget(meta.id,id,caller);
+            return readTeamWorkflows(active.harness,workflowId,ctx);
+          },
+          save:(input,caller)=>this.changes.run(async()=>{
+            const {meta:team,active}=await this.workflowTarget(meta.id,input.team_id,caller);
+            return saveTeamWorkflow(active.harness,input,team.roomRevision??1,team.room,'chat-'+meta.id+'-workflow-'+caller.taskId,ctx);
+          }),
+          read:async(id,workflowId,revision,caller)=>{
+            const {active}=await this.workflowTarget(meta.id,id,caller),found=(await readTeamWorkflows(active.harness,workflowId,ctx)).workflow;
+            if(!found||found.revision!==revision)throw new RoomError(409,'Read the saved workflow current revision before running it.');
+            return found;
+          },
+          run:(input,workflow,caller)=>this.sendChatTeam(meta.id,{team_id:input.team_id,revision:workflow.roomRevision,member_id:workflow.steps[0]!.memberId,
+            message:input.input,budget:input.budget,...(input.scope?{scope:input.scope}:{}),workflow},caller),
+        })]:[]),
         ...(credentialManagement ? [credentialManagement] : []),
         ...(questions ? [questions] : []),
         ...(!remote && meta.chatWorkItems ? [chatWorkItemsExtension(this.workItems, meta.workspace, meta.chatWorkItems.project, meta.id)] : []),
