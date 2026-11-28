@@ -1,6 +1,6 @@
 # 成员浏览器执行与受保护接管
 
-Status: proposed，设计评审待进行。基线为 cf5c478；当前仅为源码研究后的设计，尚未实现或验收。推理级别的全量检查仍在原工作区运行，实施前先完成它的收尾。
+Status: proposed。基线为 cf5c478；已按实际 Pi 类型和当前协作/群组入口补充设计复核，尚未实现或验收。推理级别的全量检查仍在原工作区运行，实施前先完成它的收尾。
 
 ## 用户目标
 
@@ -16,14 +16,15 @@ Status: proposed，设计评审待进行。基线为 cf5c478；当前仅为源�
 - Kada 的 src/computer.ts 的 forTask、agentCall、租约和 takeover/returnControl 已负责串行执行、驱动指纹、观察要求和不明确动作；本项保留这些执行保证。
 - src/assistant-peer-state.ts 的 claimAssistantWork 固定原角色、工作及 Pi 会话；src/assistant-peer-inputs.ts 的 sourceAssistantWork 和 assistantWorkAvailability 是当前工作的授权来源。src/assistant-rooms.ts 的 currentStage、Deliver 和原 speaker 是群组的对应边界。
 - 已安装 Pi 的 registry/configure 支持同名工具分属不同 extension，由会话选择实际执行器。本机原生证明 .harness/pi-browser-extension-routing.json 覆盖一个 registry 中 alpha/beta、root/owned child 和 SQLite 重开，两个执行器均只收到自己的调用。
+- [原生归属实验](../../experiments/2026-11-28-member-browser-native-scope.json) 进一步验证直接与嵌套工具的 api.taskId 对应 LiveDoc 的运行项，重开后仍保持原 conversation。Registry.install/subscribe 是现成发布和唤醒机制。实验只证明原生前提，不证明本项产品行为。
 
 ## 原配置、权限与实际执行
 
 1. 角色的 browserProfile 仍是未来默认，不单独授予工具权限。成员有效工具继续取原调用者上限、固定角色工具和该驱动实际工具的交集。没有明确浏览器工具的角色和没有电脑授权的来源，不得到电脑能力。
-2. 主任务、各成员会话使用 Pi 的不同 extension 身份选择执行器。所有电脑扩展变体均按来源权限过滤，不能仅排除字面 local_computer 后漏掉别名。普通 workers、准备/聊天阶段、配对来源以及不具权限的嵌套成员都要验证实际调用被拒绝。
-3. 原成员工作首次受理时固定实际 profile、session、driver key 及 target conversation。standing/new、返工和队列恢复沿原快照；角色或宿主目录修改不替换旧工作的浏览器。原请求重放先返回原回执，不重新解析当前默认。
-4. 租约 owner 由原宿主任务与实际 Pi target conversation 派生，不只使用助手 ID。不同 profile 可各自运行；同 profile 的成员和协调者必须互斥。每次重新取得租约或发生传输中断后先观察，再执行动作。
-5. 成员电脑派发边界复用当前 work/room stage 的检查，并在真正进入驱动前核对停止、预算、目标 epoch、会话、指纹和 abortSignal。入队前的一次判断不足以保证队列等待期间的取消。
+2. 主任务、各成员会话使用 Pi 的不同 extension 身份选择执行器。成员 profile 的变体只安装到 registry，不加入 root 或普通 workers 所选扩展；协作/群组 configure 只选择自己的变体。所有变体均按来源权限过滤，不能仅排除字面 local_computer 后漏掉别名。普通 workers、准备/聊天阶段、配对来源以及不具权限的嵌套成员都要验证实际调用被拒绝。
+3. 在新本机任务受理、或 owner 明确创建/更换群组成员时，为具备电脑工具范围的成员固定 BrowserPin：profile（可省略以选择宿主默认）、session、driver。实际工具执行再绑定原成员工作的 target conversation。没有 BrowserPin 的旧任务/成员继续没有电脑能力，不能在升级或重启时重新解析默认后隐式授权；仅改群组标题也不增加授权。新发生项可取得新快照，standing/new、返工和队列恢复沿已接受的原快照。原请求重放先返回原回执，不重新解析当前默认。仅保存了角色默认但没有电脑工具的成员无需连接或固定驱动。
+4. 租约 owner 由原宿主任务与实际 Pi target conversation 派生，不只使用助手 ID。不同 profile 可各自运行；同 profile 的成员和协调者必须互斥。沿用宿主已有的同 session 配置拒绝规则，不创建两份独立租约管理同一个实际浏览器。每次重新取得租约或发生传输中断后先观察，再执行动作。
+5. 成员电脑派发边界复用当前 work/room stage 的检查，并在真正进入驱动前核对停止、预算、目标 epoch、会话、指纹和 abortSignal。还要核对 api.taskId 确实属于 LiveDoc 当前 tools/nestedTools 的运行项，避免同一 standing 会话的新工作替旧工具重新取得授权。入队前的一次判断不足以保证队列等待期间的取消。
 6. 原任务暂停、改目标、取消、预算到限、单项工作停止及成员返工，均释放对应原会话租约。不能释放另一成员的租约，也不能使队列中的旧动作在源工作结束后发生。效果不明的动作继续按已有策略要求重新观察，不自动重复。
 
 ## 协作成员的受保护问题
@@ -31,6 +32,8 @@ Status: proposed，设计评审待进行。基线为 cf5c478；当前仅为源�
 computer_request_sign_in 不能继续调用主任务的 saveQuestion。主任务 Questions 属于 root，原成员问题属于 AssistantPeers.work.questions；把成员请求写入 root 会改变 Goal 状态并触发成员退场，把请求留在子会话又会使 owner 入口读不到。
 
 在 ComputerBridge 的同一个原工具实现中提供问题保存的薄绑定：主任务保持旧行为，成员沿原 work/question/notice/input 链保存浏览器请求及指纹。原问题通知只携带说明和原标识，不携带密码、验证码、cookie 或驱动环境。它不把整个主任务切到 waiting_user，不中止仍有独立工作的其他成员。
+
+computer_request_sign_in 保留 callers=['model'] 和单独调用约束。Pi 的嵌套调用不传播终止控制，不能让普通脚本或另一工具通过嵌套调用制造受保护待答后继续执行。
 
 owner 用专门的 takeover/continue/decline 操作处理原 work/question。普通 assistant_answer、assistant_guide 和终端自由文本不能代答浏览器请求；专用答复仍使用原输入任务及稳定回执，不能新建替代工作。continue 要求该原问题已经取得用户控制、仍处于 user 模式且驱动指纹一致。重复操作只重放原结果；互相冲突或停止后的操作明确失败。
 
@@ -42,7 +45,7 @@ BrowserHold 仍按 session 保存控制权，增加可选的工作/会话身份�
 
 受保护待答保存于原私有 turn，公开 RoomMessage 不保存原始电脑工具结果、登录问题详情或接管回执。owner 通过本机入口读取和处理原回合的问题；配对读取、群组公开历史、附件路由和可见角色目录必须明确测试这些字段不会泄露。
 
-Deliver 对等待浏览器的回合保持原阶段和排队身份，不能把工具终止当成公开最终答复或提前启动下一位成员。原答复后用同一成员会话继续；交棒只在当前回合按现有范围完成后推进。成员移除、目录编辑、队列取消、预算到限和原回合结束均使旧待答失效，同时保留已有用户接管的安全状态及可手动回交入口。
+Deliver 对等待浏览器的回合保持原阶段和排队身份，不能把工具终止当成公开最终答复或提前启动下一位成员。沿原 Deliver 增加等待状态，保存原 turn/stage、待答和稳定答复请求；回交后以同一 speaker 的后续 Pi submission 接回，不建立第二个队列。currentStage 和最终答复读取同时识别该阶段当前的原输入，不能继续只查询初次 stageRequest。答复回执和待派发事实先在原事务中保存，再由原任务先清理匹配的 hold、后派发后续输入；强杀后沿同一个请求接回。交棒只在当前回合按现有范围完成后推进。成员移除、目录编辑、队列取消、预算到限和原回合结束均使旧待答失效，同时保留已有用户接管的安全状态及可手动回交入口。
 
 ## 用户入口与改动范围
 
@@ -64,7 +67,7 @@ Deliver 对等待浏览器的回合保持原阶段和排队身份，不能把工
 | 暂停、改目标、停止与预算 | 队列里旧动作不发生；原租约释放；用户持有控制权不自动回交 |
 | 群组本机 owner 回合 | 原 speaker/turn/stage 完成接管与回交后才交棒，等待时不公开伪最终答复 |
 | 配对群组 | 发言及交棒不能取得本机浏览器；公开历史和附件读取不泄露受保护信息 |
-| 旧数据与指纹变更 | 旧 root hold 可恢复；旧成员工作不因新默认获得电脑能力；更换驱动必须恢复原连接或明确失败 |
+| 旧数据与指纹变更 | 旧 root hold 可恢复；没有 BrowserPin 的旧任务/群组成员和仅改名的旧群组不获得电脑能力；更换驱动必须恢复原连接或明确失败 |
 | 真实驱动 | 已安装 agent-browser 操作两个合成本地页面，验证不同成员、同 profile 互斥、重启接管及停止后无额外页面效果 |
 
 先写可复现的失败测试，再沿原生 Pi 和现有 MCP 夹具验证；真实 Chromium 验收与脚本化模型结果分别记录。完整 check 和源审查通过后才把本项改为 implemented，继续保留实体设备、真实账号、跨主机和组织权限等完整对齐缺口。
@@ -75,4 +78,4 @@ Deliver 对等待浏览器的回合保持原阶段和排队身份，不能把工
 
 ## 待实现前核对
 
-原群组没有受保护问答链，必须证明 Deliver 能保留原 generation/队列及预算，不能只给工具名。电脑扩展注册要覆盖恢复时的原指纹，且不把 driver 环境和凭据送入模型目录。设计评审和实现计划仍待完成，此草案不能作为功能完成证据。
+原群组没有受保护问答链，必须证明 Deliver 能保留原 generation/队列及预算，不能只给工具名。电脑扩展注册要覆盖恢复时的原指纹，且不把 driver 环境和凭据送入模型目录。[实现计划](../plans/2026-11-28-member-browser-execution.md) 已按上述源码与原生实验补齐，功能尚未实现，此草案不能作为功能完成证据。

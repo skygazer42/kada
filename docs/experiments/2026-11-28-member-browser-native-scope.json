@@ -1,0 +1,40 @@
+{
+  "date": "2026-11-28",
+  "sourceBaseline": "cf5c478b82a4d757f5c4560f0f76f8a8076c4fd2",
+  "piVersion": "1.4.0",
+  "modelKind": "scripted",
+  "scope": "Pre-implementation native Pi ownership premise; no member browser product behavior or real browser is certified.",
+  "command": "npx tsx .harness/pi-browser-live-owner-proof.ts",
+  "localExperimentScriptIsTracked": false,
+  "sameRegistry": true,
+  "sameToolNames": true,
+  "ownedPeer": true,
+  "sqliteReopened": true,
+  "directAndNestedTaskIdsMatchLiveSlots": true,
+  "observations": [
+    { "profile": "alpha", "conversationId": 1, "taskId": 19, "kind": "direct", "inputCount": 1 },
+    { "profile": "alpha", "conversationId": 1, "taskId": 29, "kind": "nested", "inputCount": 1 },
+    { "profile": "beta", "conversationId": 8, "taskId": 38, "kind": "direct", "inputCount": 1 },
+    { "profile": "beta", "conversationId": 8, "taskId": 48, "kind": "nested", "inputCount": 1 },
+    { "profile": "alpha", "conversationId": 1, "taskId": 56, "kind": "direct", "inputCount": 1 },
+    { "profile": "alpha", "conversationId": 1, "taskId": 66, "kind": "nested", "inputCount": 1 },
+    { "profile": "beta", "conversationId": 8, "taskId": 74, "kind": "direct", "inputCount": 1 },
+    { "profile": "beta", "conversationId": 8, "taskId": 84, "kind": "nested", "inputCount": 1 }
+  ],
+  "nativeContracts": [
+    "Registry.install publishes extensions to the original Harness; selected conversation extension names choose the executor.",
+    "LiveDoc.tools and nestedTools contain slots with taskId, not bare TaskId arrays.",
+    "Native executeTool returns NestedToolExecutionResult.structuredOutput, not ToolExecutionResult.output or a ToolResultMessage.content field.",
+    "Nested tool control does not terminate its parent generation; browser sign-in must retain callers=['model']."
+  ],
+  "experimentNotes": [
+    "The initial experimental nested wrapper used the wrong return shape and produced unanswered submissions. It was corrected against the installed native type definition; no product code changed.",
+    "The final experiment completed eight submissions with matching conversation and actual running tool-slot identities, including SQLite close/reopen."
+  ],
+  "notVerified": [
+    "Product BrowserPin persistence and authorization",
+    "MCP browser execution, leases and cancellation",
+    "Member or room sign-in handoffs and SIGKILL windows",
+    "Real model quality, cost, hardware or third-party accounts"
+  ]
+}
