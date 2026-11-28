@@ -24,7 +24,11 @@ Pi 工具选择与角色名单取交集，固定 ToolTask.beforeTool 允许表�
 
 新任务受理或 owner 更换群组成员时，可为拥有所选驱动工具范围的成员保存 browser 快照，固定 profile、实际 session 和 driver；没有该快照的旧任务不在恢复时补写。仅有默认名称且没有电脑工具的角色不要求驱动在线。ComputerBridge 的可选 ComputerTaskBinding 在原驱动队列里取得实际调用者 owner 并核对原工作，授权等待期间发生的停止或用户接管会在效果前再次检查；原主任务仍使用原三参数入口。绑定的登录问题沿调用方提供的原问题存储回放，保留 model-only 调用限制。
 
-协作工作按所选 BrowserPin 在原 Pi registry 注册变体，只为对应成员 configure 选择，不加入 root 或普通 worker 的扩展。派发沿原 Goal/预算、AssistantWork 和当前运行的 native ToolTask 校验；租约 owner 同时包含任务、实际会话和原 work ID，旧结果收尾不能释放同一 standing 会话的新工作。完成报告、单项停止、返工、暂停、取消及宿主关闭按原 owner 释放，受保护问题保存在原 work.questions，普通 answer/guidance 拒绝代答。owner 的受保护接管/回交与群组路径仍按[成员浏览器方案](../../../../docs/superpowers/specs/2026-11-28-member-browser-execution-design.md)继续实施；本项仍未完成，不能把当前边界与合成回归当作真实浏览器全流程验收。
+协作工作按所选 BrowserPin 在原 Pi registry 注册变体，只为对应成员 configure 选择，不加入 root 或普通 worker 的扩展。派发沿原 Goal/预算、AssistantWork 和当前运行的 native ToolTask 校验；租约 owner 同时包含任务、实际会话和原 work ID，旧结果收尾不能释放同一 standing 会话的新工作。完成报告、单项停止、返工、暂停、取消及宿主关闭按原 owner 释放，受保护问题保存在原 work.questions，普通 answer/guidance 拒绝代答。
+
+owner 的成员接管绑定原 task/work/question/target 和现有按 session 保存的 BrowserHold；新增可选 scope，不新增控制权文件种类，旧 root hold 继续可读。继续和拒绝保存为原 AssistantWorkInput 的受保护种类，稳定 request ID 先重放原回执；原输入任务先清理匹配 hold、再提交同一 Pi 成员会话。驱动失联时保留该原输入并等待，不产生新模型请求或换浏览器。问题/hold/答复三个强杀窗口和断线后原请求接回均有合成回归。
+
+交接驱动可能等待队列中需要 childAdmission 的调用，因此问题准备与实际接管 I/O 不持有同一锁；回交按 computerCommands 再 childAdmission 的顺序核对原工作、预算和控制权，随后在原输入派发前重新核对原工作。暂停、停止和预算到限保留用户控制；owner 的显式手动 return 仍可归还原浏览器。终端使用新 capability 检查和专用 slash 命令，普通用户消息和其他问题答复不能充当回交。群组路径、真实本地网页和整项最终验收仍按[成员浏览器方案](../../../../docs/superpowers/specs/2026-11-28-member-browser-execution-design.md)继续；本项仍未完成，不能把合成回归当作完整参考能力对齐。
 
 本机直接启动的角色把共享或私有记忆范围固定在原任务快照。 [助手私有记忆](2026-11-26-assistant-private-memory.md)
 

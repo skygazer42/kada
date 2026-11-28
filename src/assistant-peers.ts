@@ -5,7 +5,7 @@ import { AgentDoc, configure, defineExtension, defineTask, defineTool, Generatio
 import type { Context } from '@earendil-works/chord/context';
 import { Assistants, type AssistantCollaboratorPin, type AssistantPin, type AssistantRef } from './assistants.js';
 import { assistantPolicyName } from './assistant-policy.js';
-import { assistantInputTask, assistantWorkAvailability, recordAssistantInput, sourceAssistantWork, type AssistantPeerControlRunner } from './assistant-peer-inputs.js';
+import { assistantInputTask, assistantWorkAvailability, recordAssistantInput, sourceAssistantWork, type AssistantPeerControlRunner, type BeforeAssistantBrowserInput } from './assistant-peer-inputs.js';
 import { ChoiceFields, questionChoices } from './questions.js';
 import { prepareAssistantFiles, copyAssistantFiles, type AssistantFile } from './assistant-files.js';
 import { AssistantPeers, AssistantPeerError, assistantWorkView, captureAssistantResult, claimAssistantWork, confirmAssistantStop, readAssistantAnswer, requestAssistantStop,
@@ -35,6 +35,7 @@ type Options = {
     select(pin: BrowserPin): Pick<ComputerBridge, 'forTask' | 'release'> | undefined;
     install(extension: Extension): void;
     release(work: AssistantWork): void;
+    beforeInput: BeforeAssistantBrowserInput;
   };
 };
 type Intent = { pin: AssistantSeat['pin']; tools: string[]; origin: AssistantPeerEpoch; parentId: string | null; sourceRole: AssistantRef | null;
@@ -142,7 +143,7 @@ export function assistantPeersExtension(options: Options): Extension {
     const view = assistantWorkView(state, id);
     return view && { ...view, files: sharedFiles(view.files), outputs: sharedFiles(view.outputs) };
   };
-  const Input = assistantInputTask(options.withControl);
+  const Input = assistantInputTask(options.withControl, options.browsers?.beforeInput);
   const Anchor = defineTask<null, { phase: 'done' }, null>({ name: 'local.assistant_peer_anchor', version: 1, initial: () => ({ phase: 'done' }),
     phases: { done: (_task, runtime, context) => runtime.commit(() => ({ status: 'terminal', outcome: { status: 'completed', result: null } }), context) },
     abort: (_task, runtime, context) => runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), context),

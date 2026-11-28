@@ -19,7 +19,7 @@ export type ChatEvent = { kind: "info" | "answer" | "error"; text: string };
 
 function answerKey(message: Message, text: string): string { return `${message.timestamp}:${text}`; }
 const HELP = `直接输入消息：普通问答直接回复，需要实际交付时再提出任务说明与预算。\n\n/new [消息]       新建对话，原任务继续在后台运行\n/confirm          确认刚展示的任务说明与预算\n/run 目标         已有明确授权，沿用配置预算直接执行\n/memory list      查看当前项目记忆与来源\n/memory edit ID 内容 纠正一条记忆\n/memory forget ID 遗忘一条记忆\n/memory used      查看当前会话使用的记忆版本\n/tasks            列出最近的对话与任务\n/attach 任务ID    接回已有对话或任务\n/status           查看状态、预算、核验范围和进度\n/pause            暂停当前对话或任务\n/resume           恢复；显式补充一份配置/已确认预算，不代替目标确认\n/cancel           取消当前对话或任务\n/help             显示帮助\n/quit             退出聊天，后台任务继续运行`;
-const ASSISTANT_WORK_HELP = '/assistant-work [工作ID] 查看同事工作或原结果\n/reply-assistant 工作ID 问题ID 答复\n/guide-assistant 工作ID 补充说明\n/stop-assistant 工作ID 停止已查看的工作';
+const ASSISTANT_WORK_HELP = '/assistant-work [工作ID] 查看同事工作或原结果\n/reply-assistant 工作ID 问题ID 答复\n/guide-assistant 工作ID 补充说明\n/stop-assistant 工作ID 停止已查看的工作\n/sign-in-assistant 工作ID 问题ID 接管浏览器\n/signed-in-assistant 工作ID 问题ID 回交浏览器\n/decline-sign-in-assistant 工作ID 问题ID 拒绝浏览器步骤';
 const THREAD_HELP = '/thread [--model provider/modelId] 标题 | 任务说明  从当前会话打开独立工作\n/thread-report [--model provider/modelId] 标题 | 任务说明  验收后回传原会话\n/title 标题  修改当前会话的标题\n/archive  归档当前会话\n/unarchive  将当前会话移回列表\n/tasks archived  查找已归档会话';
 const MODEL_PROPOSAL_HELP = '/model-proposals  查看当前会话的项目模型建议\n/apply-model 建议ID  检查连通性并应用\n/decline-model 建议ID  拒绝建议';
 const MCP_PROPOSAL_HELP = '/mcp-proposals  查看当前会话的 MCP 连接与范围建议\n/apply-mcp 建议ID  应用建议\n/decline-mcp 建议ID  拒绝建议';
@@ -162,6 +162,15 @@ export class ChatSession {
         }
         await this.poll();
         return true;
+      }
+      if (['/sign-in-assistant', '/signed-in-assistant', '/decline-sign-in-assistant'].includes(command!)) {
+        const original = /^(assign-(?:[a-f0-9-]{36}-)?\d+)\s+(\d{1,20})$/.exec(argument ?? '');
+        if (!this.taskId || !original) throw new Error('请使用原成员工作 ID 和浏览器问题 ID，登录信息只在浏览器输入。');
+        if (!await this.client.healthy('member-browser')) throw new Error('请重启到支持成员浏览器接管的后台版本。');
+        const action = command === '/sign-in-assistant' ? 'takeover' : command === '/signed-in-assistant' ? 'continue' : 'decline';
+        await this.client.request(`/v1/tasks/${this.taskId}/assistant-work/${original[1]}/questions/${original[2]}/browser-sign-in`, 'POST', { action });
+        this.info(action === 'takeover' ? '已接管该成员的原浏览器，请在浏览器中完成登录或验证。' : action === 'continue' ? '回交已保存，原成员将在重新观察后继续。' : '已拒绝该成员的原浏览器步骤。');
+        await this.poll(); return true;
       }
       if (command === '/sign-in' || command === '/signed-in' || command === '/decline-sign-in') {
         if (!this.taskId || !argument || !/^\d{1,20}$/.test(argument)) throw new Error('请使用当前浏览器问题 ID。请在浏览器中输入登录信息。');
@@ -477,7 +486,10 @@ export class ChatSession {
         if (question.answer || this.printed.has(key)) continue;
         this.printed.add(key);
         this.shownAssistantWork.set(work.id, work.controlVersion);
-        this.info(`${work.assistant.name} · ${work.id}\n${question.text}${question.detail ? '\n' + question.detail : ''}${question.options?.length ? '\n' + question.options.join(' / ') : ''}\n/reply-assistant ${work.id} ${question.id} 答复`);
+        const controls = question.browserSignIn
+          ? `/sign-in-assistant ${work.id} ${question.id} 接管\n/signed-in-assistant ${work.id} ${question.id} 回交\n/decline-sign-in-assistant ${work.id} ${question.id} 拒绝。登录信息只在浏览器输入。`
+          : `/reply-assistant ${work.id} ${question.id} 答复`;
+        this.info(`${work.assistant.name} · ${work.id}\n${question.text}${question.detail ? '\n' + question.detail : ''}${question.options?.length ? '\n' + question.options.join(' / ') : ''}\n${controls}`);
       }
     }
     if (status.status === "running") for (const child of status.delegations ?? []) {

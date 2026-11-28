@@ -8,6 +8,7 @@ import { ComputerBridge } from "./computer.js";
 import { VERSION } from "./version.js";
 import { LocalRuntime, type RuntimeOptions } from "./runtime.js";
 import { AssistantError, type AssistantRef, type AssistantCollaboratorRef } from './assistants.js';
+import { AssistantPeerError } from './assistant-peer-state.js';
 import { cloudModels } from "./models.js";
 import { errorText } from "./util.js";
 import { taskView } from "./task-view.js";
@@ -81,7 +82,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       if (!ready || !runtime) return send(503, { error: "Runtime is starting" });
       const url = new URL(req.url ?? "/", `http://127.0.0.1:${config.port}`);
       if (chartPreviews.handle(req, res, url)) return;
-      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-memory','assistant-collaboration','assistant-rooms','voice-notes','chart-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles'] });
+      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-memory','assistant-collaboration','assistant-rooms','voice-notes','chart-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser'] });
       const hook = await githubWebhook(req, url.pathname, config.githubWebhooks ?? [], runtime.routines);
       if (hook) return send(hook.status, hook.data);
       if (await remote(req,res)) return;
@@ -510,6 +511,14 @@ export async function serve(config: Config, options?: RuntimeOptions) {
           return send(200, await runtime.restoreWorkspace(taskId!, snapshotId!, version));
         }
         return send(405, { error: 'Method not allowed' });
+      }
+      const assistantSignIn = /^\/v1\/tasks\/([a-f0-9-]{36})\/assistant-work\/(assign-(?:[a-f0-9-]{36}-)?\d+)\/questions\/(\d+)\/browser-sign-in$/.exec(url.pathname);
+      if (assistantSignIn) {
+        if (req.method !== 'POST') return send(405, { error: 'Method not allowed' });
+        const input = await body(req);
+        if (Object.keys(input).some(key => key !== 'action') || !['takeover', 'continue', 'decline'].includes(input.action as string)) throw new AssistantPeerError(400, 'Provide only a protected browser action: takeover, continue or decline.');
+        await runtime.assistantBrowserSignIn(assistantSignIn[1]!, assistantSignIn[2]!, assistantSignIn[3]!, input.action as 'takeover' | 'continue' | 'decline');
+        return send(200, { status: 'ok' });
       }
       const assistantWork = /^\/v1\/tasks\/([a-f0-9-]{36})\/assistant-work(?:\/(assign-(?:[a-f0-9-]{36}-)?\d+)(?:\/(stop|guide|questions\/(\d+)\/answer))?)?$/.exec(url.pathname);
       if (assistantWork) {

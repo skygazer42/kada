@@ -10,7 +10,7 @@
 
 **Spec:** [行为、固定源码和完整验收](../specs/2026-11-28-member-browser-execution-design.md)
 
-当前进度：基础快照和 ComputerTaskBinding 已保存为本地 `edc9bfa`，相关 22 项回归及额外原生执行器实验通过。协作成员的实际分区、原工作待答、普通输入拒绝和租约收尾已实现并有回归；完整能力仍为 proposed，owner 接管、群组、真实驱动及全量收尾未完成。下列复选框作为最终整项核对，逐步证据与规则记录保留于本机执行账本。
+当前进度：基础快照和 ComputerTaskBinding 已保存为本地 `edc9bfa`，成员原工作执行保存为 `90862e9`。owner 专用 API、终端和原控制权记录已接入，59 项相关组合通过，新增及扩展后的 11 项接管组合覆盖三个实际 SIGKILL 窗口、原输入保存后驱动断线、停止/暂停/预算及原驱动换回。完整能力仍为 proposed，群组、真实驱动及全量收尾未完成。下列复选框作为最终整项核对，逐步证据与规则记录保留于本机执行账本。
 
 ## Global Constraints
 
@@ -68,9 +68,9 @@
 
 ### Task 3: owner 接管、回交和强杀恢复
 
-**Files:** runtime.ts、server.ts、cli.ts、task-view.ts、assistant-peer-inputs.ts；新增 assistant-browser-handoff.test.ts，扩展 assistant-peer-entry.test.ts、assistant-peer-recovery.test.ts 和原 assistant-peer-worker.ts 夹具。
+**Files:** runtime.ts、server.ts、chat.ts、cli.ts、client.ts、assistant-peer-inputs.ts；新增 assistant-browser-handoff.test.ts 和 member-browser-worker.ts，扩展现有原协作入口/恢复回归。taskView 已直接保存 assistantWork 的安全字段，无需另建投影。
 
-**Interfaces:** 增加 `LocalRuntime.assistantBrowserSignIn(id, workId, questionId, action)`，action 为 takeover/continue/decline。Owner API 使用 `/v1/tasks/:id/assistant-work/:workId/questions/:questionId/browser-sign-in`；CLI 沿 tasks 的原成员工作控制分支提供对应操作。BrowserHold 增加可选原工作身份，旧 root hold 仍可读。
+**Interfaces:** 增加 `LocalRuntime.assistantBrowserSignIn(id, workId, questionId, action)`，action 为 takeover/continue/decline。Owner API 使用 `/v1/tasks/:id/assistant-work/:workId/questions/:questionId/browser-sign-in`；终端沿 ChatSession 的原成员工作控制分支提供对应 slash 操作，不增加独立派发入口。BrowserHold 增加可选原工作身份，旧 root hold 仍可读。
 
 - [ ] 失败测试：正常终端/API 查看原问题并接管；普通回答拒绝；继续前必须有匹配的 hold、user 模式和原 driver；停止后 409；重复请求不重复输入。
 - [ ] 失败测试：真实 SIGKILL 分别发生在问题落盘、hold 落盘、答复落盘但未派发，重启后原工作、原问题、文件效果和单条回执保留。

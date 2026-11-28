@@ -58,9 +58,9 @@ import { chatSkillsExtension } from './chat-skills.js';
 import { chatModelProposals } from './chat-model-proposals.js';
 import { chatMcpProposals } from './chat-mcp-proposals.js';
 import { AssistantPeers, AssistantPeerError, assistantWorkView, outstandingAssistantWork, readAssistantAnswer, retireAssistantWork,
-  type AssistantPeerEpoch, type AssistantRetirement, type AssistantWork } from './assistant-peer-state.js';
+  type AssistantPeerEpoch, type AssistantRetirement, type AssistantWork, type AssistantWorkQuestion, type AssistantWorkInput } from './assistant-peer-state.js';
 import { assistantPeersExtension, restoreAssistantStopBoundaries, settleAssistantStops, stopAssistantWork } from './assistant-peers.js';
-import { answerAssistantWork, guideAssistantWork, type AssistantInputRequest, type AssistantPeerControlRunner } from './assistant-peer-inputs.js';
+import { answerAssistantWork, answerAssistantBrowserWork, assistantWorkAvailability, guideAssistantWork, type AssistantInputRequest, type AssistantPeerControlRunner } from './assistant-peer-inputs.js';
 import { RoomError, advanceRoomQueue, assistantRooms, interruptRoomQueue, pendingRoomTurn, readRoomAttachment,
   roomMessageInput, roomTranscript, sendRoomMessage } from './assistant-rooms.js';
 import { VoiceNoteError, VoiceNotes, readVoiceClip, saveVoiceReply, siliconFlowVoiceSynthesizer, siliconFlowVoiceTranscriber,
@@ -250,9 +250,10 @@ type ComputerRuntime = Pick<ComputerBridge, 'forTask' | 'release'> &
   Partial<Pick<ComputerBridge, 'status' | 'takeover' | 'returnControl' | 'browserKey' | 'browserSession'>>;
 export interface RuntimeOptions { models: Models; extensions?: Extension[]; computer?: ComputerRuntime; browserProfiles?: ReadonlyMap<string, ComputerRuntime>;
   discovery?: DiscoveryOptions; routineClock?: Pick<LocalRoutineOptions, "now" | "setTimer">; routineHttp?: RoutineHttpNetwork; credentialNetwork?: CredentialNetwork; voiceTranscriber?: VoiceTranscriber; voiceSynthesizer?: VoiceSynthesizer; /** Compatibility fixtures only; never changes persisted tasks. */ legacyResources?: boolean }
-type BrowserHold = { taskId: string; questionId: string };
+type BrowserHold = { taskId: string; questionId: string; scope?: { kind: 'assistant'; workId: string; conversationId: number } };
 const browserSignInRequest = (questionId: string) => 'browser-sign-in-' + questionId;
 const browserSignInCompleted = 'The user finished the requested browser step. Acquire a new lease and observe the browser before continuing.';
+const browserSignInDeclined = 'The user declined the requested browser step. Continue only if there is another authorized path.';
 
 /** Each top-level task owns a Pi session. The host, rather than the model, decides completion. */
 export class LocalRuntime {
@@ -1538,6 +1539,7 @@ export class LocalRuntime {
             },
             install: extension => registry.install(extension),
             release: work => this.releaseAssistantBrowser(meta.id, work),
+            beforeInput: (work, question, input) => this.beforeAssistantBrowserInput(meta.id, work, question, input),
           } });
         extensions.push(peers); coordinatorOnly.push(peers);
       }
@@ -1979,7 +1981,7 @@ export class LocalRuntime {
           if (question.answer?.text === browserSignInCompleted && this.computerFor(profile)?.browserKey?.() !== question.browserDriver) {
             throw new QuestionError(409, 'Reconnect the original browser driver before resuming the task.');
           }
-          if (hold?.taskId === active.meta.id && hold.questionId === signInId) {
+          if (hold?.taskId === active.meta.id && hold.questionId === signInId && !hold.scope) {
             const computer = session ? this.browserConnections().find(entry => entry.session === session)?.computer : this.computerFor();
             await this.returnBrowserHold(session, computer);
           }
@@ -2732,6 +2734,9 @@ export class LocalRuntime {
       });
       if (hold === null) continue;
       if (!/^[a-f0-9-]{36}$/.test(hold.taskId) || !/^\d{1,20}$/.test(hold.questionId)) throw new Error('Invalid saved browser handoff.');
+      if (hold.scope !== undefined && (!hold.scope || typeof hold.scope !== 'object' || hold.scope.kind !== 'assistant' ||
+        typeof hold.scope.workId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9:_-]{0,119}$/.test(hold.scope.workId) ||
+        !Number.isSafeInteger(hold.scope.conversationId) || hold.scope.conversationId < 1)) throw new Error('Invalid saved assistant browser handoff.');
       this.browserHolds.set(session, hold);
       await computer?.takeover?.();
     }
@@ -2772,7 +2777,7 @@ export class LocalRuntime {
       const active = await this.open(meta, false), goal = await this.goalState(active);
       const saved = (await active.harness.snapshot(Questions, active.root.id, ctx))?.questions[questionId];
       if (!saved?.browserSignIn) throw new QuestionError(404, 'Browser sign-in request not found.');
-      const message = action === 'decline' ? 'The user declined the requested browser step. Continue only if there is another authorized path.'
+      const message = action === 'decline' ? browserSignInDeclined
         : browserSignInCompleted;
       const requestId = browserSignInRequest(questionId);
       if (saved.answer && action !== 'takeover') return this.followUpTask(id, message, requestId, undefined, undefined, { id: questionId }, true);
@@ -2785,7 +2790,7 @@ export class LocalRuntime {
       if (action !== 'decline') await this.computerCommands.run(async () => {
         const computer = this.computerFor(meta.browserProfile), status = computer?.status?.();
         const hold = this.browserHolds.get(meta.browserSession) ?? this.browserHolds.get(computer?.browserSession?.());
-        const matches = hold?.taskId === id && hold.questionId === questionId;
+        const matches = hold?.taskId === id && hold.questionId === questionId && !hold.scope;
         if (!computer?.takeover || !computer.returnControl || !saved.browserDriver || computer.browserKey?.() !== saved.browserDriver) {
           throw new QuestionError(409, 'Reconnect the original browser driver before using this request.');
         }
@@ -2801,6 +2806,67 @@ export class LocalRuntime {
     });
   }
 
+  private async beforeAssistantBrowserInput(taskId: string, work: AssistantWork, question: AssistantWorkQuestion, input: AssistantWorkInput) {
+    const active = this.active.get(taskId);
+    if (!active) throw new AssistantPeerError(409, 'The original assistant browser host is unavailable.');
+    return this.computerCommands.run(() => this.peerControl(active)(async control => {
+      const pin = await active.harness.commit(async tx => {
+        const state = await tx.doc(AssistantPeers), original = state.work[work.id], saved = original?.questions?.[question.id];
+        const browser = original && state.seats[String(original.target)]?.pin.browser;
+        if (!original || !saved || !browser || browser.driver !== question.browserDriver || original.target !== work.target ||
+          input.questionId !== saved.id || saved.answer?.requestId !== input.requestId) throw new AssistantPeerError(409, 'The original assistant browser selection or input changed.');
+        if (original.result || await assistantWorkAvailability(tx, control, original, Date.now()) !== 'active') return;
+        return plain(browser);
+      }, ctx);
+      if (!pin) return false;
+      const computer = this.computerFor(pin.profile), status = computer?.status?.(), hold = this.browserHolds.get(pin.session);
+      const matches = hold?.taskId === taskId && hold.questionId === question.id && hold.scope?.kind === 'assistant' &&
+        hold.scope.workId === work.id && hold.scope.conversationId === work.target;
+      if (!computer || computer.browserKey?.() !== pin.driver || computer.browserSession?.() !== pin.session || !status || status.takingOver) return false;
+      if (hold && !matches || !hold && status.mode === 'user') return false;
+      if (matches) await this.returnBrowserHold(pin.session, computer);
+      else computer.release(assistantBrowserOwner(taskId, work.target, work.id));
+      return true;
+    }));
+  }
+  async assistantBrowserSignIn(taskId: string, workId: string, questionId: string, action: 'takeover' | 'continue' | 'decline'): Promise<void> {
+    if (!/^\d{1,20}$/.test(questionId) || !['takeover', 'continue', 'decline'].includes(action)) throw new AssistantPeerError(400, 'Choose the original browser question and a protected owner action.');
+    return this.changes.run(async () => {
+      const active = await this.openCollaborativeTask(taskId);
+      const original = await this.peerControl(active)(control => active.harness.commit(async tx => {
+        const state = await tx.doc(AssistantPeers), work = state.work[workId], question = work?.questions?.[questionId];
+        const pin = work && state.seats[String(work.target)]?.pin.browser;
+        if (!work || work.root !== active.root.id || !question?.browserSignIn || !pin || pin.driver !== question.browserDriver) throw new AssistantPeerError(404, 'Original assistant browser question not found.');
+        if (!question.answer && (active.meta.thread?.archivedAt || work.result || await assistantWorkAvailability(tx, control, work, Date.now()) !== 'active')) {
+          throw new AssistantPeerError(409, 'Resume the original active assistant work and budget before handling its browser request.');
+        }
+        return plain({ work, question, pin });
+      }, ctx));
+      const { work, question, pin } = original;
+      if (question.answer && action === 'takeover') throw new AssistantPeerError(409, 'The original assistant browser question is already answered.');
+      const requestId = 'assistant-browser-' + createHash('sha256').update(JSON.stringify([taskId, workId, questionId])).digest('hex');
+      const answer = () => answerAssistantBrowserWork(active.harness, { id: workId, questionId, requestId,
+        text: action === 'decline' ? browserSignInDeclined : browserSignInCompleted }, action as 'continue' | 'decline', this.peerControl(active), ctx);
+      if (question.answer) { await answer(); return; }
+      if (action === 'takeover' || action === 'continue') await this.computerCommands.run(async () => {
+        const computer = this.computerFor(pin.profile), status = computer?.status?.(), hold = this.browserHolds.get(pin.session);
+        const matches = hold?.taskId === taskId && hold.questionId === questionId && hold.scope?.kind === 'assistant' &&
+          hold.scope.workId === workId && hold.scope.conversationId === work.target;
+        if (!computer?.takeover || !computer.returnControl || computer.browserKey?.() !== pin.driver || computer.browserSession?.() !== pin.session) {
+          throw new AssistantPeerError(409, 'Reconnect the original member browser before handling this request.');
+        }
+        if (action === 'continue') {
+          if (!matches || status?.mode !== 'user' || status.takingOver) throw new AssistantPeerError(409, 'Take over the original member browser before returning user control.');
+          return;
+        }
+        if (hold && !matches || status?.owner && status.owner !== assistantBrowserOwner(taskId, work.target, work.id)) throw new AssistantPeerError(409, 'The browser is already in use by another original work.');
+        if (!matches) await this.saveBrowserHold({ taskId, questionId, scope: { kind: 'assistant', workId, conversationId: work.target } }, pin.session);
+        // Queued browser authorization takes childAdmission; release it before draining the driver queue.
+        await computer.takeover();
+      });
+      if (action !== 'takeover') await answer();
+    });
+  }
   async provideCredential(id: string, questionId: string, value: string | undefined): Promise<void> {
     if (!/^\d{1,20}$/.test(questionId) || value !== undefined && typeof value !== 'string') throw new CredentialError(400, 'Provide a credential request and protected value, or decline.');
     return this.changes.run(async () => {

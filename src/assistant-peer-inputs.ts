@@ -1,11 +1,12 @@
 import { defineTask, LiveDoc, type ConversationId, type Harness, type TaskId, type Tx } from '@earendil-works/pi-durable';
 import type { Context } from '@earendil-works/chord/context';
-import { AssistantPeerError, AssistantPeers, captureAssistantResult, type AssistantWork, type AssistantWorkInput } from './assistant-peer-state.js';
+import { AssistantPeerError, AssistantPeers, captureAssistantResult, type AssistantWork, type AssistantWorkInput, type AssistantWorkQuestion } from './assistant-peer-state.js';
 import { GoalDoc } from './goal.js';
 import type { AssistantPeerControl } from './assistant-peers.js';
 
 export type AssistantPeerControlRunner = <T>(action: (control: AssistantPeerControl) => Promise<T>) => Promise<T>;
 export type AssistantInputRequest = { id: string; requestId: string; text: string; questionId?: string };
+export type BeforeAssistantBrowserInput = (work: AssistantWork, question: AssistantWorkQuestion, input: AssistantWorkInput) => Promise<boolean>;
 export const assistantInputDeliveryId = (requestId: string) => 'assistant-input:' + requestId;
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
@@ -33,8 +34,8 @@ export async function recordAssistantInput(tx: Tx, control: AssistantPeerControl
   source: ConversationId | undefined, now: number, create: (work: AssistantWork) => Promise<TaskId>): Promise<AssistantWorkInput> {
   if (typeof request.id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9:_-]{0,119}$/.test(request.id) ||
     typeof request.requestId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9:_-]{0,119}$/.test(request.requestId) || typeof request.text !== 'string' || !request.text.trim() || request.text.length > 32_000 || request.text.includes('\0') ||
-    kind === 'guidance' && request.questionId !== undefined ||
-    kind === 'answer' && (typeof request.questionId !== 'string' || !/^[1-9]\d*$/.test(request.questionId))) throw new AssistantPeerError(400, 'Provide an original work input request and nonblank answer or guidance.');
+    !['answer', 'guidance', 'browser-continue', 'browser-decline'].includes(kind) || kind === 'guidance' && request.questionId !== undefined ||
+    kind !== 'guidance' && (typeof request.questionId !== 'string' || !/^[1-9]\d*$/.test(request.questionId))) throw new AssistantPeerError(400, 'Provide an original work input request and nonblank answer or guidance.');
   const state = await tx.doc(AssistantPeers), work = state.work[request.id];
   if (!work || work.root !== control.root || source !== undefined && work.source !== source) throw new AssistantPeerError(404, 'Assistant work not found in this source.');
   for (const other of Object.values(state.work)) {
@@ -45,9 +46,11 @@ export async function recordAssistantInput(tx: Tx, control: AssistantPeerControl
   }
   await captureAssistantResult(tx, work.id);
   if (work.result || await assistantWorkAvailability(tx, control, work, now) === 'inactive') throw new AssistantPeerError(409, 'The original assistant work is no longer active.');
-  const question = kind === 'answer' ? work.questions?.[request.questionId!] : undefined;
-  if (kind === 'answer' && (!question || question.answer)) throw new AssistantPeerError(409, 'The original assistant question changed or already has an answer.');
-  if (question?.browserSignIn || kind === 'guidance' && Object.values(work.questions ?? {}).some(asked => asked.browserSignIn && !asked.answer)) {
+  const question = kind !== 'guidance' ? work.questions?.[request.questionId!] : undefined;
+  if (kind !== 'guidance' && (!question || question.answer)) throw new AssistantPeerError(409, 'The original assistant question changed or already has an answer.');
+  const browserInput = kind === 'browser-continue' || kind === 'browser-decline';
+  if (browserInput && (source !== undefined || !question?.browserSignIn)) throw new AssistantPeerError(400, 'Protected browser input requires the original owner request.');
+  if (!browserInput && question?.browserSignIn || kind === 'guidance' && Object.values(work.questions ?? {}).some(asked => asked.browserSignIn && !asked.answer)) {
     throw new AssistantPeerError(400, 'Use the protected browser sign-in controls. Enter login details only in the browser.');
   }
   if (Object.keys(work.inputs ?? {}).length >= 32) throw new AssistantPeerError(409, 'The original assistant work has reached its follow-up input limit.');
@@ -60,13 +63,14 @@ export async function recordAssistantInput(tx: Tx, control: AssistantPeerControl
   return copy(input);
 }
 
-export function assistantInputTask(withControl: AssistantPeerControlRunner) {
+export function assistantInputTask(withControl: AssistantPeerControlRunner, beforeBrowserInput?: BeforeAssistantBrowserInput) {
   return defineTask<{ id: string; requestId: string }, { phase: 'deliver' }, null>({
     name: 'local.assistant_peer_input', version: 1, initial: () => ({ phase: 'deliver' }),
     phases: { deliver: async (task, runtime, context) => {
-      const deliver = await withControl(async control => {
+      const prepared = await withControl(async control => {
         let message: { target: ConversationId; content: string; requestId: string } | undefined;
         let inactive = false;
+        let browserInput: { work: AssistantWork; question: AssistantWorkQuestion; input: AssistantWorkInput } | undefined;
         await runtime.commit(async tx => {
           const state = await tx.doc(AssistantPeers), work = state.work[task.input.id], input = work?.inputs?.[task.input.requestId];
           if (!work || !input) throw new AssistantPeerError(409, 'The original assistant follow-up is missing.');
@@ -101,15 +105,37 @@ export function assistantInputTask(withControl: AssistantPeerControlRunner) {
               if (!asking || asking.status === 'queued' || asking.status === 'placed') return;
             }
           }
-          const content = (input.kind === 'answer' ? 'ASSISTANT_ANSWER ' : 'ASSISTANT_GUIDANCE ') + JSON.stringify({ id: work.id,
-            ...(input.questionId ? { questionId: input.questionId } : {}), text: input.text, originalBrief: work.brief, files: work.files });
+          const protectedInput = input.kind === 'browser-continue' || input.kind === 'browser-decline';
+          if (protectedInput && !existing) {
+            if (!question?.browserSignIn || question.answer?.requestId !== input.requestId) throw new AssistantPeerError(409, 'The original protected browser input is missing.');
+            browserInput = copy({ work, question, input });
+          }
+          const content = (protectedInput ? 'ASSISTANT_BROWSER_STEP ' : input.kind === 'answer' ? 'ASSISTANT_ANSWER ' : 'ASSISTANT_GUIDANCE ') + JSON.stringify({ id: work.id,
+            ...(input.questionId ? { questionId: input.questionId } : {}), ...(protectedInput ? { action: input.kind === 'browser-continue' ? 'continue' : 'decline' } : {}),
+            text: input.text, originalBrief: work.brief, files: work.files });
           message = { target: work.target, content, requestId: deliveryId };
         }, context);
-        if (!message) return { inactive };
+        return { inactive, message, browserInput };
+      });
+      // Driver handoff may drain calls needing this same host-control lock.
+      if (prepared.browserInput) {
+        if (!beforeBrowserInput) throw new AssistantPeerError(409, 'The host does not support protected member browser input.');
+        const { work, question, input } = prepared.browserInput;
+        if (!await beforeBrowserInput(work, question, input)) return runtime.sleepUntil(runtime.now() + 500, { phase: 'deliver' }, context);
+      }
+      const message = prepared.message;
+      const deliver = !message ? { inactive: prepared.inactive } : await withControl(async control => {
+        const decision: { status: Awaited<ReturnType<typeof assistantWorkAvailability>> } = { status: 'inactive' };
+        await runtime.commit(async tx => {
+          const state = await tx.doc(AssistantPeers), work = state.work[task.input.id];
+          if (!work || !work.inputs?.[task.input.requestId] || work.result) return;
+          decision.status = await assistantWorkAvailability(tx, control, work, runtime.now());
+        }, context);
+        if (decision.status !== 'active') return { inactive: decision.status === 'inactive' };
         const peer = await runtime.conversation(message.target, context);
         if (!peer) throw new AssistantPeerError(409, 'The original assistant follow-up conversation is missing.');
         // Pi can merge steer + followUp at a final boundary; use independent native turns for work-bound inputs.
-        return { inactive, submission: await peer.submit({ type: 'input', content: message.content, requestId: message.requestId, whenBusy: 'followUp',
+        return { inactive: false, submission: await peer.submit({ type: 'input', content: message.content, requestId: message.requestId, whenBusy: 'followUp',
           entry: { kind: 'local.assistant.input', data: { workId: task.input.id } } }, context) };
       });
       if ('submission' in deliver && deliver.submission) await deliver.submission.wait(context);
@@ -131,3 +157,5 @@ async function ownerInput(harness: Harness, request: AssistantInputRequest, kind
 }
 export const answerAssistantWork = (harness: Harness, request: AssistantInputRequest, withControl: AssistantPeerControlRunner, context: Context) => ownerInput(harness, request, 'answer', withControl, context);
 export const guideAssistantWork = (harness: Harness, request: AssistantInputRequest, withControl: AssistantPeerControlRunner, context: Context) => ownerInput(harness, request, 'guidance', withControl, context);
+export const answerAssistantBrowserWork = (harness: Harness, request: AssistantInputRequest, action: 'continue' | 'decline', withControl: AssistantPeerControlRunner, context: Context) =>
+  ownerInput(harness, request, action === 'continue' ? 'browser-continue' : 'browser-decline', withControl, context);

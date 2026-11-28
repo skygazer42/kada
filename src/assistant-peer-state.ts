@@ -15,7 +15,7 @@ export type AssistantWorkResult = { status: 'done'; submission: SubmissionId; an
 export type AssistantWorkQuestion = { id: string; text: string; options?: string[]; detail?: string; createdAt: number;
   browserSignIn?: 'login' | 'verification'; browserDriver?: string;
   submissionId: SubmissionId; submissionRequestId: string; noticeRequestId: string; noticeTaskId: TaskId; answer?: { requestId: string; text: string } };
-export type AssistantWorkInput = { requestId: string; kind: 'answer' | 'guidance'; text: string; questionId?: string; taskId: TaskId };
+export type AssistantWorkInput = { requestId: string; kind: 'answer' | 'guidance' | 'browser-continue' | 'browser-decline'; text: string; questionId?: string; taskId: TaskId };
 export type AssistantRetirement = 'revised' | 'paused' | 'cancelled' | 'budget_limited' | 'source_waiting' | 'source_finished';
 export type AssistantWork = {
   id: string; fingerprint: string; root: ConversationId; source: ConversationId; target: ConversationId; taskId: TaskId;

@@ -28,6 +28,14 @@
 
 `/title 标题` 修改当前会话的显示名称。结清工作后用 `/archive` 归档，`/tasks archived` 查看列表，`/attach 任务ID` 阅读历史，`/unarchive` 恢复显示和继续输入。来源、原对话、交付和已耗额度随原任务保存。[会话管理契约](superpowers/plans/2026-11-26-local-threads.md)
 
+## 协作成员的本机浏览器
+
+为新任务选择的同事可在角色工具范围内使用它的固定浏览器。仅有默认配置名不授予电脑权限；旧任务不因升级获得新工具。不同配置各自运行，共用一个配置的相依流程使用独占租约。
+
+成员提出登录或人工验证时，用 `/assistant-work` 查看原工作。在当前聊天终端使用 `/sign-in-assistant 工作ID 问题ID` 接管，在本地浏览器完成步骤后用 `/signed-in-assistant 工作ID 问题ID` 回交，或用 `/decline-sign-in-assistant 工作ID 问题ID` 拒绝。密码和验证码只在浏览器输入，普通 `/reply-assistant` 和指导不能代答。
+
+暂停、停止或预算耗尽不会自动取回用户控制的浏览器；已经结束的原工作不能继续接回。需要手动归还控制时，可用原 `computer return --browser-profile 配置名`。驱动断开或配置改变时先恢复原浏览器连接，不能换成其他 profile 继续旧请求。本项的成员回交已有合成驱动和进程恢复回归，群组接管、真实本地网页和整项最终验收仍待完成。[完整方案与状态](superpowers/specs/2026-11-28-member-browser-execution-design.md)
+
 ## 本机语音
 
 本机 daemon 设置 `SILICONFLOW_API_KEY` 后，可转写原会话工作区内的 WAV。终端先显示转写结果，再用独立命令把已保存文本发给原会话。朗读从同一会话已保存的助手答复生成 WAV，可在本机打开原文件。

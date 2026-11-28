@@ -1,0 +1,62 @@
+{
+  "date": "2026-11-28",
+  "status": "partial implementation; group handoff and real-browser acceptance remain incomplete",
+  "referenceCommit": "OpenMausBot 3aec210054cd",
+  "baseline": "28c11699a314e98b64e1b5903f652a39535132a2",
+  "foundationCommit": "edc9bfaaad1673ac8dafea0cdcf987174d80e856",
+  "memberExecutionCommit": "90862e9bccd697a12bbc6061d0874ac18bf3077f",
+  "modelKind": "scripted native Pi provider",
+  "driverKind": "synthetic local MCP fixture through actual ComputerBridge",
+  "piVersion": "1.4.0",
+  "memberCases": [
+    "Identical tool names route to distinct profile executors before and after SQLite reopen",
+    "Only new authorized members receive fixed browser identity; old metadata and room title edits gain no grant",
+    "Pre-confirmation calls and ordinary workers cannot dispatch member browser tools",
+    "Two members sharing a profile cannot borrow each other's workflow lease",
+    "Old native tool identity cannot authorize against the next standing work",
+    "Member sign-in stays on its original work while independent work completes",
+    "Ordinary answer/guidance and nested model-only sign-in cannot manufacture a protected answer"
+  ],
+  "ownerCases": [
+    "Authenticated API and existing chat terminal display and operate original work/question controls",
+    "Unauthenticated requests, unexpected text fields, invalid actions and old-daemon commands are rejected",
+    "Takeover, continue and decline preserve original task, target, work, question and original budget",
+    "Repeated decisions replay the original input; conflicting decisions fail",
+    "Role edits and daemon reopening do not replace the original browser",
+    "Stopping, pausing or exhausting budget preserves user browser control and rejects late continuation",
+    "Unavailable or replaced driver is refused until the original identity returns"
+  ],
+  "sigkillCases": [
+    "question-saved: original private question recovers before its tool receipt",
+    "hold-saved: persisted control identity restores user takeover before task recovery",
+    "answer-saved: accepted original continue replays once after restart",
+    "answer-saved-offline: original input waits without a provider admission while the driver is unavailable, then resumes once"
+  ],
+  "sigkillAssertions": {
+    "sameTaskWorkQuestionTargetAndDeadline": true,
+    "nativeProtectedInputsPerCase": 1,
+    "firstProtectedProviderAdmissionsPerCase": 1,
+    "fileEffectsPerCase": 1,
+    "sourceReportsPerCase": 1,
+    "originalAlphaBrowserKeptAfterFutureDefaultChangesToBeta": true
+  },
+  "verificationGroups": [
+    { "description": "member/profile/lifecycle combination before owner integration", "tests": 43, "passed": 43, "failed": 0 },
+    { "description": "original collaboration SIGKILL, computer and thinking regressions", "tests": 38, "passed": 38, "failed": 0 },
+    { "description": "owner/member/entry/recovery/original sign-in integration", "tests": 59, "passed": 59, "failed": 0 },
+    { "description": "final expanded owner and SIGKILL suite including offline continuation", "tests": 11, "passed": 11, "failed": 0 }
+  ],
+  "verificationGroupsOverlap": true,
+  "typecheck": "passed",
+  "build": "passed",
+  "notes": "tree, format and archive checks passed",
+  "credentialPreflight": "Original scanner passed immutable foundation and member-execution commits; owner integration is scanned separately.",
+  "limitations": [
+    "No real account or credential was used; browser login steps are synthetic.",
+    "No real agent-browser or native-device acceptance for this new member feature yet.",
+    "Group turn/stage execution and protected handoff remain unimplemented.",
+    "No final full check or independent whole-feature review is claimed.",
+    "The earlier 800-test full pass belongs to the preceding thinking feature and does not verify this feature.",
+    "Real model quality, latency and cost have not been measured."
+  ]
+}
