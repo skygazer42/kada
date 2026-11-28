@@ -31,7 +31,7 @@ import { ModelProposalError, ProviderSettings, type ModelProposalDecision } from
 import { McpProposalError, McpTools, type McpConnectionProposalInput, type McpPin, type McpProposalDecision, type ProjectMcpTool } from "./mcp-tools.js";
 import { gmailAttachmentTool, gmailMutations, ProjectGmail, projectGmailExtension, projectGmailFiles, projectGmailWrites, type GmailMutation, type RoutineGmailMatch } from './project-gmail.js';
 import { calendarFreeBusyTool, calendarMutations, ProjectCalendars, projectCalendarExtension, projectCalendarWrites, type CalendarMutation } from './project-calendars.js';
-import { LocalRoutines, type LocalRoutineOptions } from "./routines.js";
+import { LocalRoutines, type LocalRoutineOptions, type RoutineOccurrence, type RoutineRoomRun, type RoutineRoomTarget } from "./routines.js";
 import type { RoutineHttpNetwork } from './routine-http.js';
 import { WorkItems, type WorkItemLink } from "./work-items.js";
 import { NotificationStore, taskNotifications } from "./notifications.js";
@@ -63,6 +63,7 @@ import { AssistantPeers, AssistantPeerError, assistantWorkView, outstandingAssis
 import { assistantPeersExtension, restoreAssistantStopBoundaries, settleAssistantStops, stopAssistantWork } from './assistant-peers.js';
 import { answerAssistantWork, answerAssistantBrowserWork, assistantWorkAvailability, guideAssistantWork, type AssistantInputRequest, type AssistantPeerControlRunner } from './assistant-peer-inputs.js';
 import { RoomError, advanceRoomQueue, answerRoomBrowser, createRoomBrowsers, interruptRoomQueue, originalRoomBrowserRequest, pendingRoomTurn, readRoomAttachment,
+  readRoomTurn, roomTurnBudgetExceeded, settleRoomRoutineBudgets,
   roomBrowserQuestions, roomMessageInput, roomTranscript, sendRoomMessage, type RoomBrowserRequest, type RoomBrowserScope } from './assistant-rooms.js';
 import { VoiceNoteError, VoiceNotes, readVoiceClip, saveVoiceReply, siliconFlowVoiceSynthesizer, siliconFlowVoiceTranscriber,
   transcriptionText, validateVoiceClip, verifyVoiceReply, voiceNoteKey, type VoiceSynthesizer, type VoiceTranscriber } from './voice-notes.js';
@@ -312,7 +313,8 @@ export class LocalRuntime {
     }, this.assistants);
     this.inbox = new NotificationStore(config.dataDir);
     this.routines = new LocalRoutines({...options.routineClock,dataDir:config.dataDir,mcp:this.mcp,gmail:this.gmail,calendar:this.calendars,assistants:this.assistants,http:options.routineHttp,lastUserActivity:workspace => this.lastUserActivity(workspace),
-      validateReportTo: (workspace, id) => this.requireRoutineReportTarget(workspace, id), taskOverview:async id => {
+      validateReportTo: (workspace, id) => this.requireRoutineReportTarget(workspace, id),
+      validateRoom: (workspace, room) => this.requireRoutineRoom(workspace, room), roomOverview: room => this.routineRoomOverview(room), taskOverview:async id => {
       try { return await this.taskOverview(id); }
       catch (error) {
         const cause = error as NodeJS.ErrnoException;
@@ -320,13 +322,14 @@ export class LocalRuntime {
       }
     },httpApplied:async pending => {
       if (pending.action === 'notify') return this.inbox.notified(pending.id);
+      if (pending.room) return (await this.routineRoomOverview(pending.room)) !== undefined;
       return this.changes.run(async () => {
         try {
-          const task = await this.metadata(pending.taskId);
+          const task = await this.metadata(pending.taskId!);
           return task.routineOccurrenceId === pending.id && (task.control === 'active' || task.control === 'paused');
         } catch (error) {
           const cause = error as NodeJS.ErrnoException;
-          if (cause.code !== 'ENOENT' || cause.path !== this.metaFile(pending.taskId)) throw error;
+          if (cause.code !== 'ENOENT' || cause.path !== this.metaFile(pending.taskId!)) throw error;
           return false;
         }
       });
@@ -334,6 +337,7 @@ export class LocalRuntime {
       signal.throwIfAborted();
       const requireRoutineAdmission = async () => {
         if (occurrence.reportTo) await this.requireRoutineReportTarget(occurrence.workspace!, occurrence.reportTo);
+        if (occurrence.originChat) await this.requireRoutineReportTarget(occurrence.workspace!, occurrence.originChat);
         if (occurrence.calendarSource) {
           const binding = await this.calendars.watchCalendar(occurrence.workspace!);
           if (binding.fingerprint !== occurrence.calendarSource.fingerprint) throw new Error('The authorized project calendar changed.');
@@ -341,6 +345,8 @@ export class LocalRuntime {
         await this.routines.requireAdmission(occurrence);
       };
       if (occurrence.action === 'notify') { await this.inbox.notify(occurrence,requireRoutineAdmission); return {status:'notified'}; }
+      if (occurrence.action === 'room') return this.executeRoomRoutine(occurrence, requireRoutineAdmission);
+      if (!occurrence.taskId) throw new Error('The original routine task identity is missing.');
       const task = await this.create(occurrence.objective,occurrence.workspace,occurrence.acceptance,{id:occurrence.taskId,budget:occurrence.budget,routineOccurrenceId:occurrence.id,notifyOnChange:occurrence.notifyOnChange,signal,
         requireRoutineAdmission,
         ...(occurrence.assistant ? { assistant: occurrence.assistant } : {}),
@@ -986,6 +992,58 @@ export class LocalRuntime {
     }
   }
 
+  private async requireRoutineRoom(workspace: string, room: RoutineRoomTarget) {
+    const meta = await this.metadata(room.id);
+    if (!isRoom(meta) || meta.remotePolicy || meta.workspace !== workspace || meta.control !== 'active' ||
+      room.revision !== (meta.roomRevision ?? 1) || !meta.room.some(member => member.id === room.memberId)) {
+      throw new RoomError(409, 'The original room, revision or member is no longer executable.');
+    }
+    for (const path of new Set([workspace, ...meta.room.flatMap(member => member.workspace ?? [])])) {
+      if ((await Workspace.open(path, { create: false })).root !== path) throw new RoomError(409, 'The original room workspace changed.');
+    }
+    for (const member of meta.room) if (member.browser) {
+      const computer = this.computerFor(member.browser.profile);
+      if (computer?.browserKey?.() !== member.browser.driver || computer.browserSession?.() !== member.browser.session) {
+        throw new RoomError(409, 'Reconnect the original room member browser before scheduling work.');
+      }
+    }
+  }
+
+  private async routineRoomOverview(run: RoutineRoomRun) {
+    return this.changes.run(async () => {
+      let meta: TaskMeta;
+      try { meta = await this.metadata(run.id); }
+      catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return; throw error; }
+      if (!isRoom(meta)) throw new RoomError(409, 'The original routine room changed.');
+      const active = await this.open(meta, false), turn = await readRoomTurn(active.harness, run.turnId, ctx);
+      if (!turn) return;
+      if (turn.memberId !== run.memberId) throw new RoomError(409, 'The original routine member changed.');
+      const status = turn.status === 'queued' ? 'pending' as const : turn.status === 'interrupted' ? 'cancelled' as const
+        : turn.status === 'unanswered' ? 'failed' as const : turn.status;
+      return { status, roomStatus: turn.status, ...(turn.createdAt ? { createdAt: turn.createdAt } : {}),
+        ...(turn.summary ? { summary: turn.summary } : {}), ...(turn.modelRefusal ? { modelRefusal: turn.modelRefusal } : {}) };
+    });
+  }
+
+  private async executeRoomRoutine(occurrence: RoutineOccurrence, requireAdmission: () => Promise<void>) {
+    return this.changes.run(async () => {
+      const run = occurrence.room!, meta = await this.metadata(run.id);
+      if (!isRoom(meta)) throw new RoomError(404, 'The original routine room is missing.');
+      const active = await this.open(meta, false), original = await readRoomTurn(active.harness, run.turnId, ctx);
+      if (original && original.occurrenceId !== occurrence.id) throw new RoomError(409, 'This room turn belongs to another occurrence.');
+      if (!original) {
+        await this.requireRoutineRoom(occurrence.workspace!, run);
+        const blocked = await this.budgetReason(active);
+        await sendRoomMessage(active.root, { id: run.id, workspace: active.workspace, ...this.roomExecution(meta) },
+          roomMessageInput({ memberId: run.memberId, message: occurrence.objective, requestId: run.turnId, roomRevision: run.revision }), blocked, ctx, true,
+          { occurrenceId: occurrence.id, budget: occurrence.budget!, requireAdmission });
+      }
+      if (meta.control === 'active') { active.enabled = true; active.harness.resume(); }
+      const turn = original ?? await readRoomTurn(active.harness, run.turnId, ctx);
+      return { status: 'started' as const, room: { ...run }, ...(turn?.createdAt ? { startedAt: turn.createdAt } : {}) };
+    });
+  }
+
   private async assertThreadInput(source: TaskMeta | undefined, sourceInput: SubmissionId | undefined) {
     const active = source ? this.active.get(source.id) : undefined;
     if (!source?.threadTools || source.remotePolicy || source.control !== 'active' || source.thread?.archivedAt || !active || sourceInput === undefined || await this.goalState(active)) {
@@ -1450,7 +1508,8 @@ export class LocalRuntime {
       } });
       const chatExtensions = [conversation, ...posts, ...(!remote && meta.chatReminders ? [reminderExtension(this.routines, meta.workspace, meta.id, this.options.routineClock?.now, meta.chatReminders === 'managed')] : []), ...(memory ? [memory] : []),
         ...(!remote && meta.chatRoutines ? [chatRoutinesExtension(this.routines, meta.workspace, meta.id,
-          input => this.assertThreadInput(this.active.get(meta.id)!.meta, input), this.options.routineClock?.now)] : []),
+          input => this.assertThreadInput(this.active.get(meta.id)!.meta, input), this.options.routineClock?.now,
+          async () => (await this.listRooms()).filter(room => room.workspace === meta.workspace))] : []),
         ...(credentialManagement ? [credentialManagement] : []),
         ...(questions ? [questions] : []),
         ...(!remote && meta.chatWorkItems ? [chatWorkItemsExtension(this.workItems, meta.workspace, meta.chatWorkItems.project, meta.id)] : []),
@@ -1562,7 +1621,7 @@ export class LocalRuntime {
           } });
         extensions.push(peers); coordinatorOnly.push(peers);
       }
-      const roomBrowsers = meta.room ? createRoomBrowsers({ taskId: meta.id,
+      const roomBrowsers = meta.room ? createRoomBrowsers({ taskId: meta.id, harness: () => this.active.get(meta.id)!.harness,
         enabled: () => this.roomBrowserEnabled(meta.id),
         select: pin => {
           const computer = this.computerFor(pin.profile);
@@ -2045,7 +2104,9 @@ export class LocalRuntime {
     if (active.meta.control !== "active") return;
     if (isRoom(active.meta)) {
       const turn = await pendingRoomTurn(active.harness, ctx);
-      if (turn && Date.now() < turn.deadlineAt && !await this.budgetReason(active)) return;
+      const limited = turn ? await roomTurnBudgetExceeded(active.harness, ctx) : undefined;
+      await settleRoomRoutineBudgets(active.harness, id => this.routines.settleBudget(id), ctx);
+      if (turn && Date.now() < turn.deadlineAt && !limited && !await this.budgetReason(active)) return;
       if (turn) await this.abortAll(active);
       active.enabled = await advanceRoomQueue(active.root, this.roomExecution(active.meta), ctx);
       if (active.enabled) active.harness.resume();

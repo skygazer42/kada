@@ -24,17 +24,21 @@ export type RoutineBudget = {
   maxDurationMs: number;
   maxTotalTokens?: number;
 };
+export type RoutineRoomTarget = { id: string; revision: number; memberId: string };
+export type RoutineRoomRun = RoutineRoomTarget & { turnId: string };
 type EventIdentity = { source: string; type: string; eventId: string; issue?: GithubIssue; pullRequest?: GithubPullRequest };
 type EventData = Record<string, string | number | boolean | null>;
 type RoutineEvent = { source: string; type: string; equals: EventData };
 
 export type RoutineInput = {
   id?: string;
-  action: "notify" | "task";
+  action: "notify" | "task" | "room";
   objective: string;
   workspace?: string;
   assistant?: AssistantRef;
   reportTo?: string;
+  room?: RoutineRoomTarget;
+  originChat?: string;
   acceptance?: AcceptanceCheck[];
   schedule: RoutineSchedule;
   missedPolicy?: "run_once" | "skip";
@@ -54,14 +58,15 @@ type RoutineDefinition = Omit<RoutineInput, "id" | "acceptance" | "missedPolicy"
   budgetPolicy: NonNullable<RoutineInput["budgetPolicy"]>;
   notifyOnChange: boolean;
 };
-type HttpPending = { id: string; taskId: string; action: RoutineInput['action']; scheduledAt: string; sha256: string };
+type HttpPending = { id: string; taskId?: string; room?: RoutineRoomRun; action: RoutineInput['action']; scheduledAt: string; sha256: string };
 
-export type RoutineOccurrence = Omit<RoutineDefinition, "schedule" | "missedPolicy" | "overlapPolicy" | "event"> & {
+export type RoutineOccurrence = Omit<RoutineDefinition, "schedule" | "missedPolicy" | "overlapPolicy" | "event" | "room"> & {
   id: string;
   routineId: string;
   revision: number;
   scheduledAt: string;
-  taskId: string;
+  taskId?: string;
+  room?: RoutineRoomRun;
   trigger?: "manual" | "event";
   event?: EventIdentity;
   timing?: RoutineTiming;
@@ -74,6 +79,7 @@ export type RoutineOccurrence = Omit<RoutineDefinition, "schedule" | "missedPoli
 
 export type RoutineExecution =
   | { status?: "started"; taskId: string; startedAt?: number }
+  | { status: 'started'; room: RoutineRoomRun; startedAt?: number }
   | { status: "notified" | "budget_exhausted" };
 
 type PrecheckResult =
@@ -84,11 +90,13 @@ type AccountCooldown = { failures: number; until: number; code: AccountRefusal }
 
 type TaskOverview = Omit<Awaited<ReturnType<LocalRuntime["taskOverview"]>>, "createdAt"> & { createdAt?: number };
 type TaskState = TaskOverview["status"];
-type StartedOccurrence = { occurrenceId: string; taskId: string };
+type StartedOccurrence = { occurrenceId: string; taskId?: string; room?: RoutineRoomRun };
+type RoutineRoomOverview = { status: TaskState; roomStatus: string; createdAt?: number; summary?: string; modelRefusal?: TaskOverview['modelRefusal'] };
 
 type Receipt = Pick<RoutineOccurrence, "id" | "scheduledAt" | "trigger" | "event"> & {
   status: "claimed" | "notified" | "started" | "budget_exhausted" | "skipped" | "failed" | "interrupted";
   taskId?: string;
+  room?: RoutineRoomRun;
   detail?: string;
   timing?: RoutineTiming;
   precheck?: PrecheckResult;
@@ -119,6 +127,8 @@ export type RoutineHistoryRecord = RoutineOccurrenceRecord & {
   taskReason?: string;
   taskQuestion?: string;
   taskSummary?: string;
+  roomStatus?: string;
+  roomSummary?: string;
 };
 const occurrenceEntryKind='local.routine.occurrence';
 type RoutineUpdate = { expectedRevision: number; requestId: string };
@@ -174,7 +184,7 @@ async function interruptManual(tx: Tx, conversationId: ConversationId, rule: Sto
   await recordOccurrence(tx, conversationId, rule, {
     id: manual.accepted.id, scheduledAt: manual.accepted.scheduledAt, trigger: manual.accepted.trigger, status: "interrupted",
     ...(manual.accepted.event ? { event: manual.accepted.event } : {}),
-    ...(admissionPossible && manual.accepted.taskId ? { taskId: manual.accepted.taskId } : {}),
+    ...(admissionPossible ? executionRef(manual.accepted) : {}),
     ...(precheck ? { precheck } : {}),
     ...(claim?.gmail ? { gmail: { messageIds: claim.gmail.messageIds } } : {}),
     ...(claim?.calendar ? { calendar: claim.calendar } : {}),
@@ -192,7 +202,7 @@ async function interruptWatchClaim(tx: Tx, conversationId: ConversationId, rule:
     ...(claim.gmail ? { gmail: { messageIds: claim.gmail.messageIds } } : {}),
     ...(claim.calendar ? { calendar: claim.calendar } : {}),
     ...(claim.precheckResult ? { precheck: claim.precheckResult } : {}),
-    ...(claim.action === 'task' ? { taskId: claim.taskId } : {}),
+    ...(claim.action !== 'notify' ? executionRef(claim) : {}),
     ...(claim.timing ? { timing: claim.timing } : {}),
     detail: claim.gmail ? 'The Gmail matches were saved before the rule was interrupted during delivery.'
       : claim.calendar ? 'The calendar events were saved before the rule was interrupted during delivery.'
@@ -260,11 +270,13 @@ export interface LocalRoutineOptions {
   dataDir: string;
   execute(occurrence: RoutineOccurrence, signal: AbortSignal): Promise<RoutineExecution>;
   taskOverview?(taskId: string): Promise<TaskOverview | undefined>;
+  roomOverview?(run: RoutineRoomRun): Promise<RoutineRoomOverview | undefined>;
   mcp?: Pick<McpTools, "validatePrecheck" | "samplePrecheck">;
   gmail?: Pick<ProjectGmail, "watchMailbox" | "watchMessageIds">;
   calendar?: Pick<ProjectCalendars, "watchCalendar" | "upcomingReminders">;
   assistants?: Pick<Assistants, 'select'>;
   validateReportTo?(workspace: string, taskId: string): Promise<void>;
+  validateRoom?(workspace: string, room: RoutineRoomTarget): Promise<void>;
   http?: RoutineHttpNetwork;
   httpApplied?(pending: HttpPending): Promise<boolean>;
   lastUserActivity?(workspace: string): Promise<number | undefined>;
@@ -345,8 +357,8 @@ function eventRule(value: RoutineEvent): RoutineEvent {
 }
 
 function definition(input: RoutineInput): RoutineDefinition {
-  if (!input || (input.action !== "task" && input.action !== "notify")) {
-    throw new RoutineError(400, "A routine action must be task or notify.");
+  if (!input || !['task', 'notify', 'room'].includes(input.action)) {
+    throw new RoutineError(400, "A routine action must be task, room or notify.");
   }
   if (typeof input.objective !== "string" || !input.objective.trim()) {
     throw new RoutineError(400, "A routine objective is required.");
@@ -360,6 +372,14 @@ function definition(input: RoutineInput): RoutineDefinition {
     !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(input.reportTo))) {
     throw new RoutineError(400, 'A report target must be an original local chat UUID for a project task.');
   }
+  const room = input.room;
+  if (room !== undefined && (input.action !== 'room' || !room || Object.keys(room).some(key => !['id', 'revision', 'memberId'].includes(key)) ||
+    typeof room.id !== 'string' || !/^[a-f0-9-]{36}$/.test(room.id) || typeof room.memberId !== 'string' || !room.memberId ||
+    !Number.isSafeInteger(room.revision) || room.revision < 1)) throw new RoutineError(400, 'Provide an existing room, revision and member ID.');
+  if (input.action === 'room' && (!room || !input.workspace || !input.budget || input.objective.trim().length > 8000 ||
+    input.acceptance?.length || input.notifyOnChange)) throw new RoutineError(400, 'A room routine requires a project, target, per-run budget and message up to 8000 characters, without task acceptance or change notifications.');
+  if (input.originChat !== undefined && (input.action !== 'room' || typeof input.originChat !== 'string' ||
+    !/^[a-f0-9-]{36}$/.test(input.originChat))) throw new RoutineError(400, 'Provide an original local chat for this room routine.');
   let schedule: RoutineSchedule;
   let acceptance: AcceptanceCheck[];
   try {
@@ -383,15 +403,15 @@ function definition(input: RoutineInput): RoutineDefinition {
   }
   const activity = input.activity;
   if (activity !== undefined && (!activity || typeof activity !== "object" || Array.isArray(activity) ||
-    input.action !== "task" || !input.workspace || input.event !== undefined || ["once", "event"].includes(schedule.kind) ||
+    input.action === "notify" || !input.workspace || input.event !== undefined || ["once", "event"].includes(schedule.kind) ||
     Object.keys(activity).some(key => !["withinMinutes", "minIntervalMinutes"].includes(key)) ||
     ![activity.withinMinutes, activity.minIntervalMinutes].every(value => Number.isSafeInteger(value) && value >= 1 && value <= 43_200))) {
     throw new RoutineError(400, "An activity gate requires a recurring project task and minute limits from 1 to 43,200.");
   }
-  if (input.accountBackoff !== undefined && (input.accountBackoff !== true || input.action !== 'task' || !input.workspace ||
+  if (input.accountBackoff !== undefined && (input.accountBackoff !== true || input.action === 'notify' || !input.workspace ||
     input.event !== undefined || ['once', 'event'].includes(schedule.kind))) throw new RoutineError(400, 'Account backoff requires a recurring project task and the value true.');
   let overlapPolicy = input.overlapPolicy ?? (activity || input.accountBackoff ? "skip" : undefined);
-  if (overlapPolicy !== undefined && (overlapPolicy !== "skip" || input.action !== "task" || schedule.kind === "once")) {
+  if (overlapPolicy !== undefined && (overlapPolicy !== "skip" || input.action === "notify" || schedule.kind === "once")) {
     throw new RoutineError(400, "The skip overlap policy requires a recurring task.");
   }
   if (input.notifyOnChange !== undefined && typeof input.notifyOnChange !== "boolean") {
@@ -405,7 +425,7 @@ function definition(input: RoutineInput): RoutineDefinition {
       if (schedule.kind === 'once' || schedule.kind === 'event' || input.event !== undefined) throw new RoutineError(400, 'An HTTP precheck requires a recurring project rule.');
       try { precheck = { http: normalizeRoutineHttp(precheck.http) }; }
       catch (error) { throw new RoutineError(400, (error as Error).message); }
-      if (input.action === 'task') overlapPolicy ??= 'skip';
+      if (input.action !== 'notify') overlapPolicy ??= 'skip';
     } else if ("gmail" in precheck) {
       const value = precheck.gmail;
       if (schedule.kind === 'once' || schedule.kind === 'event' || input.event !== undefined ||
@@ -421,7 +441,7 @@ function definition(input: RoutineInput): RoutineDefinition {
         throw new RoutineError(400, 'A calendar precheck requires a recurring project notification and a lead time of 1 to 1440 minutes.');
       }
       precheck = { calendar: { withinMinutes: value.withinMinutes } };
-    } else if (input.action !== 'task') throw new RoutineError(400, 'Command and MCP prechecks require a task.');
+    } else if (input.action === 'notify') throw new RoutineError(400, 'Command and MCP prechecks require a task or room.');
     else if ("mcp" in precheck) precheck = { mcp: normalizeMcpPrecheck(precheck.mcp) };
     else if ("command" in precheck && Array.isArray(precheck.command) && precheck.command.length <= 64 &&
       typeof precheck.command[0] === "string" && precheck.command[0].trim() &&
@@ -431,7 +451,7 @@ function definition(input: RoutineInput): RoutineDefinition {
   }
   const budget = input.budget;
   if (budget !== undefined && (
-    !budget || input.action !== "task" ||
+    !budget || input.action === "notify" ||
     !Number.isFinite(budget.maxEstimatedCostUsd) || budget.maxEstimatedCostUsd <= 0 ||
     !Number.isSafeInteger(budget.maxDurationMs) || budget.maxDurationMs <= 0 ||
     (budget.maxTotalTokens !== undefined && (!Number.isSafeInteger(budget.maxTotalTokens) || budget.maxTotalTokens <= 0))
@@ -444,6 +464,8 @@ function definition(input: RoutineInput): RoutineDefinition {
     ...(input.workspace ? { workspace: precheck ? resolve(input.workspace.trim()) : input.workspace.trim() } : {}),
     ...(assistant ? { assistant } : {}),
     ...(input.reportTo ? { reportTo: input.reportTo } : {}),
+    ...(room ? { room: { id: room.id, revision: room.revision, memberId: room.memberId } } : {}),
+    ...(input.originChat ? { originChat: input.originChat } : {}),
     acceptance,
     schedule,
     missedPolicy,
@@ -482,17 +504,19 @@ function taskIdFor(id:string) {
 function occurrenceFor(rule: StoredRoutine, at: number, requestKey?: string): RoutineOccurrence {
   const scheduledAt = new Date(at).toISOString();
   const id = [rule.id, rule.revision, requestKey ?? scheduledAt].join("/");
-  const taskId=taskIdFor(id);
+  const target = rule.action === 'room' ? { room: { ...rule.room!, turnId: 'routine-' + createHash('sha256').update(id).digest('hex') } }
+    : { taskId: taskIdFor(id) };
   const { action, objective, workspace, acceptance, budget, budgetPolicy, notifyOnChange, precheck, activity } = rule;
   const timing = requestKey ? undefined : routineTiming(rule.schedule, at);
   return {
-    id, routineId: rule.id, revision: rule.revision, scheduledAt, taskId, action, objective, acceptance, budgetPolicy,
+    id, routineId: rule.id, revision: rule.revision, scheduledAt, ...target, action, objective, acceptance, budgetPolicy,
     notifyOnChange: notifyOnChange ?? false,
     ...(requestKey ? { trigger: "manual" as const } : {}),
     ...(timing?.adjustment ? {timing} : {}),
     ...(workspace ? { workspace } : {}),
     ...(rule.assistant ? { assistant: { ...rule.assistant } } : {}),
     ...(rule.reportTo ? { reportTo: rule.reportTo } : {}),
+    ...(rule.originChat ? { originChat: rule.originChat } : {}),
     ...(budget ? { budget } : {}),
     ...(precheck ? { precheck } : {}),
     ...(activity ? { activity } : {}),
@@ -507,11 +531,15 @@ function endSchedule(rule: StoredRoutine, status: "paused" | "completed" | "canc
   return { ...record, status };
 }
 
+function executionRef(value: { taskId?: string; room?: RoutineRoomRun }) {
+  return value.room ? { room: { ...value.room } } : value.taskId ? { taskId: value.taskId } : {};
+}
+
 function recordStarted(rule: StoredRoutine, receipt: Receipt): StoredRoutine {
   const saved = { ...rule };
   if (receipt.status === "started" && receipt.startedAt !== undefined) saved.lastStartedAt = Math.max(saved.lastStartedAt ?? 0, receipt.startedAt);
-  if (rule.overlapPolicy === "skip" && receipt.status === "started" && receipt.taskId) {
-    saved.lastStarted = { occurrenceId: receipt.id, taskId: receipt.taskId };
+  if (rule.overlapPolicy === "skip" && receipt.status === "started" && (receipt.taskId || receipt.room)) {
+    saved.lastStarted = { occurrenceId: receipt.id, ...executionRef(receipt) };
   }
   if ((receipt.status === "started" || receipt.status === 'notified' && rule.precheck && 'http' in rule.precheck) && receipt.precheck?.status === "changed" &&
     (!rule.lastPrecheckScheduledAt || rule.lastPrecheckScheduledAt <= receipt.scheduledAt)) {
@@ -655,8 +683,8 @@ function makeTimer(options: LocalRoutineOptions, openedAt: number) {
         let precheck: PrecheckResult | undefined;
         let activity: ActivityResult | undefined;
         let newClaim = false;
-        let previousTaskId: string | undefined;
-        let checked: { taskId: string; status?: TaskState; createdAt?: number; modelRefusal?: { code: AccountRefusal; at: number; submissionId: number }; failed?: true } | undefined;
+        let previousRun: StartedOccurrence | undefined;
+        let checked: { occurrenceId: string; status?: TaskState; createdAt?: number; modelRefusal?: { code: AccountRefusal; at: number; submissionId: number }; failed?: true } | undefined;
         let activityWorkspace: string | undefined;
         let activitySample: { workspace: string; lastUserAt?: number; failed?: true } | undefined;
         const claimDue = () => runtime.commit(async (tx) => {
@@ -680,10 +708,10 @@ function makeTimer(options: LocalRoutineOptions, openedAt: number) {
           if (!skipMissed && rule.overlapPolicy === "skip") {
             const otherClaim = manual ? rule.claim : rule.manual?.claim;
             if (otherClaim) {
-              blockedBy = { occurrenceId: otherClaim.id, taskId: otherClaim.taskId, status: "pending" };
-            } else if (options.taskOverview && rule.lastStarted) {
-              if (checked?.taskId !== rule.lastStarted.taskId) {
-                previousTaskId = rule.lastStarted.taskId;
+              blockedBy = { occurrenceId: otherClaim.id, ...executionRef(otherClaim), status: "pending" };
+            } else if ((options.taskOverview || options.roomOverview) && rule.lastStarted) {
+              if (checked?.occurrenceId !== rule.lastStarted.occurrenceId) {
+                previousRun = rule.lastStarted;
                 return;
               }
               if (checked.failed) {
@@ -701,7 +729,7 @@ function makeTimer(options: LocalRoutineOptions, openedAt: number) {
               if (rule.accountBackoff && rule.lastStarted.occurrenceId.startsWith(rule.id + '/' + rule.revision + '/')) {
                 if (checked.status === 'completed') delete rule.accountCooldown;
                 const refusal = checked.status === 'failed' ? checked.modelRefusal : undefined;
-                const resultKey = refusal ? checked.taskId + ':' + refusal.submissionId : undefined;
+                const resultKey = refusal ? (rule.lastStarted.taskId ?? checked.occurrenceId) + ':' + refusal.submissionId : undefined;
                 if (refusal && resultKey !== rule.lastAccountResult) {
                   const failures = (rule.accountCooldown?.failures ?? 0) + 1;
                   rule.accountCooldown = { failures, code: refusal.code,
@@ -747,22 +775,22 @@ function makeTimer(options: LocalRoutineOptions, openedAt: number) {
               return finish(rules, rule, receipt, now);
             }
           }
-          if (!manual) await recordOccurrence(tx,runtime.conversationId,rule,{id:due.id,scheduledAt:due.scheduledAt,status:'claimed',...(due.action==='task' ? {taskId:due.taskId} : {}),...(due.timing ? {timing:due.timing} : {}),...(activity ? {activity} : {})},now);
+          if (!manual) await recordOccurrence(tx,runtime.conversationId,rule,{id:due.id,scheduledAt:due.scheduledAt,status:'claimed',...(due.action!=='notify' ? executionRef(due) : {}),...(due.timing ? {timing:due.timing} : {}),...(activity ? {activity} : {})},now);
           rules[key] = storeClaim(rule, { ...due, ...(activity ? { activityResult: activity } : {}) });
           occurrence = due;
           newClaim = true;
         }, ctx);
         await claimDue();
         // Budget settlement can abort this timer before its queued task lookup runs.
-        while ((previousTaskId || activityWorkspace) && !runtime.signal.aborted) {
-          if (previousTaskId && options.taskOverview) {
-            const taskId = previousTaskId;
-            previousTaskId = undefined;
+        while ((previousRun || activityWorkspace) && !runtime.signal.aborted) {
+          if (previousRun) {
+            const prior = previousRun;
+            previousRun = undefined;
             try {
-              const overview = await awaitWithContext(options.taskOverview(taskId), ctx);
-              checked = { taskId, status: overview?.status, createdAt: overview?.createdAt, modelRefusal: overview?.modelRefusal };
+              const overview = await awaitWithContext<TaskOverview | RoutineRoomOverview | undefined>(prior.room ? options.roomOverview!(prior.room) : options.taskOverview!(prior.taskId!), ctx);
+              checked = { occurrenceId: prior.occurrenceId, status: overview?.status, createdAt: overview?.createdAt, modelRefusal: overview?.modelRefusal };
             }
-            catch { if (runtime.signal.aborted) return; checked = { taskId, failed: true }; }
+            catch { if (runtime.signal.aborted) return; checked = { occurrenceId: prior.occurrenceId, failed: true }; }
           } else if (activityWorkspace) {
             const workspace = activityWorkspace;
             activityWorkspace = undefined;
@@ -804,7 +832,7 @@ function makeTimer(options: LocalRoutineOptions, openedAt: number) {
               if (ids.length) {
                 due.gmail = { ...due.gmailMailbox!, messageIds: ids };
                 await recordOccurrence(tx, runtime.conversationId, rule, { id, scheduledAt, status:'claimed', precheck,
-                  ...(due.trigger ? { trigger: due.trigger } : {}), ...(due.action === 'task' ? { taskId: due.taskId } : {}),
+                  ...(due.trigger ? { trigger: due.trigger } : {}), ...(due.action !== 'notify' ? executionRef(due) : {}),
                   gmail: { messageIds: ids },
                 }, runtime.now());
               }
@@ -830,7 +858,7 @@ function makeTimer(options: LocalRoutineOptions, openedAt: number) {
           precheck = { status: "interrupted", detail: "The prior check may have run. Inspect actual state before retrying." };
         }
         const timing=occurrence.timing ? {timing:occurrence.timing} : {};
-        const evidence = { id, scheduledAt, ...timing, ...(due.trigger ? { trigger: due.trigger } : {}),
+        const evidence = { id, scheduledAt, ...timing, ...(due.room ? { room: due.room } : {}), ...(due.trigger ? { trigger: due.trigger } : {}),
           ...(due.event ? { event: due.event } : {}), ...(precheck ? { precheck } : {}), ...(activity ? { activity } : {}),
           ...(due.gmail ? { gmail: { messageIds: due.gmail.messageIds } } : {}), ...(due.calendar ? { calendar: due.calendar } : {}) };
         let receipt: Receipt;
@@ -839,8 +867,10 @@ function makeTimer(options: LocalRoutineOptions, openedAt: number) {
             receipt = { ...evidence, status: precheck.status === "failed" || precheck.status === "interrupted" ? "failed" : "skipped" };
           } else {
             const result = await awaitWithContext(options.execute(due, runtime.signal), ctx);
-            receipt = { ...evidence, status: result.status ?? "started", ...("taskId" in result ? { taskId: result.taskId } : {}) };
-            if (due.activity && receipt.status === "started") receipt.startedAt = "startedAt" in result ? result.startedAt ?? runtime.now() : runtime.now();
+            receipt = { ...evidence, status: result.status ?? "started", ...("taskId" in result ? { taskId: result.taskId } : 'room' in result ? { room: result.room } : {}) };
+            if (due.activity && receipt.status === "started" && (due.action !== 'room' || 'startedAt' in result && result.startedAt !== undefined)) {
+              receipt.startedAt = "startedAt" in result ? result.startedAt ?? runtime.now() : runtime.now();
+            }
           }
         } catch (error) {
           receipt = { ...evidence, status: "failed", detail: (error instanceof Error ? error.message : String(error)).slice(0, 2000) };
@@ -921,7 +951,7 @@ export class LocalRoutines {
     try {
       if ("gmail" in check) {
         if (!this.options.gmail) throw new Error("Gmail prechecks are unavailable.");
-        return { gmailMailbox: await this.options.gmail.watchMailbox(details.workspace!, details.action === 'task') };
+        return { gmailMailbox: await this.options.gmail.watchMailbox(details.workspace!, details.action !== 'notify') };
       }
       if ("calendar" in check) {
         if (!this.options.calendar) throw new Error("Calendar prechecks are unavailable.");
@@ -935,6 +965,14 @@ export class LocalRoutines {
   }
 
   private async validateTarget(details: RoutineDefinition) {
+    if (details.room) {
+      if (!this.options.validateRoom || !this.options.roomOverview) throw new RoutineError(400, 'Room routines are unavailable for this host.');
+      await this.options.validateRoom(details.workspace!, details.room);
+    }
+    if (details.originChat) {
+      if (!this.options.validateReportTo) throw new RoutineError(400, 'Chat routine origins are unavailable for this host.');
+      await this.options.validateReportTo(details.workspace!, details.originChat);
+    }
     if (details.reportTo) {
       if (!this.options.validateReportTo) throw new RoutineError(400, 'Chat report targets are unavailable for this routine host.');
       await this.options.validateReportTo(details.workspace!, details.reportTo);
@@ -1020,7 +1058,7 @@ export class LocalRoutines {
       });
       const receipt: Receipt = {
         id: manual.id, scheduledAt: manual.scheduledAt, status: "claimed", trigger: "manual",
-        ...(manual.action === "task" ? { taskId: manual.taskId } : {}),
+        ...(manual.action !== "notify" ? executionRef(manual) : {}),
       };
       rules[key] = { ...rule, manual: { timerId, accepted: receipt } };
       return recordOccurrence(tx, conversationId, rule, receipt, firstAt);
@@ -1067,7 +1105,7 @@ export class LocalRoutines {
       const occurrence = { ...occurrenceFor(rule, now, requestKey), trigger: "event" as const, event: identity };
       const receipt: Receipt = { id: occurrence.id, scheduledAt: occurrence.scheduledAt, trigger: "event", event: identity,
         eventFingerprint: fingerprint, status: matches ? "claimed" : "skipped",
-        ...(matches && occurrence.action === "task" ? { taskId: occurrence.taskId } : {}) };
+        ...(matches && occurrence.action !== "notify" ? executionRef(occurrence) : {}) };
       if (matches) {
         const timerId = await tx.createTask(timer, { routineId: id, revision: rule.revision, firstAt: now, manual: occurrence }, {
           ownership: { kind: "conversation" }, conversationId,
@@ -1095,10 +1133,15 @@ export class LocalRoutines {
       }
       cursor=page.next;
     } while(cursor);
-    if (includeTaskStatus && this.options.taskOverview) {
+    if (includeTaskStatus) {
       const overviews = new Map<string, TaskOverview | undefined>();
       for (const record of records) {
-        if (!record.taskId) continue;
+        if (record.room && this.options.roomOverview) {
+          const overview = await this.options.roomOverview(record.room);
+          record.roomStatus = overview?.roomStatus ?? 'missing';
+          if (overview?.summary) record.roomSummary = overview.summary.slice(0, 2000);
+        }
+        if (!record.taskId || !this.options.taskOverview) continue;
         if (!overviews.has(record.taskId)) overviews.set(record.taskId, await this.options.taskOverview(record.taskId));
         const overview = overviews.get(record.taskId);
         record.taskStatus = overview?.status ?? "missing";
@@ -1155,7 +1198,7 @@ export class LocalRoutines {
         ...(previous.accountCooldown ? { accountCooldown: previous.accountCooldown } : {}),
         ...(previous.lastAccountResult ? { lastAccountResult: previous.lastAccountResult } : {}),
         ...((details.activity || details.accountBackoff) && (priorClaim || previous.lastStarted) ? {
-          lastStarted: priorClaim ? { occurrenceId: priorClaim.id, taskId: priorClaim.taskId } : previous.lastStarted,
+          lastStarted: priorClaim ? { occurrenceId: priorClaim.id, ...executionRef(priorClaim) } : previous.lastStarted,
         } : {}),
       };
       if (details.schedule.kind !== "event") {
@@ -1235,10 +1278,10 @@ export class LocalRoutines {
         // A claimed task may have been admitted before the timer could record its result.
         const claim = rule.claim ?? rule.manual?.claim;
         const pending = [rule.claim, rule.manual?.claim].flatMap(value => value?.precheck && 'http' in value.precheck && value.precheckResult?.status === 'changed'
-          ? [{ id: value.id, taskId: value.taskId, action: value.action, scheduledAt: value.scheduledAt, sha256: value.precheckResult.sha256 }] : []);
+          ? [{ id: value.id, ...executionRef(value), action: value.action, scheduledAt: value.scheduledAt, sha256: value.precheckResult.sha256 }] : []);
         if (pending.length) next.pendingHttp = [...new Map([...(rule.pendingHttp ?? []), ...pending].map(value => [value.id, value])).values()];
         if (rule.overlapPolicy === "skip" && claim) {
-          next.lastStarted = { occurrenceId: claim.id, taskId: claim.taskId };
+          next.lastStarted = { occurrenceId: claim.id, ...executionRef(claim) };
         }
         await interruptManual(tx, conversationId, rule, this.now());
         await interruptWatchClaim(tx, conversationId, rule, this.now());
@@ -1282,15 +1325,15 @@ export class LocalRoutines {
       const known=await recordedOccurrence(tx,conversationId,occurrenceId);
       if(known.budgetRecorded) return;
       let origin=known.record;
-      if(!manual && !origin && rule && String(rule.revision)===revision && rule.action==='task' && (rule.claim?.id===occurrenceId || rule.lastOccurrence?.id===occurrenceId)) {
+      if(!manual && !origin && rule && String(rule.revision)===revision && rule.action!=='notify' && (rule.claim?.id===occurrenceId || rule.lastOccurrence?.id===occurrenceId)) {
         const occurrence=occurrenceFor(rule,Date.parse(keyPart));
-        origin={id:occurrenceId,scheduledAt:keyPart,status:'claimed',taskId:occurrence.taskId,...(occurrence.timing ? {timing:occurrence.timing} : {}),routineId:rule.id,revision:rule.revision,action:rule.action,objective:rule.objective,missedPolicy:rule.missedPolicy,budgetPolicy:rule.budgetPolicy,...(rule.budget ? {budget:rule.budget} : {}),recordedAt:this.now()};
+        origin={id:occurrenceId,scheduledAt:keyPart,status:'claimed',...executionRef(occurrence),...(occurrence.timing ? {timing:occurrence.timing} : {}),routineId:rule.id,revision:rule.revision,action:rule.action,objective:rule.objective,missedPolicy:rule.missedPolicy,budgetPolicy:rule.budgetPolicy,...(rule.budget ? {budget:rule.budget} : {}),recordedAt:this.now()};
       }
-      if(!origin || origin.action!=='task') return;
+      if(!origin || origin.action==='notify') return;
       const { scheduledAt } = origin;
       const claim = manual ? rule?.manual?.claim : rule?.claim;
       const precheck = origin.precheck ?? (claim?.id === occurrenceId ? claim.precheckResult : undefined);
-      const lastOccurrence:Receipt={id:occurrenceId,scheduledAt,status:'budget_exhausted',taskId:origin.taskId ?? taskIdFor(occurrenceId),
+      const lastOccurrence:Receipt={id:occurrenceId,scheduledAt,status:'budget_exhausted',...(origin.room ? { room: origin.room } : {taskId:origin.taskId ?? taskIdFor(occurrenceId)}),
         ...(origin.timing ? {timing:origin.timing} : {}),...(precheck ? {precheck} : {}),...(origin.gmail ? {gmail:origin.gmail} : {})};
       await tx.appendEntry(conversationId,{kind:occurrenceEntryKind,data:{...origin,...lastOccurrence,recordedAt:this.now()}});
       if (manual) {
@@ -1304,7 +1347,7 @@ export class LocalRoutines {
         }
         return;
       }
-      if(!rule || String(rule.revision)!==revision || rule.action!=='task' || rule.status==='cancelled') return;
+      if(!rule || String(rule.revision)!==revision || rule.action==='notify' || rule.status==='cancelled') return;
       if (rule.firstSlotAfterResume && scheduledAt < rule.firstSlotAfterResume) return;
       const previous=rule.lastOccurrence;
       const next = !previous || previous.scheduledAt <= scheduledAt ? { ...rule, lastOccurrence } : rule;
