@@ -1,6 +1,6 @@
 {
   "date": "2026-11-28",
-  "status": "partial implementation; member and group synthetic paths verified, real-browser and whole-feature acceptance incomplete",
+  "status": "member/group implementation and installed-browser local-page acceptance verified; full feature check and Fork synchronization pending",
   "referenceCommit": "OpenMausBot 3aec210054cd",
   "baseline": "28c11699a314e98b64e1b5903f652a39535132a2",
   "foundationCommit": "edc9bfaaad1673ac8dafea0cdcf987174d80e856",
@@ -71,12 +71,21 @@
   "typecheck": "passed",
   "build": "passed",
   "notes": "tree, format and archive checks passed",
-  "credentialPreflight": "Original scanner passed immutable foundation and member-execution commits; owner integration is scanned separately.",
+  "credentialPreflight": "Original scanner passed the immutable final branch through 6e3e699 in 22.8 seconds; model code review is a separate result.",
+  "latestProductionCommit": "6e3e699001ddf005c221563f4d6636063ad2385f",
+  "actualBrowserEvidence": "2026-11-28-member-browser-real.json",
+  "laterRootInputCases": [
+    "One actual default browser cannot have simultaneous root and member/room holds, including legacy unnamed records and both takeover orders",
+    "Conflicting saved user holds preserve user control; accepted root/member/room declines wait and resume once after explicit manual return",
+    "A later ordinary root input cannot overwrite its undelivered protected browser answer",
+    "Pause/resume with collaborators preserves the original saved browser answer rather than replacing it with a resume prompt"
+  ],
+  "latestRootResumeVerification": { "tests": 28, "passed": 28, "failed": 0, "skipped": 0, "redGreenObserved": true },
   "limitations": [
     "No real account or credential was used; browser login steps are synthetic.",
-    "No real agent-browser or native-device acceptance for this new member feature yet.",
-    "Group turn/stage and protected handoff were exercised with the native runtime and synthetic MCP; real driver acceptance remains pending.",
-    "No final full check or independent whole-feature review is claimed.",
+    "Installed agent-browser/Chromium acceptance covers synthetic local pages; native-device or real-account acceptance is not claimed.",
+    "The full feature check is running; interrupted prior partial results are not full passes.",
+    "Independent source review covered the main feature and found actionable issues that were repaired. Final root input/resume corrections have primary source audit and native regression proof, with no extra final independent report claimed.",
     "The earlier 800-test full pass belongs to the preceding thinking feature and does not verify this feature.",
     "Real model quality, latency and cost have not been measured."
   ]

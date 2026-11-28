@@ -42,6 +42,8 @@
 | P2 | 手机 Web 推送已有传输和会话跳转验收 | Windows Chrome 建立真实 FCM 订阅，发送在 FCM 获得回执并有浏览器入站记录。浏览器订阅撤销后可在页面重新开启。Chromium 合成通知可跳转到原配对会话。实体 iOS/Android 仍需验收后台通知显示及点击，macOS 需实机验证任务卡及子任务控制。 [推送状态](2026-11-24-assistant-capability-parity.md#已定位的能力差距) | [Codync Android Push](https://github.com/leepokai/Codync/blob/9dae3e2bec9b/apps/android/app/src/main/kotlin/com/codync/android/PushService.kt#L179) |
 | P2 | Skill 发现、固定版本、导入、修订、导出和普通聊天管理已接入 | 用户可导入原生 Pi 包，按当前版本更新和导出选定版本。普通本地聊天可创建、读取、更新、停用和删除项目 Skill，更新和删除绑定当前目录版本；CLI 可把项目 Skill 发布到共享 managed 目录并按版本撤回。已有运行保留原 pin。跨用户在线目录与真实模型收益继续待验收。 [实现与实测](../superpowers/plans/2026-11-26-skill-authoring.md) · [聊天管理](../superpowers/plans/2026-11-27-chat-skills.md) | [Rakazo skill_create / skill_update / skill_delete](https://github.com/elie222/rakazo/blob/e64d73292179/packages/adapters/src/tools/builtin-fleet.tool-definition.ts#L61) · [OpenMausBot Skill 审批](https://github.com/milind-soni/OpenMausBot/blob/3aec210054cd/src/components/ApprovalCard.tsx#L252) |
 
+当前本地开发批次另已接入协作成员及本机群组的独立浏览器执行、私有接管回交、原问题恢复和队列保留。已安装 agent-browser/Chromium 的合成本地页面验证通过，冻结源码 `6e3e699` 的全量检查仍在运行，本批尚未推送；不能把这段进度当作参考项目完整能力对齐。实现和固定源码依据见[成员浏览器 Spec](../superpowers/specs/2026-11-28-member-browser-execution-design.md)，实际验收见[真实驱动记录](../experiments/2026-11-28-member-browser-real.json)。参考 [OpenMausBot 原 Host 会话分区](https://github.com/milind-soni/OpenMausBot/blob/3aec210054cd/server/host/browser.ts#L364) 与[成员/群组执行测试](https://github.com/milind-soni/OpenMausBot/blob/3aec210054cd/server/host/browser.test.ts#L747)。跨主机电脑、组织设备政策和云执行仍有差距。
+
 ## 尚有差距的产品能力
 
 | 能力 | Kada 现状与验收条件 | 固定源码参考 |

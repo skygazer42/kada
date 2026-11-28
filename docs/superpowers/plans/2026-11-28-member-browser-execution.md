@@ -10,9 +10,9 @@
 
 **Spec:** [行为、固定源码和完整验收](../specs/2026-11-28-member-browser-execution-design.md)
 
-当前进度：基础快照和 ComputerTaskBinding 已保存为本地 `edc9bfa`，成员原工作执行保存为 `90862e9`。owner 专用 API、终端和原控制权记录已接入，59 项相关组合通过，新增及扩展后的 11 项接管组合覆盖三个实际 SIGKILL 窗口、原输入保存后驱动断线、停止/暂停/预算及原驱动换回。完整能力仍为 proposed，群组、真实驱动及全量收尾未完成。下列复选框作为最终整项核对，逐步证据与规则记录保留于本机执行账本。
+当前进度：成员执行、owner 私有接管、群组原回合/队列及强杀恢复已有实现与分段回归。已安装 agent-browser 0.38.1/Chromium 的两个合成本地页面验收通过。后续审查修复涉及原执行器选择、实际浏览器控制权、已保存输入的等待和主任务恢复；冻结源码为 `6e3e699`，整项全量检查仍在运行。完整能力仍为 proposed，尚未推送本批 Fork 变更。
 
-群组也已接入原 Deliver/RoomState 的私有问题与 continuation，44 项相关组合通过，覆盖四个实际 SIGKILL 场景、原排队消息、成员与配对 seat 隔离、连续问题和 owner CLI/API。此阶段仍未进行真实 agent-browser 页面及冻结全量检查；下列复选框保留到整项收尾时逐项核对。
+群组的 44 项相关组合覆盖四个实际 SIGKILL 场景、原排队消息、成员与配对 seat 隔离、连续问题和 owner CLI/API。主任务等待输入与暂停恢复的最后 28 项组合通过。各组合重叠，不作为完整测试总数累加；下列复选框保留到整项收尾时逐项核对。[真实驱动记录](../../experiments/2026-11-28-member-browser-real.json)
 
 ## Global Constraints
 
