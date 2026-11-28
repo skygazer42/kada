@@ -47,6 +47,9 @@ export async function recordAssistantInput(tx: Tx, control: AssistantPeerControl
   if (work.result || await assistantWorkAvailability(tx, control, work, now) === 'inactive') throw new AssistantPeerError(409, 'The original assistant work is no longer active.');
   const question = kind === 'answer' ? work.questions?.[request.questionId!] : undefined;
   if (kind === 'answer' && (!question || question.answer)) throw new AssistantPeerError(409, 'The original assistant question changed or already has an answer.');
+  if (question?.browserSignIn || kind === 'guidance' && Object.values(work.questions ?? {}).some(asked => asked.browserSignIn && !asked.answer)) {
+    throw new AssistantPeerError(400, 'Use the protected browser sign-in controls. Enter login details only in the browser.');
+  }
   if (Object.keys(work.inputs ?? {}).length >= 32) throw new AssistantPeerError(409, 'The original assistant work has reached its follow-up input limit.');
   const taskId = await create(copy(work)), input: AssistantWorkInput = { requestId: request.requestId, kind, text: request.text, taskId,
     ...(question ? { questionId: question.id } : {}) };

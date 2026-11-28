@@ -13,6 +13,7 @@ export type AssistantSeat = {
 };
 export type AssistantWorkResult = { status: 'done'; submission: SubmissionId; answer: EntryId } | { status: 'unanswered'; submission: SubmissionId; reason: string };
 export type AssistantWorkQuestion = { id: string; text: string; options?: string[]; detail?: string; createdAt: number;
+  browserSignIn?: 'login' | 'verification'; browserDriver?: string;
   submissionId: SubmissionId; submissionRequestId: string; noticeRequestId: string; noticeTaskId: TaskId; answer?: { requestId: string; text: string } };
 export type AssistantWorkInput = { requestId: string; kind: 'answer' | 'guidance'; text: string; questionId?: string; taskId: TaskId };
 export type AssistantRetirement = 'revised' | 'paused' | 'cancelled' | 'budget_limited' | 'source_waiting' | 'source_finished';
@@ -195,7 +196,8 @@ export function assistantWorkView(state: AssistantPeerState | undefined, id: str
     assistant: { ...work.assistant, name: seat.pin.name, ...(seat.pin.workspace ? { workspace: seat.pin.workspace } : {}) },
     brief: work.brief.slice(0, 1000), truncated: work.brief.length > 1000,
     files: copy(work.files), outputs: copy(work.outputs ?? []), questions: Object.values(work.questions ?? {}).map(question => ({ id: question.id, text: question.text, createdAt: question.createdAt,
-      options: question.options ? [...question.options] : null, detail: question.detail ?? null, answer: question.answer ? { text: question.answer.text } : null })),
+      options: question.options ? [...question.options] : null, detail: question.detail ?? null,
+      ...(question.browserSignIn ? { browserSignIn: question.browserSignIn } : {}), answer: question.answer ? { text: question.answer.text } : null })),
     result: work.result ? copy(work.result) : null, stop: work.stop ? copy(work.stop) : null, controlVersion: controlVersion(work) };
 }
 

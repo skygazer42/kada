@@ -18,7 +18,7 @@ import { GoalDoc, Reviews, changeGoal, goalExtension, plain, readGoal, remotePro
 import { localEnvironment, localExecution, taskCompaction } from "./execution.js";
 import { taskUsage } from "./budget.js";
 import { needsWeb, WebUse, webExtension } from "./web.js";
-import type { ComputerBridge } from "./computer.js";
+import { assistantBrowserOwner, type ComputerBridge } from "./computer.js";
 import { briefDigest, budgetValues, preparationExtension, type Confirmation, type TaskBudget } from "./preparation.js";
 import { MemoryMutationError, MemoryUseDoc, memorySelectionId, type MemoryChange, type MemoryReference } from "./user-memory.js";
 import { hashFiles, verificationExtension } from "./verification.js";
@@ -1530,7 +1530,15 @@ export class LocalRuntime {
           pinAssistant: ref => this.pinAssistant(meta.workspace, ref, meta.model, this.directory(meta.id)),
           collaborators: team, extensions: () => extensions.filter(extension => extension.name !== 'local_assistant_peers'),
           harness: () => this.active.get(meta.id)!.harness,
-          withControl: action => this.peerControl(this.active.get(meta.id)!)(action) });
+          withControl: action => this.peerControl(this.active.get(meta.id)!)(action),
+          browsers: {
+            select: pin => {
+              const computer = this.computerFor(pin.profile);
+              return computer?.browserKey?.() === pin.driver && computer.browserSession?.() === pin.session ? computer : undefined;
+            },
+            install: extension => registry.install(extension),
+            release: work => this.releaseAssistantBrowser(meta.id, work),
+          } });
         extensions.push(peers); coordinatorOnly.push(peers);
       }
       for (const extension of meta.room ? [assistantRooms] : [...extensions, ...(meta.preparation ? preparationExtensions : []), ...(meta.entrypoint === "chat" ? chatExtensions : []), ...(meta.schemaVersion !== undefined ? [readonly, review] : [])]) {
@@ -1932,15 +1940,20 @@ export class LocalRuntime {
     return action => active.childAdmission.run(async () => {
       const goal = await this.goalState(active);
       return action({ root: active.root.id, project: active.meta.collaborationProject ?? active.meta.collaborators![0]!.project, originTaskId: active.meta.id,
-        enabled: active.meta.control === 'active' && !!goal && !await this.budgetReason(active, goal),
+        enabled: !this.closing && active.meta.control === 'active' && !!goal && !await this.budgetReason(active, goal),
         requiresConfirmation: !!active.meta.preparation, deadlineAt: this.deadline(active, goal), assistant: active.meta.assistant });
     });
+  }
+  private releaseAssistantBrowser(taskId: string, work: Pick<AssistantWork, 'id' | 'target'>) {
+    const owner = assistantBrowserOwner(taskId, work.target, work.id);
+    for (const computer of [this.options.computer, ...(this.options.browserProfiles?.values() ?? [])]) computer?.release(owner);
   }
   private async retirePeers(active: Active, reason: AssistantRetirement, keep?: AssistantPeerEpoch) {
     if (!active.meta.collaborators) return;
     const works = await active.childAdmission.run(() => active.harness.commit(
       tx => retireAssistantWork(tx, active.root.id, reason, Date.now(), keep), ctx));
     await settleAssistantStops(active.harness, works, ctx);
+    for (const work of works) this.releaseAssistantBrowser(active.meta.id, work);
   }
   private async haltCollaborativeTask(active: Active, control: 'paused' | 'cancelled' | 'budget_limited') {
     const works = await active.childAdmission.run(() => active.harness.commit(
@@ -1951,6 +1964,7 @@ export class LocalRuntime {
     for (const { record } of tasks) await active.harness.abortTask(record.id, ctx);
     if (tasks.length || submissions.length) await this.abortAll(active);
     await settleAssistantStops(active.harness, works, ctx);
+    for (const work of works) this.releaseAssistantBrowser(active.meta.id, work);
   }
   private async dispatchOutbox(active: Active): Promise<void> {
     const outbox = (await readGoal(active.harness)).outbox;
@@ -2437,7 +2451,10 @@ export class LocalRuntime {
   async stopAssignedAssistant(taskId: string, id: string, version: string, requestId: string) {
     return this.changes.run(async () => {
       const active = await this.openCollaborativeTask(taskId);
-      return stopAssistantWork(active.harness, id, version, requestId, this.peerControl(active), ctx);
+      const result = await stopAssistantWork(active.harness, id, version, requestId, this.peerControl(active), ctx);
+      const state = await active.harness.snapshot(AssistantPeers, ctx);
+      for (const work of Object.values(state?.work ?? {})) if (work.stop?.confirmed) this.releaseAssistantBrowser(taskId, work);
+      return result;
     });
   }
   async interruptChild(id: string, childId: number, options: { workspace?: string; toolTaskId?: number } = {}) {
@@ -2922,6 +2939,7 @@ export class LocalRuntime {
         if (meta.collaborators) retiring = await retireAssistantWork(tx, active.root.id, 'revised', Date.now(), goal);
       }));
       await settleAssistantStops(active.harness, retiring, ctx);
+      for (const work of retiring) this.releaseAssistantBrowser(active.meta.id, work);
       await stopObsoleteDelegations(active.harness, updated, ctx);
       await stopObsoleteApprovals(active.harness, updated);
       await this.configureStage(active);
@@ -3115,7 +3133,14 @@ export class LocalRuntime {
     if (!active) return;
     this.computerFor(active.meta.browserProfile)?.release(id);
     active.enabled = false;
-    try { await active.harness.close(ctx); } finally { this.active.delete(id); }
+    try {
+      if (active.meta.collaborators) {
+        const state = await active.harness.snapshot(AssistantPeers, ctx);
+        for (const work of Object.values(state?.work ?? {})) this.releaseAssistantBrowser(id, work);
+      }
+    } finally {
+      try { await active.harness.close(ctx); } finally { this.active.delete(id); }
+    }
   }
   async close(): Promise<void> {
     this.closing = true; clearInterval(this.timer);

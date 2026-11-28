@@ -152,7 +152,7 @@ test('preparation, routine admission and related opinions retain the effective b
   await until(() => runtime.status(validOverride.id), row => row.status === 'completed');
 });
 
-test('a member browser default cannot acquire the coordinator browser or paired room execution tools', async t => {
+test('a member browser default alone cannot acquire the coordinator browser or paired room execution tools', async t => {
   const browserProfiles = new Map([['alpha', probeComputer('alpha')], ['beta', probeComputer('beta')]]);
   let peer!: { id: string; revision: number };
   const f = await scriptedFixture(context => {
@@ -179,7 +179,7 @@ test('a member browser default cannot acquire the coordinator browser or paired 
   }, {}, () => [], { browserProfiles });
   t.after(() => f.close());
   const role = await f.runtime.assistants.create({ workspace: f.workspace, name: 'Scoped browser peer',
-    instructions: 'BROWSER_SCOPE_PEER_61', tools: ['computer_probe'], browserProfile: 'beta' });
+    instructions: 'BROWSER_SCOPE_PEER_61', tools: ['read'], browserProfile: 'beta' });
   peer = { id: role.id, revision: 1 };
   const task = await f.runtime.create('Check member scope.', f.workspace, [], { browserProfile: 'alpha', collaborators: [peer] });
   assert.equal(task.collaborators?.[0]?.browserProfile, 'beta');

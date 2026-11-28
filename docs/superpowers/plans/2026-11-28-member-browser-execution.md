@@ -10,6 +10,8 @@
 
 **Spec:** [行为、固定源码和完整验收](../specs/2026-11-28-member-browser-execution-design.md)
 
+当前进度：基础快照和 ComputerTaskBinding 已保存为本地 `edc9bfa`，相关 22 项回归及额外原生执行器实验通过。协作成员的实际分区、原工作待答、普通输入拒绝和租约收尾已实现并有回归；完整能力仍为 proposed，owner 接管、群组、真实驱动及全量收尾未完成。下列复选框作为最终整项核对，逐步证据与规则记录保留于本机执行账本。
+
 ## Global Constraints
 
 - 普通配置默认关闭，实际浏览器验证仅操作合成本地网页，不安装驱动或请求系统权限。
@@ -61,18 +63,18 @@
 - [ ] 失败测试：computer_request_sign_in 保存原 work/question，另一成员仍可工作；assistant_answer、guidance 和 owner 普通文本均拒绝代答，原问题仍未答。
 - [ ] 失败测试：嵌套 executeTool 调用 computer_request_sign_in 被原生 callers 限制拒绝，不创建问题或改变控制权；绑定实现不得丢失 callers=['model']。
 - [ ] 执行 `npx tsx --test --test-concurrency=1 test/assistant-browser-execution.test.ts test/assistant-peers.test.ts test/assistant-peer-lifecycle.test.ts`，确认预期失败。
-- [ ] 沿原 work.questions 增加浏览器标记和指纹，沿原输入任务增加专用受保护答复分支；保留回执优先重放和原预算。computer_request_sign_in 的读取和保存绑定仍调用同一个 ComputerBridge 工具实现。
+- [ ] 沿原 work.questions 增加浏览器标记和指纹，复用原 QuestionNotice；普通 answer/guidance 拒绝代答。专用 continue/decline 输入与控制权清理一并由 Task 3 实现，避免先暴露未经 hold 核对的答复入口。
 - [ ] 在原暂停、取消、返工、改目标、单项停止及预算处理后按原会话释放租约；不得释放另一成员的新租约。验证同命令全部通过并提交。
 
 ### Task 3: owner 接管、回交和强杀恢复
 
-**Files:** runtime.ts、server.ts、cli.ts、task-view.ts、assistant-peer-inputs.ts；assistant-peer-entry.test.ts、assistant-peer-recovery.test.ts 和原 assistant-peer-worker.ts 夹具。
+**Files:** runtime.ts、server.ts、cli.ts、task-view.ts、assistant-peer-inputs.ts；新增 assistant-browser-handoff.test.ts，扩展 assistant-peer-entry.test.ts、assistant-peer-recovery.test.ts 和原 assistant-peer-worker.ts 夹具。
 
 **Interfaces:** 增加 `LocalRuntime.assistantBrowserSignIn(id, workId, questionId, action)`，action 为 takeover/continue/decline。Owner API 使用 `/v1/tasks/:id/assistant-work/:workId/questions/:questionId/browser-sign-in`；CLI 沿 tasks 的原成员工作控制分支提供对应操作。BrowserHold 增加可选原工作身份，旧 root hold 仍可读。
 
 - [ ] 失败测试：正常终端/API 查看原问题并接管；普通回答拒绝；继续前必须有匹配的 hold、user 模式和原 driver；停止后 409；重复请求不重复输入。
 - [ ] 失败测试：真实 SIGKILL 分别发生在问题落盘、hold 落盘、答复落盘但未派发，重启后原工作、原问题、文件效果和单条回执保留。
-- [ ] 运行 `npx tsx --test --test-concurrency=1 test/assistant-peer-entry.test.ts test/assistant-peer-recovery.test.ts test/assistant-browser-execution.test.ts`，确认失败再实现。
+- [ ] 运行 `npx tsx --test --test-concurrency=1 test/assistant-browser-handoff.test.ts test/assistant-peer-entry.test.ts test/assistant-peer-recovery.test.ts test/assistant-browser-execution.test.ts`，确认失败再实现。continue、decline 和普通关闭/重开的三个入口测试已在实现前失败，实际 SIGKILL 测试仍待补齐。
 - [ ] 复用原 computerCommands、原输入任务及控制权文件；先保存答复和待派发事实，再清理匹配 hold，最后沿稳定请求接回。用户控制不能因预算到限或工作结束自动转给 Agent。
 - [ ] 验证通过并提交；终端输出不得包含驱动命令、环境变量、密码或验证码。
 

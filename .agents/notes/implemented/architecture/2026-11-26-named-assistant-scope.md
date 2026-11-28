@@ -20,9 +20,11 @@ Pi 工具选择与角色名单取交集，固定 ToolTask.beforeTool 允许表�
 
 角色的可选 browserProfile 仅记录未来任务的默认名称，保存时从现有宿主目录核对，不连接驱动。启动时使用显式任务选择、关联工作原有效选择、角色默认和宿主默认的顺序，最终选择才检查驱动可用性，避免失效默认挡住有效覆盖。原 taskId 重放先于当前配置校验。新角色修订不关闭或迁移旧浏览器；关联工作保留源实际选择及已固定驱动的约束。 [代码依据与契约](../../../../docs/superpowers/specs/2026-11-28-assistant-browser-profiles-design.md)
 
-协作者的 privateExtensions 继续排除 local_computer，配对群组继续沿原聊天与文件权限。成员快照记录的默认名称不授予电脑工具。与[原接管和驱动决定](2026-11-23-personal-assistant-services.md)部分重叠：本篇负责未来角色配置，原记录负责任务的会话、指纹和用户控制权。
+协作者的 privateExtensions 继续排除主任务的 local_computer 及其他成员变体，配对群组继续沿原聊天与文件权限。成员快照记录的默认名称不授予电脑工具。与[原接管和驱动决定](2026-11-23-personal-assistant-services.md)部分重叠：本篇负责未来角色配置，原记录负责任务的会话、指纹和用户控制权。
 
-新任务受理或 owner 更换群组成员时，可为拥有所选驱动工具范围的成员保存 browser 快照，固定 profile、实际 session 和 driver；没有该快照的旧任务不在恢复时补写。仅有默认名称且没有电脑工具的角色不要求驱动在线。ComputerBridge 的可选 ComputerTaskBinding 在原驱动队列里取得实际调用者 owner 并核对原工作，授权等待期间发生的停止或用户接管会在效果前再次检查；原主任务仍使用原三参数入口。绑定的登录问题沿调用方提供的原问题存储回放，保留 model-only 调用限制。当前只完成快照和执行边界，协作/群组的实际工具选择、受保护问答和 owner 接管仍按[成员浏览器方案](../../../../docs/superpowers/specs/2026-11-28-member-browser-execution-design.md)继续实施，不据此标为能力完成。
+新任务受理或 owner 更换群组成员时，可为拥有所选驱动工具范围的成员保存 browser 快照，固定 profile、实际 session 和 driver；没有该快照的旧任务不在恢复时补写。仅有默认名称且没有电脑工具的角色不要求驱动在线。ComputerBridge 的可选 ComputerTaskBinding 在原驱动队列里取得实际调用者 owner 并核对原工作，授权等待期间发生的停止或用户接管会在效果前再次检查；原主任务仍使用原三参数入口。绑定的登录问题沿调用方提供的原问题存储回放，保留 model-only 调用限制。
+
+协作工作按所选 BrowserPin 在原 Pi registry 注册变体，只为对应成员 configure 选择，不加入 root 或普通 worker 的扩展。派发沿原 Goal/预算、AssistantWork 和当前运行的 native ToolTask 校验；租约 owner 同时包含任务、实际会话和原 work ID，旧结果收尾不能释放同一 standing 会话的新工作。完成报告、单项停止、返工、暂停、取消及宿主关闭按原 owner 释放，受保护问题保存在原 work.questions，普通 answer/guidance 拒绝代答。owner 的受保护接管/回交与群组路径仍按[成员浏览器方案](../../../../docs/superpowers/specs/2026-11-28-member-browser-execution-design.md)继续实施；本项仍未完成，不能把当前边界与合成回归当作真实浏览器全流程验收。
 
 本机直接启动的角色把共享或私有记忆范围固定在原任务快照。 [助手私有记忆](2026-11-26-assistant-private-memory.md)
 

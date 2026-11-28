@@ -13,6 +13,7 @@ import { Questions, saveQuestion } from "./questions.js";
 const browserAdapter = "kada-agent-browser-cli";
 
 export type BrowserPin = { profile?: string; session: string; driver: string };
+export const assistantBrowserOwner = (taskId: string, conversationId: number, workId: string) => `${taskId}:member:${conversationId}:${workId}`;
 type ComputerSignIn = { text: string; browserSignIn: 'login' | 'verification'; browserDriver: string };
 export type ComputerTaskBinding = {
   name: string;

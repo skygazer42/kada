@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Type, type Models } from '@earendil-works/pi-ai';
 import { AgentDoc, configure, defineExtension, defineTask, defineTool, GenerationTask, hook, LiveDoc, section, ToolTask, wrapTool,
   type ConversationId, type Extension, type Harness, type TaskId, type ToolExecutionApi } from '@earendil-works/pi-durable';
@@ -8,10 +9,11 @@ import { assistantInputTask, assistantWorkAvailability, recordAssistantInput, so
 import { ChoiceFields, questionChoices } from './questions.js';
 import { prepareAssistantFiles, copyAssistantFiles, type AssistantFile } from './assistant-files.js';
 import { AssistantPeers, AssistantPeerError, assistantWorkView, captureAssistantResult, claimAssistantWork, confirmAssistantStop, readAssistantAnswer, requestAssistantStop,
-  type AssistantPeerEpoch, type AssistantPeerState, type AssistantSeat, type AssistantWork, type AssistantWorkFile } from './assistant-peer-state.js';
+  type AssistantPeerEpoch, type AssistantPeerState, type AssistantSeat, type AssistantWork, type AssistantWorkFile, type AssistantWorkQuestion } from './assistant-peer-state.js';
 import { GoalDoc } from './goal.js';
 import { validateModel, validateThinkingLevel } from './models.js';
 import type { ModelRef } from './config.js';
+import { assistantBrowserOwner, type BrowserPin, type ComputerBridge, type ComputerTaskBinding } from './computer.js';
 import { nativeFileTools, nativePath, scopedNativeFileArguments } from './remote-policy.js';
 import { Workspace } from './workspace.js';
 import { isPinnedSkillRead, skillInstructions } from './skills.js';
@@ -29,6 +31,11 @@ type Options = {
   harness?: () => Harness;
   extensions: () => Extension[];
   withControl: AssistantPeerControlRunner;
+  browsers?: {
+    select(pin: BrowserPin): Pick<ComputerBridge, 'forTask' | 'release'> | undefined;
+    install(extension: Extension): void;
+    release(work: AssistantWork): void;
+  };
 };
 type Intent = { pin: AssistantSeat['pin']; tools: string[]; origin: AssistantPeerEpoch; parentId: string | null; sourceRole: AssistantRef | null;
   mode: 'standing' | 'new' | ConversationId; reworkOf: string | null; files: AssistantFile[] };
@@ -146,7 +153,8 @@ export function assistantPeersExtension(options: Options): Extension {
       const work = await sourceAssistantWork(tx, conversation, control.root);
       return !!work && await availability(tx, control, work, Date.now()) === 'active';
     }, context));
-  const recipientExtensions = options.extensions().filter(item => projectScoped ? item.name === 'coding-tools' : !privateExtensions.has(item.name));
+  const recipientExtensions = options.extensions().filter(item => !item.name.startsWith('local_computer_member_') &&
+    (projectScoped ? item.name === 'coding-tools' : !privateExtensions.has(item.name)));
   const hostHarness = options.harness;
   const QuestionNotice = defineTask<{ id: string; questionId: string }, { phase: 'send' }, null>({
     name: 'local.assistant_peer_question', version: 1, initial: () => ({ phase: 'send' }),
@@ -167,7 +175,8 @@ export function assistantPeersExtension(options: Options): Extension {
           if (status === 'waiting') { pending = true; return; }
           if (status !== 'active') return;
           notice = { source: work.source, requestId: question.noticeRequestId, content: 'ASSISTANT_QUESTION ' + JSON.stringify({ id: work.id,
-            conversationId: work.target, questionId: question.id, text: question.text, options: question.options ? [...question.options] : null, detail: question.detail ?? null }) };
+            conversationId: work.target, questionId: question.id, text: question.text, options: question.options ? [...question.options] : null, detail: question.detail ?? null,
+            ...(question.browserSignIn ? { browserSignIn: question.browserSignIn } : {}) }) };
         }, context);
         if (notice) {
           const source = await runtime.conversation(notice.source, context);
@@ -214,13 +223,16 @@ export function assistantPeersExtension(options: Options): Extension {
         const status = await options.withControl(async control => {
           let receipt: ReturnType<typeof assistantWorkView>;
           let requestId: string | undefined;
+          let completed: AssistantWork | undefined;
           const decision: { status: Availability } = { status: 'inactive' };
           await runtime.commit(async tx => {
             const state = await tx.doc(AssistantPeers), work = state.work[task.input.id];
             if (!work) throw new Error('Missing original assistant report.');
+            if (work.result) completed = JSON.parse(JSON.stringify(work)) as AssistantWork;
             decision.status = await availability(tx, control, work, runtime.now());
             if (work.result && decision.status === 'active') { receipt = modelView(state, work.id); requestId = work.reportRequestId; }
           }, context);
+          if (completed) options.browsers?.release(completed);
           if (receipt && requestId) {
             const source = await runtime.conversation(receipt.source, context);
             if (!source) throw new Error('Missing original assistant source.');
@@ -240,13 +252,70 @@ export function assistantPeersExtension(options: Options): Extension {
     if (!work || work.source !== api.conversationId) throw new AssistantPeerError(404, 'Assistant work not found in this source conversation.');
     return { state, work };
   };
+  const ask = (args: { question: string; options?: string[]; detail?: string }, api: ToolExecutionApi, context: Context,
+    browser?: Pick<AssistantWorkQuestion, 'browserSignIn' | 'browserDriver'>) => options.withControl(async control => {
+    const choices = args.options ? questionChoices(args.question, args.options, args.detail) : undefined;
+    if (!args.question.trim() || args.question.includes('\0') || args.detail !== undefined && !choices) throw new AssistantPeerError(400, 'Provide a concrete question; details require choices.');
+    const id = String(api.taskId);
+    const receipt = await api.commit(async tx => {
+      const state = await tx.doc(AssistantPeers), existing = Object.values(state.work).find(work => work.target === api.conversationId && work.questions?.[id]);
+      if (existing) return { id: existing.id, questionId: id };
+      const work = await sourceAssistantWork(tx, api.conversationId, control.root), live = await tx.doc(LiveDoc, api.conversationId);
+      if (!work || await availability(tx, control, work, api.now()) !== 'active' || live.tools?.length !== 1) throw new AssistantPeerError(409, 'Ask alone in the original active assistant work.');
+      if (Object.values(work.questions ?? {}).some(question => !question.answer)) throw new AssistantPeerError(409, 'The original assistant work still has an unanswered question.');
+      const inputs = await Promise.all(work.inputRequests.map(request => tx.submissionByRequest(work.target, request)));
+      const input = inputs.filter(item => item && live.run?.inputs.includes(item.id)).at(-1);
+      if (!input?.requestId) throw new AssistantPeerError(409, 'The original asking input is missing.');
+      if (Object.keys(work.questions ?? {}).length >= 16) throw new AssistantPeerError(409, 'The original assistant work has reached its question limit.');
+      const noticeRequestId = 'assistant-question:' + id;
+      const noticeTaskId = await tx.createTask(QuestionNotice, { id: work.id, questionId: id }, { conversationId: work.source, ownership: { kind: 'conversation' }, background: true });
+      if (work.parentId) {
+        const parent = state.work[work.parentId]!;
+        if (!parent.inputRequests.includes(noticeRequestId)) parent.inputRequests.push(noticeRequestId);
+      }
+      work.questions ??= {};
+      work.questions[id] = { id, text: choices?.text ?? args.question.trim(), ...(choices ? { options: choices.options, ...(choices.detail ? { detail: choices.detail } : {}) } : {}),
+        ...browser, createdAt: api.now(), submissionId: input.id, submissionRequestId: input.requestId, noticeRequestId, noticeTaskId };
+      return { id: work.id, questionId: id };
+    }, context);
+    return { ...output(receipt), control: { terminate: true } };
+  });
+  const browserExtensions = new Map<string, Extension>();
+  const memberBrowser = (pin: AssistantSeat['pin']) => {
+    const browser = pin.browser;
+    if (!browser || !options.browsers) return;
+    const key = createHash('sha256').update(JSON.stringify([browser.profile ?? null, browser.session, browser.driver])).digest('hex');
+    const installed = browserExtensions.get(key); if (installed) return installed;
+    const computer = options.browsers.select(browser); if (!computer) return;
+    const binding: ComputerTaskBinding = {
+      name: 'local_computer_member_' + key,
+      authorize: (api, context) => options.withControl(control => api.commit(async tx => {
+        const work = await sourceAssistantWork(tx, api.conversationId, control.root), state = await tx.doc(AssistantPeers);
+        const live = await tx.doc(LiveDoc, api.conversationId), own = state.seats[String(api.conversationId)];
+        const activeTool = [...(live.tools ?? []), ...(live.nestedTools ?? [])].some(slot => slot.taskId === api.taskId && slot.status === 'running');
+        if (!work || !own || !activeTool || !control.originTaskId || await availability(tx, control, work, api.now()) !== 'active' ||
+          own.pin.browser?.profile !== browser.profile || own.pin.browser?.session !== browser.session || own.pin.browser?.driver !== browser.driver ||
+          options.browsers!.select(browser) !== computer) throw new AssistantPeerError(409, 'The original assistant browser work, scope or driver is no longer active.');
+        return { owner: assistantBrowserOwner(control.originTaskId, api.conversationId, work.id), browserDriver: browser.driver };
+      }, context)),
+      readSignIn: async (api, context) => {
+        const state = await api.snapshot(AssistantPeers, context);
+        const work = Object.values(state?.work ?? {}).find(work => work.target === api.conversationId && work.questions?.[String(api.taskId)]?.browserSignIn);
+        return work ? { ...output({ id: work.id, questionId: String(api.taskId) }), control: { terminate: true } } : undefined;
+      },
+      saveSignIn: (api, question, context) => ask({ question: question.text }, api, context, { browserSignIn: question.browserSignIn, browserDriver: question.browserDriver }),
+    };
+    const extension = computer.forTask('member-browser', true, browser.driver, binding);
+    options.browsers.install(extension); browserExtensions.set(key, extension);
+    return extension;
+  };
   let extension: Extension;
   const assign = async (args: Assignment, api: ToolExecutionApi, context: Context) => options.withControl(async control => {
     const requestId = ['assign', control.originTaskId, api.taskId].filter(part => part !== undefined).join('-');
     let intent = await api.memo<Intent>('assistant-intent', context);
-    const selected = recipientExtensions, agent = await api.agent(context);
+    const agent = await api.agent(context);
     const tools = [...agent.tools, ...agent.callable, ...agent.deferred];
-    const offered = [...selected.flatMap(item => item.tools ?? []).filter(tool => !projectScoped || nativeFileTools.has(tool.name)),
+    const offered = [...recipientExtensions.flatMap(item => item.tools ?? []).filter(tool => !projectScoped || nativeFileTools.has(tool.name)),
       ...(extension.tools ?? [])];
     const stored = await api.snapshot(AssistantPeers, context);
     const sender = stored?.seats[String(api.conversationId)]?.pin.workspace;
@@ -273,6 +342,7 @@ export function assistantPeersExtension(options: Options): Extension {
           description: definition.description, instructions: definition.instructions, model: { ...model }, tools: definition.tools,
           ...(definition.skills === undefined ? {} : { skills: structuredClone(definition.skills) }),
           ...(definition.browserProfile ? { browserProfile: definition.browserProfile } : {}),
+          ...('browser' in definition && definition.browser ? { browser: structuredClone(definition.browser as BrowserPin) } : {}),
           ...(definition.thinkingLevel ? { thinkingLevel: definition.thinkingLevel } : {}),
           ...('skillPins' in definition && definition.skillPins ? { skillPins: definition.skillPins } : {}),
           ...('workspace' in definition && typeof definition.workspace === 'string' ? { workspace: definition.workspace } : {}) };
@@ -283,7 +353,9 @@ export function assistantPeersExtension(options: Options): Extension {
           throw new AssistantPeerError(409, 'Assistant work requires its original active goal and budget before preparing inputs.');
         }
         const seat = (await tx.doc(AssistantPeers)).seats[String(api.conversationId)], sourcePin = seat?.pin ?? control.assistant;
-        const eligible = new Set(offered.map(tool => tool.name));
+        const browser = memberBrowser(pin);
+        if (pin.browser && !browser) throw new AssistantPeerError(409, 'Reconnect the original member browser before assigning its work.');
+        const eligible = new Set([...offered, ...(browser?.tools ?? [])].map(tool => tool.name));
         const effective = pin.tools.filter(name => eligible.has(name) && tools.some(tool => tool.name === name) && (!sourcePin || sourcePin.tools.includes(name)));
         if (originalTools?.some(name => !effective.includes(name))) throw new AssistantPeerError(409, 'The original rework tool scope is no longer available from its source.');
         return { pin, mode, reworkOf: args.reworkOf ?? null, origin: { revision: goal.revision, epoch: goal.epoch }, parentId: parent?.id ?? null,
@@ -298,6 +370,8 @@ export function assistantPeersExtension(options: Options): Extension {
       intent = await api.memo('assistant-intent', { ...origin, files }, context);
     }
     const fixed = intent;
+    const browser = memberBrowser(fixed.pin);
+    if (fixed.pin.browser && !browser) throw new AssistantPeerError(409, 'Reconnect the original member browser before dispatching its work.');
     if (!stored?.work[requestId] && fixed.files.length) {
       const destination = await workspaceAt(fixed.pin.workspace);
       const input = fixed.reworkOf ? destination : await workspaceAt(sender);
@@ -316,7 +390,7 @@ export function assistantPeersExtension(options: Options): Extension {
           anchor = await tx.createTask(Anchor, null, { ownership: { kind: 'conversation' }, background: true });
           conversation = await tx.createConversation({ ownership: { kind: 'task', taskId: anchor } });
           await configure(tx, conversation.id, { model: fixed.pin.model, thinkingLevel: fixed.pin.thinkingLevel ?? 'off', cwd: fixed.pin.workspace ?? options.workspace.root,
-            extensions: [...selected, extension], tools: offered.filter(tool => fixed.tools.includes(tool.name)),
+            extensions: [...recipientExtensions, ...(browser ? [browser] : []), extension], tools: [...offered, ...(browser?.tools ?? [])].filter(tool => fixed.tools.includes(tool.name)),
             ...(projectScoped ? { modelTools: null, instructions: 'Complete the original assistant assignment using your selected workspace and permission scope.' } : {}) });
         }
         const taskId = await tx.createTask(Delivery, { id: requestId }, { ownership: { kind: 'conversation' }, background: true });
@@ -374,33 +448,7 @@ export function assistantPeersExtension(options: Options): Extension {
     tools: [
       defineTool({ name: 'assistant_ask', description: 'Ask one question about your current original assistant work, then wait. Call alone. Questions and owner answers keep their work ID even if another queued job runs first. This is information only, never new authorization, approval or credential input.',
         parameters: Type.Object({ question: Type.String({ minLength: 1, maxLength: 240 }), options: Type.Optional(ChoiceFields.options), detail: ChoiceFields.detail }, { additionalProperties: false }), replay: 'safe', executionMode: 'sequential',
-        execute: async (args, api, context) => options.withControl(async control => {
-          const choices = args.options ? questionChoices(args.question, args.options, args.detail) : undefined;
-          if (!args.question.trim() || args.question.includes('\0') || args.detail !== undefined && !choices) throw new AssistantPeerError(400, 'Provide a concrete question; details require choices.');
-          const id = String(api.taskId);
-          const receipt = await api.commit(async tx => {
-            const state = await tx.doc(AssistantPeers), existing = Object.values(state.work).find(work => work.target === api.conversationId && work.questions?.[id]);
-            if (existing) return { id: existing.id, questionId: id };
-            const work = await sourceAssistantWork(tx, api.conversationId, control.root), live = await tx.doc(LiveDoc, api.conversationId);
-            if (!work || await availability(tx, control, work, api.now()) !== 'active' || live.tools?.length !== 1) throw new AssistantPeerError(409, 'Ask alone in the original active assistant work.');
-            if (Object.values(work.questions ?? {}).some(question => !question.answer)) throw new AssistantPeerError(409, 'The original assistant work still has an unanswered question.');
-            const inputs = await Promise.all(work.inputRequests.map(request => tx.submissionByRequest(work.target, request)));
-            const input = inputs.filter(item => item && live.run?.inputs.includes(item.id)).at(-1);
-            if (!input?.requestId) throw new AssistantPeerError(409, 'The original asking input is missing.');
-            if (Object.keys(work.questions ?? {}).length >= 16) throw new AssistantPeerError(409, 'The original assistant work has reached its question limit.');
-            const noticeRequestId = 'assistant-question:' + id;
-            const noticeTaskId = await tx.createTask(QuestionNotice, { id: work.id, questionId: id }, { conversationId: work.source, ownership: { kind: 'conversation' }, background: true });
-            if (work.parentId) {
-              const parent = state.work[work.parentId]!;
-              if (!parent.inputRequests.includes(noticeRequestId)) parent.inputRequests.push(noticeRequestId);
-            }
-            work.questions ??= {};
-            work.questions[id] = { id, text: choices?.text ?? args.question.trim(), ...(choices ? { options: choices.options, ...(choices.detail ? { detail: choices.detail } : {}) } : {}),
-              createdAt: api.now(), submissionId: input.id, submissionRequestId: input.requestId, noticeRequestId, noticeTaskId };
-            return { id: work.id, questionId: id };
-          }, context);
-          return { ...output(receipt), control: { terminate: true } };
-        }) }),
+        execute: (args, api, context) => ask(args, api, context) }),
       defineTool({ name: 'assistant_answer', description: 'Answer an original question from an assistant work you assigned. Use its exact work/question IDs. Information stays in its original recipient conversation and total goal budget; never use this as permission or protected secret input.',
         parameters: Type.Object({ id: idSchema, questionId: idSchema, text: Type.String({ minLength: 1, maxLength: 32_000 }) }, { additionalProperties: false }), replay: 'safe', executionMode: 'sequential',
         execute: (args, api, context) => options.withControl(async control => output(await api.commit(tx => recordAssistantInput(tx, control,
@@ -480,5 +528,6 @@ export function assistantPeersExtension(options: Options): Extension {
         } }),
     ],
   });
+  for (const pin of options.collaborators ?? []) memberBrowser(pin);
   return extension;
 }
