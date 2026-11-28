@@ -3,13 +3,23 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
 import { Type, type Message, type TSchema } from "@earendil-works/pi-ai";
-import { defineExtension, defineTool, GenerationTask, hook, type Extension, type ToolExecutionResult } from "@earendil-works/pi-durable";
+import { defineExtension, defineTool, GenerationTask, hook, type Extension, type ToolExecutionApi, type ToolExecutionResult } from "@earendil-works/pi-durable";
+import type { Context } from '@earendil-works/chord/context';
 import type { ComputerConfig } from "./config.js";
 import { SerialQueue } from "./util.js";
 import { VERSION } from "./version.js";
 import { Questions, saveQuestion } from "./questions.js";
 
 const browserAdapter = "kada-agent-browser-cli";
+
+export type BrowserPin = { profile?: string; session: string; driver: string };
+type ComputerSignIn = { text: string; browserSignIn: 'login' | 'verification'; browserDriver: string };
+export type ComputerTaskBinding = {
+  name: string;
+  authorize(api: ToolExecutionApi, context: Context): Promise<{ owner: string; browserDriver: string }>;
+  readSignIn(api: ToolExecutionApi, context: Context): Promise<ToolExecutionResult | undefined>;
+  saveSignIn(api: ToolExecutionApi, request: ComputerSignIn, context: Context): Promise<ToolExecutionResult>;
+};
 
 function pruneBrowserObservations(messages: readonly Message[]) {
   const latestRound = new Map<string, number>();
@@ -90,8 +100,8 @@ export class ComputerBridge {
     // Old tasks retain their per-call serialized interface. New tasks use forTask().
     return this.extension();
   }
-  forTask(owner: string, allowSignIn = false, browserDriver?: string): Extension {
-    return this.extension(owner, allowSignIn, browserDriver);
+  forTask(owner: string, allowSignIn = false, browserDriver?: string, binding?: ComputerTaskBinding): Extension {
+    return this.extension(owner, allowSignIn, browserDriver, binding);
   }
   release(owner: string): void { if (this.lease?.owner === owner) this.lease = undefined; }
 
@@ -184,15 +194,23 @@ export class ComputerBridge {
   private observer(tool: Tool): boolean {
     return this.config?.observationTools ? this.config.observationTools.includes(tool.name) : tool.annotations?.readOnlyHint === true;
   }
-  private extension(owner?: string, allowSignIn = false, browserDriver?: string): Extension {
+  private extension(owner?: string, allowSignIn = false, browserDriver?: string, binding?: ComputerTaskBinding): Extension {
     const client = this.client;
     if (!client) throw new Error("Computer driver is not connected");
+    const run = <T>(api: ToolExecutionApi, context: Context, call: (scope: { owner?: string }) => Promise<T>) => this.agentCall(async () => {
+      const generation = this.generation;
+      const scope = binding ? await binding.authorize(api, context) : { owner, browserDriver };
+      this.requireAgentControl(generation);
+      context.abortSignal?.throwIfAborted();
+      this.requireBrowserDriver(scope.browserDriver);
+      return call(scope);
+    }, browserDriver);
     const isObservation = this.tools.map((tool) => this.observer(tool));
     const remote = this.tools.map((tool, index) => defineTool({
       name: `computer_${index}_${tool.name.replace(/[^a-zA-Z0-9_-]/g, "_")}`.slice(0, 64),
       description: `Desktop tool ${tool.name}: ${tool.description ?? ""}. ${owner ? "Use computer_begin before a workflow and computer_end afterwards; re-observe after reconnect or a new lease." : "Calls are serialized."} An interrupted action is ambiguous; inspect the real app before retrying.`,
       parameters: tool.inputSchema as TSchema, replay: "unsafe",
-      execute: async (args, _api, context) => this.agentCall(async () => {
+      execute: async (args, api, context) => run(api, context, async ({ owner }) => {
         context.abortSignal?.throwIfAborted();
         if (owner) {
           if (!this.lease || this.lease.expiresAt <= Date.now() || this.lease.owner !== owner) throw new Error("Desktop lease missing or expired. Call computer_begin, then observe current app state before acting.");
@@ -256,24 +274,29 @@ export class ComputerBridge {
           if (block.type === "image") return [{ type: "image", data: block.data, mimeType: block.mimeType }];
           return [{ type: "text", text: JSON.stringify(block) }];
         }) };
-      }, browserDriver),
+      }),
     }));
     const lease = owner ? [
       defineTool({ name: "computer_begin", description: "Acquire the local desktop for one dependent workflow. If busy, continue independent work before retrying. Every new/expired lease requires observing current app state. Read computer_guide when available before using a new driver.", parameters: Type.Object({}), replay: "safe", executionMode: "sequential",
-        execute: async (_args, _api, context) => this.agentCall(async () => {
+        execute: async (_args, api, context) => run(api, context, async ({ owner }) => {
           context.abortSignal?.throwIfAborted();
           if (this.lease && this.lease.expiresAt > Date.now() && this.lease.owner !== owner) throw new Error("Desktop is in use by another task. Do independent work before retrying; do not send desktop actions.");
-          if (!this.lease || this.lease.expiresAt <= Date.now() || this.lease.owner !== owner) this.lease = { id: randomUUID(), owner, expiresAt: 0, observed: false };
+          if (!this.lease || this.lease.expiresAt <= Date.now() || this.lease.owner !== owner) this.lease = { id: randomUUID(), owner: owner!, expiresAt: 0, observed: false };
           if (!this.tools.some((tool) => this.observer(tool))) {
             this.lease = undefined;
             throw new Error("The computer driver needs an observation tool before a task can use it.");
           }
           this.lease.expiresAt = Date.now() + (this.config?.leaseMs ?? 120_000);
           return { output: [{ type: "text", text: "Desktop acquired. Observe current app state; earlier captures and coordinates may be stale. Release with computer_end after this workflow." }] };
-        }, browserDriver),
+        }),
       }),
       defineTool({ name: "computer_end", description: "Release this task's desktop workflow lease so another task can use it.", parameters: Type.Object({}), replay: "safe", executionMode: "sequential",
-        execute: async () => { this.release(owner); return { output: [{ type: "text", text: "Desktop released" }] }; },
+        execute: async (_args, api, context) => {
+          const release = async (scope: { owner?: string }): Promise<ToolExecutionResult> => {
+            this.release(scope.owner!); return { output: [{ type: 'text', text: 'Desktop released' }] };
+          };
+          return binding ? run(api, context, release) : release({ owner });
+        },
       }),
     ] : [];
     const signIn = owner && allowSignIn && client.getServerVersion()?.name === browserAdapter ? [defineTool({
@@ -282,32 +305,41 @@ export class ComputerBridge {
       parameters: Type.Object({ step: Type.Union([Type.Literal('login'), Type.Literal('verification')]) }, { additionalProperties: false }),
       replay: 'safe', executionMode: 'sequential', callers: ['model'],
       execute: async ({ step }, api, context) => {
-        const saved = (await api.snapshot(Questions, api.conversationId, context))?.questions[String(api.taskId)];
-        if (saved?.browserSignIn) return saveQuestion(api, saved, false, false, context);
-        return this.agentCall(async () => {
+        if (binding) {
+          const saved = await binding.readSignIn(api, context);
+          if (saved) return saved;
+        } else {
+          const saved = (await api.snapshot(Questions, api.conversationId, context))?.questions[String(api.taskId)];
+          if (saved?.browserSignIn) return saveQuestion(api, saved, false, false, context);
+        }
+        return run(api, context, async ({ owner }) => {
           context.abortSignal?.throwIfAborted();
           const status = this.status(), browserDriver = this.browserKey();
           if (!browserDriver || status.owner !== owner || !status.observed) throw new Error('Acquire the browser and observe the current page before asking for sign-in.');
           const text = step === 'login' ? 'Sign in in the current browser.' : 'Complete the verification in the current browser.';
-          return saveQuestion(api, { text, options: [], browserSignIn: step, browserDriver }, false, false, context);
-        }, browserDriver);
+          return binding ? binding.saveSignIn(api, { text, browserSignIn: step, browserDriver }, context)
+            : saveQuestion(api, { text, options: [], browserSignIn: step, browserDriver }, false, false, context);
+        });
       },
     })] : [];
     const guides = this.resources.length ? [defineTool({ name: "computer_guide", description: "List the connected driver's bundled instructions, or read one advertised resource URI. Read its main skill and platform instructions before operating apps. This reads documentation; it does not grant permissions.",
       parameters: Type.Object({ uri: Type.Optional(Type.String()) }), replay: "safe",
-      execute: async (args, _api, context) => {
-        this.requireBrowserDriver(browserDriver);
-        if (!args.uri) return { output: [{ type: "text", text: JSON.stringify(this.resources) }] };
-        if (!this.resources.some(r => r.uri === args.uri)) throw new Error("Resource URI was not advertised by this driver");
-        const result = await client.readResource({ uri: args.uri }, { signal: context.abortSignal, timeout: 30_000 });
-        return { output: result.contents.flatMap(c => "text" in c ? [{ type: "text" as const, text: c.text }] : []) };
+      execute: async (args, api, context) => {
+        const readGuide = async () => {
+          this.requireBrowserDriver(browserDriver);
+          if (!args.uri) return { output: [{ type: "text" as const, text: JSON.stringify(this.resources) }] };
+          if (!this.resources.some(r => r.uri === args.uri)) throw new Error("Resource URI was not advertised by this driver");
+          const result = await client.readResource({ uri: args.uri }, { signal: context.abortSignal, timeout: 30_000 });
+          return { output: result.contents.flatMap(c => "text" in c ? [{ type: "text" as const, text: c.text }] : []) };
+        };
+        return binding ? run(api, context, readGuide) : readGuide();
       },
     })] : [];
     const hooks = owner && client.getServerVersion()?.name === browserAdapter ? [hook(GenerationTask, {
       // Replacing a previously sent block can invalidate the provider's cached prefix.
       beforeRequest: ({ messages }) => pruneBrowserObservations(messages),
     })] : [];
-    return defineExtension({ name: "local_computer", tools: [...remote, ...lease, ...signIn, ...guides], hooks });
+    return defineExtension({ name: binding?.name ?? "local_computer", tools: [...remote, ...lease, ...signIn, ...guides], hooks });
   }
   async close(): Promise<void> {
     const client = this.client;

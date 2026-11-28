@@ -41,6 +41,6 @@
 - [x] CLI --thinking 只用于新 chat/run；Owner API 与 start_thread 允许显式覆盖；旧后台 capability 前置检查。
 - [x] 记录原生 Pi stream options 对照、实际强杀/重启与局限，更新原矩阵和决策说明。
 - [x] 聚焦测试、类型/构建/内容检查和独立审查后冻结全量 check；800 项通过，无跳过，源修复 `cf5c478`。
-- [ ] 仅推送 Fork 并核对远端及本机主目录的相同提交；不创建上游 PR。
+- [x] 仅推送 Fork 并核对远端及本机主目录的相同提交；已验证 `28c1169`，不创建上游 PR。
 
 独立审查的两个问题均已修复并有 red/green 证据。原审查者核对 ownerless 修复，null 摘要修复由主实现者最终复核；不声称额外独立或结构化模型报告。最终证据见[Spec](../specs/2026-11-28-assistant-thinking-levels-design.md)和[验收记录](../../experiments/2026-11-28-thinking-levels.json)。

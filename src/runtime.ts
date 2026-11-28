@@ -647,14 +647,24 @@ export class LocalRuntime {
 
   private async pinParticipant(workspace: string, { workspace: target, ...ref }: AssistantCollaboratorRef,
     fallback: ModelRef | undefined, directory: string): Promise<AssistantCollaboratorPin> {
-    if (!target) return this.pinAssistant(workspace, ref, fallback, directory);
-    const destination = await Workspace.open(target, { create: false }).catch(error => {
-      const code = (error as NodeJS.ErrnoException).code;
-      if (code === 'ENOENT' || code === 'ENOTDIR') throw new AssistantError(400, 'Choose an existing collaborator workspace.');
-      throw error;
-    });
-    const model = await this.providers.selected(this.config.model, destination.root);
-    return { ...await this.pinAssistant(destination.root, ref, model, directory), workspace: destination.root };
+    let pin: AssistantCollaboratorPin;
+    if (!target) pin = await this.pinAssistant(workspace, ref, fallback, directory);
+    else {
+      const destination = await Workspace.open(target, { create: false }).catch(error => {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code === 'ENOENT' || code === 'ENOTDIR') throw new AssistantError(400, 'Choose an existing collaborator workspace.');
+        throw error;
+      });
+      const model = await this.providers.selected(this.config.model, destination.root);
+      pin = { ...await this.pinAssistant(destination.root, ref, model, directory), workspace: destination.root };
+    }
+    if (!pin.tools.some(name => name.startsWith('computer_'))) return pin;
+    const computer = this.computerFor(pin.browserProfile);
+    if (!computer) return pin;
+    const driver = computer.browserKey?.(), session = computer.browserSession?.();
+    if (!driver || !session) throw new AssistantError(409, 'Reconnect the selected member browser before authorizing its tools.');
+    if (!computer.forTask('member-browser-catalog', true, driver).tools?.some(tool => pin.tools.includes(tool.name))) return pin;
+    return { ...pin, browser: { ...(pin.browserProfile ? { profile: pin.browserProfile } : {}), session, driver } };
   }
 
   async create(objective: string, workspace?: string, acceptance: unknown = [], options: {

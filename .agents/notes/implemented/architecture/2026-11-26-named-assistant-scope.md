@@ -22,6 +22,8 @@ Pi 工具选择与角色名单取交集，固定 ToolTask.beforeTool 允许表�
 
 协作者的 privateExtensions 继续排除 local_computer，配对群组继续沿原聊天与文件权限。成员快照记录的默认名称不授予电脑工具。与[原接管和驱动决定](2026-11-23-personal-assistant-services.md)部分重叠：本篇负责未来角色配置，原记录负责任务的会话、指纹和用户控制权。
 
+新任务受理或 owner 更换群组成员时，可为拥有所选驱动工具范围的成员保存 browser 快照，固定 profile、实际 session 和 driver；没有该快照的旧任务不在恢复时补写。仅有默认名称且没有电脑工具的角色不要求驱动在线。ComputerBridge 的可选 ComputerTaskBinding 在原驱动队列里取得实际调用者 owner 并核对原工作，授权等待期间发生的停止或用户接管会在效果前再次检查；原主任务仍使用原三参数入口。绑定的登录问题沿调用方提供的原问题存储回放，保留 model-only 调用限制。当前只完成快照和执行边界，协作/群组的实际工具选择、受保护问答和 owner 接管仍按[成员浏览器方案](../../../../docs/superpowers/specs/2026-11-28-member-browser-execution-design.md)继续实施，不据此标为能力完成。
+
 本机直接启动的角色把共享或私有记忆范围固定在原任务快照。 [助手私有记忆](2026-11-26-assistant-private-memory.md)
 
 当前 acceptance/CheckSchema 只有机械文件检查，不增加虚构的 command 分支。真实命令入口 criterion.verification 和 task_verify 要求 bash，后者通过原 Pi 嵌套 bash 执行并再次受允许表约束。角色工具是现有能力的上限，未授权连接或不存在的阶段工具不会因此启用。
@@ -33,6 +35,8 @@ Pi 工具选择与角色名单取交集，固定 ToolTask.beforeTool 允许表�
 与[原个人助手服务决定](2026-11-23-personal-assistant-services.md)部分重叠：原记录负责 Pi 作为唯一会话/执行来源，本篇负责命名角色、版本和范围。既有任务进度记录与此无关，没有过时提案需要替换。[完整契约及固定源码](../../../../docs/specs/2026-11-26-named-assistants.md)
 
 ## Alternatives considered
+
+为每个成员复制驱动工具实现可以直接绑定 owner，但会使租约、接管、观察和中断规则分叉；因此保留原 ComputerBridge 执行实现，只注入原工作授权和问题保存。只固定角色默认名称无法阻止旧任务升级后得到新能力，故将新授权的实际浏览器身份保存到原参与者快照，恢复不重新解释当前目录。
 
 只给角色加 instructions/model 最短，但工具范围会依赖模型遵守文字。仅设 modelTools 也不够，真实 Pi 实验显示嵌套执行仍能使用其他已启用工具；仅设 tools 又会被 addTools 扩大。因此保留原生选择、结果过滤和实际调用检查三个位置。
 

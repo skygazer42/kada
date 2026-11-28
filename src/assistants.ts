@@ -3,6 +3,7 @@ import { isAbsolute, join, resolve } from 'node:path';
 import type { Models, ModelThinkingLevel } from '@earendil-works/pi-ai';
 import { browserProfilePattern, thinkingLevel, type ModelRef } from './config.js';
 import type { SkillState } from './skills.js';
+import type { BrowserPin } from './computer.js';
 import { memoryProject } from './memory-sources.js';
 import { validateModel, validateThinkingLevel } from './models.js';
 import { atomicJson, readJson, SerialQueue } from './util.js';
@@ -14,7 +15,7 @@ type Definition = { name: string; description: string; instructions: string; mod
 export type Assistant = AssistantRef & Definition & { project: string; archived: boolean; createdAt: number; updatedAt: number };
 export type AssistantPin = AssistantRef & Definition & { project: string; model: ModelRef; skillPins?: SkillState };
 export type AssistantCollaboratorRef = AssistantRef & { workspace?: string };
-export type AssistantCollaboratorPin = AssistantPin & { workspace?: string };
+export type AssistantCollaboratorPin = AssistantPin & { workspace?: string; browser?: BrowserPin };
 export type AssistantMutation = { requestId: string; project: string; workspace: string };
 type StoredAssistant = Assistant & { operations?: { requestId: string; fingerprint: string; result: Assistant }[] };
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
