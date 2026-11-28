@@ -17,6 +17,7 @@ import type { RoutineBudget } from './routines.js';
 import { memberAppKey } from './member-apps.js';
 import { modelAccountRefusal, type AccountRefusal } from './routine-account-backoff.js';
 import { roomBrowserOwner, type BrowserPin, type ComputerBridge, type ComputerTaskBinding } from './computer.js';
+import type { ApprovalMember } from './approvals.js';
 
 export class RoomError extends Error {
   constructor(readonly status: 400 | 404 | 409, message: string) { super(message); }
@@ -338,23 +339,29 @@ async function currentStage(tx: Tx, conversation: ConversationId, now: number) {
   const state = await tx.doc(RoomState), key = state.active;
   const turn = key ? state.turns[key] : undefined;
   if (!key || !turn || turn.current.target !== conversation || turn.deadlineAt === undefined || now >= turn.deadlineAt) {
-    throw new Error('The original room stage is no longer active.');
+    throw new RoomError(409,'The original room stage is no longer active.');
   }
   const input = await tx.submissionByRequest(conversation, currentRequest(turn, key, turn.stage ?? 0)), live = await tx.doc(LiveDoc, conversation);
-  if (input?.status !== 'placed' || !live.run?.inputs.includes(input.id)) throw new Error('This tool belongs to the active original room reply.');
+  if (input?.status !== 'placed' || !live.run?.inputs.includes(input.id)) throw new RoomError(409,'This tool belongs to the active original room reply.');
   return { turn, key };
 }
 
 export function authorizeRoomApplication(api: ToolExecutionApi, context: Context, name: string, extension: string) {
   return api.commit(async tx => {
-    const { turn } = await currentStage(tx, api.conversationId, api.now());
-    const live = await tx.doc(LiveDoc, api.conversationId);
-    if (turn.current.appExtension !== extension || !turn.current.appTools?.includes(name) ||
-      ![...(live.tools ?? []), ...(live.nestedTools ?? [])].some(tool => tool.taskId === api.taskId && tool.status === 'running') ||
-      !turn.limits || !await canContinue(tx, Object.values((await tx.doc(RoomState)).seats), turn.limits)) {
+    const member=await roomApplicationApproval(tx,api.conversationId,api.taskId,api.now());
+    if(member.application!==extension || member.modelTool!==name) {
       throw new RoomError(409, 'This application call is outside the original room member scope or budget.');
     }
   }, context);
+}
+
+export async function roomApplicationApproval(tx:Tx,conversationId:ConversationId,taskId:TaskId,now:number):Promise<Omit<ApprovalMember,'hostId'>> {
+  const {turn,key}=await currentStage(tx,conversationId,now),live=await tx.doc(LiveDoc,conversationId);
+  const slot=[...(live.tools??[]),...(live.nestedTools??[])].find(tool=>tool.taskId===taskId&&tool.status==='running');
+  if(!slot || !turn.current.appExtension || !turn.current.appTools?.includes(slot.name) || !turn.limits ||
+    !await canContinue(tx,Object.values((await tx.doc(RoomState)).seats),turn.limits))throw new RoomError(409,'The original room application stage or budget changed.');
+  return {kind:'room',workId:key.slice('room:'.length),stage:turn.stage??0,conversationId,assistantId:turn.current.memberId,
+    assistantRevision:turn.current.revision,name:turn.current.name,application:turn.current.appExtension,modelTool:slot.name,deadlineAt:turn.deadlineAt!};
 }
 
 async function openRoomWorkspace(path?: string) {

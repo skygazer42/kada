@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
-import { Harness, LiveDoc, UserEntry, AssistantEntry, UsageDoc, ROOT_CONVERSATION_ID, configure, createRegistry, createSession, defineExtension, type Conversation, type ConversationRecord, type Cursor, type EntryId, type EntryRecord, type Extension, type GenerationHooks, type SubmissionId, type SubmissionRecord } from "@earendil-works/pi-durable";
+import { Harness, LiveDoc, UserEntry, AssistantEntry, UsageDoc, ROOT_CONVERSATION_ID, configure, createRegistry, createSession, defineExtension, type Conversation, type ConversationRecord, type Cursor, type EntryId, type EntryRecord, type Extension, type GenerationHooks, type SubmissionId, type SubmissionRecord, type TaskId, type Tx } from "@earendil-works/pi-durable";
 import { estimateContextTokens } from "@earendil-works/pi-ai/utils/estimate";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { createToolSearchExtension } from '@earendil-works/pi-durable/tool-search';
@@ -40,7 +40,8 @@ import { chartArtifactExtension } from './chart-preview.js';
 import { taskHandoff, taskHandoffSummary } from "./task-view.js";
 import { claudeProject, memoryProject } from './memory-sources.js';
 import { imageInput, inputImageExtension, type InputImage } from './input-images.js';
-import { approvalExtension, approvalViews, approvalReport, decideApproval, requestApproval, stopObsoleteApprovals, ApprovalError } from './approvals.js';
+import { ApprovalDoc, approvalExtension, approvalViews, approvalReport, decideApproval, requestApproval, requestMemberApproval, stopObsoleteApprovals, ApprovalError,
+  type Approval, type ApprovalMember, type MemberApprovalHooks } from './approvals.js';
 import type { GithubIssue, GithubPullRequest } from './github-routine-events.js';
 import { modelAccountRefusal, type AccountRefusal } from './routine-account-backoff.js';
 import { reminderExtension } from './reminders.js';
@@ -65,7 +66,7 @@ import { AssistantPeers, AssistantPeerError, assistantWorkView, outstandingAssis
 import { assistantPeersExtension, restoreAssistantStopBoundaries, settleAssistantStops, stopAssistantWork } from './assistant-peers.js';
 import { answerAssistantWork, answerAssistantBrowserWork, assistantWorkAvailability, guideAssistantWork, sourceAssistantWork, type AssistantInputRequest, type AssistantPeerControlRunner } from './assistant-peer-inputs.js';
 import { RoomError, advanceRoomQueue, answerRoomBrowser, createRoomBrowsers, interruptRoomQueue, originalRoomBrowserRequest, pendingRoomTurn, readRoomAttachment,
-  readRoomTurn, roomTurnBudgetExceeded, settleRoomRoutineBudgets, pendingRoomReports, acknowledgeRoomReport, authorizeRoomApplication,
+  readRoomTurn, roomTurnBudgetExceeded, settleRoomRoutineBudgets, pendingRoomReports, acknowledgeRoomReport, authorizeRoomApplication, roomApplicationApproval,
   roomBrowserQuestions, roomMessageInput, roomTranscript, sendRoomMessage, type RoomBrowserRequest, type RoomBrowserScope } from './assistant-rooms.js';
 import { VoiceNoteError, VoiceNotes, readVoiceClip, saveVoiceReply, siliconFlowVoiceSynthesizer, siliconFlowVoiceTranscriber,
   transcriptionText, validateVoiceClip, verifyVoiceReply, voiceNoteKey, type VoiceSynthesizer, type VoiceTranscriber } from './voice-notes.js';
@@ -231,6 +232,7 @@ interface Active {
   retiring?: true;
   roomBrowsers?: ReturnType<typeof createRoomBrowsers>;
   installMemberApps(members: readonly AssistantCollaboratorPin[]): Promise<void>;
+  memberApprovals: MemberApprovalHooks;
   reviewExtensions: Extension[];
   executionExtensions: Extension[];
   childAdmission: SerialQueue;
@@ -512,7 +514,7 @@ export class LocalRuntime {
   }
   async notifications() {
     const derived = [];
-    for (const meta of await this.metadataList()) derived.push(...taskNotifications(await this.status(meta.id)));
+    for (const meta of await this.metadataList(true)) derived.push(...taskNotifications(await this.status(meta.id)));
     return this.inbox.list(derived);
   }
   async readNotification(id:string) { return this.inbox.mark([id],await this.notifications()); }
@@ -1082,6 +1084,37 @@ export class LocalRuntime {
     return source;
   }
 
+  private async captureMemberAction(hostId:string,tx:Tx,conversationId:Parameters<Harness['conversation']>[0],taskId:TaskId):Promise<ApprovalMember> {
+    const active=this.active.get(hostId);
+    if(!active || active.meta.control!=='active' || active.retiring || this.closing)throw new ApprovalError(409,'The original member host is not active.');
+    if(active.meta.room)return {hostId,...await roomApplicationApproval(tx,conversationId,taskId,Date.now())};
+    const state=await tx.doc(AssistantPeers),seat=state.seats[String(conversationId)],goal=await tx.doc(GoalDoc);
+    const work=await sourceAssistantWork(tx,conversationId,active.root.id),live=await tx.doc(LiveDoc,conversationId);
+    const slot=[...(live.tools??[]),...(live.nestedTools??[])].find(tool=>tool.taskId===taskId&&tool.status==='running');
+    const deadlineAt=this.deadline(active,goal);
+    if(!seat?.pin.apps || !slot || !seat.tools.includes(slot.name) || !work || await assistantWorkAvailability(tx,{
+      root:active.root.id,project:seat.pin.project,enabled:true,requiresConfirmation:!!active.meta.preparation,deadlineAt,
+    },work,Date.now())!=='active')throw new ApprovalError(409,'The original collaborator application work or budget changed.');
+    return {hostId,kind:'peer',workId:work.id,conversationId,assistantId:seat.pin.id,assistantRevision:seat.pin.revision,name:seat.pin.name,
+      application:memberAppKey(seat.pin.apps,seat.pin.tools),modelTool:slot.name,deadlineAt};
+  }
+
+  private memberApprovalHooks(hostId:string):MemberApprovalHooks {
+    return {
+      current:async(tx,request)=>{
+        if(!request.member)return false;
+        try{return JSON.stringify(await this.captureMemberAction(hostId,tx,request.member.conversationId,Number(request.id) as TaskId))===JSON.stringify(request.member);}
+        catch(error){if(error instanceof ApprovalError || error instanceof RoomError)return false;throw error;}
+      },
+      validate:async request=>{
+        const active=this.active.get(hostId),member=request.member;
+        const role=[...(active?.meta.room??[]),...(active?.meta.collaborators??[])].find(role=>role.id===member?.assistantId && role.revision===member.assistantRevision && role.apps && memberAppKey(role.apps,role.tools)===member.application);
+        if(!role?.apps)throw new ApprovalError(409,'The original member application selection changed.');
+        await this.memberApps.validateApproval(role.apps,role.tools,request);
+      },
+    };
+  }
+
   private async chatTeamTarget(sourceId: string, teamId: string, caller: TeamInvocation) {
     const source = await this.chatTeamSource(sourceId, caller), target = await this.metadata(teamId);
     if (!isRoom(target) || target.remotePolicy || !sameTeamWorkspace(roomSummary(target), source.workspace)) throw new RoomError(404, 'Team not found in this original project workspace.');
@@ -1634,8 +1667,9 @@ export class LocalRuntime {
       const extra = (remote ? [] : this.options.extensions ?? []).filter(e => !(meta.schemaVersion === 3 &&
         (this.options.computer || meta.browserProfile) && e.name === "local_computer"));
       if (rolePolicy) extra.push(rolePolicy);
+      const memberApprovals=this.memberApprovalHooks(meta.id);
       const approvals = !remote && meta.schemaVersion === 3
-        ? approvalExtension(this.mcp,{calendar:this.calendars,gmail:this.gmail}).extension : undefined;
+        ? approvalExtension(this.mcp,{calendar:this.calendars,gmail:this.gmail},memberApprovals).extension : undefined;
       const calendarWrites = !remote && meta.calendarWrite
         ? projectCalendarWrites(this.calendars,{workspace:meta.workspace,fingerprint:meta.calendarWrite.fingerprint},meta.id,meta.calendarWrite.tools) : undefined;
       if (calendarWrites) extra.push(calendarWrites);
@@ -1696,7 +1730,8 @@ export class LocalRuntime {
               throw new AssistantPeerError(409, 'This application call is outside the original collaborator scope or budget.');
             }
           }, context));
-        });
+        },(pin,tool,args,api,context,target)=>requestMemberApproval(pin,tool,args,api,context,
+          tx=>this.captureMemberAction(meta.id,tx,api.conversationId,api.taskId),target),meta.id);
         participantApps.set(name, extension); registry.install(extension);
       } };
       await installMemberApps([...(meta.room ?? []), ...(meta.collaborators ?? [])]);
@@ -1730,7 +1765,7 @@ export class LocalRuntime {
         release: scope => this.releaseRoomBrowser(meta.id, scope),
       }) : undefined;
       for (const member of meta.room ?? []) if (member.browser) roomBrowsers!.browserFor(member.browser);
-      for (const extension of roomBrowsers ? [roomBrowsers.extension] : [...extensions, ...(meta.preparation ? preparationExtensions : []), ...(meta.entrypoint === "chat" ? chatExtensions : []), ...(meta.schemaVersion !== undefined ? [readonly, review] : [])]) {
+      for (const extension of roomBrowsers ? [roomBrowsers.extension,...(approvals?[approvals]:[])] : [...extensions, ...(meta.preparation ? preparationExtensions : []), ...(meta.entrypoint === "chat" ? chatExtensions : []), ...(meta.schemaVersion !== undefined ? [readonly, review] : [])]) {
         if (meta.optionalToolDiscovery && extension.tools?.some(tool => optionalHostTool(tool.name))) {
           registry.install({ ...extension, tools:extension.tools.map(tool =>
             optionalHostTool(tool.name) ? { ...tool,deferred:true as const } : tool) });
@@ -1757,7 +1792,7 @@ export class LocalRuntime {
           ...(meta.room ? { tools: [] } : meta.assistant ? { tools: assistantTools(initialExtensions.flatMap(extension => extension.tools ?? []), meta.assistant) } : {}),
           instructions: (meta.entrypoint === "chat" ? conversationInstructions(meta.workspace, !remote ? meta.chatReminders ?? false : false, !remote && meta.historyRecall === true, !remote && !!meta.chatWorkItems, !remote && !!meta.chatTeams) : this.instructions(meta, !!meta.preparation)) + (meta.assistant?.tools.includes('read') && (meta.entrypoint === 'chat' || meta.preparation) ? skillInstructions(meta.skillPins, false, false) : '') } });
         active = { harness, storage, root, meta, workspace, enabled: false, reviewExtensions: [readonly, review],
-          executionExtensions: extensions, childAdmission, preparationExtensions, chatExtensions, compactionCounts: new Map(), methods, skills, localContext, roomBrowsers, installMemberApps };
+          executionExtensions: extensions, childAdmission, preparationExtensions, chatExtensions, compactionCounts: new Map(), methods, skills, localContext, roomBrowsers, installMemberApps, memberApprovals };
         this.active.set(meta.id, active);
         if (meta.schemaVersion !== undefined && meta.entrypoint !== "chat") await this.updateGoal(active, (state, record) => {
           if (state.initialized) return;
@@ -2532,7 +2567,8 @@ export class LocalRuntime {
     const waitingAssistant = goal?.phase === 'working' && Object.values(assistantState?.work ?? {}).some(work =>
       work.origin.revision === goal.revision && work.origin.epoch === goal.epoch && !work.stop && !work.result &&
       Object.values(work.questions ?? {}).some(question => !question.answer));
-    const status = meta.control !== "active" ? meta.control : waitingAssistant ? 'waiting_assistant' : goal ?
+    const waitingMemberAction=Object.values((await active.harness.snapshot(ApprovalDoc,ctx))?.requests??{}).some(request=>request.member&&request.status==='pending'&&Date.now()<request.expiresAt);
+    const status = meta.control !== "active" ? meta.control : waitingMemberAction ? 'waiting_user' : waitingAssistant ? 'waiting_assistant' : goal ?
       goal.phase === "working" ? busy ? "running" : "pending" : ["clarifying", "awaiting_confirmation"].includes(goal.phase) && busy ? "running" : goal.phase === "submitted" ? "verifying" : goal.phase :
       busy ? "running" : userQuestion ? "waiting_user" : submission?.status === "done" ? "answered" : submission?.status === "unanswered" ? "failed" : "pending";
     return { submission, goal, status, userQuestion, assistantState };
@@ -2728,7 +2764,7 @@ export class LocalRuntime {
       const active = await this.open(meta, false);
       if ((await this.goalState(active))?.phase !== 'waiting_user') return;
       const approval = (await approvalViews(active.harness)).find(item => item.id === approvalId && item.digest === digest);
-      if (!approval || (approval.status !== 'pending' && approval.status !== 'expired')) return;
+      if (!approval || approval.member || (approval.status !== 'pending' && approval.status !== 'expired')) return;
       const { tool, connection, arguments: args, expiresAt, status } = approval;
       return { taskId, approvalId, tool, connection, argumentsPreview: JSON.stringify(args, null, 2), digest, expiresAt, status };
     });
@@ -2744,6 +2780,11 @@ export class LocalRuntime {
         return { id: approvalId, decision };
       }
       const goal = await this.goalState(active);
+      if(existing?.member) {
+        if(decision==='allow' && await this.budgetReason(active,goal))throw new ApprovalError(409,'The original member host budget is exhausted.');
+        const result=await decideApproval(active.harness,this.mcp,approvalId,decision,digest,existing.member.deadlineAt,active.memberApprovals);
+        active.enabled=true;active.harness.resume();return result;
+      }
       if (decision === 'allow' && (Date.now() >= this.deadline(active, goal) || await this.budgetReason(active, goal))) {
         throw new ApprovalError(409, 'The task budget has expired. Resume the task with an approved budget before requesting a new action.');
       }

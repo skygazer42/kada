@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { createModels, fauxAssistantMessage, fauxProvider, fauxToolCall, getCurrentTools } from '@earendil-works/pi-ai';
@@ -8,6 +8,7 @@ import { LocalRuntime } from '../../src/runtime.js';
 import { until } from '../helpers.js';
 
 const [phase, directory, stage] = process.argv.slice(2) as [string, string, string];
+const member=stage==='member-dispatched';
 const effects = join(directory, 'effects.txt');
 const faux = fauxProvider({ provider: 'approval-recovery', models: [{ id: 'scripted' }] });
 faux.setResponses(Array.from({ length: 20 }, () => context => {
@@ -15,7 +16,7 @@ faux.setResponses(Array.from({ length: 20 }, () => context => {
     const tool = getCurrentTools(context.messages).find(tool => tool.name.startsWith('mcp_counter_'))!;
     return fauxAssistantMessage(fauxToolCall(tool.name, { text: 'crash-once' }), { stopReason: 'toolUse' });
   }
-  return fauxAssistantMessage(fauxToolCall('task_submit', { summary: 'Inspected recovered approval outcome', artifacts: [] }), { stopReason: 'toolUse' });
+  return member ? fauxAssistantMessage('The original member inspected the uncertain action; no automatic retry.') : fauxAssistantMessage(fauxToolCall('task_submit', { summary: 'Inspected recovered approval outcome', artifacts: [] }), { stopReason: 'toolUse' });
 }));
 const models = createModels(); models.setProvider(faux.provider);
 let approvalStored = false;
@@ -41,11 +42,19 @@ try {
     const checked = await runtime.mcp.test('counter');
     await runtime.mcp.enable('counter', ['append'], checked.revision);
     await runtime.mcp.setApproval('counter', ['append'], checked.revision);
-    const task = await runtime.create('Verify an action across process loss', join(directory, 'workspace'), [], { skills: [] });
+    let task:{id:string};
+    if(member) {
+      const workspace=join(directory,'workspace');await mkdir(workspace,{recursive:true});
+      const action=(await runtime.mcp.tools()).find(tool=>tool.name.startsWith('mcp_counter_'))!.name;
+      const one=await runtime.assistants.create({workspace,name:'Original action member',instructions:'Perform this original action once after approval.',tools:[action]});
+      const two=await runtime.assistants.create({workspace,name:'Other member',instructions:'Read public results.',tools:[]});
+      task=await runtime.createRoom({workspace,title:'Member action recovery',members:[{id:one.id,revision:1},{id:two.id,revision:1}]});
+      await runtime.sendRoomMessage(task.id,{memberId:one.id,message:'Do the requested single original action.',requestId:'original-action'});
+    } else task=await runtime.create('Verify an action across process loss', join(directory, 'workspace'), [], { skills: [] });
     const waiting = await until(() => runtime.status(task.id), status => status.approvals.length > 0 && (stage !== 'pending' || approvalStored));
     const approval = waiting.approvals[0]!;
     if (stage !== 'pending') {
-      await until(() => runtime.status(task.id), status => status.tasks.length === 0 && status.submission?.status === 'done');
+      if(!member)await until(() => runtime.status(task.id), status => status.tasks.length === 0 && status.submission?.status === 'done');
       await runtime.decideApproval(task.id, approval.id, 'allow', approval.digest);
       await until(async () => readFile(effects, 'utf8').catch(() => ''), text => text === 'crash-once\n');
       await writeFile(join(directory, 'action-ready'), 'ready');
@@ -54,15 +63,16 @@ try {
     await setTimeout(60_000);
   } else {
     await runtime.recover();
-    const [task] = await runtime.list();
+    const [task] = member?await runtime.listRooms():await runtime.list();
     if (!task) throw new Error('Missing recovered task');
     const status = await runtime.status(task.id);
     const approval = status.approvals[0]!;
     if (stage === 'pending') await runtime.decideApproval(task.id, approval.id, 'deny', approval.digest);
-    const result = await until(() => runtime.status(task.id), current => current.status === 'completed');
+    if(member)await until(()=>runtime.roomDetails(task.id),current=>current.messages.some(message=>message.role==='assistant'));
+    const result = await until(() => runtime.status(task.id), current => member?current.approvals[0]?.status==='uncertain':current.status === 'completed');
     console.log(JSON.stringify({ type: 'completed', taskId: task.id, approvalId: approval.id, status: result.approvals[0]!.status,
       reports: result.messages.filter(message => message.role === 'user' && (typeof message.content === 'string' ? message.content
         : message.content.filter(block => block.type === 'text').map(block => block.text).join('\n')).startsWith('MCP action approval')).length,
-      effects: await readFile(effects, 'utf8').catch(() => '') }));
+      effects: await readFile(effects, 'utf8').catch(() => ''),...(member?{requests:(await runtime.roomDetails(task.id)).messages.filter(message=>message.role==='user').length}:{} ) }));
   }
 } finally { await runtime.close(); }

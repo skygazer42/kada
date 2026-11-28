@@ -353,7 +353,7 @@ function validateRecurringTarget(scope?: string, originalStartTime?: string, fut
   if (time && !dateOnly(time)) explicitInstant(time,'Recurring occurrence time');
 }
 
-export function projectCalendarWrites(calendars: ProjectCalendars, scope: ApplicationApprovalScope, taskId: string, tools: CalendarMutation[]) {
+export function projectCalendarWrites(calendars: ProjectCalendars, scope: ApplicationApprovalScope, taskId: string, tools: CalendarMutation[], request = requestApproval) {
   const summary = Type.String({ minLength:1,maxLength:500 });
   const time = Type.String({ minLength:1,maxLength:40 });
   const description = Type.Optional(Type.String({ maxLength:4000 }));
@@ -364,7 +364,7 @@ export function projectCalendarWrites(calendars: ProjectCalendars, scope: Applic
   const guests = Type.Optional(Type.Array(Type.String({ pattern:'^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$',maxLength:320 }),{ maxItems:50,uniqueItems:true }));
   const stage = async (tool: CalendarMutation, input: Record<string,unknown>, api: ToolExecutionApi, context: Context) => {
     const { source, pin } = await calendars.mutationTarget(scope,tool);
-    return requestApproval(pin,tool,{
+    return request(pin,tool,{
       ...input,account:source.account, calendarId:source.calendarId,
       ...(tool === 'create-event' || tool === 'update-event' ? {timeZone:source.timeZone} : {}),
     },api,context,{ calendar:scope });

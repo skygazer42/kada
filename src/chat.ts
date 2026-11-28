@@ -240,7 +240,7 @@ export class ChatSession {
         const approvals = await this.client.request<TaskStatus['approvals']>(path);
         if (command === '/approvals') {
           this.shownApprovals = new Map(approvals.map(item => [item.id, item.digest]));
-          this.info(approvals.length ? approvals.map(item => `${item.id} [${item.status}] ${item.connection}/${item.tool}\n参数 ${JSON.stringify(item.arguments)}\nSHA-256 ${item.digest}\n有效至 ${new Date(item.expiresAt).toISOString()}${item.result ? '\n结果 ' + item.result : ''}`).join('\n\n') : '当前任务没有待审批动作。');
+          this.info(approvals.length ? approvals.map(item => `${item.id} [${item.status}] ${item.connection}/${item.tool}${item.member ? '\n成员 ' + item.member.name + ' · 原工作 ' + item.member.workId : ''}\n参数 ${JSON.stringify(item.arguments)}\nSHA-256 ${item.digest}\n有效至 ${new Date(item.expiresAt).toISOString()}${item.result ? '\n结果 ' + item.result : ''}`).join('\n\n') : '当前任务没有待审批动作。');
         } else {
           const action = approvals.find(item => item.id === argument);
           if (!action) throw new Error('从 /approvals 选择动作 ID。');

@@ -4,11 +4,11 @@ Status: implemented
 
 ## Problem
 
-主任务已有项目应用连接，但群组与跨项目协作者仅有文件和浏览器。直接透传主任务扩展会使用错误的项目账号；直接复用主任务写入审批则依赖另一个 Goal 和根会话，无法保证成员归属。
+主任务已有项目应用连接，但群组与跨项目协作者缺少相同能力。直接透传主任务扩展会使用错误的项目账号；直接把成员动作塞进根 Goal 的审批则无法保证原成员归属。
 
 ## Decision
 
-新成员选择时保存 `apps`，只含原 workspace/project、MCP 连接修订和工具名、已允许助手读取的 Gmail/日历指纹，不含凭据。成员工具范围与项目应用允许表共同确定可用工具；通用 MCP 只纳入明确 readOnly 且无需逐次审批的工具，已绑定邮箱/日历的相应工具通过专用读取服务调用，同一连接的其他授权读取工具仍可使用。
+新成员选择时保存 `apps`，只含原 workspace/project、MCP 连接修订和工具名、已允许助手访问的 Gmail/日历指纹，不含凭据。成员工具范围与项目应用允许表共同确定可用工具；通用读取只纳入明确 readOnly 且无需逐次审批的工具。新增 `approvalMcp` 和 Gmail/Calendar 写入允许表仅固定项目已设逐次审批的动作；旧快照没有这些字段，不自动增加写权限。绑定邮箱/日历的相应工具通过原专用服务调用，同一连接的其他授权读取工具仍可使用。
 
 `member-apps.ts` 构造按原快照及角色工具集合命名的扩展。群组出队/交棒和固定跨项目 peer 建立会话时选择该成员扩展，工具调用必须来自原 Pi 工具任务、原成员、原活跃工作及预算。实际应用派发前再次验证目录、项目、允许表、连接和原工作；Gmail/日历继续检查原账号指纹，MCP 仍调用现有 `runReadOnly`。修改项目连接或账号不会把原成员切到新的目标。
 
@@ -20,20 +20,28 @@ Status: implemented
 
 固定参考为 [Suparagent execute_generic 与 _execute_checked](https://github.com/Anil-matcha/suparagent/blob/f2ae9d0f5cc4/backend/app/services/composio_bridge.py#L266)，具体边界与后续写入见[实施计划](../../../../docs/superpowers/plans/2026-11-28-member-applications.md)。
 
+成员写入复用 `ApprovalDoc`、原 digest 和执行任务，保存明确的 host/member/conversation、room turn/stage 或 peer work、应用与模型工具、原截止时间。成员不使用假 Goal 的 revision/epoch；原主任务仍沿旧 Goal 路径。原 Pi 工具创建 durable 等待子任务，批准/拒绝/失效后在同一工具调用返回结果，不新增群组请求或重新派活。等待来自原 `api.waitForTask`，没有轮询模型或新调度器。
+
+owner 审批前与真正派发前都核对原工作、项目允许表和应用账号；原执行器在最终检查通过后才记录 dispatching，再执行。进程在 dispatch intent 后中断仍记 uncertain，成员收到明确的检查实际效果提示，不自动重试。取消原工作使待审动作失效；原成员预算和截止时间不续添。待审状态进入既有 owner 收件箱，终端 `/approvals` 显示原成员与原工作；配对用户不获得成员审批分享能力。 [动作审批实施](../../../../docs/superpowers/plans/2026-11-28-member-action-approvals.md)
+
 ## Alternatives considered
 
 直接把协调者应用扩展给跨项目成员会读到协调者绑定的账号，且无法表达目标项目撤权，因此成员必须使用自己固定项目的已有服务。
 
-把 `requestApproval` 搬到成员会话会违反其 main-task/working Goal 契约。先交付只读入口；成员写入仍是明确的后续工作，不绕过原审批或新建审批平台。
+直接把旧 `requestApproval` 搬到成员会话会违反其 main-task/working Goal 契约。成员使用明确 scope 和原工具等待，复用同一执行器，不改写根 Goal，也不新建审批平台或回交消息系统。
 
 ## Consequences
 
 已选成员能实际读取原项目应用并把结果交回原群组/协调者。每个角色与来源快照得到独立扩展名称，避免恢复或交棒混用应用绑定。存储仅保存必要身份；工具 schema 仍来自原 MCP 服务目录，派发前重新检查 readOnly 和许可。
 
-成员逐次审批写入、大目录按需发现、真实账号与模型质量仍未完成。本项不代表与参考项目应用能力全量对齐。
+成员逐次审批已接通通用 MCP 和专用 Gmail/Calendar；大目录按需发现、真实账号与模型质量仍未完成，本项不代表与参考项目应用能力全量对齐。主任务审批的兼容路径和旧只读成员快照保持原行为。
 
 ## Testing
 
 三项原生 Pi/合成本地 MCP 验证专用 Gmail/日历及通用工具实际调用、交棒、重启、只读筛选、角色/paired 隔离、当前项目撤权和账号换绑，以及跨项目群组和固定 peers 的正确目标与原结果。相关群组/团队/peer 共 12 项（含三项）通过，原 Gmail/Calendar 读取两项通过。类型、构建与提交扫描通过，未跑全量或真实账号测试。
 
 源码审查发现的共享连接筛选和 live 群组成员更新问题分别先观察失败，再修正后通过上述聚焦测试；原群组移除成员回归通过。
+
+成员动作六项聚焦验收覆盖批准/拒绝与重启、重复决定、原项目撤权/取消、固定跨项目 peer、Gmail/Calendar 原参数与换绑拒绝，以及实际 SIGKILL 后一次效果/一次原群组请求并恢复 uncertain。原审批/强杀、成员读取和群组例行共 19 项相关回归通过；均为合成服务，没有真实账号写入或全量检查。
+
+原 Gmail/Calendar 写入及收件箱三项回归通过，独立只读源码包复核未发现具体重要问题；源码复核未运行测试，不等于全仓或真实账号验证。

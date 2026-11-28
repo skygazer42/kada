@@ -372,14 +372,14 @@ export function projectGmailExtension(gmail: ProjectGmail, workspace: string, fi
   ] });
 }
 
-export function projectGmailWrites(gmail: ProjectGmail, scope: ApplicationApprovalScope, tools: GmailMutation[]) {
+export function projectGmailWrites(gmail: ProjectGmail, scope: ApplicationApprovalScope, tools: GmailMutation[], request = requestApproval) {
   const addresses = Type.Optional(Type.Array(Type.String({ pattern:'^[^\\s@,<>]+@[^\\s@,<>]+\\.[^\\s@,<>]+$', maxLength:320 }),
     { minItems:1,maxItems:20,uniqueItems:true }));
   const originalId = Type.String({ pattern:'^[A-Za-z0-9_-]{1,128}$' });
   const stage = async (tool: GmailMutation, input: Record<string,unknown>, api: ToolExecutionApi, context: Context, paths?: string[]) => {
     const { source,pin } = await gmail.mutationTarget(scope,tool);
     const target = paths?.length ? {...scope,attachments:await gmail.attachmentSnapshots(scope.workspace,paths)} : scope;
-    return requestApproval(pin,tool,{
+    return request(pin,tool,{
       ...input,user_google_email:source.email,
       ...(tool === 'modify_gmail_message_labels' ? {} : {from_email:source.email}),
     },api,context,{ gmail:target });
