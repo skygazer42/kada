@@ -118,3 +118,70 @@ test('conflicting legacy default holds keep user control until the owner explici
   assert.equal(browser.status().mode, 'user');
   assert.equal(runtime['browserHolds'].size, 1);
 });
+
+for (const target of ['root', 'member', 'room'] as const) test(`a saved ${target} decline waits through conflicting historical holds and resumes after explicit return`, async t => {
+  const browser = new ComputerBridge();
+  await browser.connect({ command: process.execPath, args: ['--import', 'tsx', fileURLToPath(new URL('./fixtures/computer-server.ts', import.meta.url)), '--browser', '--named'],
+    env: { AGENT_BROWSER_SESSION: 'declined-conflicting-browser' }, tools: ['agent_browser_snapshot'], observationTools: ['agent_browser_snapshot'] });
+  let member!: { id: string; revision: number }, completedInputs = 0;
+  const f = await scriptedFixture(transcript => {
+    const system = JSON.stringify(transcript.messages.filter(message => message.role === 'system'));
+    const last = transcript.messages.findLastIndex(message => message.role === 'user'), input = String(transcript.messages[last]?.content);
+    const results = transcript.messages.slice(last).filter(message => message.role === 'toolResult');
+    if (target === 'root' || system.includes('DECLINED_BROWSER_MEMBER_64')) {
+      if (input.includes('The user declined the requested browser step.') || input.startsWith('ASSISTANT_BROWSER_STEP ') || input.startsWith('{') && JSON.parse(input).type === 'browser_step') {
+        completedInputs++;
+        return target === 'root' ? call('task_submit', { summary: 'Original decline reached its root.', artifacts: [] }) : fauxAssistantMessage('Original decline reached its member.');
+      }
+      assert(results.every(result => !result.isError));
+      if (!results.some(result => result.toolName === 'computer_begin')) return call('computer_begin');
+      if (!results.some(result => result.toolName === snapshot)) return call(snapshot);
+      return call('computer_request_sign_in', { step: 'login' });
+    }
+    if (input.startsWith('ASSISTANT_REPORT ')) return call('task_submit', { summary: 'Collected original declined browser work.', artifacts: [] });
+    if (input.startsWith('ASSISTANT_QUESTION ') || results.some(result => result.toolName === 'assistant_assign')) return fauxAssistantMessage('Waiting for protected owner input.');
+    return call('assistant_assign', { assistant: member, instructions: 'Ask for the original default-browser request.' });
+  }, {}, () => [], { computer: browser });
+  let runtime = f.runtime;
+  t.after(async () => { await runtime.close(); await browser.close(); await f.close(); });
+  const role = await runtime.assistants.create({ workspace: f.workspace, name: 'Decline member', instructions: 'DECLINED_BROWSER_MEMBER_64', tools: ['computer_begin', snapshot, 'computer_request_sign_in'] });
+  member = { id: role.id, revision: 1 };
+  let taskId: string, questionId: string, workId: string | undefined;
+  if (target === 'room') {
+    const companion = await runtime.assistants.create({ workspace: f.workspace, name: 'Companion', instructions: 'Read the room.', tools: [] });
+    taskId = (await runtime.createRoom({ workspace: f.workspace, title: 'Original decline room', members: [member, { id: companion.id, revision: 1 }] })).id;
+    await runtime.sendRoomMessage(taskId, { memberId: member.id, message: 'Handle the original decline.', requestId: 'declined-original-turn' });
+    questionId = (await until(() => runtime.roomBrowserQuestions(taskId), rows => rows.length === 1))[0]!.questionId;
+  } else {
+    taskId = (await runtime.create('Handle the original declined browser request.', f.workspace, [], target === 'member' ? { collaborators: [member] } : {})).id;
+    const pending = await until(() => runtime.status(taskId), row => target === 'member' ? row.assistantWork.some(work => work.questions.length > 0) : row.status === 'waiting_user' && row.submission?.status === 'done');
+    workId = pending.assistantWork[0]?.id;
+    questionId = target === 'member' ? pending.assistantWork[0]!.questions[0]!.id : pending.userQuestion!.id;
+  }
+  await runtime.close();
+  await writeFile(runtime['browserHoldPath'](undefined), JSON.stringify({ taskId: '00000000-0000-4000-8000-000000000000', questionId: '1' }));
+  await writeFile(runtime['browserHoldPath']('declined-conflicting-browser'), JSON.stringify({ taskId, questionId }));
+  runtime = new LocalRuntime(f.settings, { models: f.models, computer: browser }); await runtime.recover();
+  const attempted = Promise.withResolvers<void>();
+  const errors: unknown[] = [];
+  if (target === 'member') {
+    const before = runtime['beforeAssistantBrowserInput'].bind(runtime);
+    runtime['beforeAssistantBrowserInput'] = async (...args) => { try { return await before(...args); } catch (error) { errors.push(error); throw error; } finally { attempted.resolve(); } };
+  } else if (target === 'room') {
+    const before = runtime['beforeRoomBrowserInput'].bind(runtime);
+    runtime['beforeRoomBrowserInput'] = async (...args) => { try { return await before(...args); } catch (error) { errors.push(error); throw error; } finally { attempted.resolve(); } };
+  }
+  const decline = () => target === 'root' ? runtime.browserSignIn(taskId, questionId, 'decline') : target === 'member'
+    ? runtime.assistantBrowserSignIn(taskId, workId!, questionId, 'decline') : runtime.roomBrowserSignIn(taskId, 'declined-original-turn', questionId, 'decline');
+  await decline();
+  if (target !== 'root') await attempted.promise;
+  assert.equal(errors.length, 0, 'A historical hold conflict must not permanently fault its saved native delivery.');
+  assert.equal(completedInputs, 0);
+  assert.equal(browser.status().mode, 'user');
+  await runtime.computerControl('return');
+  await decline();
+  if (target === 'room') await until(() => runtime.roomDetails(taskId), view => view.active === null);
+  else await until(() => runtime.status(taskId), row => row.status === 'completed');
+  assert.equal(completedInputs, 1);
+  assert.equal(browser.status().mode, 'agent');
+});

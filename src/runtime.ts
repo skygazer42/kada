@@ -1990,9 +1990,10 @@ export class LocalRuntime {
     if (signInId) {
       const question = (await active.harness.snapshot(Questions, active.root.id, ctx))?.questions[signInId];
       if (question?.browserSignIn && question.answer?.requestId === outbox.requestId) {
-        await this.computerCommands.run(async () => {
+        const ready = await this.computerCommands.run(async () => {
           const { browserProfile: profile, browserSession: session } = active.meta;
-          const hold = this.browserHold(session);
+          const hold = this.browserHold(session, 'wait');
+          if (hold === null) return false;
           if (question.answer?.text === browserSignInCompleted && this.computerFor(profile)?.browserKey?.() !== question.browserDriver) {
             throw new QuestionError(409, 'Reconnect the original browser driver before resuming the task.');
           }
@@ -2000,7 +2001,9 @@ export class LocalRuntime {
             const computer = session ? this.browserConnections().find(entry => entry.session === session)?.computer : this.computerFor();
             await this.returnBrowserHold(session, computer);
           }
+          return true;
         });
+        if (!ready) return;
       }
     }
     const admitted = await active.harness.commit(tx => tx.submissionByRequest(active.root.id, outbox.requestId), ctx);
@@ -2735,11 +2738,14 @@ export class LocalRuntime {
     const key = session === undefined ? '' : '-' + createHash('sha256').update(session).digest('hex');
     return join(this.config.dataDir, 'browser-handoff' + key + '.json');
   }
-  private browserHold(session?: string) {
+  private browserHold(session?: string, conflict: 'reject' | 'wait' = 'reject') {
     const currentSession = session ?? this.options.computer?.browserSession?.();
     const hold = this.browserHolds.get(currentSession);
     const legacy = currentSession !== undefined && currentSession === this.options.computer?.browserSession?.() ? this.browserHolds.get(undefined) : undefined;
-    if (hold && legacy && JSON.stringify(hold) !== JSON.stringify(legacy)) throw new QuestionError(409, 'The browser has conflicting saved user holds. Return its control explicitly before handling another request.');
+    if (hold && legacy && JSON.stringify(hold) !== JSON.stringify(legacy)) {
+      if (conflict === 'wait') return null;
+      throw new QuestionError(409, 'The browser has conflicting saved user holds. Return its control explicitly before handling another request.');
+    }
     return hold ?? legacy;
   }
   private async saveBrowserHold(hold: BrowserHold | null, session?: string) {
@@ -2849,7 +2855,8 @@ export class LocalRuntime {
       const question = original.question, pin = question.browser;
       if (!question.answer || question.answer.action !== request.question.answer?.action || question.target !== request.question.target ||
         question.stage !== request.question.stage || pin.driver !== request.question.browser.driver) throw new RoomError(409, 'The original room browser continuation changed.');
-      const computer = this.computerFor(pin.profile), status = computer?.status?.(), hold = this.browserHold(pin.session);
+      const computer = this.computerFor(pin.profile), status = computer?.status?.(), hold = this.browserHold(pin.session, 'wait');
+      if (hold === null) return false;
       const matches = hold?.taskId === taskId && hold.questionId === question.id && hold.scope?.kind === 'room' &&
         hold.scope.turnId === question.turnId && hold.scope.stage === question.stage && hold.scope.conversationId === question.target;
       if (!computer || computer.browserKey?.() !== pin.driver || computer.browserSession?.() !== pin.session || !status || status.takingOver) return false;
@@ -2912,7 +2919,8 @@ export class LocalRuntime {
         return plain(browser);
       }, ctx);
       if (!pin) return false;
-      const computer = this.computerFor(pin.profile), status = computer?.status?.(), hold = this.browserHold(pin.session);
+      const computer = this.computerFor(pin.profile), status = computer?.status?.(), hold = this.browserHold(pin.session, 'wait');
+      if (hold === null) return false;
       const matches = hold?.taskId === taskId && hold.questionId === question.id && hold.scope?.kind === 'assistant' &&
         hold.scope.workId === work.id && hold.scope.conversationId === work.target;
       if (!computer || computer.browserKey?.() !== pin.driver || computer.browserSession?.() !== pin.session || !status || status.takingOver) return false;
