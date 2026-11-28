@@ -114,7 +114,7 @@ export interface TaskMeta {
   chatReminders?: true | 'managed';
   chatRoutines?: true;
   chatTeams?: true|'projects';
-  chatTeamWorkflows?:true;
+  chatTeamWorkflows?:true|'routes';
   chatWorkItems?: { project: string };
   chatAssistants?: { project: string };
   chatSkills?: { project: string };
@@ -871,7 +871,7 @@ export class LocalRuntime {
         ...(this.config.discovery === true && !this.options.legacyResources && localChat ? { discovery: true, userMemory: true as const, memoryTracking: true as const } : {}),
         ...(!room && (options.prepare || options.chat) ? { preparation: true } : {}),
         ...(options.chat ? { entrypoint: "chat" as const } : {}),
-        ...(options.chat && localChat ? { chatReminders: 'managed' as const, chatRoutines: true as const, chatTeams: 'projects' as const,chatTeamWorkflows:true as const } : {}),
+        ...(options.chat && localChat ? { chatReminders: 'managed' as const, chatRoutines: true as const, chatTeams: 'projects' as const,chatTeamWorkflows:'routes' as const } : {}),
         ...(workItemProject ? { chatWorkItems: { project: workItemProject } } : {}),
         ...(options.chat && gmail ? { chatGmail:gmail.fingerprint } : {}),
         ...(gmail && gmailTools.length ? { gmailWrite:{fingerprint:gmail.fingerprint,tools:gmailTools} } : {}),
@@ -1154,6 +1154,7 @@ export class LocalRuntime {
           requireAdmission: async () => {
             await this.chatTeamSource(sourceId, caller);
             if(input.workflow&&!source.chatTeamWorkflows)throw new RoomError(409,'Saved team workflows are unavailable in this original chat.');
+            if(input.workflow?.maxVisits!==undefined&&source.chatTeamWorkflows!=='routes')throw new RoomError(409,'This original chat supports ordered workflows only.');
             if(input.scope!==undefined||!sameTeamWorkspace(roomSummary(target),source.workspace)) {
               const scope=input.scope?.map(assistantCollaboratorRef);
               if(source.chatTeams!=='projects'||!scope||scope.length!==target.room.length||new Set(scope.map(member=>member.id)).size!==scope.length||
@@ -1181,7 +1182,7 @@ export class LocalRuntime {
   private async workflowTarget(sourceId:string,teamId:string,caller:TeamInvocation) {
     const found=await this.chatTeamTarget(sourceId,teamId,caller);
     if(!found.source.chatTeamWorkflows)throw new RoomError(409,'Saved team workflows are unavailable in this original chat.');
-    return {meta:found.target,active:await this.open(found.target,false)};
+    return {source:found.source,meta:found.target,active:await this.open(found.target,false)};
   }
 
   private async listThreads(sourceId: string, offset: number) {
@@ -1700,17 +1701,19 @@ export class LocalRuntime {
             return readTeamWorkflows(active.harness,workflowId,ctx);
           },
           save:(input,caller)=>this.changes.run(async()=>{
-            const {meta:team,active}=await this.workflowTarget(meta.id,input.team_id,caller);
+            const {source,meta:team,active}=await this.workflowTarget(meta.id,input.team_id,caller);
+            if(input.maxVisits!==undefined&&source.chatTeamWorkflows!=='routes')throw new RoomError(409,'This original chat supports ordered workflow definitions only.');
             return saveTeamWorkflow(active.harness,input,team.roomRevision??1,team.room,'chat-'+meta.id+'-workflow-'+caller.taskId,ctx);
           }),
           read:async(id,workflowId,revision,caller)=>{
-            const {active}=await this.workflowTarget(meta.id,id,caller),found=(await readTeamWorkflows(active.harness,workflowId,ctx)).workflow;
+            const {source,active}=await this.workflowTarget(meta.id,id,caller),found=(await readTeamWorkflows(active.harness,workflowId,ctx)).workflow;
             if(!found||found.revision!==revision)throw new RoomError(409,'Read the saved workflow current revision before running it.');
+            if(found.maxVisits!==undefined&&source.chatTeamWorkflows!=='routes')throw new RoomError(409,'This original chat supports ordered workflows only.');
             return found;
           },
           run:(input,workflow,caller)=>this.sendChatTeam(meta.id,{team_id:input.team_id,revision:workflow.roomRevision,member_id:workflow.steps[0]!.memberId,
             message:input.input,budget:input.budget,...(input.scope?{scope:input.scope}:{}),workflow},caller),
-        })]:[]),
+        },meta.chatTeamWorkflows==='routes')]:[]),
         ...(credentialManagement ? [credentialManagement] : []),
         ...(questions ? [questions] : []),
         ...(!remote && meta.chatWorkItems ? [chatWorkItemsExtension(this.workItems, meta.workspace, meta.chatWorkItems.project, meta.id)] : []),
