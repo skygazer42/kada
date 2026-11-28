@@ -1,6 +1,6 @@
 {
   "date": "2026-11-28",
-  "status": "implemented for the specified local member/group scenarios; installed-browser acceptance and full check passed; Fork synchronization pending",
+  "status": "implemented for the specified local member/group scenarios; installed-browser acceptance and full check passed; Fork and primary verified at 4a71aef",
   "referenceCommit": "OpenMausBot 3aec210054cd",
   "baseline": "28c11699a314e98b64e1b5903f652a39535132a2",
   "foundationCommit": "edc9bfaaad1673ac8dafea0cdcf987174d80e856",
@@ -73,6 +73,7 @@
   "notes": "tree, format and archive checks passed",
   "credentialPreflight": "Original scanner passed the immutable final branch through 6e3e699 in 22.8 seconds; model code review is a separate result.",
   "latestProductionCommit": "6e3e699001ddf005c221563f4d6636063ad2385f",
+  "forkSynchronization": { "verifiedCommit": "4a71aef91297e9768d481835242ded07ec444beb", "remote": "skygazer42/kada", "branch": "codex/assistant-plan", "primaryFastForwardedFrom": "28c11699a314e98b64e1b5903f652a39535132a2", "upstreamPullRequestCreated": false },
   "actualBrowserEvidence": "2026-11-28-member-browser-real.json",
   "laterRootInputCases": [
     "One actual default browser cannot have simultaneous root and member/room holds, including legacy unnamed records and both takeover orders",
