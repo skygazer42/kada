@@ -10,7 +10,7 @@ import { prepareAssistantFiles, copyAssistantFiles, type AssistantFile } from '.
 import { AssistantPeers, AssistantPeerError, assistantWorkView, captureAssistantResult, claimAssistantWork, confirmAssistantStop, readAssistantAnswer, requestAssistantStop,
   type AssistantPeerEpoch, type AssistantPeerState, type AssistantSeat, type AssistantWork, type AssistantWorkFile } from './assistant-peer-state.js';
 import { GoalDoc } from './goal.js';
-import { validateModel } from './models.js';
+import { validateModel, validateThinkingLevel } from './models.js';
 import type { ModelRef } from './config.js';
 import { nativeFileTools, nativePath, scopedNativeFileArguments } from './remote-policy.js';
 import { Workspace } from './workspace.js';
@@ -268,10 +268,12 @@ export function assistantPeersExtension(options: Options): Extension {
           : await options.roles.select(options.workspace.root, args.assistant);
         if (!definition) throw new AssistantPeerError(409, 'Select an assistant version authorized for the original task.');
         const model = validateModel(options.models, definition.model ?? options.defaultModel);
+        validateThinkingLevel(options.models, model, definition.thinkingLevel);
         pin = { id: definition.id, revision: definition.revision, project: definition.project, name: definition.name,
           description: definition.description, instructions: definition.instructions, model: { ...model }, tools: definition.tools,
           ...(definition.skills === undefined ? {} : { skills: structuredClone(definition.skills) }),
           ...(definition.browserProfile ? { browserProfile: definition.browserProfile } : {}),
+          ...(definition.thinkingLevel ? { thinkingLevel: definition.thinkingLevel } : {}),
           ...('skillPins' in definition && definition.skillPins ? { skillPins: definition.skillPins } : {}),
           ...('workspace' in definition && typeof definition.workspace === 'string' ? { workspace: definition.workspace } : {}) };
       }
@@ -313,7 +315,7 @@ export function assistantPeersExtension(options: Options): Extension {
         else {
           anchor = await tx.createTask(Anchor, null, { ownership: { kind: 'conversation' }, background: true });
           conversation = await tx.createConversation({ ownership: { kind: 'task', taskId: anchor } });
-          await configure(tx, conversation.id, { model: fixed.pin.model, cwd: fixed.pin.workspace ?? options.workspace.root,
+          await configure(tx, conversation.id, { model: fixed.pin.model, thinkingLevel: fixed.pin.thinkingLevel ?? 'off', cwd: fixed.pin.workspace ?? options.workspace.root,
             extensions: [...selected, extension], tools: offered.filter(tool => fixed.tools.includes(tool.name)),
             ...(projectScoped ? { modelTools: null, instructions: 'Complete the original assistant assignment using your selected workspace and permission scope.' } : {}) });
         }

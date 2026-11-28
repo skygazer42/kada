@@ -462,7 +462,7 @@ export async function sendRoomMessage(root: Conversation, room: RoomExecution & 
       if (target === undefined) {
         const anchor = await tx.createTask(Anchor, null, { ownership: { kind: 'conversation' }, background: true });
         target = (await tx.createConversation({ ownership: { kind: 'task', taskId: anchor } })).id;
-        await configure(tx, target, { model: pin.model, cwd: scopedFiles ? pin.workspace : workspace.root, extensions: [assistantRooms], tools: [], instructions:
+        await configure(tx, target, { model: pin.model, thinkingLevel: pin.thinkingLevel ?? 'off', cwd: scopedFiles ? pin.workspace : workspace.root, extensions: [assistantRooms], tools: [], instructions:
           `${pin.instructions}\n\nYou are ${pin.name} in a local assistant room. Answer the owner message as yourself. The recent room messages are context.` + (readsSkill ? skillInstructions(pin.skillPins, false, false) : '') });
         state.seats[seat] = target;
       }

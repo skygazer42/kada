@@ -1,4 +1,4 @@
-import { createModels, createProvider, envApiKeyAuth, fauxAssistantMessage, fauxProvider, fauxToolCall, type Model, type Models, type TranscriptContext } from "@earendil-works/pi-ai";
+import { createModels, createProvider, envApiKeyAuth, fauxAssistantMessage, fauxProvider, fauxToolCall, getSupportedThinkingLevels, type Model, type Models, type ModelThinkingLevel, type TranscriptContext } from "@earendil-works/pi-ai";
 import type { JsonObject } from "@earendil-works/pi-durable";
 import { builtinModels } from "@earendil-works/pi-ai/providers/all";
 import type { ModelRef } from "./config.js";
@@ -40,6 +40,12 @@ export function validateModel(models: Models, ref: ModelRef | undefined): ModelR
   if (!ref) throw new Error("No model configured. Set MODEL_PROVIDER and MODEL_ID, or create harness.config.json. Use the models command to list providers and model IDs.");
   if (!models.getModel(ref.provider, ref.modelId)) throw new Error(`Unknown model ${ref.provider}/${ref.modelId}. Use the models command to list the installed Pi catalog.`);
   return ref;
+}
+export function validateThinkingLevel(models: Models, ref: ModelRef | undefined, level: ModelThinkingLevel | undefined) {
+  if (level === undefined) return;
+  const model = validateModel(models, ref), supported = getSupportedThinkingLevels(models.getModel(model.provider, model.modelId)!);
+  if (!supported.includes(level)) throw new Error('This model supports thinking levels: ' + supported.join(', ') + '.');
+  return level;
 }
 
 /** Explicit offline simulation; this never makes a network request or impersonates a cloud model. */

@@ -7,12 +7,12 @@ import { Harness, LiveDoc, UserEntry, AssistantEntry, UsageDoc, ROOT_CONVERSATIO
 import { estimateContextTokens } from "@earendil-works/pi-ai/utils/estimate";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { createToolSearchExtension } from '@earendil-works/pi-durable/tool-search';
-import type { Models } from "@earendil-works/pi-ai";
-import { browserProfilePattern, modelRef, type Config, type ModelRef } from "./config.js";
+import { getSupportedThinkingLevels, type Models, type ModelThinkingLevel } from "@earendil-works/pi-ai";
+import { browserProfilePattern, modelRef, thinkingLevel as parseThinkingLevel, type Config, type ModelRef } from "./config.js";
 import { ReadEvidence, TextFileError, Workspace, workspaceExtension } from "./workspace.js";
 import { answerDelegation, delegationExtension, DelegationInputError, dispatchChildInputs, firstChildQuestion, interruptChildTools, listDelegations, markChildStopped, pendingDelegation, restoreChildStops, stopObsoleteDelegations } from "./delegation.js";
 import { atomicJson, errorText, readJson, redactCredentials, SerialQueue } from "./util.js";
-import { modelCostKnown, validateModel } from "./models.js";
+import { modelCostKnown, validateModel, validateThinkingLevel } from "./models.js";
 import { acceptanceChecks, checkArtifacts, failedCheckFeedback, type AcceptanceCheck, type MechanicalReport } from "./checks.js";
 import { GoalDoc, Reviews, changeGoal, goalExtension, plain, readGoal, remoteProgressKind, remoteProgressLabel, reviewExtension, type GoalChange, type GoalState } from "./goal.js";
 import { localEnvironment, localExecution, taskCompaction } from "./execution.js";
@@ -90,6 +90,7 @@ export interface TaskMeta {
   objective: string;
   workspace: string;
   model: ModelRef;
+  thinkingLevel?: ModelThinkingLevel;
   subagentModel?: ModelRef;
   createdAt: number;
   deadlineAt: number;
@@ -285,7 +286,8 @@ export class LocalRuntime {
     this.gmail = new ProjectGmail(config.dataDir, this.mcp);
     this.calendars = new ProjectCalendars(config.dataDir, this.mcp);
     this.credentials = new ApplicationCredentials(config.dataDir, options.credentialNetwork);
-    this.assistants = new Assistants(config.dataDir, options.models, () => [...(this.options.browserProfiles?.keys() ?? [])]);
+    this.assistants = new Assistants(config.dataDir, options.models, () => [...(this.options.browserProfiles?.keys() ?? [])],
+      workspace => this.providers.selected(config.model, workspace));
     this.snapshots = new WorkspaceSnapshots(config.dataDir);
     this.workItems = new WorkItems<TaskMeta>(config.dataDir, {
       task: async id => {
@@ -633,11 +635,14 @@ export class LocalRuntime {
     await this.routines.recover();
   }
   private async pinAssistant(workspace: string, ref: AssistantRef, fallback: ModelRef | undefined, directory: string): Promise<AssistantPin> {
-    const { id, revision, project, name, description, instructions, tools, model, memoryScope, skills, browserProfile } = await this.assistants.select(workspace, ref);
+    const { id, revision, project, name, description, instructions, tools, model, memoryScope, skills, browserProfile, thinkingLevel } = await this.assistants.select(workspace, ref);
+    const selectedModel = validateModel(this.options.models, model ?? fallback);
+    validateThinkingLevel(this.options.models, selectedModel, thinkingLevel);
     const skillPins = await pinSkills(await Workspace.open(workspace, { create: false }),
       join(directory, 'assistant-skills', id), await SkillStore.existing(this.config.dataDir), skills, await this.discoveredSkills(workspace));
-    return { id, revision, project, name, description, instructions, tools, model: validateModel(this.options.models, model ?? fallback),
-      ...(memoryScope ? { memoryScope } : {}), ...(skills === undefined ? {} : { skills }), ...(browserProfile ? { browserProfile } : {}), skillPins };
+    return { id, revision, project, name, description, instructions, tools, model: selectedModel,
+      ...(memoryScope ? { memoryScope } : {}), ...(skills === undefined ? {} : { skills }), ...(browserProfile ? { browserProfile } : {}),
+      ...(thinkingLevel ? { thinkingLevel } : {}), skillPins };
   }
 
   private async pinParticipant(workspace: string, { workspace: target, ...ref }: AssistantCollaboratorRef,
@@ -653,7 +658,7 @@ export class LocalRuntime {
   }
 
   async create(objective: string, workspace?: string, acceptance: unknown = [], options: {
-    prepare?: boolean; chat?: boolean; id?: string; budget?: TaskBudget; skills?: SkillSelection[];
+    prepare?: boolean; chat?: boolean; id?: string; budget?: TaskBudget; skills?: SkillSelection[]; thinkingLevel?: ModelThinkingLevel;
     assistant?: AssistantRef; collaborators?: AssistantCollaboratorRef[]; room?: AssistantCollaboratorRef[];
     routineOccurrenceId?: string; routineIssue?: GithubIssue; routinePullRequest?: GithubPullRequest; routineGmail?: RoutineGmailMatch;
     notifyOnChange?: boolean; remote?: boolean; signal?: AbortSignal; requireRoutineAdmission?: () => Promise<void>;
@@ -688,6 +693,8 @@ export class LocalRuntime {
       }
       if (typeof objective !== "string" || !objective.trim() || objective.length > 32000) throw new Error("Provide an objective between 1 and 32000 characters");
       const checks = acceptanceChecks(acceptance);
+      const requestedThinking = parseThinkingLevel(options.thinkingLevel);
+      if (requestedThinking !== undefined && options.remote) throw new Error('Thinking selection is available only for new local tasks.');
       if (options.chat && checks.length) throw new Error("Acceptance checks belong to an explicit task, not an ordinary conversation");
       const budget = options.budget ? budgetValues(options.budget) : undefined;
       if (options.skills !== undefined && (!Array.isArray(options.skills) || options.skills.length > 16 || options.skills.some(ref => !ref || typeof ref.name !== 'string' || (ref.version !== undefined && typeof ref.version !== 'string')))) throw new Error('Provide an array of at most 16 Skill references.');
@@ -696,6 +703,7 @@ export class LocalRuntime {
       const requestedWorkspace = resolve(workspace ?? join(this.directory(id), "workspace"));
       const creationHash = createHash("sha256").update(JSON.stringify({ objective, workspace: requestedWorkspace, acceptance: checks, prepare: Boolean(options.prepare), chat: Boolean(options.chat), budget: budget ?? null, skills:options.skills ?? null, routineOccurrenceId:options.routineOccurrenceId ?? null,notifyOnChange:options.notifyOnChange === true,remote:options.remote===true,
         ...(requestedBrowserProfile ? { browserProfile: requestedBrowserProfile } : {}),
+        ...(requestedThinking ? { thinkingLevel: requestedThinking } : {}),
         ...(options.images?.length ? { images: options.images } : {}),
         ...(options.routineIssue ? { routineIssue: options.routineIssue } : {}),
         ...(options.routinePullRequest ? { routinePullRequest: options.routinePullRequest } : {}),
@@ -722,6 +730,7 @@ export class LocalRuntime {
       const room = options.room ? await Promise.all(options.room.map(pin)) : undefined;
       const model = selectedModel ? await selectThreadModel(this.options.models, selectedModel)
         : room?.[0]?.model ?? validateModel(this.options.models, inherited?.model ?? role?.model ?? projectModel);
+      const thinkingLevel = validateThinkingLevel(this.options.models, model, requestedThinking ?? inherited?.thinkingLevel ?? role?.thinkingLevel);
       const collaborationProject = collaboratorRefs?.some(ref => ref.workspace !== undefined)
         ? await assistantProject(requestedWorkspace) : undefined;
       const collaborators = collaboratorRefs ? await Promise.all(collaboratorRefs.map(pin)) : undefined;
@@ -787,8 +796,10 @@ export class LocalRuntime {
         ...(role ? { assistant: { id: role.id, revision: role.revision, project: role.project, name: role.name, description: role.description,
           instructions: role.instructions, tools: [...role.tools], model: { ...model }, ...(role.memoryScope ? { memoryScope: role.memoryScope } : {}),
           ...(role.skills === undefined ? {} : { skills: structuredClone(role.skills) }), ...(role.browserProfile ? { browserProfile: role.browserProfile } : {}),
+          ...(role.thinkingLevel ? { thinkingLevel: role.thinkingLevel } : {}),
           ...(selectedSkills ? { skillPins: selectedSkills } : {}) } } : {}),
         mcpPins,
+        ...(thinkingLevel ? { thinkingLevel } : {}),
         ...(mcpPins.reduce((count, pin) => count + pin.tools.length, 0) > 20 ? { mcpDiscovery: 'deferred' as const } : {}),
         ...(this.config.deferOptionalTools && localChat && !role ? { optionalToolDiscovery:true as const } : {}),
         ...(selection === undefined ? {} : {skillSelection:selection}), ...(selectedSkills ? {skillPins:selectedSkills} : {}),
@@ -933,7 +944,7 @@ export class LocalRuntime {
   }
 
   async startThread(sourceTaskId: string, input: Record<string, unknown>, sourceInput?: SubmissionId) {
-    if (Object.keys(input).some(key => !['title', 'message', 'requestId', 'reportBack', 'modelSelection'].includes(key)) ||
+    if (Object.keys(input).some(key => !['title', 'message', 'requestId', 'reportBack', 'modelSelection', 'thinkingLevel'].includes(key)) ||
       input.reportBack !== undefined && typeof input.reportBack !== 'boolean') throw new Error('Provide a thread title, message, request ID and optional reportBack or modelSelection.');
     const title = threadTitle(input.title);
     const modelSelection = modelRef(input.modelSelection, 'Thread model selection');
@@ -942,6 +953,7 @@ export class LocalRuntime {
     if (typeof requestId !== 'string' || !/^[A-Za-z0-9_-]{1,120}$/.test(requestId)) throw new Error('Provide an original thread request ID.');
     const openedBy = sourceInput === undefined ? 'owner' : 'assistant';
     const task = await this.create(input.message, undefined, [], { id: threadTaskId(sourceTaskId, openedBy, requestId), prepare: true,
+      thinkingLevel: parseThinkingLevel(input.thinkingLevel),
       openedThread: { sourceTaskId, title, openedBy, ...(input.reportBack ? { reportBack: true } : {}), ...(modelSelection ? { modelSelection } : {}) }, sourceInput });
     return { id: task.id, thread: task.thread!, model: task.model, confirmationRequired: true };
   }
@@ -1419,7 +1431,7 @@ export class LocalRuntime {
           const tools = new Map([...current.executionExtensions, ...current.preparationExtensions, ...current.chatExtensions].flatMap(extension => extension.tools ?? [])
             .map(tool => [tool.name, { name: tool.name, description: (tool.description ?? '').slice(0, 300) }]));
           return { currentModel: meta.model, defaultModel: await this.providers.selected(this.config.model, meta.chatAssistants!.project) ?? null,
-            models: this.options.models.getModels().map(model => ({ provider: model.provider, modelId: model.id, name: model.name })), tools: [...tools.values()],
+            models: this.options.models.getModels().map(model => ({ provider: model.provider, modelId: model.id, name: model.name, thinkingLevels: getSupportedThinkingLevels(model) })), tools: [...tools.values()],
             skills: await this.skillCatalog(meta.workspace), browserProfiles: this.computerProfiles().map(({ name, connected }) => ({ name, connected })) };
         })] : []),
         ...(!remote && meta.chatSkills ? [chatSkillsExtension(meta.workspace, meta.chatSkills.project, async () =>
@@ -1485,7 +1497,7 @@ export class LocalRuntime {
           if (state.phase === "working" && (!meta.preparation || state.confirmation)) return { revision: state.revision, epoch: state.epoch };
         } : undefined, childAdmission, remote ? workspace : undefined, remote ? async (tx, parent, timestamp) => {
           await tx.appendEntry(parent, { kind: remoteProgressKind, data: { event: "child_waiting_input", timestamp } });
-        } : undefined, meta.structuredQuestions === true, meta.assistant),
+        } : undefined, meta.structuredQuestions === true, meta.assistant, this.options.models),
         ...posts,
         ...(policy ? [policy] : []),
         ...(imagePolicy ? [imagePolicy] : []),
@@ -1534,7 +1546,7 @@ export class LocalRuntime {
           onReport: (error, info) => console.error(JSON.stringify({ task: meta.id, type: info.type, error: errorText(error) })),
         }, ctx);
         const initialExtensions = meta.room ? [] : meta.entrypoint === 'chat' ? chatExtensions : meta.preparation ? preparationExtensions : extensions;
-        const root = await harness.root(ctx, { agent: { model: meta.model, cwd: meta.workspace, extensions: initialExtensions,
+        const root = await harness.root(ctx, { agent: { model: meta.model, ...(meta.thinkingLevel ? { thinkingLevel: meta.thinkingLevel } : {}), cwd: meta.workspace, extensions: initialExtensions,
           ...(meta.room ? { tools: [] } : meta.assistant ? { tools: assistantTools(initialExtensions.flatMap(extension => extension.tools ?? []), meta.assistant) } : {}),
           instructions: (meta.entrypoint === "chat" ? conversationInstructions(meta.workspace, !remote ? meta.chatReminders ?? false : false, !remote && meta.historyRecall === true, !remote && !!meta.chatWorkItems) : this.instructions(meta, !!meta.preparation)) + (meta.assistant?.tools.includes('read') && (meta.entrypoint === 'chat' || meta.preparation) ? skillInstructions(meta.skillPins, false, false) : '') } });
         active = { harness, storage, root, meta, workspace, enabled: false, reviewExtensions: [readonly, review],

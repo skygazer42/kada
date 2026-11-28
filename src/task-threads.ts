@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
 import type { Context } from '@earendil-works/chord';
-import { Type, type Models } from '@earendil-works/pi-ai';
+import { Type, getSupportedThinkingLevels, type Models, type ModelThinkingLevel } from '@earendil-works/pi-ai';
 import { LiveDoc, ROOT_CONVERSATION_ID, ToolTask, defineDoc, defineExtension, defineTool, hook,
   type SubmissionId, type TaskId, type ToolExecutionApi } from '@earendil-works/pi-durable';
 import type { ModelRef } from './config.js';
 import type { ThreadPostRequest } from './thread-posts.js';
+import { thinkingLevels } from './config.js';
 
 export type ThreadOrigin = { sourceTaskId: string; title: string; openedBy: 'owner' | 'assistant'; reportBack?: true; modelSelection?: ModelRef };
 export type TaskThread = Partial<ThreadOrigin> & { revision: number; archivedAt?: number };
@@ -47,7 +48,7 @@ async function threadInput(api: ToolExecutionApi, context: Context): Promise<Sub
 }
 
 export function threadTools(models: Models, current: ModelRef, actions: {
-  open: (input: { title: string; message: string; reportBack?: boolean; modelSelection?: ModelRef }, originalInput: SubmissionId) => Promise<unknown>;
+  open: (input: { title: string; message: string; reportBack?: boolean; modelSelection?: ModelRef; thinkingLevel?: ModelThinkingLevel }, originalInput: SubmissionId) => Promise<unknown>;
   reporting: () => Promise<boolean>;
   list: (offset: number) => Promise<unknown>;
   rename: (input: { title: string; revision: number }, caller: ThreadInvocation) => Promise<unknown>;
@@ -71,7 +72,7 @@ export function threadTools(models: Models, current: ModelRef, actions: {
       const search = args.search?.trim().toLowerCase() ?? '', page = args.page ?? 1, size = 20;
       const items = (await models.getAvailable(undefined, { signal: context.abortSignal }))
         .filter(model => [model.provider, model.id, model.name].some(value => value.toLowerCase().includes(search)))
-        .map(model => ({ provider: model.provider, modelId: model.id, name: model.name }))
+        .map(model => ({ provider: model.provider, modelId: model.id, name: model.name, thinkingLevels: getSupportedThinkingLevels(model) }))
         .sort((a, b) => a.provider.localeCompare(b.provider) || a.modelId.localeCompare(b.modelId));
       return output({ current, items: items.slice((page - 1) * size, page * size), nextPage: page * size < items.length ? page + 1 : null });
     },
@@ -103,9 +104,10 @@ export function threadTools(models: Models, current: ModelRef, actions: {
     name: 'start_thread', description: 'Open a separate local task only when the person asks to start a different thread. Pass its title and the requested work. For an explicitly requested model, copy its model_selection from list_models. The new task prepares a brief and waits for the owner to confirm execution. Set report_back only when the person requests the verified result in this original chat. Report the new ID and finish this turn. One thread may be opened per person input.',
     parameters: Type.Object({ title, message: Type.String({ minLength: 1, maxLength: 32_000 }),
       model_selection: Type.Optional(Type.Object({ provider: Type.String({ minLength: 1 }), modelId: Type.String({ minLength: 1 }) }, { additionalProperties: false })),
+      thinking_level: Type.Optional(Type.Union(thinkingLevels.map(value => Type.Literal(value)), { description: 'Explicit thinking level for the new task. Otherwise inherit the original selection; the chosen model must support it. Use off only if the user requested disabling it.' })),
       report_back: Type.Optional(Type.Boolean()) }, { additionalProperties: false }),
     replay: 'safe', executionMode: 'sequential',
     execute: async (args, api, context) => output(await actions.open({ title: args.title, message: args.message,
-      reportBack: args.report_back, modelSelection: args.model_selection }, await threadInput(api, context))),
+      reportBack: args.report_back, modelSelection: args.model_selection, thinkingLevel: args.thinking_level }, await threadInput(api, context))),
   })] });
 }

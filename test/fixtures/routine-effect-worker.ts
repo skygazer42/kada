@@ -8,17 +8,19 @@ import { createBashTool } from "@earendil-works/pi-durable/tools";
 import { LocalRuntime } from "../../src/runtime.js";
 import { fakeRoutineClock, until } from "../helpers.js";
 
-const [mode, dataDir, scenario] = process.argv.slice(2) as ["create" | "recover", string, "routine" | "verification" | "assistant"];
+const [mode, dataDir, scenario] = process.argv.slice(2) as ["create" | "recover", string, "routine" | "verification" | "assistant" | "thinking"];
 const verify = scenario === "verification";
-const assigned = scenario === 'assistant';
+const thinking = scenario === 'thinking';
+const assigned = scenario === 'assistant' || thinking;
 const workspace = join(dataDir, "workspace");
 const due = Date.UTC(2026, 10, 23, 12);
 const clock = fakeRoutineClock(mode === "create" ? due - 60_000 : due + 60_000);
 const model = { provider: "routine-fixture", modelId: "scripted" };
-const provider = fauxProvider({ provider: model.provider, models: [{ id: model.modelId }] });
+const provider = fauxProvider({ provider: model.provider, models: [{ id: model.modelId, reasoning: thinking }] });
 const call = (name: string, args: JsonObject) => fauxAssistantMessage(fauxToolCall(name, args), { stopReason: "toolUse" });
 const command = "dispatch-fixture-label";
-provider.setResponses(Array.from({ length: 12 }, () => context => {
+provider.setResponses(Array.from({ length: 12 }, () => (context, options) => {
+  if (thinking) assert.equal(options?.reasoning, 'high');
   if (assigned) {
     assert.match(getCurrentSystemPrompt(context.messages), /ORIGINAL_ROUTINE_RECOVERY_ROLE_27/);
     assert.doesNotMatch(getCurrentSystemPrompt(context.messages), /CHANGED_ROUTINE_RECOVERY_ROLE_86/);
@@ -49,7 +51,7 @@ const effect = defineExtension({ name: "routine_effect_fixture", wraps: [wrapToo
     await appendFile(join(workspace, "labels.txt"), "label-1\n");
     if (assigned) {
       const [role] = await runtime.assistants.list(workspace);
-      await runtime.assistants.update(role!.id, { revision: 1, instructions: 'CHANGED_ROUTINE_RECOVERY_ROLE_86', tools: [] });
+      await runtime.assistants.update(role!.id, { revision: 1, instructions: 'CHANGED_ROUTINE_RECOVERY_ROLE_86', tools: [], ...(thinking ? { thinkingLevel: 'low' } : {}) });
     }
     console.log(JSON.stringify({ type: "ready" }));
     await setTimeout(60_000, undefined, { signal: ctx.abortSignal });
@@ -75,7 +77,7 @@ try {
         return task;
       };
       const role = assigned ? await runtime.assistants.create({ workspace, name: 'Recovery routine reader',
-        instructions: 'ORIGINAL_ROUTINE_RECOVERY_ROLE_27', tools: ['bash', 'read'], skills: [] }) : undefined;
+        instructions: 'ORIGINAL_ROUTINE_RECOVERY_ROLE_27', tools: ['bash', 'read'], skills: [], ...(thinking ? { thinkingLevel: 'high' } : {}) }) : undefined;
       await runtime.routines.create({ id: routineId, action: "task", workspace, objective: "Dispatch one label.",
         ...(role ? { assistant: { id: role.id, revision: role.revision } } : {}),
         schedule: { kind: "once", at: new Date(due).toISOString() }, budget: { maxEstimatedCostUsd: 1, maxDurationMs: 60_000, maxTotalTokens: 20_000 } });

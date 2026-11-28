@@ -17,6 +17,27 @@ async function fixture(t: test.TestContext) {
 }
 const definition = { name: '研究员', instructions: 'Read the original sources and cite evidence.', tools: ['read', 'history_search'] };
 
+test('assistant thinking choices retain exact receipts and reject incompatible model changes before saving', async t => {
+  const f = await fixture(t), provider = fauxProvider({ provider: 'thinking-roles', models: [{ id: 'reasoner', reasoning: true }, { id: 'plain', reasoning: false }] });
+  f.models.setProvider(provider.provider);
+  const model = { provider: provider.provider.id, modelId: 'reasoner' };
+  const roles = new Assistants(f.directory, f.models, undefined, async () => model);
+  const input = { ...definition, workspace: f.project, thinkingLevel: 'high' };
+  const request = { requestId: 'thinking-create', workspace: f.sub, project: f.project };
+  const first = await roles.create(input, request);
+  assert.equal(first.thinkingLevel, 'high');
+  await assert.rejects(roles.update(first.id, { revision: 1, model: { ...model, modelId: 'plain' } }), /thinking|support/i);
+  const plain = await roles.update(first.id, { revision: 1, model: { ...model, modelId: 'plain' }, thinkingLevel: 'off' });
+  assert.equal(plain.revision, 2);
+  assert.equal(plain.thinkingLevel, 'off');
+  assert.equal((await roles.create(input, request)).thinkingLevel, 'high');
+  const cleared = await roles.update(first.id, { revision: 2, thinkingLevel: null });
+  assert.equal(cleared.thinkingLevel, undefined);
+  assert.equal((await new Assistants(f.directory, f.models).get(first.id)).thinkingLevel, undefined);
+  await assert.rejects(roles.update(first.id, { revision: 3, thinkingLevel: 'high' }), /thinking|support/i);
+  assert.equal((await roles.get(first.id)).revision, 3);
+});
+
 test('assistant browser defaults retain revisions and historical receipts without changing an old task selection', async t => {
   const f = await fixture(t);
   let profiles = ['alpha', 'beta'];

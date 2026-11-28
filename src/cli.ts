@@ -2,7 +2,7 @@ import { parseArgs } from "node:util";
 import { resolve } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
-import { browserProfilePattern, loadConfig } from "./config.js";
+import { browserProfilePattern, loadConfig, thinkingLevel as parseThinkingLevel } from "./config.js";
 import { cloudModels } from "./models.js";
 import { errorText } from "./util.js";
 import { createClient, type TaskMeta, type TaskStatus } from "./client.js";
@@ -17,11 +17,14 @@ catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw er
 
 const args = parseArgs({ allowPositionals: true, options: {
   'browser-profile': { type: 'string' },
+  thinking: { type: 'string' },
   'manage-sharing': { type: 'boolean' },
   config: { type: "string" }, workspace: { type: "string" }, acceptance: { type: "string" }, skills:{type:'string'}, assistant:{type:'string'}, collaborator:{type:'string',multiple:true}, "room-file":{type:'string',multiple:true}, filter:{type:'string'}, detach: { type: "boolean", default: false }, yes: { type: "boolean", default: false }, refresh: { type: "boolean", default: false }, help: { type: "boolean" }, "task-status": { type: "boolean" },
 } });
 const [command = "chat", id, ...rest] = args.positionals;
 const browserProfile = args.values['browser-profile'];
+const thinkingLevel = parseThinkingLevel(args.values.thinking);
+if (thinkingLevel !== undefined && (!['run', 'chat'].includes(command) || command === 'chat' && id)) throw new Error('推理级别仅用于新 chat/run。');
 if (browserProfile !== undefined && (!browserProfilePattern.test(browserProfile) || !['run', 'chat', 'computer'].includes(command))) {
   throw new Error('Use --browser-profile with run, chat or computer and a configured profile name.');
 }
@@ -51,6 +54,7 @@ try {
   if (args.values.help || command === "help") {
     console.log(`Kada\n\n  npm run chat                             Chat in the terminal; starts/reuses the daemon\n  npm run harness -- chat [task-id]         Start chat or reconnect to a task\n  npm run dev                              Start only the local daemon\n  npm run demo                             Run the explicit offline simulation\n  npm run discover                         Inspect discovered local Agents/Skills/plugins\n  npm run discover -- --refresh             Refresh local discovery metadata\n  npm run harness -- models [provider]      List the installed Pi model catalog\n  npm run harness -- run "goal" --detach    Create a background task\n  npm run harness -- run "goal" --workspace /absolute/path\n  npm run harness -- status [task-id]       Inspect tasks, workers and usage\n  npm run harness -- pause <task-id>\n  npm run harness -- resume <task-id>       Resume with another configured task budget\n  npm run harness -- cancel <task-id>\n  npm run harness -- follow-up <task-id> "message"\n\nrun also accepts --acceptance <checks.json>. All commands accept --config <file>. Configure cloud model credentials through environment variables.`);
     console.log("\n默认 run 先准备待确认说明；在 chat 中 /attach 后确认。只有已有明确授权时使用 run --yes 或聊天 /run，沿用配置预算直接执行。");
+    console.log('新 chat/run 可用 --thinking off|minimal|low|medium|high|xhigh|max 覆盖本次推理级别；以该模型实际支持集合为准。');
     console.log("\n记忆审阅与事件入口（npm run harness -- …）\n  memory capture|review [on|off] --workspace 路径\n  memory candidates|accept 候选ID|reject 候选ID --workspace 路径\n  routines event 规则ID event.json\n  routines github-sync 规则ID");
     console.log(`\n个人助手入口（npm run harness -- …）：\n  memory list|edit ID 内容|forget ID|used 任务ID\n  tasks --filter pending|running|delivered\n  inbox [read 通知ID]\n  files 任务ID | files open 任务ID 编号\n  model list [provider] [--workspace 路径] | model check provider modelId\n  model select provider modelId [--workspace 路径] | model clear --workspace 路径\n  skills list|enable 名称|disable 名称 --workspace 路径\n  skills rollback 名称 版本 | skills capture 任务ID 目录\n  mcp list|add 配置.json|test ID|enable ID revision 工具…|disable ID\n  routines list|history ID [--task-status]|add 规则.json|update ID 规则.json\n  routines run ID [请求ID] | routines pause|resume|cancel ID\n  remote list|pair 账户ID 设备ID|revoke 账户ID 设备ID\n  computer status|takeover|return\n\nrun --skills 名称,名称@版本 可固定所选方法。空字符串表示不选方法。`);
     console.log("\nMCP 动作审批与工作项（npm run harness -- …）\n  mcp approval 连接ID revision 工具名…\n  work-items list [--workspace 路径] | work-items add 文件.json\n  work-items edit 工作项ID 文件.json | work-items runs 工作项ID\n  work-items run 工作项ID 修订 [请求ID] [--yes]\n在 chat 中用 /approvals 查看动作，再用 /allow 动作ID 或 /deny 动作ID 答复。");
@@ -96,7 +100,7 @@ try {
     const daemon = await ensureDaemon(config, args.values.config);
     console.log(daemon.started ? `已启动后台服务（PID ${daemon.pid}），退出聊天后任务仍可继续。` : "已连接本地后台服务。");
     await runChat(createClient(config), { taskId: id, workspace: args.values.workspace ? resolve(args.values.workspace) : assistant || collaborators ? process.cwd() : undefined,
-      assistant, collaborators, browserProfile });
+      assistant, collaborators, browserProfile, thinkingLevel });
   } else if (command === "telegram" || command === "discord" || command === "slack" || command === "teams") {
     const { ensureDaemon } = await import("./daemon.js");
     if (!config[command]) throw new Error("Configure " + command + " before starting the connector.");
@@ -456,11 +460,12 @@ try {
     if (assistant && !await client.healthy('named-assistants')) throw new Error('后台尚不支持命名助手；角色请求不会降级为普通任务。');
     if (collaborators && !await client.healthy('assistant-collaboration')) throw new Error('请重启到支持助手协作的后台版本。');
     if (browserProfile && !await client.healthy('browser-profiles')) throw new Error('请重启到支持浏览器配置的后台版本。');
+    if (thinkingLevel && !await client.healthy('thinking-levels')) throw new Error('请重启到支持推理级别选择的后台版本。');
     const objective = [id, ...rest].filter(Boolean).join(" ");
     const acceptance = args.values.acceptance ? JSON.parse(await readFile(args.values.acceptance, "utf8")) : undefined;
     const skills = args.values.skills === undefined ? undefined : args.values.skills.split(',').filter(Boolean).map(ref => { const [name,version] = ref.split('@'); return {name,...(version ? {version} : {})}; });
     const task = await request<TaskMeta>("/v1/tasks", "POST", { objective, workspace: args.values.workspace ? resolve(args.values.workspace) : assistant || collaborators ? process.cwd() : undefined, acceptance, confirmed: args.values.yes,skills,
-      ...(assistant ? { assistant } : {}), ...(collaborators ? { collaborators } : {}), ...(browserProfile ? { browserProfile } : {}) });
+      ...(assistant ? { assistant } : {}), ...(collaborators ? { collaborators } : {}), ...(browserProfile ? { browserProfile } : {}), ...(thinkingLevel ? { thinkingLevel } : {}) });
     console.log(`Task: ${task.id}\nWorkspace: ${task.workspace}`);
     if (task.assistant) console.log(assistantText(task));
     if (task.preparation) console.log(`先整理目标和预算；进入聊天 /attach ${task.id} 后确认。已有明确授权可使用 run --yes。`);

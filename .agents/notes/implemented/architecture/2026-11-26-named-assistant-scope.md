@@ -10,6 +10,8 @@ Status: implemented
 
 Assistants 目录只保存项目角色配置及修订，新任务保存必要完整快照和解析后的模型。执行、会话、模型接入和持久恢复继续由 Pi 1.4.0 负责。目录保存不启动任务；owner CLI/API 管理配置，原 chat/run 选择明确 ID/修订。归档阻止新选择，既有任务从原入口管理。
 
+thinkingLevel 使用 Pi 的原生字段及真实模型支持集合。助手保存或换模时核对最终配置，任务受理再按实际模型验证；原请求回执先于新目录检查返回。新任务显式覆盖、源任务实际设置与助手默认按顺序选择，缺省保留原生 off。Pi 的 generation checkpoint 持有实际值，恢复不重新读角色。普通 workers 继承原生父设置，覆盖模型在 child 创建前校验；具名同事和群组显式采用自己的值或 off，避免承接协调者的高思考设置。 [推理级别契约](../../../../docs/superpowers/specs/2026-11-28-assistant-thinking-levels-design.md)
+
 新本机普通聊天通过原Pi薄工具管理同项目配置，项目由chatAssistants固定，工具参数不能更换workspace。创建/更新和原请求SHA-256摘要、当次公开结果在同一次atomicJson写入保存；安全重放返回历史结果，不覆盖后来的编辑或归档。回执身份由原chat ID和Pi taskId派生，所有公开入口剥离operations。目录按需只读已安装模型及原阶段工具元数据，不连接/启用新服务。聊天转Goal或进入子任务后不提供管理工具，选定角色仍由原允许表约束。[聊天管理契约](../../../../docs/specs/2026-11-26-chat-assistants.md)
 
 Pi 工具选择与角色名单取交集，固定 ToolTask.beforeTool 允许表检查每次实际调用，afterTool 在提交 addTools 前过滤越界名称。后台分工保留角色扩展，并对显式 tools/modelTools 同时取交集；主任务、同步/后台子任务和嵌套调用共享同一原快照。重启、压缩和目录编辑不替换该快照。
@@ -33,6 +35,8 @@ Pi 工具选择与角色名单取交集，固定 ToolTask.beforeTool 允许表�
 ## Alternatives considered
 
 只给角色加 instructions/model 最短，但工具范围会依赖模型遵守文字。仅设 modelTools 也不够，真实 Pi 实验显示嵌套执行仍能使用其他已启用工具；仅设 tools 又会被 addTools 扩大。因此保留原生选择、结果过滤和实际调用检查三个位置。
+
+仅在 stream options 外加 reasoning 可以少改配置，但会绕过 Pi 已固定的 generation 及原生子会话继承。静默 clamp 更容易启动，却会改变用户明确的速度/开销选择；因此把模型支持校验留在配置与受理边界，实际生成只用原生 thinkingLevel。目录模型元数据进入原配置页面，不额外发认证或模型探测请求。
 
 把 discovery 的 LocalAgent 当角色目录能少一个文件，但它记录 Codex/Claude 等本机客户端，不包含职责、修订或实际执行范围。目录只存业务配置，复用原子 JSON/单 daemon 队列，不把本机发现结果升级为授权。
 

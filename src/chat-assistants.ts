@@ -1,12 +1,12 @@
-import { Type } from '@earendil-works/pi-ai';
+import { Type, type ModelThinkingLevel } from '@earendil-works/pi-ai';
 import { defineExtension, defineTool, section } from '@earendil-works/pi-durable';
 import { AssistantError, assistantProject, type Assistant, type Assistants } from './assistants.js';
-import type { ModelRef } from './config.js';
+import { thinkingLevels, type ModelRef } from './config.js';
 import type { SkillCatalogEntry } from './skills.js';
 
 export type AssistantCatalog = {
   currentModel: ModelRef; defaultModel: ModelRef | null;
-  models: { provider: string; modelId: string; name: string }[];
+  models: { provider: string; modelId: string; name: string; thinkingLevels: ModelThinkingLevel[] }[];
   tools: { name: string; description: string }[];
   skills: SkillCatalogEntry[];
   browserProfiles: { name: string; connected: boolean }[];
@@ -14,6 +14,9 @@ export type AssistantCatalog = {
 const id = Type.String({ minLength: 1, maxLength: 120 });
 const model = Type.Union([Type.Object({ provider: Type.String({ minLength: 1, maxLength: 128 }), modelId: Type.String({ minLength: 1, maxLength: 256 }) }, { additionalProperties: false }), Type.Null()]);
 const memoryScope = Type.Optional(Type.Union([Type.Literal('shared'), Type.Literal('isolated')]));
+const thinking = Type.Optional(Type.Union([...thinkingLevels.map(value => Type.Literal(value)), Type.Null()], {
+  description: 'Use a level in the chosen model thinkingLevels from assistant_catalog. Null clears the assistant setting to Pi defaults; omit preserves it. This only affects new selections, not the current conversation or budgets.',
+}));
 const browserProfile = Type.Optional(Type.Union([Type.String({ pattern: '^[a-z][a-z0-9_-]{0,39}$' }), Type.Null()], {
   description: 'An existing name from assistant_catalog kind=browsers. Applies to future direct and routine tasks; explicit task selection wins. Null clears the default; omit to preserve. Does not grant computer tools or change a running browser.',
 }));
@@ -33,7 +36,7 @@ const output = (value: unknown) => ({ output: [{ type: 'text' as const, text: JS
 const summary = (role: Omit<Assistant, 'instructions'>) => ({ id: role.id, revision: role.revision, name: role.name, description: role.description.slice(0, 300), descriptionTruncated: role.description.length > 300,
   model: role.model, toolCount: role.tools.length, archived: role.archived, updatedAt: role.updatedAt,
   ...(role.memoryScope ? { memoryScope: role.memoryScope } : {}), ...(role.skills === undefined ? {} : { skills: role.skills }),
-  ...(role.browserProfile ? { browserProfile: role.browserProfile } : {}) });
+  ...(role.browserProfile ? { browserProfile: role.browserProfile } : {}), ...(role.thinkingLevel ? { thinkingLevel: role.thinkingLevel } : {}) });
 const page = <T>(items: T[], { offset = 0, limit = 20 }: { offset?: number; limit?: number }) => ({ items: items.slice(offset, offset + limit), total: items.length, nextOffset: offset + limit < items.length ? offset + limit : null });
 
 export function chatAssistantsExtension(roles: Assistants, workspace: string, project: string, chatId: string, catalog: () => Promise<AssistantCatalog>) {
@@ -59,12 +62,12 @@ export function chatAssistantsExtension(roles: Assistants, workspace: string, pr
       },
     }),
     defineTool({ name: 'assistant_create', description: 'Save a reusable project assistant only when the user requests configuration. This never starts a Goal, task, reminder or new conversation and never switches the current role. Use an explicit action tool ceiling without wildcards; model=null (default) follows the project default at future task creation. Use exact IDs from assistant_catalog for requested models/tools, clarify material ambiguity, and claim saved only after success. A replay result is the original operation; read again for current settings.',
-      parameters: Type.Object({ name: settings.name, instructions: settings.instructions, tools: settings.tools, description: Type.Optional(settings.description), model: Type.Optional(model), memoryScope, skills, browserProfile }, { additionalProperties: false }), replay: 'safe', executionMode: 'sequential',
+      parameters: Type.Object({ name: settings.name, instructions: settings.instructions, tools: settings.tools, description: Type.Optional(settings.description), model: Type.Optional(model), memoryScope, skills, browserProfile, thinkingLevel: thinking }, { additionalProperties: false }), replay: 'safe', executionMode: 'sequential',
       execute: async (args, api) => { const role = await roles.create({ ...args, workspace }, request(api.taskId)); return output({ assistant: summary(role), instructionsLength: role.instructions.length, workspace, started: false }); },
     }),
     defineTool({ name: 'assistant_update', description: 'Edit an existing project assistant configuration only as the user requested. Use exact ID/revision from list/read, provide changed fields only, and read complete original instructions before an amendment. instructions replaces the full string; model=null follows future project defaults. archived=true/false archives/restores without deleting history or cancelling tasks. Existing role pins and budgets stay unchanged. This never starts or switches work. On replay read again for current settings.',
       parameters: Type.Object({ id, revision: Type.Integer({ minimum: 1 }), name: Type.Optional(settings.name), description: Type.Optional(settings.description), instructions: Type.Optional(settings.instructions),
-        tools: Type.Optional(settings.tools), model: Type.Optional(model), memoryScope, skills, browserProfile, archived: Type.Optional(Type.Boolean()) }, { additionalProperties: false }), replay: 'safe', executionMode: 'sequential',
+        tools: Type.Optional(settings.tools), model: Type.Optional(model), memoryScope, skills, browserProfile, thinkingLevel: thinking, archived: Type.Optional(Type.Boolean()) }, { additionalProperties: false }), replay: 'safe', executionMode: 'sequential',
       execute: async ({ id, ...args }, api) => { const role = await roles.update(id, args, request(api.taskId)); return output({ assistant: summary(role), instructionsLength: role.instructions.length, workspace, started: false }); },
     }),
   ] });

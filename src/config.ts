@@ -1,5 +1,13 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import type { ModelThinkingLevel } from '@earendil-works/pi-ai';
+
+export const thinkingLevels = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
+export function thinkingLevel(value: unknown): ModelThinkingLevel | undefined {
+  if (value === undefined) return;
+  if (typeof value !== 'string' || !thinkingLevels.includes(value as ModelThinkingLevel)) throw new Error('Choose a supported thinking level.');
+  return value as ModelThinkingLevel;
+}
 
 export interface ModelRef { provider: string; modelId: string }
 export interface RemoteComputer { name: string; origin: string }

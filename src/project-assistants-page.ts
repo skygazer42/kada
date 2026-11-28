@@ -40,6 +40,7 @@ export const projectAssistantsPage = String.raw`<!doctype html>
         <label for="description">说明</label><textarea id="description" maxlength="1000"></textarea>
         <label for="instructions">指令</label><textarea id="instructions" required maxlength="16000"></textarea>
         <label for="model">模型</label><select id="model"></select>
+        <label for="thinking-level">推理级别</label><select id="thinking-level"></select>
         <label for="browser-profile">默认浏览器配置</label><select id="browser-profile"></select>
         <label for="memoryScope">记忆范围</label>
         <select id="memoryScope"><option value="shared">共享项目记忆</option><option value="isolated">此助手的私有记忆</option></select>
@@ -65,7 +66,7 @@ export const projectAssistantsPage = String.raw`<!doctype html>
 const field = id => document.getElementById(id);
 const roles = field('roles'), models = field('model'), status = field('status');
 const key = 'kada-project-assistants-session';
-let token, current, catalog = [], skillCatalog = [], browserProfiles = [], pending, workspaceArgument;
+let token, current, catalog = [], skillCatalog = [], browserProfiles = [], defaultModel, pending, workspaceArgument;
 function option(select, value, label) {
   const item = document.createElement('option');
   item.value = value;
@@ -132,7 +133,19 @@ function render(role) {
   for (const { provider, modelId, name } of catalog) option(models, JSON.stringify({ provider, modelId }), name + ' · ' + provider);
   if (selected && !Array.from(models.options).some(item => item.value === selected)) option(models, selected, role.model.modelId + ' · 当前目录不可用');
   models.value = selected;
+  renderThinking(role?.thinkingLevel ?? '');
 }
+function renderThinking(selected = field('thinking-level').value) {
+  const model = models.value ? JSON.parse(models.value) : defaultModel;
+  const levels = catalog.find(item => item.provider === model?.provider && item.modelId === model?.modelId)?.thinkingLevels ?? [];
+  const select = field('thinking-level');
+  select.replaceChildren();
+  option(select, '', '使用 Pi 默认');
+  for (const level of levels) option(select, level, level);
+  if (selected && !levels.includes(selected)) option(select, selected, selected + '（当前模型不支持）');
+  select.value = selected;
+}
+models.addEventListener('change', () => renderThinking());
 async function refresh(preferred, saved) {
   const state = await request('state');
   const chosen = preferred ?? state.roles[0]?.id ?? '';
@@ -141,6 +154,7 @@ async function refresh(preferred, saved) {
   workspaceArgument = "'" + state.project.replaceAll("'", state.windows ? "''" : "'\\''") + "'";
   field('command-label').textContent = state.windows ? '在 Kada 目录的 PowerShell 中运行' : '在 Kada 目录运行以开始新会话';
   catalog = state.models;
+  defaultModel = state.defaultModel;
   skillCatalog = state.skills;
   browserProfiles = state.browserProfiles;
   roles.replaceChildren();
@@ -170,6 +184,7 @@ field('editor').addEventListener('submit', event => {
     const model = models.value ? JSON.parse(models.value) : null;
     const memoryScope = field('memoryScope').value;
     const browserProfile = field('browser-profile').value || null;
+    const thinkingLevel = field('thinking-level').value || null;
     const skills = field('skill-mode').value === 'project' ? null : Array.from(field('skills').selectedOptions).map(option => {
       const [name, version] = option.value.split('@');
       return { name, version };
@@ -180,6 +195,7 @@ field('editor').addEventListener('submit', event => {
       ...(!current || JSON.stringify(model) !== JSON.stringify(current.model) ? { model } : {}),
       ...(memoryScope !== (current?.memoryScope ?? 'shared') ? { memoryScope } : {}),
       ...(browserProfile !== (current?.browserProfile ?? null) ? { browserProfile } : {}),
+      ...(thinkingLevel !== (current?.thinkingLevel ?? null) ? { thinkingLevel } : {}),
       ...(JSON.stringify(skills) !== JSON.stringify(current?.skills ?? null) ? { skills } : {}),
       ...(current ? { revision:current.revision, archived:field('archived').checked } : {}),
     };

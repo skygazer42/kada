@@ -1,16 +1,16 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { isAbsolute, join, resolve } from 'node:path';
-import type { Models } from '@earendil-works/pi-ai';
-import { browserProfilePattern, type ModelRef } from './config.js';
+import type { Models, ModelThinkingLevel } from '@earendil-works/pi-ai';
+import { browserProfilePattern, thinkingLevel, type ModelRef } from './config.js';
 import type { SkillState } from './skills.js';
 import { memoryProject } from './memory-sources.js';
-import { validateModel } from './models.js';
+import { validateModel, validateThinkingLevel } from './models.js';
 import { atomicJson, readJson, SerialQueue } from './util.js';
 
 export type AssistantRef = { id: string; revision: number };
 export type AssistantSkill = { name: string; version: string };
 type Definition = { name: string; description: string; instructions: string; model: ModelRef | null; tools: string[];
-  memoryScope?: 'shared' | 'isolated'; skills?: AssistantSkill[]; browserProfile?: string };
+  memoryScope?: 'shared' | 'isolated'; skills?: AssistantSkill[]; browserProfile?: string; thinkingLevel?: ModelThinkingLevel };
 export type Assistant = AssistantRef & Definition & { project: string; archived: boolean; createdAt: number; updatedAt: number };
 export type AssistantPin = AssistantRef & Definition & { project: string; model: ModelRef; skillPins?: SkillState };
 export type AssistantCollaboratorRef = AssistantRef & { workspace?: string };
@@ -19,9 +19,9 @@ export type AssistantMutation = { requestId: string; project: string; workspace:
 type StoredAssistant = Assistant & { operations?: { requestId: string; fingerprint: string; result: Assistant }[] };
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const requiredDefinitionKeys = ['name', 'description', 'instructions', 'model', 'tools'];
-const definitionKeys = [...requiredDefinitionKeys, 'memoryScope', 'skills', 'browserProfile'];
+const definitionKeys = [...requiredDefinitionKeys, 'memoryScope', 'skills', 'browserProfile', 'thinkingLevel'];
 const requiredStoredKeys = [...requiredDefinitionKeys, 'id', 'revision', 'project', 'archived', 'createdAt', 'updatedAt'];
-const storedKeys = [...requiredStoredKeys, 'memoryScope', 'skills', 'browserProfile'];
+const storedKeys = [...requiredStoredKeys, 'memoryScope', 'skills', 'browserProfile', 'thinkingLevel'];
 export class AssistantError extends Error { constructor(readonly status: 400 | 404 | 409, message: string) { super(message); } }
 
 function fields(input: unknown, allowed: readonly string[]): Record<string, unknown> {
@@ -93,7 +93,8 @@ function definition(input: Record<string, unknown>): Definition {
     instructions: text(input.instructions, 'instructions', 16_000), model: modelRef(input.model), tools: toolNames(input.tools),
     ...(input.memoryScope === undefined ? {} : { memoryScope: memoryScope(input.memoryScope) }),
     ...(input.skills === undefined || input.skills === null ? {} : { skills: skillSelection(input.skills) }),
-    ...(input.browserProfile === undefined || input.browserProfile === null ? {} : { browserProfile: browserProfile(input.browserProfile) }) };
+    ...(input.browserProfile === undefined || input.browserProfile === null ? {} : { browserProfile: browserProfile(input.browserProfile) }),
+    ...(input.thinkingLevel === undefined || input.thinkingLevel === null ? {} : { thinkingLevel: thinkingLevel(input.thinkingLevel) }) };
 }
 const nameKey = (name: string) => name.trim().normalize('NFC').toLowerCase();
 export async function assistantProject(workspace: unknown): Promise<string> {
@@ -103,9 +104,9 @@ export async function assistantProject(workspace: unknown): Promise<string> {
   return project;
 }
 function publicAssistant(item: Assistant): Assistant {
-  const { id, revision, project, name, description, instructions, model, tools, archived, createdAt, updatedAt, memoryScope, skills, browserProfile } = item;
+  const { id, revision, project, name, description, instructions, model, tools, archived, createdAt, updatedAt, memoryScope, skills, browserProfile, thinkingLevel } = item;
   return { id, revision, project, name, description, instructions, model, tools, archived, createdAt, updatedAt, ...(memoryScope ? { memoryScope } : {}),
-    ...(skills === undefined ? {} : { skills: structuredClone(skills) }), ...(browserProfile ? { browserProfile } : {}) };
+    ...(skills === undefined ? {} : { skills: structuredClone(skills) }), ...(browserProfile ? { browserProfile } : {}), ...(thinkingLevel ? { thinkingLevel } : {}) };
 }
 function storedAssistant(input: unknown, allowed: readonly string[] = storedKeys): Assistant {
   const value = fields(input, allowed); definition(value);
@@ -132,7 +133,8 @@ async function mutationScope(request?: AssistantMutation) {
 export class Assistants {
   private readonly path: string;
   private readonly changes = new SerialQueue();
-  constructor(dataDir: string, private readonly models: Models, private readonly browserProfiles: () => readonly string[] = () => []) {
+  constructor(dataDir: string, private readonly models: Models, private readonly browserProfiles: () => readonly string[] = () => [],
+    private readonly defaultModel: (workspace: string) => Promise<ModelRef | undefined> = async () => undefined) {
     this.path = join(dataDir, 'assistants.json');
   }
   private async load(): Promise<StoredAssistant[]> {
@@ -177,6 +179,11 @@ export class Assistants {
   private checkBrowserProfile(profile?: string) {
     if (profile && !this.browserProfiles().includes(profile)) throw new AssistantError(400, 'Choose a configured browser profile.');
   }
+  private async checkThinking(workspace: string, settings: Pick<Definition, 'model' | 'thinkingLevel'>) {
+    if (settings.thinkingLevel === undefined) return;
+    try { validateThinkingLevel(this.models, settings.model ?? await this.defaultModel(workspace), settings.thinkingLevel); }
+    catch (error) { throw new AssistantError(400, (error as Error).message); }
+  }
   private unique(items: Assistant[], project: string, name: string, except?: string) {
     if (items.some(item => item.project === project && item.id !== except && nameKey(item.name) === nameKey(name))) throw new AssistantError(409, 'This project already has an assistant with that name.');
   }
@@ -196,6 +203,7 @@ export class Assistants {
       const project = await assistantProject(value.workspace);
       if (request && project !== request.project) throw new AssistantError(409, 'The original assistant project changed.');
       this.checkModel(settings.model); this.checkBrowserProfile(settings.browserProfile); this.unique(items, project, settings.name);
+      await this.checkThinking(project, settings);
       const now = Date.now(), next: Assistant = { ...settings, project, id: randomUUID(), revision: 1, archived: false, createdAt: now, updatedAt: now };
       await atomicJson(this.path, [...items, { ...next, ...(request ? { operations: [{ requestId: request.requestId, fingerprint, result: next }] } : {}) }]); return next;
     });
@@ -213,7 +221,8 @@ export class Assistants {
       ...(value.archived === undefined ? {} : { archived: value.archived as boolean }),
       ...(value.memoryScope === undefined ? {} : { memoryScope: memoryScope(value.memoryScope) }),
       ...(value.skills === undefined ? {} : { skills: skillSelection(value.skills) }),
-      ...(value.browserProfile === undefined ? {} : { browserProfile: browserProfile(value.browserProfile) }) };
+      ...(value.browserProfile === undefined ? {} : { browserProfile: browserProfile(value.browserProfile) }),
+      ...(value.thinkingLevel === undefined ? {} : { thinkingLevel: value.thinkingLevel === null ? undefined : thinkingLevel(value.thinkingLevel) }) };
     const fingerprint = createHash('sha256').update(JSON.stringify(['update', id, expected, patch, request?.project, request?.workspace])).digest('hex');
     return this.changes.run(async () => {
       const items = await this.load(), receipt = replay(items, request, fingerprint); if (receipt) return receipt;
@@ -224,7 +233,9 @@ export class Assistants {
       if (Object.hasOwn(patch, 'model')) this.checkModel(patch.model!);
       if (Object.hasOwn(patch, 'browserProfile') && patch.browserProfile !== previous.browserProfile) this.checkBrowserProfile(patch.browserProfile);
       this.unique(items, previous.project, patch.name ?? previous.name, id);
-      const next: Assistant = { ...previous, ...patch }, changed = JSON.stringify(next) !== JSON.stringify(previous);
+      const next: Assistant = { ...previous, ...patch };
+      if (Object.hasOwn(patch, 'model') || Object.hasOwn(patch, 'thinkingLevel')) await this.checkThinking(previous.project, next);
+      const changed = JSON.stringify(next) !== JSON.stringify(previous);
       if (!changed && !request) return previous;
       if (changed) { next.revision = revision(previous.revision + 1); next.updatedAt = Date.now(); }
       const operations = request ? [...(stored.operations ?? []), { requestId: request.requestId, fingerprint, result: next }] : stored.operations;

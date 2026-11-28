@@ -47,7 +47,7 @@ test('a local assistant settings link edits only its project and reuses the orig
   assert.equal((await call('state', 'GET', undefined, token, 'https://example.test')).status, 403);
   assert.equal((await call('roles/' + foreign.id, 'GET', undefined, token)).status, 404);
   assert.equal((await call('roles/' + foreign.id, 'PATCH', { requestId: 'foreign', revision: 1, name: 'Foreign edit' }, token)).status, 404);
-  const body = { ...definition, memoryScope: 'isolated', skills, browserProfile: 'alpha', requestId: 'browser-create-1' };
+  const body = { ...definition, memoryScope: 'isolated', skills, browserProfile: 'alpha', thinkingLevel: 'off', requestId: 'browser-create-1' };
   assert.equal((await call('roles', 'POST', { ...body, workspace: another }, token)).status, 400);
   const created = await call('roles', 'POST', body, token);
   assert.equal(created.status, 201);
@@ -55,6 +55,7 @@ test('a local assistant settings link edits only its project and reuses the orig
   assert.equal(role.memoryScope, 'isolated');
   assert.deepEqual(role.skills, skills);
   assert.equal(role.browserProfile, 'alpha');
+  assert.equal(role.thinkingLevel, 'off');
   assert.equal((await (await call('roles', 'POST', body, token)).json()).id, role.id);
   const edit = 'roles/' + role.id;
   assert.equal((await (await call(edit, 'GET', undefined, token)).json()).instructions, definition.instructions);
@@ -66,15 +67,18 @@ test('a local assistant settings link edits only its project and reuses the orig
   assert.deepEqual(archived.skills, []);
   assert.equal(archived.archived, true);
   assert.equal((await call(edit, 'PATCH', { requestId: 'stale', revision: 1, name: 'Stale title' }, token)).status, 409);
-  const restored = await (await call(edit, 'PATCH', { requestId: 'restore', revision: 2, archived: false, skills: null, browserProfile: null }, token)).json();
+  const restored = await (await call(edit, 'PATCH', { requestId: 'restore', revision: 2, archived: false, skills: null, browserProfile: null, thinkingLevel: null }, token)).json();
   assert.equal(restored.archived, false);
   assert.equal(restored.skills, undefined);
   assert.equal(restored.browserProfile, undefined);
+  assert.equal(restored.thinkingLevel, undefined);
   const state = await (await call('state', 'GET', undefined, token)).json();
   assert.deepEqual(state.roles.map((entry: { id: string }) => entry.id), [role.id]);
   assert(state.models.some((entry: { modelId: string }) => entry.modelId === f.settings.model?.modelId));
   assert(state.skills.some((entry: { name: string; currentVersion: string }) => entry.name === method.name && entry.currentVersion === method.currentVersion));
   assert.deepEqual(state.browserProfiles, [{ name: 'alpha', connected: false }]);
+  assert.deepEqual(state.defaultModel, f.settings.model);
+  assert(state.models.every((row: { thinkingLevels: string[] }) => row.thinkingLevels.includes('off')));
   assert.equal((await server.runtime.list()).length, 0);
 });
 

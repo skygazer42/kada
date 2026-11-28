@@ -2,13 +2,39 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fauxAssistantMessage, fauxToolCall, Type, type ToolResultMessage } from '@earendil-works/pi-ai';
+import { fauxAssistantMessage, fauxProvider, fauxToolCall, Type, type ToolResultMessage } from '@earendil-works/pi-ai';
 import { defineExtension, defineTool } from '@earendil-works/pi-durable';
 import { LocalRuntime } from '../src/runtime.js';
 import { hasTool, scriptedFixture, until } from './helpers.js';
 
 const call = (name: string, args: Record<string, unknown>) => fauxAssistantMessage(fauxToolCall(name, args), { stopReason: 'toolUse' });
 const value = (result: ToolResultMessage) => JSON.parse(result.content.filter(part => part.type === 'text').map(part => part.text).join(''));
+
+test('ordinary chat reads real model thinking choices and saves or clears a future assistant setting without a Goal', async t => {
+  const model = { provider: 'thinking-catalog', modelId: 'reasoner' };
+  const f = await scriptedFixture(context => {
+    const results = context.messages.filter((message): message is ToolResultMessage => message.role === 'toolResult');
+    for (const result of results) assert.equal(result.isError, false, JSON.stringify(result));
+    const catalog = results.find(result => result.toolName === 'assistant_catalog');
+    if (!catalog) return call('assistant_catalog', { kind: 'models', query: model.provider });
+    assert(value(catalog).items[0].thinkingLevels.includes('high'));
+    const created = results.find(result => result.toolName === 'assistant_create');
+    if (!created) return call('assistant_create', { name: 'Reasoning reader', instructions: 'Read original evidence.', tools: ['read'], model, thinkingLevel: 'high' });
+    assert.equal(value(created).assistant.thinkingLevel, 'high');
+    const updated = results.find(result => result.toolName === 'assistant_update');
+    if (!updated) return call('assistant_update', { id: value(created).assistant.id, revision: 1, thinkingLevel: null });
+    assert.equal(value(updated).assistant.thinkingLevel, undefined);
+    return fauxAssistantMessage('Future assistant setting saved and cleared.');
+  });
+  const provider = fauxProvider({ provider: model.provider, models: [{ id: model.modelId, reasoning: true }] });
+  f.models.setProvider(provider.provider);
+  t.after(() => f.close());
+  const chat = await f.runtime.create('Configure future thinking choices only.', f.workspace, [], { chat: true });
+  const done = await until(() => f.runtime.status(chat.id), row => ['answered', 'failed'].includes(row.status));
+  assert.equal(done.status, 'answered'); assert.equal(done.goal, undefined); assert.equal(done.assistant, undefined);
+  assert.equal((await f.runtime.assistants.list(f.workspace))[0]!.revision, 2);
+  assert.equal((await f.runtime.list()).length, 1);
+});
 
 test('ordinary chat configures existing browser defaults from safe metadata without opening a browser or task', async t => {
   const browser = { forTask() { assert.fail('Saving a browser default must not start it.'); }, release() {} };

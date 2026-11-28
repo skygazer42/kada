@@ -1,0 +1,45 @@
+{
+  "date": "2026-11-28",
+  "baseCommit": "b5faceb16299f0128ff54762264a3a4032e0ff72",
+  "nativePiProof": {
+    "piVersion": "1.4.0",
+    "supported": ["off", "minimal", "low", "medium", "high"],
+    "actualReasoningOptions": [null, "high", "high"],
+    "phases": ["default", "configured", "SQLite reopened"],
+    "sameModelAndToolScope": true,
+    "modelKind": "scripted"
+  },
+  "runtimeCases": [
+    "Prepared task keeps actual high stream options after its role changes and runtime restarts",
+    "Explicit off overrides a saved low default",
+    "Unsupported levels fail without clamping or model substitution",
+    "Persistent peers and room members select their own low or native off",
+    "Incompatible synchronous/background worker model is rejected before provider dispatch",
+    "Compatible synchronous/background worker inherits native high",
+    "SIGKILL in a named routine keeps high after the catalogue role is changed to low, without repeating its file effect",
+    "Owner API, new ChatSession and CLI propagate explicit thinking choices",
+    "Independent opinion refuses incompatible inherited thinking until owner explicitly chooses off",
+    "Old daemon capability is checked before transmitting an explicit selection"
+  ],
+  "browserCases": [
+    { "case": "save medium and reload", "result": "passed", "revision": 2 },
+    { "case": "select plain model while retaining medium; show incompatibility and preserve draft after rejected save", "result": "passed" },
+    { "case": "choose supported off and save both fields", "result": "passed", "revision": 3 },
+    { "case": "clear thinking to Pi default and reload", "result": "passed", "revision": 4 },
+    { "case": "restore reasoner/high, remove model from catalogue, edit another field and reload without dropping original choice", "result": "passed", "revision": 6 }
+  ],
+  "focusedVerification": {
+    "tests": 51,
+    "passed": 51,
+    "failed": 0,
+    "skipped": 0,
+    "typecheck": "passed",
+    "build": "passed",
+    "files": ["thinking-levels", "thinking-entry", "assistants", "chat-assistants", "named-assistant-entry", "thread-models", "delegation", "routine-assistants"]
+  },
+  "limits": [
+    "Scripted stream-option and recovery evidence; real-model task quality, speed and billing were not measured.",
+    "The existing SiliconFlow catalogue declares reasoning=false; non-off choices remain unavailable there until authoritative model metadata is configured.",
+    "No global or project-wide thinking default is introduced in this feature."
+  ]
+}

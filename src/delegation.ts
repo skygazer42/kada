@@ -1,8 +1,8 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT, withAbortSignal, type Context } from "@earendil-works/chord/context";
-import { Type } from "@earendil-works/pi-ai";
-import { AssistantEntry, configure, defineDoc, defineExtension, defineTask, defineTool, LiveDoc, UsageDoc, type ConversationId, type Cursor, type EntryId, type Extension, type Harness, type SubmissionId, type SubmissionRecord, type ToolExecutionApi, type Tx } from "@earendil-works/pi-durable";
+import { Type, type Models } from "@earendil-works/pi-ai";
+import { AgentDoc, AssistantEntry, configure, defineDoc, defineExtension, defineTask, defineTool, LiveDoc, UsageDoc, type ConversationId, type Cursor, type EntryId, type Extension, type Harness, type SubmissionId, type SubmissionRecord, type ToolExecutionApi, type Tx } from "@earendil-works/pi-durable";
 import { taskUsage } from "./budget.js";
 import type { ModelRef } from "./config.js";
 import { mapConcurrent, SerialQueue } from "./util.js";
@@ -10,6 +10,7 @@ import type { Workspace } from "./workspace.js";
 import { ChoiceFields, questionChoices } from './questions.js';
 import type { AssistantPin } from './assistants.js';
 import { assistantPolicyName, assistantTools } from './assistant-policy.js';
+import { validateThinkingLevel } from './models.js';
 
 type OwnerTaskId = Parameters<Harness["abortTask"]>[0];
 type OwnedConversation = {
@@ -429,7 +430,7 @@ const Delegation = defineDoc<{ children: { id: ConversationId; name: string; ins
   scope: "task", kind: "local.delegation", version: 1, initial: () => ({ children: [] }), checkpointWhen: () => true,
 });
 
-export function delegationExtension(workspace: string, maxSubagents: number, model?: ModelRef, coordinatorOnly: Extension[] = [], backgroundGoal?: (tx: Tx) => Promise<GoalRevision | undefined>, admission = new SerialQueue(), scopedWorkspace?: Workspace, onQuestion?: (tx: Tx, parent: ConversationId, timestamp: number) => Promise<void>, structured = false, assistant?: AssistantPin): Extension {
+export function delegationExtension(workspace: string, maxSubagents: number, model?: ModelRef, coordinatorOnly: Extension[] = [], backgroundGoal?: (tx: Tx) => Promise<GoalRevision | undefined>, admission = new SerialQueue(), scopedWorkspace?: Workspace, onQuestion?: (tx: Tx, parent: ConversationId, timestamp: number) => Promise<void>, structured = false, assistant?: AssistantPin, models?: Models): Extension {
   const batchTask = backgroundBatchTask(admission, scopedWorkspace);
   const permittedExtensions = async (api: ToolExecutionApi, context: Context) =>
     (await api.agent(context)).extensions.filter(e => e.name !== "local_delegation" && !coordinatorOnly.some(c => c.name === e.name));
@@ -475,6 +476,7 @@ export function delegationExtension(workspace: string, maxSubagents: number, mod
   });
   const createChild = async (tx: Tx, owner: OwnerTaskId, task: { name: string; instructions: string }, extensions: readonly Extension[], background = false) => {
     const child = await tx.createConversation({ ownership: { kind: "task", taskId: owner } });
+    if (model && models) validateThinkingLevel(models, model, (await tx.doc(AgentDoc, child.id)).thinkingLevel);
     const cwd = join(workspace, "agents", String(child.id));
     const scopedTools = assistant ? assistantTools([...extensions.flatMap(extension => extension.tools ?? []), ...(background ? [ask] : [])], assistant, true) : undefined;
     await configure(tx, child.id, {

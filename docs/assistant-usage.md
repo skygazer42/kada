@@ -125,6 +125,10 @@ npm run harness -- memory review off --workspace E:/project
 
 旧任务及关联工作的原会话和驱动继续固定，角色后续改名、归档或换默认不会迁移活动浏览器。原配置失效时仍可读取及编辑其他字段，新工作会明确报错；显式选择另一个有效配置可以覆盖失效默认。协作者和配对群组继续没有电脑工具，这项选择不授权它们借主任务操作浏览器。 [参考与验收](superpowers/specs/2026-11-28-assistant-browser-profiles-design.md)
 
+助手设置中的「推理级别」从当前模型的 Pi 目录读取。保存 `"thinkingLevel": "high"` 等精确值会应用到新选择；`off` 明确关闭，更新为 `null` 清除为 Pi 默认。未配置的旧任务保留原行为。普通聊天可通过 `assistant_catalog` 的 models 目录查看 `thinkingLevels` 后修改未来助手配置，不会改变当前会话。
+
+新任务可用 `npm run harness -- run "目标" --thinking high`，新聊天可用 `npm run harness -- chat --thinking low` 覆盖本次选择。只接受模型实际支持的级别，不会静默降级；换模型若不兼容也会报错，需明确选择支持的值后重开。已开始任务的准备、确认、委派、例行接回和重启保持原设置与预算。成员各用自己的助手设置；普通 worker 使用父设置，若配置的 worker 模型不支持，则在创建时拒绝调用。 [原生契约与参考](superpowers/specs/2026-11-28-assistant-thinking-levels-design.md)
+
 先在项目中保存一份角色定义，例如 `reader.json`：
 
 ```json
