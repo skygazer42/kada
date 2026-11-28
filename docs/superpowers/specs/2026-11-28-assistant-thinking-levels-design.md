@@ -1,12 +1,12 @@
 # Pi 原生推理级别的用户选择
 
-Status: implemented, verification in progress. 基线 `b5faceb`。用户可以为命名助手保存推理级别，或在新任务明确覆盖。Pi 继续负责生成、费用、会话和恢复。
+Status: implemented。基线 `b5faceb`，功能提交 `8b1ab0b`，审查修复提交 `cf5c478`。用户可以为命名助手保存推理级别，或在新任务明确覆盖。Pi 继续负责生成、费用、会话和恢复。
 
 ## 源码证据
 
 Rakazo 固定快照 `e64d73292179` 的 [Bot 设置读取](https://github.com/elie222/rakazo/blob/e64d73292179/packages/adapters/src/bots/own-bot-settings.ts#L59) 返回实际可用级别；[选择校验](https://github.com/elie222/rakazo/blob/e64d73292179/packages/adapters/src/models/model-selection.ts#L885) 按具体模型拒绝不支持的取值；[运行与例行快照](https://github.com/elie222/rakazo/blob/e64d73292179/packages/adapters/src/models/model-selection.ts#L1080) 将模型和推理级别一起固定。
 
-已安装 Pi 1.4.0：AgentChange.thinkingLevel 是原生配置，generation checkpoint 保存该值。getSupportedThinkingLevels(model) 给出当前目录支持；不使用 clampThinkingLevel 静默更改用户的显式选择。原生 SQLite 实验中，缺省请求 reasoning 为空，configure high 后为 high，重启仍为 high。Kada 当前未设置此字段，保留的是 Pi 的 off 行为，不将其描述为自适应最优推理。
+已安装 Pi 1.4.0：AgentChange.thinkingLevel 是原生配置，generation checkpoint 保存该值。getSupportedThinkingLevels(model) 给出当前目录支持；不使用 clampThinkingLevel 静默更改用户的显式选择。原生 SQLite 实验中，缺省请求 reasoning 为空，configure high 后为 high，重启仍为 high。没有明确设置该字段时保留 Pi 的 off 行为，不将其描述为自适应最优推理。
 
 ## 用户行为
 
@@ -34,3 +34,7 @@ Rakazo 固定快照 `e64d73292179` 的 [Bot 设置读取](https://github.com/eli
 原生对照、实际 provider 参数测试、SIGKILL 与 Chromium 设置页面的证据见[记录](../../experiments/2026-11-28-thinking-levels.json)。当前硅基流动本机目录的模型仍声明 reasoning=false，不通过名称推测开放其他级别；真实收益仍未测量。
 
 八个相关文件的 51 项回归通过，类型检查和构建通过。配置页面已实际验证保存/重载、清除、换模冲突及失效原设置保留；额外全量与独立审查结论单列。
+
+最终 `npm run check` 在 `cf5c478` 源码上通过：800 项测试全部通过，无失败、取消或跳过，类型、构建和 648 个候选文件的提交检查通过。检查期间增加的两批内容仅为成员浏览器 Spec、计划与实验记录，`src/test/scripts/package/tsconfig` 与冻结源码一致。
+
+独立源码审查发现两处问题：ownerless 验收会话未继承原推理级别，更新回执摘要未区分 null 清除与字段省略。两者均有修改前失败、修改后通过的回归；19 项 thinking/runtime 组合和 25 项助手配置入口组合通过。原审查者核对了第一处修复，第二处经主实现者最终源码复核及上述回归验证，没有第二份独立报告。结构化 Autoreview 的凭据扫描通过，模型调用的认证不可用，不能记为模型审查通过。完整参考能力对齐仍未完成。

@@ -21,6 +21,35 @@
     "Independent opinion refuses incompatible inherited thinking until owner explicitly chooses off",
     "Old daemon capability is checked before transmitting an explicit selection"
   ],
+  "sourceReviewFixes": {
+    "commit": "cf5c478b82a4d757f5c4560f0f76f8a8076c4fd2",
+    "cases": [
+      "Ownerless acceptance reviewer keeps original high, low, off or native default in actual provider options",
+      "Explicit thinkingLevel:null and omission have different mutation fingerprints in both retry orders",
+      "An original clear receipt replays after reopen and later owner edits without restoring the old setting"
+    ],
+    "regressionProvenance": "High/low reviewer tests and both changed-content receipt tests failed before the fixes and passed afterwards.",
+    "focusedGroups": [{ "tests": 19, "passed": 19, "failed": 0 }, { "tests": 25, "passed": 25, "failed": 0 }],
+    "independentSourceReview": "Reported two blockers and no other in-scope omissions; inspected the ownerless fix before concluding.",
+    "finalFixRecheck": "Primary implementer checked both corrections and runtime regressions; no second independent or structured model report is claimed."
+  },
+  "fullVerification": {
+    "command": "npm run check",
+    "exitCode": 0,
+    "sourceCommit": "cf5c478b82a4d757f5c4560f0f76f8a8076c4fd2",
+    "documentationHeadAtCompletion": "5289e2ccb699c9d704f6ea1fcd2fdc370de998f0",
+    "sourceUnchangedDuringVerification": true,
+    "tests": 800,
+    "passed": 800,
+    "failed": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "typecheck": "passed",
+    "build": "passed",
+    "commitCandidates": 648,
+    "originalCredentialPreflight": "Passed on the b5faceb..cf5c478 branch snapshot in 41.1 seconds.",
+    "structuredAutoreview": "Unavailable due to the previously established model authentication failure; credential scanning is not code review."
+  },
   "browserCases": [
     { "case": "save medium and reload", "result": "passed", "revision": 2 },
     { "case": "select plain model while retaining medium; show incompatibility and preserve draft after rejected save", "result": "passed" },

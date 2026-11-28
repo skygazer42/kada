@@ -29,15 +29,18 @@
 
 **Files:** config.ts/models.ts、assistants.ts、runtime.ts、assistant-peers.ts、assistant-rooms.ts、delegation.ts；相关角色和新增 thinking 测试。
 
-- [ ] 先写并运行失败测试：支持集合、保存/清除/回执和实际 reasoning options。
-- [ ] 添加原字段及模型支持校验，原保存回执先于新检查；TaskMeta 固定实际级别，配置传入 Pi。
-- [ ] 覆盖准备确认、重启、成员独立与缺省级别、worker 覆盖不兼容以及例行任务/关联意见。
+- [x] 先写并运行失败测试：支持集合、保存/清除/回执和实际 reasoning options。
+- [x] 添加原字段及模型支持校验，原保存回执先于新检查；TaskMeta 固定实际级别，配置传入 Pi。
+- [x] 覆盖准备确认、重启、成员独立与缺省级别、worker 覆盖不兼容以及例行任务/关联意见。
 
 ## Task 2: 用户入口、验证与交付
 
 **Files:** chat-assistants.ts、project-assistants-access/page.ts、task-threads.ts、server.ts、cli.ts、chat.ts 与相关测试/文档。
 
-- [ ] 工具与项目页返回实际 thinkingLevels，统一保存助手字段；网页验证保存、清除、换模错误与草稿。
-- [ ] CLI --thinking 只用于新 chat/run；Owner API 与 start_thread 允许显式覆盖；旧后台 capability 前置检查。
-- [ ] 记录原生 Pi stream options 对照、实际强杀/重启与局限，更新原矩阵和决策说明。
-- [ ] 聚焦测试、类型/构建/内容检查和独立审查后冻结全量 check，提交并仅推送 Fork。
+- [x] 工具与项目页返回实际 thinkingLevels，统一保存助手字段；网页验证保存、清除、换模错误与草稿。
+- [x] CLI --thinking 只用于新 chat/run；Owner API 与 start_thread 允许显式覆盖；旧后台 capability 前置检查。
+- [x] 记录原生 Pi stream options 对照、实际强杀/重启与局限，更新原矩阵和决策说明。
+- [x] 聚焦测试、类型/构建/内容检查和独立审查后冻结全量 check；800 项通过，无跳过，源修复 `cf5c478`。
+- [ ] 仅推送 Fork 并核对远端及本机主目录的相同提交；不创建上游 PR。
+
+独立审查的两个问题均已修复并有 red/green 证据。原审查者核对 ownerless 修复，null 摘要修复由主实现者最终复核；不声称额外独立或结构化模型报告。最终证据见[Spec](../specs/2026-11-28-assistant-thinking-levels-design.md)和[验收记录](../../experiments/2026-11-28-thinking-levels.json)。
