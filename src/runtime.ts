@@ -31,7 +31,7 @@ import { ModelProposalError, ProviderSettings, type ModelProposalDecision } from
 import { McpProposalError, McpTools, type McpConnectionProposalInput, type McpPin, type McpProposalDecision, type ProjectMcpTool } from "./mcp-tools.js";
 import { gmailAttachmentTool, gmailMutations, ProjectGmail, projectGmailExtension, projectGmailFiles, projectGmailWrites, type GmailMutation, type RoutineGmailMatch } from './project-gmail.js';
 import { calendarFreeBusyTool, calendarMutations, ProjectCalendars, projectCalendarExtension, projectCalendarWrites, type CalendarMutation } from './project-calendars.js';
-import { LocalRoutines, type LocalRoutineOptions, type RoutineOccurrence, type RoutineRoomRun, type RoutineRoomTarget } from "./routines.js";
+import { LocalRoutines, type LocalRoutineOptions, type RoutineOccurrence, type RoutineRoomRun, type RoutineRoomTarget, type RoutineWorkflowTarget } from "./routines.js";
 import type { RoutineHttpNetwork } from './routine-http.js';
 import { WorkItems, type WorkItemLink } from "./work-items.js";
 import { NotificationStore, taskNotifications } from "./notifications.js";
@@ -112,7 +112,7 @@ export interface TaskMeta {
   /** Absent on historical/explicit tasks. A chat creates GoalDoc only on task_prepare. */
   entrypoint?: "chat";
   chatReminders?: true | 'managed';
-  chatRoutines?: true;
+  chatRoutines?: true|'workflows';
   chatTeams?: true|'projects';
   chatTeamWorkflows?:true|'routes';
   chatWorkItems?: { project: string };
@@ -330,6 +330,7 @@ export class LocalRuntime {
     this.inbox = new NotificationStore(config.dataDir);
     this.routines = new LocalRoutines({...options.routineClock,dataDir:config.dataDir,mcp:this.mcp,gmail:this.gmail,calendar:this.calendars,assistants:this.assistants,http:options.routineHttp,lastUserActivity:workspace => this.lastUserActivity(workspace),
       validateReportTo: (workspace, id) => this.requireRoutineReportTarget(workspace, id),
+      validateWorkflow: async (workspace, room, workflow, originChat) => { await this.requireRoutineWorkflow(workspace, room, workflow, originChat); },
       validateRoom: (workspace, room) => this.requireRoutineRoom(workspace, room), roomOverview: room => this.routineRoomOverview(room), taskOverview:async id => {
       try { return await this.taskOverview(id); }
       catch (error) {
@@ -871,7 +872,7 @@ export class LocalRuntime {
         ...(this.config.discovery === true && !this.options.legacyResources && localChat ? { discovery: true, userMemory: true as const, memoryTracking: true as const } : {}),
         ...(!room && (options.prepare || options.chat) ? { preparation: true } : {}),
         ...(options.chat ? { entrypoint: "chat" as const } : {}),
-        ...(options.chat && localChat ? { chatReminders: 'managed' as const, chatRoutines: true as const, chatTeams: 'projects' as const,chatTeamWorkflows:'routes' as const } : {}),
+        ...(options.chat && localChat ? { chatReminders: 'managed' as const, chatRoutines: 'workflows' as const, chatTeams: 'projects' as const,chatTeamWorkflows:'routes' as const } : {}),
         ...(workItemProject ? { chatWorkItems: { project: workItemProject } } : {}),
         ...(options.chat && gmail ? { chatGmail:gmail.fingerprint } : {}),
         ...(gmail && gmailTools.length ? { gmailWrite:{fingerprint:gmail.fingerprint,tools:gmailTools} } : {}),
@@ -1050,6 +1051,29 @@ export class LocalRuntime {
     });
   }
 
+  private async requireRoutineWorkflow(workspace: string, room: RoutineRoomTarget, ref: RoutineWorkflowTarget, originChat?: string) {
+    const meta = await this.metadata(room.id);
+    if (!isRoom(meta) || meta.remotePolicy || meta.workspace !== workspace) throw new RoomError(409, 'The original workflow room changed.');
+    if (originChat) {
+      await this.requireRoutineReportTarget(workspace, originChat);
+      const source = await this.metadata(originChat);
+      if (source.chatRoutines !== 'workflows' || source.chatTeamWorkflows !== 'routes' || source.chatTeams !== 'projects') {
+        throw new RoomError(409, 'Saved workflow routines are unavailable in this original chat.');
+      }
+    }
+    if (ref.scope !== undefined || !sameTeamWorkspace(roomSummary(meta), workspace)) {
+      if (!ref.scope || ref.scope.length !== meta.room.length || meta.room.some(member => !ref.scope!.some(pin =>
+        pin.id === member.id && pin.revision === member.revision && pin.workspace === (member.workspace ?? workspace)))) {
+        throw new RoomError(409, 'Declare every original workflow team member, revision and workspace in scope.');
+      }
+    }
+    const active = await this.open(meta, false), workflow = (await readTeamWorkflows(active.harness, ref.id, ctx)).workflow;
+    if (!workflow || workflow.revision !== ref.revision || workflow.roomRevision !== room.revision || workflow.steps[0]?.memberId !== room.memberId) {
+      throw new RoomError(409, 'The saved workflow revision, original team revision or first member changed. Read it before scheduling work.');
+    }
+    return workflow;
+  }
+
   private async executeRoomRoutine(occurrence: RoutineOccurrence, requireAdmission: () => Promise<void>) {
     return this.changes.run(async () => {
       const run = occurrence.room!, meta = await this.metadata(run.id);
@@ -1058,10 +1082,11 @@ export class LocalRuntime {
       if (original && original.occurrenceId !== occurrence.id) throw new RoomError(409, 'This room turn belongs to another occurrence.');
       if (!original) {
         await this.requireRoutineRoom(occurrence.workspace!, run);
+        const workflow = occurrence.workflow ? await this.requireRoutineWorkflow(occurrence.workspace!, run, occurrence.workflow, occurrence.originChat) : undefined;
         const blocked = await this.budgetReason(active);
         await sendRoomMessage(active.root, { id: run.id, workspace: active.workspace, ...this.roomExecution(meta) },
           roomMessageInput({ memberId: run.memberId, message: occurrence.objective, requestId: run.turnId, roomRevision: run.revision }), blocked, ctx, true,
-          { occurrenceId: occurrence.id, budget: occurrence.budget!, requireAdmission });
+          { occurrenceId: occurrence.id, budget: occurrence.budget!, requireAdmission, ...(workflow ? { workflow } : {}) });
       }
       if (meta.control === 'active') { active.enabled = true; active.harness.resume(); }
       const turn = original ?? await readRoomTurn(active.harness, run.turnId, ctx);
@@ -1678,7 +1703,7 @@ export class LocalRuntime {
       const chatExtensions = [conversation, ...posts, ...(!remote && meta.chatReminders ? [reminderExtension(this.routines, meta.workspace, meta.id, this.options.routineClock?.now, meta.chatReminders === 'managed')] : []), ...(memory ? [memory] : []),...(recalled?[recalled]:[]),
         ...(!remote && meta.chatRoutines ? [chatRoutinesExtension(this.routines, meta.workspace, meta.id,
           input => this.assertThreadInput(this.active.get(meta.id)!.meta, input), this.options.routineClock?.now,
-          async () => (await this.listRooms()).filter(room => room.workspace === meta.workspace))] : []),
+          async () => (await this.listRooms()).filter(room => room.workspace === meta.workspace), meta.chatRoutines === 'workflows')] : []),
         ...(!remote && meta.chatTeams ? [chatTeamsExtension({
           list: async (offset, caller) => {
             const source = await this.chatTeamSource(meta.id, caller), items = (await this.listRooms()).filter(room => room.workspace===source.workspace&&(source.chatTeams==='projects'||sameTeamWorkspace(room,source.workspace)))

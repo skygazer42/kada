@@ -14,7 +14,7 @@ import { githubIssueTarget, githubPullRequestEvents, githubPullRequestTarget, ty
 import type { AccountRefusal } from './routine-account-backoff.js';
 import { gmailSearchQuery, type ProjectGmail, type RoutineGmailBinding, type RoutineGmailMatch } from './project-gmail.js';
 import type { CalendarReminder, ProjectCalendars } from './project-calendars.js';
-import { assistantRef, type AssistantRef, type Assistants } from './assistants.js';
+import { assistantCollaboratorRef, assistantRef, type AssistantCollaboratorRef, type AssistantRef, type Assistants } from './assistants.js';
 import { normalizeRoutineHttp, sampleRoutineHttp, type RoutineHttpCheck, type RoutineHttpNetwork } from './routine-http.js';
 
 export { nextRoutineTime, type RoutineSchedule } from "./routine-schedule.js";
@@ -26,6 +26,7 @@ export type RoutineBudget = {
 };
 export type RoutineRoomTarget = { id: string; revision: number; memberId: string };
 export type RoutineRoomRun = RoutineRoomTarget & { turnId: string };
+export type RoutineWorkflowTarget = { id: string; revision: number; scope?: AssistantCollaboratorRef[] };
 type EventIdentity = { source: string; type: string; eventId: string; issue?: GithubIssue; pullRequest?: GithubPullRequest };
 type EventData = Record<string, string | number | boolean | null>;
 type RoutineEvent = { source: string; type: string; equals: EventData };
@@ -38,6 +39,7 @@ export type RoutineInput = {
   assistant?: AssistantRef;
   reportTo?: string;
   room?: RoutineRoomTarget;
+  workflow?: RoutineWorkflowTarget;
   originChat?: string;
   acceptance?: AcceptanceCheck[];
   schedule: RoutineSchedule;
@@ -120,6 +122,7 @@ export type RoutineOccurrenceRecord = Receipt & {
   assistant?: AssistantRef;
   reportTo?: string;
   recordedAt: number;
+  workflow?: RoutineWorkflowTarget;
 };
 export type RoutineHistoryRecord = RoutineOccurrenceRecord & {
   sequence: number;
@@ -170,7 +173,8 @@ async function recordMutation(tx: Tx, conversationId: ConversationId, request: R
 async function recordOccurrence(tx:Tx,conversationId:ConversationId,rule:StoredRoutine,receipt:Receipt,recordedAt:number) {
   const data:RoutineOccurrenceRecord={...receipt,routineId:rule.id,revision:rule.revision,action:rule.action,objective:rule.objective,
     missedPolicy:rule.missedPolicy,budgetPolicy:rule.budgetPolicy,...(rule.budget ? {budget:rule.budget} : {}),
-    ...(rule.assistant ? { assistant: { ...rule.assistant } } : {}),...(rule.reportTo ? { reportTo: rule.reportTo } : {}),recordedAt};
+    ...(rule.assistant ? { assistant: { ...rule.assistant } } : {}),...(rule.reportTo ? { reportTo: rule.reportTo } : {}),
+    ...(rule.workflow ? { workflow: snapshot(rule.workflow) } : {}),recordedAt};
   await tx.appendEntry(conversationId,{kind:occurrenceEntryKind,data});
   return data;
 }
@@ -277,6 +281,7 @@ export interface LocalRoutineOptions {
   assistants?: Pick<Assistants, 'select'>;
   validateReportTo?(workspace: string, taskId: string): Promise<void>;
   validateRoom?(workspace: string, room: RoutineRoomTarget): Promise<void>;
+  validateWorkflow?(workspace: string, room: RoutineRoomTarget, workflow: RoutineWorkflowTarget, originChat?: string): Promise<void>;
   http?: RoutineHttpNetwork;
   httpApplied?(pending: HttpPending): Promise<boolean>;
   lastUserActivity?(workspace: string): Promise<number | undefined>;
@@ -380,6 +385,21 @@ function definition(input: RoutineInput): RoutineDefinition {
     input.acceptance?.length || input.notifyOnChange)) throw new RoutineError(400, 'A room routine requires a project, target, per-run budget and message up to 8000 characters, without task acceptance or change notifications.');
   if (input.originChat !== undefined && (input.action !== 'room' || typeof input.originChat !== 'string' ||
     !/^[a-f0-9-]{36}$/.test(input.originChat))) throw new RoutineError(400, 'Provide an original local chat for this room routine.');
+  const selectedWorkflow = input.workflow;
+  let workflow: RoutineWorkflowTarget | undefined;
+  if (selectedWorkflow !== undefined) {
+    if (input.action !== 'room' || !room || !selectedWorkflow || typeof selectedWorkflow !== 'object' || Array.isArray(selectedWorkflow) ||
+      Object.keys(selectedWorkflow).some(key => !['id', 'revision', 'scope'].includes(key)) || typeof selectedWorkflow.id !== 'string' ||
+      !/^[a-z][a-z0-9-]{0,47}$/.test(selectedWorkflow.id) || !Number.isSafeInteger(selectedWorkflow.revision) || selectedWorkflow.revision < 1 ||
+      selectedWorkflow.scope !== undefined && (!Array.isArray(selectedWorkflow.scope) || selectedWorkflow.scope.length < 2 || selectedWorkflow.scope.length > 8)) {
+      throw new RoutineError(400, 'A workflow requires a room and an exact saved workflow ID/revision with optional complete member scope.');
+    }
+    const scope = selectedWorkflow.scope?.map(assistantCollaboratorRef);
+    if (scope?.some(member => !member.workspace) || scope && new Set(scope.map(member => member.id)).size !== scope.length) {
+      throw new RoutineError(400, 'Declare distinct workflow scope members with their original revisions and workspaces.');
+    }
+    workflow = { id: selectedWorkflow.id, revision: selectedWorkflow.revision, ...(scope ? { scope } : {}) };
+  }
   let schedule: RoutineSchedule;
   let acceptance: AcceptanceCheck[];
   try {
@@ -465,6 +485,7 @@ function definition(input: RoutineInput): RoutineDefinition {
     ...(assistant ? { assistant } : {}),
     ...(input.reportTo ? { reportTo: input.reportTo } : {}),
     ...(room ? { room: { id: room.id, revision: room.revision, memberId: room.memberId } } : {}),
+    ...(workflow ? { workflow } : {}),
     ...(input.originChat ? { originChat: input.originChat } : {}),
     acceptance,
     schedule,
@@ -517,6 +538,7 @@ function occurrenceFor(rule: StoredRoutine, at: number, requestKey?: string): Ro
     ...(rule.assistant ? { assistant: { ...rule.assistant } } : {}),
     ...(rule.reportTo ? { reportTo: rule.reportTo } : {}),
     ...(rule.originChat ? { originChat: rule.originChat } : {}),
+    ...(rule.workflow ? { workflow: snapshot(rule.workflow) } : {}),
     ...(budget ? { budget } : {}),
     ...(precheck ? { precheck } : {}),
     ...(activity ? { activity } : {}),
@@ -982,11 +1004,21 @@ export class LocalRoutines {
     await this.options.assistants.select(details.workspace, details.assistant);
   }
 
+  private async validateWorkflow(details: RoutineDefinition) {
+    if (!details.workflow) return;
+    if (!this.options.validateWorkflow) throw new RoutineError(400, 'Saved workflow routines are unavailable for this host.');
+    await this.options.validateWorkflow(details.workspace!, details.room!, details.workflow, details.originChat);
+  }
+
   async create(input: RoutineInput): Promise<Routine> {
     const details = definition(input);
     const binding = await this.validatePrecheck(details);
     const id = input.id === undefined ? randomUUID() : inputId(input.id);
     const { harness, conversationId, timer } = await this.open();
+    // Cross-session reads stay outside this transaction; room admission checks this rule inside its own transaction.
+    if (details.workflow && !(await harness.commit(async tx => Boolean((await tx.doc(routinesDoc)).rules[keyFor(id)]), context))) {
+      await this.validateWorkflow(details);
+    }
     const routine = await harness.commit(async (tx) => {
       const { rules } = await tx.doc(routinesDoc);
       const key = keyFor(id);
@@ -1161,6 +1193,9 @@ export class LocalRoutines {
     const fingerprint = request ? createHash('sha256').update(JSON.stringify([request.expectedRevision, details])).digest('hex') : undefined;
     const binding = await this.validatePrecheck(details);
     const { harness, conversationId, timer } = await this.open();
+    if (details.workflow && (!request || !(await harness.commit(tx => updateReceipt(tx, conversationId, id, request.requestId), context)))) {
+      await this.validateWorkflow(details);
+    }
     const result = await harness.commit(async (tx) => {
       const { rules } = await tx.doc(routinesDoc);
       const previous = snapshot(rules[key]);
@@ -1260,6 +1295,13 @@ export class LocalRoutines {
     validateMutation(request);
     const key = keyFor(inputId(id));
     const { harness, conversationId, timer } = await this.open();
+    if (!paused) {
+      const target = await harness.commit(async tx => {
+        if (await replayMutation(tx, conversationId, id, request, 'resume')) return;
+        return snapshot((await tx.doc(routinesDoc)).rules[key]);
+      }, context);
+      if (target?.status === 'paused') await this.validateWorkflow(target);
+    }
     const result = await harness.commit(async tx => {
       const action = paused ? 'pause' : 'resume';
       const replay = await replayMutation(tx, conversationId, id, request, action);
