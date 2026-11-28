@@ -8,7 +8,7 @@ import type { LocalRoutines, RoutineInput } from './routines.js';
 const text = Type.String({ minLength: 1, maxLength: 2000 });
 const time = Type.String({ pattern: '^(?:[01]\\d|2[0-3]):[0-5]\\d$' });
 const zone = Type.String({ minLength: 1, maxLength: 128 });
-const scheduleSchema = Type.Union([
+export const scheduleSchema = Type.Union([
   Type.Object({ kind: Type.Literal('once'), at: Type.String({ minLength: 1, maxLength: 80 }) }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal('daily'), time, timeZone: zone }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal('weekly'), weekday: Type.Integer({ minimum: 0, maximum: 6 }), time, timeZone: zone }, { additionalProperties: false }),

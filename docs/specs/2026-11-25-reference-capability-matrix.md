@@ -6,6 +6,20 @@
 
 相对首期计划基线 `092cc43`，Kada 已增加记忆编辑/遗忘与使用追踪、任务交接与通知、项目模型与 Skills/MCP 配置、例行任务、手机 Web 派活和附件交付、浏览器接管回交、可追溯后台子任务。后续又补充单次动作审批、共享工作项与原运行、OAuth、变更预检、事件入口、项目活动门槛、账户拒绝降频、原对话检索、大型 MCP 按需加载和聊天提醒。逐项实现与证据见[首期 Spec](2026-11-23-personal-assistant.md)、[增量 Spec](2026-11-24-assistant-capability-parity.md)。这些入口已有不代表下表能力全部达到参考项目水平。
 
+## 下一阶段优先补齐的核心流程
+
+2026-11-28 按用户要求重新核对实际执行路径，研究基线为 `ed3fe5c`。以下三项是当前开发顺序；第一项已接通新本机普通聊天，群组目标仍待扩展，后两项仍待实施。参考优先采用 OpenMausBot、Rakazo、Suparagent 的固定源码；Star 数仍为 2026-11-23 核对值。
+
+| 顺序 | 用户要完成的事 | Kada 已有与实际缺口 | 已核实的参考执行代码 |
+| --- | --- | --- | --- |
+| 1 | 在聊天中说“每天让指定助手汇总项目”，保存后实际执行，结果能从原会话接回；支持修改、暂停、恢复和现在执行 | 新本机普通聊天已通过 `chat-routines.ts` 调用原 `LocalRoutines`，支持 once/daily/weekly、指定助手及每次执行预算。定时和 Run now 复用原任务执行，完成结果沿 `ThreadReports` 回到原聊天。四项聚焦测试覆盖管理、执行、重启去重、范围及回执；相关 27 项回归通过。真实模型理解质量及群组目标尚未验收；旧聊天不自动增加工具。[实施范围与证据](../superpowers/plans/2026-11-28-chat-execution-routines.md) | [OpenMausBot 聊天管理工具的正式请求](https://github.com/milind-soni/OpenMausBot/blob/3aec210054cd/server/drivers/agents-call-triggers.ts#L364)，带原 Bot/thread 调用创建、编辑及 Run now；[Rakazo schedule_create](https://github.com/elie222/rakazo/blob/e64d73292179/packages/adapters/src/runs/tools/run-tools-tasks.ts#L210) 把原 Bot/thread 传入真实创建服务；[原目标唤醒](https://github.com/elie222/rakazo/blob/e64d73292179/packages/adapters/src/runs/assembly/run-routines.ts#L204)。 |
+| 2 | 在普通聊天中选择已有命名助手，组织团队、派活并收回结果 | 已有命名助手、持久 peers、群组交棒、附件、独立浏览器和原回合恢复。`chat-assistants.ts:45–66` 只做配置；`runtime.ts:1412,1533–1536` 仅在任务预先指定 collaborators 时安装命名协作工具。缺少普通聊天发现并选择团队、启动实际工作的入口；不是缺 Pi 临时 workers。 | [Rakazo create_group handler](https://github.com/elie222/rakazo/blob/e64d73292179/packages/adapters/src/runs/tools/run-tools-fleet.ts#L249) 调 [createFleetGroup](https://github.com/elie222/rakazo/blob/e64d73292179/packages/adapters/src/tools/fleet-tools.ts#L739) 保存实际成员与 thread；[handoffToGroupBot](https://github.com/elie222/rakazo/blob/e64d73292179/packages/adapters/src/bots/group-handoff.ts#L25) 核对成员、写入原 thread 的消息及排队 run，再于 [L229](https://github.com/elie222/rakazo/blob/e64d73292179/packages/adapters/src/bots/group-handoff.ts#L229) 真正唤醒执行。 |
+| 3 | 让负责邮件、日历或其他应用的团队成员完成实际业务 | 主任务已有 Gmail、Calendar、通用 MCP、按需发现和逐次审批。`assistant-rooms.ts:361–367` 的成员工具只有交棒、附件、原生文件和浏览器；`assistant-peers.ts:133,157–158` 的项目范围分支也筛选执行扩展。需把允许的项目应用和审批归属接到实际成员调用，不能因主任务有连接就声称群组已可用，也不能绕过各成员工具范围。 | [Suparagent _execute_checked](https://github.com/Anil-matcha/suparagent/blob/f2ae9d0f5cc4/backend/app/services/composio_bridge.py#L358) 消费原调用审批并重读当前应用及账号许可，再调 [execute_generic](https://github.com/Anil-matcha/suparagent/blob/f2ae9d0f5cc4/backend/app/services/composio_bridge.py#L266) 发现和执行应用动作。Kada 复用已有 MCP/Gmail/Calendar 接口，不新增 Composio 或应用平台。 |
+
+复用多步骤业务流程可后续参考 [Suparagent step_run](https://github.com/Anil-matcha/suparagent/blob/f2ae9d0f5cc4/backend/app/services/workflow_service.py#L224) 的实际执行、条件分支与审批暂停。当前先完成上述三项，不先引入另一套工作流内核。原生手机端、跨主机和其他边缘扩展继续保留在后续差距中。
+
+本轮从源码对照转入第一项普通聊天实现，按用户要求只做聚焦与相关回归，未重新运行全量检查。以下保留其他已有功能及其原验收证据。
+
 ## 实现状态与验收
 
 以实际用户入口、源码和验收记录核对。表内的实测结论按列出的环境和场景生效。
@@ -55,4 +69,4 @@
 
 ## 推进规则
 
-先把 P0 的正常聊天路径逐项做完整，再做 P1 的持久规划与角色协作；安全凭据的真实服务与原生设备验收可独立等待外部条件，不阻塞其他本地工作。每项在动手前补单独计划、Pi 扩展点核对和源码执行路径；字段存在或工具定义存在只证明接口，不能直接标为整项完成。目标仍为持续对齐，上表不是参考项目全部能力的穷尽清单。
+按“下一阶段优先补齐的核心流程”依次推进。每项核对参考执行代码及现有 Pi 扩展点后，直接完成最小可用流程；只保留关键验收和受影响的必要回归，不反复跑全量、不以测试数量代替功能交付。不影响这些流程的小修小补暂缓；权限校验和防止数据丢失的约束仍保留。真实账号与原生设备验收可独立等待外部条件，不阻塞本地核心开发。字段存在或工具定义存在只证明接口，不能直接标为整项完成。目标仍为持续对齐，上表不是参考项目全部能力的穷尽清单。

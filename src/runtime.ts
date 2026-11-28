@@ -44,6 +44,7 @@ import { approvalExtension, approvalViews, approvalReport, decideApproval, reque
 import type { GithubIssue, GithubPullRequest } from './github-routine-events.js';
 import { modelAccountRefusal, type AccountRefusal } from './routine-account-backoff.js';
 import { reminderExtension } from './reminders.js';
+import { chatRoutinesExtension } from './chat-routines.js';
 import { historyExtension, historyInstructions, historyMatch, historyQuery, type HistoryMessage } from './history.js';
 import { projectCatalogExtension, projectCatalogSections, projectTasksExtension, type ProjectCatalogSection } from './project-tasks.js';
 import { chatWorkItemsExtension } from './chat-work-items.js';
@@ -105,6 +106,7 @@ export interface TaskMeta {
   /** Absent on historical/explicit tasks. A chat creates GoalDoc only on task_prepare. */
   entrypoint?: "chat";
   chatReminders?: true | 'managed';
+  chatRoutines?: true;
   chatWorkItems?: { project: string };
   chatAssistants?: { project: string };
   chatSkills?: { project: string };
@@ -309,7 +311,8 @@ export class LocalRuntime {
       }),
     }, this.assistants);
     this.inbox = new NotificationStore(config.dataDir);
-    this.routines = new LocalRoutines({...options.routineClock,dataDir:config.dataDir,mcp:this.mcp,gmail:this.gmail,calendar:this.calendars,assistants:this.assistants,http:options.routineHttp,lastUserActivity:workspace => this.lastUserActivity(workspace),taskOverview:async id => {
+    this.routines = new LocalRoutines({...options.routineClock,dataDir:config.dataDir,mcp:this.mcp,gmail:this.gmail,calendar:this.calendars,assistants:this.assistants,http:options.routineHttp,lastUserActivity:workspace => this.lastUserActivity(workspace),
+      validateReportTo: (workspace, id) => this.requireRoutineReportTarget(workspace, id), taskOverview:async id => {
       try { return await this.taskOverview(id); }
       catch (error) {
         const cause = error as NodeJS.ErrnoException;
@@ -330,6 +333,7 @@ export class LocalRuntime {
     },execute:async (occurrence,signal) => {
       signal.throwIfAborted();
       const requireRoutineAdmission = async () => {
+        if (occurrence.reportTo) await this.requireRoutineReportTarget(occurrence.workspace!, occurrence.reportTo);
         if (occurrence.calendarSource) {
           const binding = await this.calendars.watchCalendar(occurrence.workspace!);
           if (binding.fingerprint !== occurrence.calendarSource.fingerprint) throw new Error('The authorized project calendar changed.');
@@ -340,6 +344,8 @@ export class LocalRuntime {
       const task = await this.create(occurrence.objective,occurrence.workspace,occurrence.acceptance,{id:occurrence.taskId,budget:occurrence.budget,routineOccurrenceId:occurrence.id,notifyOnChange:occurrence.notifyOnChange,signal,
         requireRoutineAdmission,
         ...(occurrence.assistant ? { assistant: occurrence.assistant } : {}),
+        ...(occurrence.reportTo ? { openedThread: { sourceTaskId: occurrence.reportTo, title: occurrence.objective.split(/[\r\n]/u)[0]!.slice(0, 80),
+          openedBy: 'owner' as const, reportBack: true as const } } : {}),
         ...(occurrence.event?.issue ? { routineIssue: occurrence.event.issue } : {}),
         ...(occurrence.event?.pullRequest ? { routinePullRequest: occurrence.event.pullRequest } : {}),
         ...(occurrence.gmail ? { routineGmail: occurrence.gmail } : {})});
@@ -836,7 +842,7 @@ export class LocalRuntime {
         ...(this.config.discovery === true && !this.options.legacyResources && localChat ? { discovery: true, userMemory: true as const, memoryTracking: true as const } : {}),
         ...(!room && (options.prepare || options.chat) ? { preparation: true } : {}),
         ...(options.chat ? { entrypoint: "chat" as const } : {}),
-        ...(options.chat && localChat ? { chatReminders: 'managed' as const } : {}),
+        ...(options.chat && localChat ? { chatReminders: 'managed' as const, chatRoutines: true as const } : {}),
         ...(workItemProject ? { chatWorkItems: { project: workItemProject } } : {}),
         ...(options.chat && gmail ? { chatGmail:gmail.fingerprint } : {}),
         ...(gmail && gmailTools.length ? { gmailWrite:{fingerprint:gmail.fingerprint,tools:gmailTools} } : {}),
@@ -971,6 +977,13 @@ export class LocalRuntime {
       thinkingLevel: parseThinkingLevel(input.thinkingLevel),
       openedThread: { sourceTaskId, title, openedBy, ...(input.reportBack ? { reportBack: true } : {}), ...(modelSelection ? { modelSelection } : {}) }, sourceInput });
     return { id: task.id, thread: task.thread!, model: task.model, confirmationRequired: true };
+  }
+
+  private async requireRoutineReportTarget(workspace: string, taskId: string) {
+    const source = await this.metadata(taskId);
+    if (source.remotePolicy || source.room || source.entrypoint !== 'chat' || source.workspace !== workspace || source.thread?.archivedAt) {
+      throw new TaskConflictError('The routine requires its original local chat and workspace.');
+    }
   }
 
   private async assertThreadInput(source: TaskMeta | undefined, sourceInput: SubmissionId | undefined) {
@@ -1436,6 +1449,8 @@ export class LocalRuntime {
           costLimit: meta.chatBudget?.costLimit ?? meta.maxEstimatedCostUsd ?? 1 };
       } });
       const chatExtensions = [conversation, ...posts, ...(!remote && meta.chatReminders ? [reminderExtension(this.routines, meta.workspace, meta.id, this.options.routineClock?.now, meta.chatReminders === 'managed')] : []), ...(memory ? [memory] : []),
+        ...(!remote && meta.chatRoutines ? [chatRoutinesExtension(this.routines, meta.workspace, meta.id,
+          input => this.assertThreadInput(this.active.get(meta.id)!.meta, input), this.options.routineClock?.now)] : []),
         ...(credentialManagement ? [credentialManagement] : []),
         ...(questions ? [questions] : []),
         ...(!remote && meta.chatWorkItems ? [chatWorkItemsExtension(this.workItems, meta.workspace, meta.chatWorkItems.project, meta.id)] : []),

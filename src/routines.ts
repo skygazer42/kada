@@ -34,6 +34,7 @@ export type RoutineInput = {
   objective: string;
   workspace?: string;
   assistant?: AssistantRef;
+  reportTo?: string;
   acceptance?: AcceptanceCheck[];
   schedule: RoutineSchedule;
   missedPolicy?: "run_once" | "skip";
@@ -109,6 +110,7 @@ export type RoutineOccurrenceRecord = Receipt & {
   budgetPolicy: 'pause' | 'skip';
   budget?: RoutineBudget;
   assistant?: AssistantRef;
+  reportTo?: string;
   recordedAt: number;
 };
 export type RoutineHistoryRecord = RoutineOccurrenceRecord & {
@@ -134,10 +136,31 @@ async function updateReceipt(tx: Tx, conversationId: ConversationId, routineId: 
   } while (cursor);
 }
 
+function validateMutation(request?: RoutineUpdate) {
+  if (request && (!Number.isSafeInteger(request.expectedRevision) || request.expectedRevision < 1 ||
+    typeof request.requestId !== 'string' || !/^[A-Za-z0-9_-]{1,120}$/.test(request.requestId))) {
+    throw new RoutineError(400, 'Provide an expected revision and valid update request ID.');
+  }
+}
+
+async function replayMutation(tx: Tx, conversationId: ConversationId, routineId: string, request: RoutineUpdate | undefined, action: string) {
+  if (!request) return;
+  const receipt = await updateReceipt(tx, conversationId, routineId, request.requestId);
+  if (receipt && receipt.fingerprint !== JSON.stringify([action, request.expectedRevision])) throw new RoutineError(409, 'This request already has different content.');
+  return receipt?.result;
+}
+
+async function recordMutation(tx: Tx, conversationId: ConversationId, request: RoutineUpdate | undefined, action: string, result: Routine) {
+  if (request) await tx.appendEntry(conversationId, { kind: 'local.routine.update', data: {
+    routineId: result.id, requestId: request.requestId, fingerprint: JSON.stringify([action, request.expectedRevision]), result,
+  } });
+  return result;
+}
+
 async function recordOccurrence(tx:Tx,conversationId:ConversationId,rule:StoredRoutine,receipt:Receipt,recordedAt:number) {
   const data:RoutineOccurrenceRecord={...receipt,routineId:rule.id,revision:rule.revision,action:rule.action,objective:rule.objective,
     missedPolicy:rule.missedPolicy,budgetPolicy:rule.budgetPolicy,...(rule.budget ? {budget:rule.budget} : {}),
-    ...(rule.assistant ? { assistant: { ...rule.assistant } } : {}),recordedAt};
+    ...(rule.assistant ? { assistant: { ...rule.assistant } } : {}),...(rule.reportTo ? { reportTo: rule.reportTo } : {}),recordedAt};
   await tx.appendEntry(conversationId,{kind:occurrenceEntryKind,data});
   return data;
 }
@@ -241,6 +264,7 @@ export interface LocalRoutineOptions {
   gmail?: Pick<ProjectGmail, "watchMailbox" | "watchMessageIds">;
   calendar?: Pick<ProjectCalendars, "watchCalendar" | "upcomingReminders">;
   assistants?: Pick<Assistants, 'select'>;
+  validateReportTo?(workspace: string, taskId: string): Promise<void>;
   http?: RoutineHttpNetwork;
   httpApplied?(pending: HttpPending): Promise<boolean>;
   lastUserActivity?(workspace: string): Promise<number | undefined>;
@@ -332,6 +356,10 @@ function definition(input: RoutineInput): RoutineDefinition {
   }
   const assistant = input.assistant === undefined ? undefined : assistantRef(input.assistant);
   if (assistant && (input.action !== 'task' || !input.workspace)) throw new RoutineError(400, 'Select an assistant only for a task with an explicit project workspace.');
+  if (input.reportTo !== undefined && (input.action !== 'task' || !input.workspace || typeof input.reportTo !== 'string' ||
+    !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(input.reportTo))) {
+    throw new RoutineError(400, 'A report target must be an original local chat UUID for a project task.');
+  }
   let schedule: RoutineSchedule;
   let acceptance: AcceptanceCheck[];
   try {
@@ -415,6 +443,7 @@ function definition(input: RoutineInput): RoutineDefinition {
     objective: input.objective.trim(),
     ...(input.workspace ? { workspace: precheck ? resolve(input.workspace.trim()) : input.workspace.trim() } : {}),
     ...(assistant ? { assistant } : {}),
+    ...(input.reportTo ? { reportTo: input.reportTo } : {}),
     acceptance,
     schedule,
     missedPolicy,
@@ -463,6 +492,7 @@ function occurrenceFor(rule: StoredRoutine, at: number, requestKey?: string): Ro
     ...(timing?.adjustment ? {timing} : {}),
     ...(workspace ? { workspace } : {}),
     ...(rule.assistant ? { assistant: { ...rule.assistant } } : {}),
+    ...(rule.reportTo ? { reportTo: rule.reportTo } : {}),
     ...(budget ? { budget } : {}),
     ...(precheck ? { precheck } : {}),
     ...(activity ? { activity } : {}),
@@ -904,7 +934,11 @@ export class LocalRoutines {
     catch (error) { throw new RoutineError(400, (error as Error).message); }
   }
 
-  private async validateAssistant(details: RoutineDefinition) {
+  private async validateTarget(details: RoutineDefinition) {
+    if (details.reportTo) {
+      if (!this.options.validateReportTo) throw new RoutineError(400, 'Chat report targets are unavailable for this routine host.');
+      await this.options.validateReportTo(details.workspace!, details.reportTo);
+    }
     if (!details.assistant) return;
     if (!this.options.assistants) throw new RoutineError(400, 'Named assistants are unavailable for this routine host.');
     await this.options.assistants.select(details.workspace, details.assistant);
@@ -925,7 +959,7 @@ export class LocalRoutines {
         }
         return toRoutine(previous);
       }
-      await this.validateAssistant(details);
+      await this.validateTarget(details);
       const next: StoredRoutine = { ...details, ...binding, id, revision: 1, status: "scheduled" };
       if (details.schedule.kind !== "event") {
         const firstAt = firstTime(details.schedule, this.now());
@@ -962,7 +996,8 @@ export class LocalRoutines {
     }, context);
   }
 
-  async runNow(id: string, requestId: string): Promise<RoutineOccurrenceRecord> {
+  async runNow(id: string, requestId: string, expectedRevision?: number): Promise<RoutineOccurrenceRecord> {
+    if (expectedRevision !== undefined) validateMutation({ expectedRevision, requestId });
     const key = keyFor(inputId(id));
     if (typeof requestId !== "string" || !/^[A-Za-z0-9_-]{1,120}$/.test(requestId)) {
       throw new RoutineError(400, "A request ID must contain 1 to 120 letters, digits, hyphens, or underscores.");
@@ -975,6 +1010,7 @@ export class LocalRoutines {
       if (!rule) throw new RoutineError(404, "Routine not found.");
       const previous = await manualReceipt(tx, conversationId, id, requestKey);
       if (previous) return previous;
+      if (expectedRevision !== undefined && rule.revision !== expectedRevision) throw new RoutineError(409, 'The routine changed. Read it again before running it.');
       if (rule.status !== "scheduled") throw new RoutineError(409, "Only a scheduled rule can run immediately.");
       if (rule.manual) throw new RoutineError(409, "An immediate run for this rule is still being admitted.");
       const firstAt = this.now();
@@ -1077,8 +1113,7 @@ export class LocalRoutines {
   async update(id: string, input: RoutineInput, request?: RoutineUpdate): Promise<Routine> {
     const key = keyFor(inputId(id));
     if (input?.id !== undefined && input.id !== id) throw new RoutineError(400, "A routine update cannot change its ID.");
-    if (request !== undefined && (!Number.isSafeInteger(request.expectedRevision) || request.expectedRevision < 1 ||
-      typeof request.requestId !== 'string' || !/^[A-Za-z0-9_-]{1,120}$/.test(request.requestId))) throw new RoutineError(400, 'Provide an expected revision and valid update request ID.');
+    validateMutation(request);
     const details = definition(input);
     const fingerprint = request ? createHash('sha256').update(JSON.stringify([request.expectedRevision, details])).digest('hex') : undefined;
     const binding = await this.validatePrecheck(details);
@@ -1096,7 +1131,7 @@ export class LocalRoutines {
       if (!previous) throw new RoutineError(404, "Routine not found.");
       if (request && previous.revision !== request.expectedRevision) throw new RoutineError(409, 'The reminder changed. Read the current reminder before editing it.');
       if (previous.status === "cancelled") throw new RoutineError(409, "This routine was cancelled.");
-      await this.validateAssistant(details);
+      await this.validateTarget(details);
       const keepPaused = request !== undefined && previous.status === 'paused';
       if (keepPaused && details.schedule.kind === 'once') throw new RoutineError(409, 'Resume the paused reminder before changing it to a single reminder.');
       const receipt = async (routine: Routine) => {
@@ -1143,21 +1178,26 @@ export class LocalRoutines {
     return result.routine;
   }
 
-  async cancel(id: string, expectedRevision?: number): Promise<Routine> {
+  async cancel(id: string, expectedRevision?: number, requestId?: string): Promise<Routine> {
+    const request = requestId === undefined ? undefined : { expectedRevision: expectedRevision!, requestId };
+    validateMutation(request);
     const key = keyFor(inputId(id));
     const { harness, conversationId } = await this.open();
     const result = await harness.commit(async (tx) => {
+      const replay = await replayMutation(tx, conversationId, id, request, 'cancel');
+      if (replay) return { routine: replay };
+      const receipt = (result: Routine) => recordMutation(tx, conversationId, request, 'cancel', result);
       const { rules } = await tx.doc(routinesDoc);
       const previous = snapshot(rules[key]);
       if (!previous) throw new RoutineError(404, "Routine not found.");
       if (expectedRevision !== undefined && previous.revision !== expectedRevision) throw new RoutineError(409, 'The reminder changed. Read the current reminder before cancelling it.');
-      if (previous.status === "cancelled") return { routine: toRoutine(previous) };
+      if (previous.status === "cancelled") return { routine: await receipt(toRoutine(previous)) };
       const next = endSchedule(previous, "cancelled");
       await interruptManual(tx, conversationId, previous, this.now());
       await interruptWatchClaim(tx, conversationId, previous, this.now());
       delete next.manual;
       rules[key] = next;
-      return { routine: toRoutine(next), previousTimer: previous.timerId, manualTimer: previous.manual?.timerId };
+      return { routine: await receipt(toRoutine(next)), previousTimer: previous.timerId, manualTimer: previous.manual?.timerId };
     }, context);
     if (result.manualTimer) await harness.abortTask(result.manualTimer, context);
     if (result.previousTimer) await harness.abortTask(result.previousTimer, context);
@@ -1165,26 +1205,32 @@ export class LocalRoutines {
     return result.routine;
   }
 
-  async pause(id: string): Promise<Routine> {
-    return this.setPaused(id, true);
+  async pause(id: string, request?: RoutineUpdate): Promise<Routine> {
+    return this.setPaused(id, true, request);
   }
 
-  async resume(id: string): Promise<Routine> {
-    return this.setPaused(id, false);
+  async resume(id: string, request?: RoutineUpdate): Promise<Routine> {
+    return this.setPaused(id, false, request);
   }
 
-  private async setPaused(id: string, paused: boolean): Promise<Routine> {
+  private async setPaused(id: string, paused: boolean, request?: RoutineUpdate): Promise<Routine> {
+    validateMutation(request);
     const key = keyFor(inputId(id));
     const { harness, conversationId, timer } = await this.open();
     const result = await harness.commit(async tx => {
+      const action = paused ? 'pause' : 'resume';
+      const replay = await replayMutation(tx, conversationId, id, request, action);
+      if (replay) return { routine: replay };
+      const receipt = (result: Routine) => recordMutation(tx, conversationId, request, action, result);
       const { rules } = await tx.doc(routinesDoc);
       const rule = snapshot(rules[key]);
       if (!rule) throw new RoutineError(404, "Routine not found.");
+      if (request && rule.revision !== request.expectedRevision) throw new RoutineError(409, 'The routine changed. Read it again before changing its status.');
       if (rule.schedule.kind === "once" || (rule.status !== "scheduled" && rule.status !== "paused")) {
         throw new RoutineError(409, "Only a scheduled or paused recurring rule can change its pause status.");
       }
       if (paused) {
-        if (rule.status === "paused") return { routine: toRoutine(rule) };
+        if (rule.status === "paused") return { routine: await receipt(toRoutine(rule)) };
         const next = endSchedule(rule, "paused");
         // A claimed task may have been admitted before the timer could record its result.
         const claim = rule.claim ?? rule.manual?.claim;
@@ -1198,13 +1244,14 @@ export class LocalRoutines {
         await interruptWatchClaim(tx, conversationId, rule, this.now());
         delete next.manual;
         rules[key] = next;
-        return { routine: toRoutine(next), previousTimer: rule.timerId, manualTimer: rule.manual?.timerId };
+        return { routine: await receipt(toRoutine(next)), previousTimer: rule.timerId, manualTimer: rule.manual?.timerId };
       }
-      if (rule.status === "scheduled") return { routine: toRoutine(rule) };
+      if (rule.status === "scheduled") return { routine: await receipt(toRoutine(rule)) };
+      await this.validateTarget(rule);
       if (rule.schedule.kind === "event") {
         const next = { ...rule, status: "scheduled", firstSlotAfterResume: new Date(this.now()).toISOString() } as const;
         rules[key] = next;
-        return { routine: toRoutine(next) };
+        return { routine: await receipt(toRoutine(next)) };
       }
       const firstAt = nextRoutineTime(rule.schedule, this.now());
       if (firstAt === undefined) throw new RoutineError(409, "This routine has no future occurrence.");
@@ -1214,7 +1261,7 @@ export class LocalRoutines {
       const nextRunAt = new Date(firstAt).toISOString();
       const next: StoredRoutine = { ...rule, status: "scheduled", nextRunAt, timerId, firstSlotAfterResume: nextRunAt };
       rules[key] = next;
-      return { routine: toRoutine(next) };
+      return { routine: await receipt(toRoutine(next)) };
     }, context);
     if (result.manualTimer) await harness.abortTask(result.manualTimer, context);
     if (result.previousTimer) await harness.abortTask(result.previousTimer, context);
