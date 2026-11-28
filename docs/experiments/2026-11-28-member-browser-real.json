@@ -1,9 +1,9 @@
 {
   "date": "2026-11-28",
-  "status": "actual driver passed; whole-feature source review and full check pending",
-  "testedProductionCommit": "ad1d9eb07cd397cf444dcf473d153430a5e4d258",
-  "provenance": "The run began on HEAD 5f902ca with the two configure-extension repairs in the working tree; the same unchanged production repair was committed as ad1d9eb during the run. Raw sourceCommit identifies its baseline, not a clean exact 5f902ca snapshot.",
-  "rawResult": ".harness/member-browser-live-b2f28b36-63a/result.json",
+  "status": "actual driver passed; final source recheck and full check pending",
+  "testedCommit": "442ca36adb1263a29bbc2260f48b8914549bc038",
+  "productionOverlaySha256": null,
+  "rawResult": ".harness/member-browser-live-5eb2da63-726/result.json",
   "driver": "installed agent-browser 0.38.1",
   "modelKind": "scripted native Pi provider",
   "localSyntheticPagesOnly": true,
@@ -15,19 +15,19 @@
       "sameProfileLeaseRejected": true,
       "betaFinishedWhileAlphaUserHeld": true,
       "originalAlphaQuestionAfterRestart": true,
-      "taskId": "96adb254-04d3-42f4-a2b0-d911765ecab1",
+      "taskId": "3d505cda-0c56-41fb-9e2e-94d65ab87b45",
       "workIds": [
-        "assign-96adb254-04d3-42f4-a2b0-d911765ecab1-14",
-        "assign-96adb254-04d3-42f4-a2b0-d911765ecab1-24"
+        "assign-3d505cda-0c56-41fb-9e2e-94d65ab87b45-14",
+        "assign-3d505cda-0c56-41fb-9e2e-94d65ab87b45-24"
       ],
-      "originalDeadline": 1795883566396,
+      "originalDeadline": 1795884891349,
       "applied": [
         1,
         1
       ]
     },
     "room": {
-      "roomId": "c3105856-a73a-450f-9829-720d86f2d880",
+      "roomId": "68b1cc7c-25a3-4b0e-9935-40a528298b0b",
       "originalTurn": "real-browser-turn",
       "originalQuestion": "37",
       "privateQuestionKeptAfterRestart": true,
@@ -40,13 +40,13 @@
     },
     "regrant": {
       "sameRoleRevision": 1,
-      "newFixedSession": "kada-member-2a611efe-d91-beta-regrant",
+      "newFixedSession": "kada-member-89219c01-994-beta-regrant",
       "oldSessionClosed": true,
       "actualExecutorObserved": true,
       "noExtraPageEffect": true
     },
     "stop": {
-      "originalWork": "assign-d2c1fa38-7111-4afe-8298-d2a727485a11-14",
+      "originalWork": "assign-194bc008-e916-48e5-8151-1fea6394d15c-14",
       "rejectedLateContinue": true,
       "userControlKept": true,
       "noExtraPageEffect": true
@@ -95,8 +95,8 @@
       }
     ],
     "screenshots": [
-      "C:\\Users\\jiahuanl\\.codex\\worktrees\\assistant-routines\\project-mail-worktree\\.harness\\member-browser-live-b2f28b36-63a\\alpha.png",
-      "C:\\Users\\jiahuanl\\.codex\\worktrees\\assistant-routines\\project-mail-worktree\\.harness\\member-browser-live-b2f28b36-63a\\beta.png"
+      "C:\\Users\\jiahuanl\\.codex\\worktrees\\assistant-routines\\project-mail-worktree\\.harness\\member-browser-live-5eb2da63-726\\alpha.png",
+      "C:\\Users\\jiahuanl\\.codex\\worktrees\\assistant-routines\\project-mail-worktree\\.harness\\member-browser-live-5eb2da63-726\\beta.png"
     ]
   },
   "cleanup": [
