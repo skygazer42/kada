@@ -1992,7 +1992,7 @@ export class LocalRuntime {
       if (question?.browserSignIn && question.answer?.requestId === outbox.requestId) {
         await this.computerCommands.run(async () => {
           const { browserProfile: profile, browserSession: session } = active.meta;
-          const hold = this.browserHolds.get(session);
+          const hold = this.browserHold(session);
           if (question.answer?.text === browserSignInCompleted && this.computerFor(profile)?.browserKey?.() !== question.browserDriver) {
             throw new QuestionError(409, 'Reconnect the original browser driver before resuming the task.');
           }
@@ -2735,7 +2735,15 @@ export class LocalRuntime {
     const key = session === undefined ? '' : '-' + createHash('sha256').update(session).digest('hex');
     return join(this.config.dataDir, 'browser-handoff' + key + '.json');
   }
+  private browserHold(session?: string) {
+    const currentSession = session ?? this.options.computer?.browserSession?.();
+    const hold = this.browserHolds.get(currentSession);
+    const legacy = currentSession !== undefined && currentSession === this.options.computer?.browserSession?.() ? this.browserHolds.get(undefined) : undefined;
+    if (hold && legacy && JSON.stringify(hold) !== JSON.stringify(legacy)) throw new QuestionError(409, 'The browser has conflicting saved user holds. Return its control explicitly before handling another request.');
+    return hold ?? legacy;
+  }
   private async saveBrowserHold(hold: BrowserHold | null, session?: string) {
+    if (hold && session === undefined) session = this.options.computer?.browserSession?.();
     await atomicJson(this.browserHoldPath(session), hold);
     if (hold) this.browserHolds.set(session, hold);
     else this.browserHolds.delete(session);
@@ -2761,8 +2769,10 @@ export class LocalRuntime {
     }
   }
   private async returnBrowserHold(session: string | undefined, computer: ComputerRuntime | undefined) {
+    session ??= computer?.browserSession?.();
     const status = await computer?.returnControl?.();
     if (this.browserHolds.has(session)) await this.saveBrowserHold(null, session);
+    if (session !== undefined && session === this.options.computer?.browserSession?.() && this.browserHolds.has(undefined)) await this.saveBrowserHold(null);
     return status;
   }
   computerStatus(profile?: string) {
@@ -2781,10 +2791,7 @@ export class LocalRuntime {
       const session = computer.browserSession?.();
       if (profile !== undefined && !session) throw new QuestionError(409, 'The selected browser profile is unavailable.');
       if (action === 'takeover') return computer.takeover();
-      const heldSession = profile !== undefined || (session && this.browserHolds.has(session)) ? session : undefined;
-      const status = await this.returnBrowserHold(heldSession, computer);
-      if (profile === undefined && heldSession && this.browserHolds.has(undefined)) await this.saveBrowserHold(null);
-      return status;
+      return this.returnBrowserHold(session, computer);
     });
   }
   async browserSignIn(id: string, questionId: string, action: 'takeover' | 'continue' | 'decline'): Promise<void> {
@@ -2808,7 +2815,7 @@ export class LocalRuntime {
       }
       if (action !== 'decline') await this.computerCommands.run(async () => {
         const computer = this.computerFor(meta.browserProfile), status = computer?.status?.();
-        const hold = this.browserHolds.get(meta.browserSession) ?? this.browserHolds.get(computer?.browserSession?.());
+        const hold = this.browserHold(meta.browserSession ?? computer?.browserSession?.());
         const matches = hold?.taskId === id && hold.questionId === questionId && !hold.scope;
         if (!computer?.takeover || !computer.returnControl || !saved.browserDriver || computer.browserKey?.() !== saved.browserDriver) {
           throw new QuestionError(409, 'Reconnect the original browser driver before using this request.');
@@ -2842,7 +2849,7 @@ export class LocalRuntime {
       const question = original.question, pin = question.browser;
       if (!question.answer || question.answer.action !== request.question.answer?.action || question.target !== request.question.target ||
         question.stage !== request.question.stage || pin.driver !== request.question.browser.driver) throw new RoomError(409, 'The original room browser continuation changed.');
-      const computer = this.computerFor(pin.profile), status = computer?.status?.(), hold = this.browserHolds.get(pin.session);
+      const computer = this.computerFor(pin.profile), status = computer?.status?.(), hold = this.browserHold(pin.session);
       const matches = hold?.taskId === taskId && hold.questionId === question.id && hold.scope?.kind === 'room' &&
         hold.scope.turnId === question.turnId && hold.scope.stage === question.stage && hold.scope.conversationId === question.target;
       if (!computer || computer.browserKey?.() !== pin.driver || computer.browserSession?.() !== pin.session || !status || status.takingOver) return false;
@@ -2876,7 +2883,7 @@ export class LocalRuntime {
       }
       if (!this.roomBrowserEnabled(taskId) || !original.active) throw new RoomError(409, 'The original room browser stage or budget is no longer active.');
       if (action !== 'decline') await this.computerCommands.run(async () => {
-        const computer = this.computerFor(pin.profile), status = computer?.status?.(), hold = this.browserHolds.get(pin.session);
+        const computer = this.computerFor(pin.profile), status = computer?.status?.(), hold = this.browserHold(pin.session);
         const matches = hold?.taskId === taskId && hold.questionId === questionId && hold.scope?.kind === 'room' &&
           hold.scope.turnId === turnId && hold.scope.stage === question.stage && hold.scope.conversationId === question.target;
         if (!computer?.takeover || !computer.returnControl || computer.browserKey?.() !== pin.driver || computer.browserSession?.() !== pin.session) throw new RoomError(409, 'Reconnect the original room browser before handling this request.');
@@ -2905,7 +2912,7 @@ export class LocalRuntime {
         return plain(browser);
       }, ctx);
       if (!pin) return false;
-      const computer = this.computerFor(pin.profile), status = computer?.status?.(), hold = this.browserHolds.get(pin.session);
+      const computer = this.computerFor(pin.profile), status = computer?.status?.(), hold = this.browserHold(pin.session);
       const matches = hold?.taskId === taskId && hold.questionId === question.id && hold.scope?.kind === 'assistant' &&
         hold.scope.workId === work.id && hold.scope.conversationId === work.target;
       if (!computer || computer.browserKey?.() !== pin.driver || computer.browserSession?.() !== pin.session || !status || status.takingOver) return false;
@@ -2935,7 +2942,7 @@ export class LocalRuntime {
         text: action === 'decline' ? browserSignInDeclined : browserSignInCompleted }, action as 'continue' | 'decline', this.peerControl(active), ctx);
       if (question.answer) { await answer(); return; }
       if (action === 'takeover' || action === 'continue') await this.computerCommands.run(async () => {
-        const computer = this.computerFor(pin.profile), status = computer?.status?.(), hold = this.browserHolds.get(pin.session);
+        const computer = this.computerFor(pin.profile), status = computer?.status?.(), hold = this.browserHold(pin.session);
         const matches = hold?.taskId === taskId && hold.questionId === questionId && hold.scope?.kind === 'assistant' &&
           hold.scope.workId === workId && hold.scope.conversationId === work.target;
         if (!computer?.takeover || !computer.returnControl || computer.browserKey?.() !== pin.driver || computer.browserSession?.() !== pin.session) {

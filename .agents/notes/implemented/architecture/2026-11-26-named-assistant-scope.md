@@ -28,6 +28,8 @@ Pi 工具选择与角色名单取交集，固定 ToolTask.beforeTool 允许表�
 
 owner 的成员接管绑定原 task/work/question/target 和现有按 session 保存的 BrowserHold；新增可选 scope，不新增控制权文件种类，旧 root hold 继续可读。继续和拒绝保存为原 AssistantWorkInput 的受保护种类，稳定 request ID 先重放原回执；原输入任务先清理匹配 hold、再提交同一 Pi 成员会话。驱动失联时保留该原输入并等待，不产生新模型请求或换浏览器。问题/hold/答复三个强杀窗口和断线后原请求接回均有合成回归。
 
+默认浏览器一旦提供实际 session，新接管记录也使用该身份，root 元数据缺少 session 不再产生第二份无名称 hold。所有保护入口和待派发答复都通过同一读取边界识别该 session 的记录及旧默认记录。旧默认记录只作用于当前默认连接；冲突的历史记录保留用户控制并明确拒绝自动回交，owner 显式手动 return 后才清理该实际浏览器的两种索引。旧无 session 驱动保留原语义。不能只修成员接管而遗漏 root outbox 或群组回交，否则同一浏览器仍可能出现并存用户控制记录。
+
 交接驱动可能等待队列中需要 childAdmission 的调用，因此问题准备与实际接管 I/O 不持有同一锁；回交按 computerCommands 再 childAdmission 的顺序核对原工作、预算和控制权，随后在原输入派发前重新核对原工作。暂停、停止和预算到限保留用户控制；owner 的显式手动 return 仍可归还原浏览器。终端使用新 capability 检查和专用 slash 命令，普通用户消息和其他问题答复不能充当回交。
 
 群组的可选浏览器适配复用原 assistantRooms 扩展和同一个 Deliver 算法，在既有 registry 中安装按 profile 分区的 ComputerTaskBinding。owner 的 Speaker 固定浏览器及工具，浏览器角色也与配对回复分开 seat；配对消息和交棒链不选择本机电脑扩展。原 RoomState.turn 保存私有问题、原阶段和稳定 continuation，等待时保持原排队身份。currentStage 和最终答复读取实际原 continuation，而不是已结束的最初提问输入。旧问题的重放不能覆盖新问题或回交另一份 hold，owner 原问题 API 不向共享群组路由开放。
