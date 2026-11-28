@@ -176,7 +176,7 @@ function roomDelivery(options?: RoomBrowserOptions) { return defineTask<Delivery
           handoffMembers: remaining.map(member => ({ id: member.memberId, name: member.name })) };
         const browser = receiver.browser ? roomBrowserExtension(options, receiver.browser) : undefined;
         if (receiver.browser && !browser) return { status: 'sleeping', until: runtime.now() + 500, checkpoint: { phase: 'deliver', ...(forwarded ? { forwarded } : {}) } };
-        await configure(tx, receiver.target, { tools: speakerTools(receiver, remaining, turn.attachments ?? [], browser) });
+        await configure(tx, receiver.target, { extensions: [assistantRooms, ...(browser ? [browser] : [])], tools: speakerTools(receiver, remaining, turn.attachments ?? [], browser) });
         await tx.appendEntry(RoomMessage, runtime.conversationId, { data: { role: 'handoff', text: next.message, requestId: input.requestId,
           memberId: speaker.memberId, revision: speaker.revision, name: speaker.name, at: runtime.now(),
           toMemberId: next.receiver.memberId, toName: next.receiver.name } });
@@ -553,7 +553,7 @@ async function dispatchNextRoomTurn(tx: Tx, root: ConversationId, room: RoomExec
       ...(data.attachments?.length ? { attachments: data.attachments } : {}) };
     const browser = speaker.browser ? room.browserFor?.(speaker.browser) : undefined;
     if (speaker.browser && !browser) throw new RoomError(409, 'Reconnect the original room browser before starting its turn.');
-    await configure(tx, speaker.target, { tools: speakerTools(speaker, turn.candidates, turn.attachments ?? [], browser) });
+    await configure(tx, speaker.target, { extensions: [room.extension ?? assistantRooms, ...(browser ? [browser] : [])], tools: speakerTools(speaker, turn.candidates, turn.attachments ?? [], browser) });
     turn.deadlineAt = Date.now() + room.durationMs;
     turn.limits = { ...room.limits };
     turn.taskId = await tx.createTask(Deliver, { speaker, key, requestId: data.requestId, content,

@@ -12,6 +12,7 @@ import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai';
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import { UsageDoc } from '@earendil-works/pi-durable';
 import { ComputerBridge } from '../src/computer.js';
+import { LocalRuntime } from '../src/runtime.js';
 import { createClient } from '../src/client.js';
 import { serve } from '../src/server.js';
 import { hasTool, recoveryTestTimeoutMs, scriptedFixture, startRecoveryWorker, until } from './helpers.js';
@@ -197,6 +198,55 @@ test('two sequential room browser questions keep separate receipts and an old an
   assert.deepEqual(f.actions, ['continue', 'decline']);
   assert.equal(done.messages.filter(message => message.role === 'assistant').length, 1);
   assert.equal(f.browser.status().mode, 'agent');
+});
+
+for (const legacy of [false, true]) test(`re-adding an original room role selects its newly granted executor, legacy seat=${legacy}`, async t => {
+  const browser = new ComputerBridge(true); await browser.connect(driver('old-room-executor'));
+  const profiles = new Map([['alpha', browser]]);
+  let newObserved = false;
+  const f = await scriptedFixture(transcript => {
+    const last = transcript.messages.findLastIndex(message => message.role === 'user');
+    const input = JSON.parse(String(transcript.messages[last]?.content)), results = transcript.messages.slice(last).filter(message => message.role === 'toolResult');
+    if (input.message === 'before removal' && legacy) {
+      assert.equal(hasTool(transcript, 'computer_begin'), false);
+      return fauxAssistantMessage('Legacy room seat remained chat only.');
+    }
+    assert(hasTool(transcript, 'computer_begin'));
+    assert(results.every(result => !result.isError), JSON.stringify(results));
+    if (!results.some(result => result.toolName === 'computer_begin')) return call('computer_begin');
+    const screen = results.find(result => result.toolName === snapshot);
+    if (!screen) return call(snapshot);
+    assert.match(JSON.stringify(screen), new RegExp('fixture session ' + (input.message === 'before removal' ? 'old-room-executor' : 'new-room-executor')));
+    if (input.message !== 'before removal') newObserved = true;
+    return fauxAssistantMessage('The selected original room executor was observed.');
+  }, {}, () => [], { browserProfiles: profiles });
+  let runtime = f.runtime;
+  t.after(async () => { await runtime.close(); await browser.close(); await f.close(); });
+  const a = await runtime.assistants.create({ workspace: f.workspace, name: 'Original browser', instructions: 'Read the original browser.', tools: ['computer_begin', snapshot], browserProfile: 'alpha' });
+  const b = await runtime.assistants.create({ workspace: f.workspace, name: 'Companion', instructions: 'Read the room.', tools: [] });
+  const c = await runtime.assistants.create({ workspace: f.workspace, name: 'Replacement', instructions: 'Read the room.', tools: [] });
+  const ref = ({ id, revision }: { id: string; revision: number }) => ({ id, revision });
+  const room = await runtime.createRoom({ workspace: f.workspace, title: 'Regranted browser room', members: [a, b].map(ref) });
+  if (legacy) {
+    const old = await runtime.metadata(room.id); delete old.room![0]!.browser;
+    await runtime.close();
+    await writeFile(join(f.settings.dataDir, 'tasks', room.id, 'task.json'), JSON.stringify(old));
+    runtime = new LocalRuntime(f.settings, { models: f.models, browserProfiles: profiles }); await runtime.recover();
+  }
+  await runtime.sendRoomMessage(room.id, { memberId: a.id, message: 'before removal', requestId: 'old-seat' });
+  await until(() => runtime.roomDetails(room.id), view => view.active === null);
+  const oldConversations = await runtime['active'].get(room.id)!.storage.scanConversations({}, 100, undefined, context);
+  const oldTarget = oldConversations.items.find(row => row.owner)?.id; assert(oldTarget);
+  await runtime.updateRoom(room.id, { revision: 1, members: [b, c].map(ref) });
+  await browser.connect(driver('new-room-executor'));
+  await runtime.updateRoom(room.id, { revision: 2, members: [a, b].map(ref) });
+  assert.equal((await runtime.metadata(room.id)).room?.[0]?.browser?.session, 'new-room-executor');
+  await runtime.sendRoomMessage(room.id, { memberId: a.id, message: 'after re-add', requestId: 'new-grant' });
+  const done = await until(() => runtime.roomDetails(room.id), view => view.active === null);
+  assert.equal(newObserved, true, JSON.stringify(done.messages));
+  const current = await runtime['active'].get(room.id)!.storage.scanConversations({}, 100, undefined, context);
+  assert.equal(current.items.filter(row => row.owner).length, 1);
+  assert.equal(current.items.find(row => row.owner)?.id, oldTarget);
 });
 
 test('a private room browser question survives restart without settling its turn or exposing it to public history', async t => {

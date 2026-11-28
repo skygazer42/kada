@@ -32,6 +32,8 @@ owner 的成员接管绑定原 task/work/question/target 和现有按 session �
 
 群组的可选浏览器适配复用原 assistantRooms 扩展和同一个 Deliver 算法，在既有 registry 中安装按 profile 分区的 ComputerTaskBinding。owner 的 Speaker 固定浏览器及工具，浏览器角色也与配对回复分开 seat；配对消息和交棒链不选择本机电脑扩展。原 RoomState.turn 保存私有问题、原阶段和稳定 continuation，等待时保持原排队身份。currentStage 和最终答复读取实际原 continuation，而不是已结束的最初提问输入。旧问题的重放不能覆盖新问题或回交另一份 hold，owner 原问题 API 不向共享群组路由开放。
 
+每个回合启动和交棒时，按该原 Speaker 的快照同时选择扩展与工具；不能依赖第一次创建 seat 时的扩展配置。移除后重新加入同一角色修订可明确取得新的浏览器快照，旧会话仍需选中对应的新执行器。只改工具名会使 Pi 在旧扩展中解析同名工具，或在旧聊天 seat 中找不到工具。排队受理不切换正在执行的旧回合，配置切换放在原调度/交棒边界。
+
 问题、hold、答复及答复后断线四个实际 SIGKILL 场景验证原 turn/target/deadline、排队消息和一次浏览器文件效果。公开 RoomMessage 只保留用户消息、显式交棒与最终答复，不自动投递私有工具或问题文本。结束原阶段释放对应 owner；关闭宿主先标记 retiring，再释放该任务的租约并关闭 Harness，不能在释放后重新受理旧调用。真实本地网页、整项源审查和最终全量检查仍按[成员浏览器方案](../../../../docs/superpowers/specs/2026-11-28-member-browser-execution-design.md)继续；本项仍未完成，不能把合成回归当作完整参考能力对齐。
 
 本机直接启动的角色把共享或私有记忆范围固定在原任务快照。 [助手私有记忆](2026-11-26-assistant-private-memory.md)
