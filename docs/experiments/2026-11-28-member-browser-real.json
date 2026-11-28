@@ -1,0 +1,117 @@
+{
+  "date": "2026-11-28",
+  "status": "actual driver passed; whole-feature source review and full check pending",
+  "testedProductionCommit": "ad1d9eb07cd397cf444dcf473d153430a5e4d258",
+  "provenance": "The run began on HEAD 5f902ca with the two configure-extension repairs in the working tree; the same unchanged production repair was committed as ad1d9eb during the run. Raw sourceCommit identifies its baseline, not a clean exact 5f902ca snapshot.",
+  "rawResult": ".harness/member-browser-live-b2f28b36-63a/result.json",
+  "driver": "installed agent-browser 0.38.1",
+  "modelKind": "scripted native Pi provider",
+  "localSyntheticPagesOnly": true,
+  "passed": true,
+  "proof": {
+    "cliVersion": "agent-browser 0.38.1",
+    "memberProfiles": {
+      "differentProfiles": true,
+      "sameProfileLeaseRejected": true,
+      "betaFinishedWhileAlphaUserHeld": true,
+      "originalAlphaQuestionAfterRestart": true,
+      "taskId": "96adb254-04d3-42f4-a2b0-d911765ecab1",
+      "workIds": [
+        "assign-96adb254-04d3-42f4-a2b0-d911765ecab1-14",
+        "assign-96adb254-04d3-42f4-a2b0-d911765ecab1-24"
+      ],
+      "originalDeadline": 1795883566396,
+      "applied": [
+        1,
+        1
+      ]
+    },
+    "room": {
+      "roomId": "c3105856-a73a-450f-9829-720d86f2d880",
+      "originalTurn": "real-browser-turn",
+      "originalQuestion": "37",
+      "privateQuestionKeptAfterRestart": true,
+      "handoffs": 1,
+      "queuedMessageRanAfterOriginal": true,
+      "applied": [
+        2,
+        2
+      ]
+    },
+    "regrant": {
+      "sameRoleRevision": 1,
+      "newFixedSession": "kada-member-2a611efe-d91-beta-regrant",
+      "oldSessionClosed": true,
+      "actualExecutorObserved": true,
+      "noExtraPageEffect": true
+    },
+    "stop": {
+      "originalWork": "assign-d2c1fa38-7111-4afe-8298-d2a727485a11-14",
+      "rejectedLateContinue": true,
+      "userControlKept": true,
+      "noExtraPageEffect": true
+    },
+    "codesAbsentFromModelAndPiHistory": true,
+    "finalPageEvents": [
+      {
+        "label": "Alpha",
+        "applied": 2,
+        "events": [
+          {
+            "kind": "verified",
+            "phase": "members"
+          },
+          {
+            "kind": "applied",
+            "phase": "members"
+          },
+          {
+            "kind": "verified",
+            "phase": "room"
+          },
+          {
+            "kind": "applied",
+            "phase": "room"
+          }
+        ]
+      },
+      {
+        "label": "Beta",
+        "applied": 2,
+        "events": [
+          {
+            "kind": "verified",
+            "phase": "members"
+          },
+          {
+            "kind": "applied",
+            "phase": "members"
+          },
+          {
+            "kind": "applied",
+            "phase": "room"
+          }
+        ]
+      }
+    ],
+    "screenshots": [
+      "C:\\Users\\jiahuanl\\.codex\\worktrees\\assistant-routines\\project-mail-worktree\\.harness\\member-browser-live-b2f28b36-63a\\alpha.png",
+      "C:\\Users\\jiahuanl\\.codex\\worktrees\\assistant-routines\\project-mail-worktree\\.harness\\member-browser-live-b2f28b36-63a\\beta.png"
+    ]
+  },
+  "cleanup": [
+    {
+      "label": "Alpha",
+      "closed": true
+    },
+    {
+      "label": "Beta",
+      "closed": true
+    }
+  ],
+  "limits": [
+    "No live model intelligence or cost comparison",
+    "No third-party account or real credential",
+    "Native devices and cross-host execution remain outside this acceptance"
+  ]
+}
