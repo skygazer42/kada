@@ -34,7 +34,11 @@
 
 成员提出登录或人工验证时，用 `/assistant-work` 查看原工作。在当前聊天终端使用 `/sign-in-assistant 工作ID 问题ID` 接管，在本地浏览器完成步骤后用 `/signed-in-assistant 工作ID 问题ID` 回交，或用 `/decline-sign-in-assistant 工作ID 问题ID` 拒绝。密码和验证码只在浏览器输入，普通 `/reply-assistant` 和指导不能代答。
 
-暂停、停止或预算耗尽不会自动取回用户控制的浏览器；已经结束的原工作不能继续接回。需要手动归还控制时，可用原 `computer return --browser-profile 配置名`。驱动断开或配置改变时先恢复原浏览器连接，不能换成其他 profile 继续旧请求。本项的成员回交已有合成驱动和进程恢复回归，群组接管、真实本地网页和整项最终验收仍待完成。[完整方案与状态](superpowers/specs/2026-11-28-member-browser-execution-design.md)
+暂停、停止或预算耗尽不会自动取回用户控制的浏览器；已经结束的原工作不能继续接回。需要手动归还控制时，可用原 `computer return --browser-profile 配置名`。驱动断开或配置改变时先恢复原浏览器连接，不能换成其他 profile 继续旧请求。
+
+本机群组用 `rooms browser-requests 群组ID` 查询原成员的私有浏览器问题，再用 `rooms sign-in 群组ID 回合ID 问题ID` 接管，`rooms signed-in 群组ID 回合ID 问题ID` 回交，或 `rooms decline-sign-in 群组ID 回合ID 问题ID` 拒绝。回交前保留原回合与排队消息。配对设备只能访问授予的公开群组内容，不能读取这些私有问题或使用接管入口。
+
+成员及群组回交已有合成驱动和实际进程强杀恢复回归，真实本地网页及整项最终验收仍待完成。[完整方案与状态](superpowers/specs/2026-11-28-member-browser-execution-design.md)
 
 ## 本机语音
 

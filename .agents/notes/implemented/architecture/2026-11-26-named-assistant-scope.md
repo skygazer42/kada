@@ -28,7 +28,11 @@ Pi 工具选择与角色名单取交集，固定 ToolTask.beforeTool 允许表�
 
 owner 的成员接管绑定原 task/work/question/target 和现有按 session 保存的 BrowserHold；新增可选 scope，不新增控制权文件种类，旧 root hold 继续可读。继续和拒绝保存为原 AssistantWorkInput 的受保护种类，稳定 request ID 先重放原回执；原输入任务先清理匹配 hold、再提交同一 Pi 成员会话。驱动失联时保留该原输入并等待，不产生新模型请求或换浏览器。问题/hold/答复三个强杀窗口和断线后原请求接回均有合成回归。
 
-交接驱动可能等待队列中需要 childAdmission 的调用，因此问题准备与实际接管 I/O 不持有同一锁；回交按 computerCommands 再 childAdmission 的顺序核对原工作、预算和控制权，随后在原输入派发前重新核对原工作。暂停、停止和预算到限保留用户控制；owner 的显式手动 return 仍可归还原浏览器。终端使用新 capability 检查和专用 slash 命令，普通用户消息和其他问题答复不能充当回交。群组路径、真实本地网页和整项最终验收仍按[成员浏览器方案](../../../../docs/superpowers/specs/2026-11-28-member-browser-execution-design.md)继续；本项仍未完成，不能把合成回归当作完整参考能力对齐。
+交接驱动可能等待队列中需要 childAdmission 的调用，因此问题准备与实际接管 I/O 不持有同一锁；回交按 computerCommands 再 childAdmission 的顺序核对原工作、预算和控制权，随后在原输入派发前重新核对原工作。暂停、停止和预算到限保留用户控制；owner 的显式手动 return 仍可归还原浏览器。终端使用新 capability 检查和专用 slash 命令，普通用户消息和其他问题答复不能充当回交。
+
+群组的可选浏览器适配复用原 assistantRooms 扩展和同一个 Deliver 算法，在既有 registry 中安装按 profile 分区的 ComputerTaskBinding。owner 的 Speaker 固定浏览器及工具，浏览器角色也与配对回复分开 seat；配对消息和交棒链不选择本机电脑扩展。原 RoomState.turn 保存私有问题、原阶段和稳定 continuation，等待时保持原排队身份。currentStage 和最终答复读取实际原 continuation，而不是已结束的最初提问输入。旧问题的重放不能覆盖新问题或回交另一份 hold，owner 原问题 API 不向共享群组路由开放。
+
+问题、hold、答复及答复后断线四个实际 SIGKILL 场景验证原 turn/target/deadline、排队消息和一次浏览器文件效果。公开 RoomMessage 只保留用户消息、显式交棒与最终答复，不自动投递私有工具或问题文本。结束原阶段释放对应 owner；关闭宿主先标记 retiring，再释放该任务的租约并关闭 Harness，不能在释放后重新受理旧调用。真实本地网页、整项源审查和最终全量检查仍按[成员浏览器方案](../../../../docs/superpowers/specs/2026-11-28-member-browser-execution-design.md)继续；本项仍未完成，不能把合成回归当作完整参考能力对齐。
 
 本机直接启动的角色把共享或私有记忆范围固定在原任务快照。 [助手私有记忆](2026-11-26-assistant-private-memory.md)
 
@@ -43,6 +47,8 @@ owner 的成员接管绑定原 task/work/question/target 和现有按 session �
 ## Alternatives considered
 
 为每个成员复制驱动工具实现可以直接绑定 owner，但会使租约、接管、观察和中断规则分叉；因此保留原 ComputerBridge 执行实现，只注入原工作授权和问题保存。只固定角色默认名称无法阻止旧任务升级后得到新能力，故将新授权的实际浏览器身份保存到原参与者快照，恢复不重新解释当前目录。
+
+把群组浏览器请求写入公开聊天可以复用现成消息，但会泄露私有工具上下文，并让排队消息看起来是原问题的回答。原 turn 的私有问题和原 Deliver 等待足以保存身份，不增加群组消息总线或第二套任务队列。静态 assistantRooms 仍用于旧夹具和未启用浏览器的独立调用；宿主只替换该扩展的原任务实现以绑定控制权，不复制执行算法。
 
 只给角色加 instructions/model 最短，但工具范围会依赖模型遵守文字。仅设 modelTools 也不够，真实 Pi 实验显示嵌套执行仍能使用其他已启用工具；仅设 tools 又会被 addTools 扩大。因此保留原生选择、结果过滤和实际调用检查三个位置。
 

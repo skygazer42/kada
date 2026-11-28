@@ -9,6 +9,7 @@ import { VERSION } from "./version.js";
 import { LocalRuntime, type RuntimeOptions } from "./runtime.js";
 import { AssistantError, type AssistantRef, type AssistantCollaboratorRef } from './assistants.js';
 import { AssistantPeerError } from './assistant-peer-state.js';
+import { RoomError } from './assistant-rooms.js';
 import { cloudModels } from "./models.js";
 import { errorText } from "./util.js";
 import { taskView } from "./task-view.js";
@@ -82,7 +83,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       if (!ready || !runtime) return send(503, { error: "Runtime is starting" });
       const url = new URL(req.url ?? "/", `http://127.0.0.1:${config.port}`);
       if (chartPreviews.handle(req, res, url)) return;
-      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-memory','assistant-collaboration','assistant-rooms','voice-notes','chart-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser'] });
+      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-memory','assistant-collaboration','assistant-rooms','voice-notes','chart-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser'] });
       const hook = await githubWebhook(req, url.pathname, config.githubWebhooks ?? [], runtime.routines);
       if (hook) return send(hook.status, hook.data);
       if (await remote(req,res)) return;
@@ -411,6 +412,16 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         if (req.method === 'GET') return send(200, await runtime.listRooms());
         if (req.method === 'POST') return send(201, await runtime.createRoom(await body(req)));
         return send(405, { error: 'Method not allowed' });
+      }
+      const roomBrowserRequests = /^\/v1\/assistant-rooms\/([a-f0-9-]{36})\/browser-requests$/.exec(url.pathname);
+      if (roomBrowserRequests) return req.method === 'GET' ? send(200, await runtime.roomBrowserQuestions(roomBrowserRequests[1]!)) : send(405, { error: 'Method not allowed' });
+      const roomSignIn = /^\/v1\/assistant-rooms\/([a-f0-9-]{36})\/turns\/([A-Za-z0-9_-]{1,120})\/questions\/(\d+)\/browser-sign-in$/.exec(url.pathname);
+      if (roomSignIn) {
+        if (req.method !== 'POST') return send(405, { error: 'Method not allowed' });
+        const input = await body(req);
+        if (Object.keys(input).some(key => key !== 'action') || !['takeover', 'continue', 'decline'].includes(input.action as string)) throw new RoomError(400, 'Provide only a protected browser action: takeover, continue or decline.');
+        await runtime.roomBrowserSignIn(roomSignIn[1]!, roomSignIn[2]!, roomSignIn[3]!, input.action as 'takeover' | 'continue' | 'decline');
+        return send(200, { status: 'ok' });
       }
       const accountShare = /^\/v1\/(assistant-rooms|tasks|work-items)\/([a-f0-9-]{36})\/accounts(?:\/([A-Za-z0-9][A-Za-z0-9_-]{0,79}))?$/.exec(url.pathname);
       if (accountShare) {

@@ -154,7 +154,7 @@ export function assistantPeersExtension(options: Options): Extension {
       const work = await sourceAssistantWork(tx, conversation, control.root);
       return !!work && await availability(tx, control, work, Date.now()) === 'active';
     }, context));
-  const recipientExtensions = options.extensions().filter(item => !item.name.startsWith('local_computer_member_') &&
+  const recipientExtensions = options.extensions().filter(item => !item.name.startsWith('local_computer_') &&
     (projectScoped ? item.name === 'coding-tools' : !privateExtensions.has(item.name)));
   const hostHarness = options.harness;
   const QuestionNotice = defineTask<{ id: string; questionId: string }, { phase: 'send' }, null>({

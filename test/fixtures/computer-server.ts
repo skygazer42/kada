@@ -2,9 +2,12 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { setTimeout } from "node:timers/promises";
+import { appendFile } from 'node:fs/promises';
 
 const browser = process.argv.includes("--browser");
 const browserSession = browser ? process.env.AGENT_BROWSER_SESSION : undefined;
+const effectArgument = process.argv.indexOf('--effect-file');
+const effectFile = effectArgument === -1 ? undefined : process.argv[effectArgument + 1];
 const server = new Server({ name: browser ? "kada-agent-browser-cli" : "simulated-desktop", version: "1.0.0" }, {
   capabilities: { tools: {} }, ...(browserSession ? { instructions: JSON.stringify({ browserSession }) } : {}),
 });
@@ -34,6 +37,7 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
         return { content: [{ type: "text", text: process.argv.includes("--named") ? text + " fixture session " + browserSession : text }] };
       }
       if (name === "agent_browser_screenshot") return { content: [{ type: "text", text: `screenshot receipt ${++screenshots}` }, image] };
+      if (effectFile && name === 'agent_browser_click') await appendFile(effectFile, 'original-browser-click\n');
       return { content: [{ type: "text", text: "clicked " + "+".repeat(2_000) }] };
     }
     if (request.params.name === "screen") return { content: [

@@ -72,6 +72,7 @@ try {
     console.log('  rooms share|unshare 群组ID 账户ID 设备ID\n  rooms share-replies|unshare-replies 群组ID 账户ID 设备ID\n  rooms share-files|unshare-files 群组ID 账户ID 设备ID');
     console.log('  rooms accounts 群组ID\n  rooms grant-account 群组ID 账户ID viewer|participant [files]\n  rooms revoke-account 群组ID 账户ID');
     console.log('  rooms file 群组ID 消息ID 附件编号');
+    console.log('  rooms browser-requests 群组ID\n  rooms sign-in|signed-in|decline-sign-in 群组ID 回合ID 问题ID');
     console.log('\n本机语音\n  voice transcribe 会话ID 工作区内WAV [请求ID]\n  voice show 会话ID 请求ID\n  voice send 会话ID 请求ID\n  voice render 会话ID [请求ID]\n  voice play 会话ID 请求ID');
     console.log('files chart 任务ID 编号　为已验收的 .chart.json 生成本机预览。');
     console.log('computer profiles 查看浏览器配置。run、chat 和 computer 可用 --browser-profile 名称选择。');
@@ -190,6 +191,14 @@ try {
       const path = '/v1/assistant-rooms';
       const [roomOrTitle, memberId, message, requestId] = rest;
       if (action === 'list' && rest.length === 0) result = await request(path);
+      else if (action === 'browser-requests' && roomOrTitle && rest.length === 1) {
+        if (!await client.healthy('room-browser')) throw new Error('请重启到支持群组浏览器接管的后台版本。');
+        result = await request(path + '/' + segment(roomOrTitle) + '/browser-requests');
+      } else if (['sign-in', 'signed-in', 'decline-sign-in'].includes(action) && rest.length === 3) {
+        if (!await client.healthy('room-browser')) throw new Error('请重启到支持群组浏览器接管的后台版本。');
+        result = await request(path + '/' + segment(roomOrTitle) + '/turns/' + segment(memberId) + '/questions/' + segment(message) + '/browser-sign-in', 'POST',
+          { action: action === 'sign-in' ? 'takeover' : action === 'signed-in' ? 'continue' : 'decline' });
+      }
       else if (action === 'add' && roomOrTitle && rest.length >= 3) {
         result = await request(path, 'POST', { workspace, title: roomOrTitle, members: rest.slice(1).map(parseScopedAssistant) });
       } else if (action === 'show' && roomOrTitle && rest.length <= 2) {

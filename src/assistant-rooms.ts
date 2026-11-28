@@ -3,7 +3,7 @@ import { basename, join } from 'node:path';
 import type { Context } from '@earendil-works/chord';
 import { Type } from '@earendil-works/pi-ai';
 import { AgentDoc, AssistantEntry, LiveDoc, ROOT_CONVERSATION_ID, UsageDoc, configure, defineDoc, defineEntry, defineExtension, defineTask, defineTool, wrapTool,
-  type Conversation, type ConversationId, type EntryId, type Harness, type TaskId, type ToolExecutionApi, type ToolRegistration, type Tx } from '@earendil-works/pi-durable';
+  type Conversation, type ConversationId, type EntryId, type Extension, type Harness, type TaskId, type ToolExecutionApi, type ToolRegistration, type Tx } from '@earendil-works/pi-durable';
 import { createEditTool, createReadTool, createWriteTool } from '@earendil-works/pi-durable/tools';
 import type { AssistantCollaboratorPin } from './assistants.js';
 import { copyAssistantFiles, prepareAssistantFiles, publishAssistantBytes, type AssistantFile } from './assistant-files.js';
@@ -13,6 +13,7 @@ import { nativeFileTools, scopedNativeFileArguments } from './remote-policy.js';
 import { Workspace } from './workspace.js';
 import { skillInstructions, type SkillState } from './skills.js';
 import { plain } from './goal.js';
+import { roomBrowserOwner, type BrowserPin, type ComputerBridge, type ComputerTaskBinding } from './computer.js';
 
 export class RoomError extends Error {
   constructor(readonly status: 400 | 404 | 409, message: string) { super(message); }
@@ -21,15 +22,31 @@ export class RoomError extends Error {
 type Outcome = 'answered' | 'unanswered' | 'interrupted';
 type Speaker = { target: ConversationId; memberId: string; revision: number; name: string;
   workspace?: string; fileTools?: string[]; skillPins?: SkillState; canForward?: true; canReadFile?: true;
-  canAttachText?: true; canAttachFile?: true; canSaveFile?: true };
+  canAttachText?: true; canAttachFile?: true; canSaveFile?: true; browser?: BrowserPin; browserTools?: string[] };
+
+export type RoomBrowserScope = { turnId: string; stage: number; target: ConversationId; browser: BrowserPin };
+type RoomBrowserQuestion = RoomBrowserScope & { id: string; memberId: string; name: string; text: string;
+  browserSignIn: 'login' | 'verification'; askingRequest: string; createdAt: number; answer?: { action: 'continue' | 'decline' } };
+export type RoomBrowserRequest = { question: RoomBrowserQuestion; deadlineAt: number; active: boolean };
+type RoomBrowserOptions = {
+  taskId: string;
+  enabled(): boolean;
+  select(pin: BrowserPin): Pick<ComputerBridge, 'forTask' | 'release'> | undefined;
+  install(extension: Extension): void;
+  beforeInput(request: RoomBrowserRequest): Promise<boolean>;
+  release(scope: RoomBrowserScope): void;
+  extensions: Map<string, Extension>;
+};
 type Attachment = { id: number; name: string; bytes: number };
 type Handoff = { receiver: Speaker; message: string };
 type Forwarded = Handoff & { stage?: number; from?: string; handoffMembers?: { id: string; name: string }[]; attachments?: Attachment[] };
 type Turn = { current: Speaker; memberId: string; candidates: Speaker[]; messageEntryId: EntryId; fingerprint: string; deadlineAt?: number;
   taskId?: TaskId; stage?: number; fileWorkId?: string; attachments?: AssistantFile[]; publications?: Record<string, Attachment>;
-  handoff?: Handoff; outcome?: Outcome; answerEntryId?: EntryId };
+  handoff?: Handoff; outcome?: Outcome; answerEntryId?: EntryId; limits?: Limits;
+  browserQuestions?: Record<string, RoomBrowserQuestion>; continuation?: string };
 type Limits = { tokenLimit: number | null; costLimit: number };
-type RoomExecution = { members: AssistantCollaboratorPin[]; title: string; limits: Limits; durationMs: number };
+type RoomExecution = { members: AssistantCollaboratorPin[]; title: string; limits: Limits; durationMs: number;
+  extension?: Extension; browserFor?: (pin: BrowserPin) => Extension | undefined };
 
 const roomQueueLimit = 8;
 const roomAttachmentLimit = 1024 * 1024;
@@ -63,14 +80,28 @@ function stageRequest(key: string, stage: number) {
 
 function stageOf(forwarded?: Forwarded) { return forwarded ? forwarded.stage ?? 1 : 0; }
 
+function currentRequest(turn: Turn, key: string, stage: number) {
+  if (turn.continuation === undefined) return stageRequest(key, stage);
+  const question = turn.browserQuestions?.[turn.continuation];
+  if (!question?.answer || question.stage !== stage) throw new RoomError(409, 'The original room browser continuation is invalid.');
+  return key + ':browser:' + question.id;
+}
+
+function browserScope(turnId: string, stage: number, speaker: Speaker): RoomBrowserScope | undefined {
+  return speaker.browser ? { turnId, stage, target: speaker.target, browser: plain(speaker.browser) } : undefined;
+}
+
 async function settle(tx: Tx, delivery: Delivery, forwarded: Forwarded | undefined, root: ConversationId, now: number, interrupted: boolean) {
   const speaker = forwarded?.receiver ?? delivery.speaker;
-  const submission = await tx.submissionByRequest(speaker.target, stageRequest(delivery.key, stageOf(forwarded)));
+  const state = await tx.doc(RoomState), turn = state.turns[delivery.key]!;
+  const request = currentRequest(turn, delivery.key, stageOf(forwarded));
+  const privateQuestion = Object.values(turn.browserQuestions ?? {}).some(question => question.stage === stageOf(forwarded) &&
+    (!question.answer || question.askingRequest === request));
+  const submission = await tx.submissionByRequest(speaker.target, request);
   const answerId = submission?.status === 'done' ? submission.answer : undefined;
   const answer = answerId === undefined ? undefined : await tx.entry(AssistantEntry, answerId);
-  const text = answer?.conversationId === speaker.target
+  const text = !privateQuestion && answer?.conversationId === speaker.target
     ? answer.model?.flatMap(message => conversationAnswer(message) ?? []).join('\n') : undefined;
-  const state = await tx.doc(RoomState), turn = state.turns[delivery.key]!;
   if (text?.trim() && answerId !== undefined) {
     const reply = await tx.appendEntry(RoomMessage, root, { data: { role: 'assistant', text, requestId: delivery.requestId,
       memberId: speaker.memberId, revision: speaker.revision, name: speaker.name, at: now, originalAnswerId: answerId } });
@@ -92,7 +123,7 @@ async function canContinue(tx: Tx, speakers: Iterable<ConversationId>, limits: L
   return (limits.tokenLimit === null || tokens < limits.tokenLimit) && cost < limits.costLimit;
 }
 
-const Deliver = defineTask<Delivery, { phase: 'deliver'; forwarded?: Forwarded }, null>({
+function roomDelivery(options?: RoomBrowserOptions) { return defineTask<Delivery, { phase: 'deliver'; forwarded?: Forwarded }, null>({
   name: 'local.assistant_room.deliver', version: 1, initial: () => ({ phase: 'deliver' }),
   phases: { deliver: async (task, runtime, context) => {
     const { input } = task;
@@ -101,16 +132,38 @@ const Deliver = defineTask<Delivery, { phase: 'deliver'; forwarded?: Forwarded }
     const peer = await runtime.conversation(speaker.target, context);
     if (!peer) throw new Error('The room member conversation is missing.');
     const expired = runtime.now() >= input.deadlineAt;
+    const turnBefore = (await runtime.snapshot(RoomState, context))!.turns[input.key]!;
+    const requestId = currentRequest(turnBefore, input.key, stage);
     if (!expired) {
-      const content = forwarded ? { ...input.content, handoffMembers: forwarded.handoffMembers ?? [], message: forwarded.message,
+      const continuation = turnBefore.continuation ? turnBefore.browserQuestions?.[turnBefore.continuation] : undefined;
+      let admitted = false;
+      await runtime.commit(async tx => { admitted = (await tx.submissionByRequest(speaker.target, requestId)) !== undefined; }, context);
+      if (continuation && !admitted) {
+        if (!options) throw new RoomError(409, 'The original room browser host is unavailable.');
+        if (!await options.beforeInput({ question: plain(continuation), deadlineAt: input.deadlineAt, active: true })) {
+          return runtime.sleepUntil(runtime.now() + 500, { phase: 'deliver', ...(forwarded ? { forwarded } : {}) }, context);
+        }
+      }
+      const content = continuation?.answer ? { type: 'browser_step', turnId: input.requestId, questionId: continuation.id,
+        action: continuation.answer.action, text: continuation.answer.action === 'continue'
+          ? 'The user returned the original browser. Acquire a new lease and observe again before continuing.'
+          : 'The user declined the original browser step. Continue only with another authorized path.' }
+        : forwarded ? { ...input.content, handoffMembers: forwarded.handoffMembers ?? [], message: forwarded.message,
         ...(forwarded.attachments ? { attachments: forwarded.attachments } : {}),
         originalMessage: input.content.message, from: forwarded.from ?? input.speaker.name } : input.content;
       const submission = await peer.submit({ type: 'input', content: JSON.stringify(content),
-        requestId: stageRequest(input.key, stage), whenBusy: 'reject' }, context);
+        requestId, whenBusy: 'reject' }, context);
       await submission.wait(context);
     }
+    let release = false;
     await runtime.commit(async tx => {
       const state = await tx.doc(RoomState), turn = state.turns[input.key]!;
+      if (!expired && runtime.now() < input.deadlineAt && await canContinue(tx, Object.values(state.seats), input.limits)) {
+        if (currentRequest(turn, input.key, stage) !== requestId) return { status: 'running', checkpoint: { phase: 'deliver', ...(forwarded ? { forwarded } : {}) } };
+        if (Object.values(turn.browserQuestions ?? {}).some(question => question.stage === stage && !question.answer)) {
+          return { status: 'sleeping', until: runtime.now() + 500, checkpoint: { phase: 'deliver', ...(forwarded ? { forwarded } : {}) } };
+        }
+      }
       const accepted = turn.handoff;
       // Earlier versions kept a finished handoff on the record after dispatch.
       const handoff = accepted && turn.candidates.some(member => member.target === accepted.receiver.target) ? accepted : undefined;
@@ -121,7 +174,9 @@ const Deliver = defineTask<Delivery, { phase: 'deliver'; forwarded?: Forwarded }
         const next: Forwarded = { receiver, message: handoff.message, stage: stage + 1, from: speaker.name,
           ...(turn.attachments?.length ? { attachments: describeAttachments(turn.attachments) } : {}),
           handoffMembers: remaining.map(member => ({ id: member.memberId, name: member.name })) };
-        await configure(tx, receiver.target, { tools: speakerTools(receiver, remaining, turn.attachments ?? []) });
+        const browser = receiver.browser ? roomBrowserExtension(options, receiver.browser) : undefined;
+        if (receiver.browser && !browser) return { status: 'sleeping', until: runtime.now() + 500, checkpoint: { phase: 'deliver', ...(forwarded ? { forwarded } : {}) } };
+        await configure(tx, receiver.target, { tools: speakerTools(receiver, remaining, turn.attachments ?? [], browser) });
         await tx.appendEntry(RoomMessage, runtime.conversationId, { data: { role: 'handoff', text: next.message, requestId: input.requestId,
           memberId: speaker.memberId, revision: speaker.revision, name: speaker.name, at: runtime.now(),
           toMemberId: next.receiver.memberId, toName: next.receiver.name } });
@@ -129,17 +184,112 @@ const Deliver = defineTask<Delivery, { phase: 'deliver'; forwarded?: Forwarded }
         turn.stage = stage + 1;
         turn.candidates = remaining;
         delete turn.handoff;
+        delete turn.continuation;
+        release = true;
         return { status: 'running', checkpoint: { phase: 'deliver', forwarded: next } };
       }
       await settle(tx, input, forwarded, runtime.conversationId, runtime.now(), expired || !!handoff);
+      release = true;
       return { status: 'terminal', outcome: { status: 'completed', result: null } };
     }, context);
+    const scope = release && browserScope(input.requestId, stage, speaker);
+    if (scope) options?.release(scope);
   } },
-  abort: (task, runtime, context) => runtime.commit(async tx => {
-    await settle(tx, task.input, task.state.checkpoint.forwarded, runtime.conversationId, runtime.now(), true);
-    return { status: 'terminal', outcome: { status: 'aborted' } };
-  }, context),
-});
+  abort: async (task, runtime, context) => {
+    await runtime.commit(async tx => {
+      await settle(tx, task.input, task.state.checkpoint.forwarded, runtime.conversationId, runtime.now(), true);
+      return { status: 'terminal', outcome: { status: 'aborted' } };
+    }, context);
+    const scope = browserScope(task.input.requestId, stageOf(task.state.checkpoint.forwarded), task.state.checkpoint.forwarded?.receiver ?? task.input.speaker);
+    if (scope) options?.release(scope);
+  },
+}); }
+const Deliver = roomDelivery();
+
+function roomBrowserExtension(options: RoomBrowserOptions | undefined, browser: BrowserPin): Extension | undefined {
+  if (!options) return;
+  const key = createHash('sha256').update(JSON.stringify([browser.profile ?? null, browser.session, browser.driver])).digest('hex');
+  const saved = options.extensions.get(key); if (saved) return saved;
+  const computer = options.select(browser); if (!computer) return;
+  const binding: ComputerTaskBinding = {
+    name: 'local_computer_room_' + key,
+    authorize: (api, context) => api.commit(async tx => {
+      if (!options.enabled() || options.select(browser) !== computer) throw new RoomError(409, 'The original room browser host or driver is unavailable.');
+      const { turn, key: turnKey } = await currentStage(tx, api.conversationId, api.now());
+      const speaker = turn.current, live = await tx.doc(LiveDoc, api.conversationId);
+      const call = [...(live.tools ?? []), ...(live.nestedTools ?? [])].find(slot => slot.taskId === api.taskId && slot.status === 'running');
+      if (!call || !speaker.browserTools?.includes(call.name) || speaker.browser?.profile !== browser.profile ||
+        speaker.browser?.session !== browser.session || speaker.browser?.driver !== browser.driver || !turn.limits ||
+        !await canContinue(tx, Object.values((await tx.doc(RoomState)).seats), turn.limits)) {
+        throw new RoomError(409, 'The original room browser stage or tool scope is no longer active.');
+      }
+      return { owner: roomBrowserOwner(options.taskId, turnKey.slice(5), turn.stage ?? 0, api.conversationId), browserDriver: browser.driver };
+    }, context),
+    readSignIn: async (api, context) => {
+      const id = String(api.taskId), state = await api.snapshot(RoomState, context);
+      const question = Object.values(state?.turns ?? {}).map(turn => turn.browserQuestions?.[id]).find(question => question?.target === api.conversationId);
+      return question ? { output: [{ type: 'text', text: JSON.stringify({ turnId: question.turnId, questionId: question.id }) }], control: { terminate: true } } : undefined;
+    },
+    saveSignIn: async (api, question, context) => {
+      const original = await api.commit(async tx => {
+        if (!options.enabled()) throw new RoomError(409, 'The original room browser host is no longer active.');
+        const { turn, key: turnKey } = await currentStage(tx, api.conversationId, api.now());
+        const live = await tx.doc(LiveDoc, api.conversationId), speaker = turn.current;
+        if (!speaker.browser || speaker.browser.driver !== question.browserDriver || live.tools?.length !== 1 ||
+          !live.tools.some(slot => slot.taskId === api.taskId && slot.status === 'running')) throw new RoomError(409, 'Ask alone in the original active room browser stage.');
+        if (Object.values(turn.browserQuestions ?? {}).some(asked => !asked.answer) || Object.keys(turn.browserQuestions ?? {}).length >= 16) throw new RoomError(409, 'The original room turn has an unanswered browser question or reached its question limit.');
+        const id = String(api.taskId);
+        const saved: RoomBrowserQuestion = { ...browserScope(turnKey.slice(5), turn.stage ?? 0, speaker)!, id, memberId: speaker.memberId, name: speaker.name,
+          text: question.text, browserSignIn: question.browserSignIn, askingRequest: currentRequest(turn, turnKey, turn.stage ?? 0), createdAt: api.now() };
+        turn.browserQuestions ??= {}; turn.browserQuestions[id] = saved;
+        return { turnId: saved.turnId, questionId: id };
+      }, context);
+      return { output: [{ type: 'text', text: JSON.stringify(original) }], control: { terminate: true } };
+    },
+  };
+  const extension = computer.forTask('room-browser', true, browser.driver, binding);
+  options.install(extension); options.extensions.set(key, extension);
+  return extension;
+}
+
+async function browserRequest(tx: Tx, turnId: string, questionId: string, now: number): Promise<RoomBrowserRequest> {
+  const state = await tx.doc(RoomState), key = 'room:' + turnId, turn = state.turns[key], question = turn?.browserQuestions?.[questionId];
+  if (!turn || !question) throw new RoomError(404, 'Original room browser question not found.');
+  const asking = await tx.submissionByRequest(question.target, question.askingRequest);
+  const active = state.active === key && !turn.outcome && (turn.stage ?? 0) === question.stage && turn.current.target === question.target &&
+    turn.deadlineAt !== undefined && now < turn.deadlineAt && !!turn.limits &&
+    await turnStatus(tx, turn) === 'running' && await canContinue(tx, Object.values(state.seats), turn.limits) && asking?.status === 'done';
+  return { question: plain(question), deadlineAt: turn.deadlineAt ?? 0, active };
+}
+
+export const originalRoomBrowserRequest = (root: Conversation, turnId: string, questionId: string, context: Context) =>
+  root.commit(tx => browserRequest(tx, turnId, questionId, Date.now()), context);
+
+export function roomBrowserQuestions(root: Conversation, context: Context) {
+  return root.commit(async tx => {
+    const state = await tx.doc(RoomState), turn = state.active ? state.turns[state.active] : undefined, requests: RoomBrowserRequest[] = [];
+    for (const question of Object.values(turn?.browserQuestions ?? {})) {
+      if (question.answer) continue;
+      const request = await browserRequest(tx, question.turnId, question.id, Date.now());
+      if (request.active) requests.push(request);
+    }
+    return requests;
+  }, context);
+}
+
+export function answerRoomBrowser(root: Conversation, turnId: string, questionId: string, action: 'continue' | 'decline', enabled: () => boolean, context: Context) {
+  return root.commit(async tx => {
+    const original = await browserRequest(tx, turnId, questionId, Date.now());
+    if (original.question.answer) {
+      if (original.question.answer.action !== action) throw new RoomError(409, 'The original room browser question already has a different answer.');
+      return;
+    }
+    if (!enabled() || !original.active) throw new RoomError(409, 'The original room browser stage or budget is no longer active.');
+    const turn = (await tx.doc(RoomState)).turns['room:' + turnId]!;
+    turn.browserQuestions![questionId]!.answer = { action };
+    turn.continuation = questionId;
+  }, context);
+}
 
 async function currentStage(tx: Tx, conversation: ConversationId, now: number) {
   const state = await tx.doc(RoomState), key = state.active;
@@ -147,7 +297,7 @@ async function currentStage(tx: Tx, conversation: ConversationId, now: number) {
   if (!key || !turn || turn.current.target !== conversation || turn.deadlineAt === undefined || now >= turn.deadlineAt) {
     throw new Error('The original room stage is no longer active.');
   }
-  const input = await tx.submissionByRequest(conversation, stageRequest(key, turn.stage ?? 0)), live = await tx.doc(LiveDoc, conversation);
+  const input = await tx.submissionByRequest(conversation, currentRequest(turn, key, turn.stage ?? 0)), live = await tx.doc(LiveDoc, conversation);
   if (input?.status !== 'placed' || !live.run?.inputs.includes(input.id)) throw new Error('This tool belongs to the active original room reply.');
   return { turn, key };
 }
@@ -208,12 +358,13 @@ const RoomReadFile = defineTool({
   },
 });
 
-function speakerTools(speaker: Speaker, candidates: Speaker[], attachments: AssistantFile[]) {
+function speakerTools(speaker: Speaker, candidates: Speaker[], attachments: AssistantFile[], browser?: Extension) {
   return [...(candidates.length ? [RoomHandoff] : []), ...(speaker.canReadFile && attachments.length ? [RoomReadFile] : []),
     ...(speaker.canAttachText && attachments.length < 5 ? [RoomAttachText] : []),
     ...(speaker.canAttachFile && attachments.length < 5 ? [RoomAttachFile] : []),
     ...(speaker.canSaveFile && attachments.length ? [RoomSaveFile] : []),
-    ...roomNativeTools.filter(tool => speaker.fileTools?.includes(tool.name))];
+    ...roomNativeTools.filter(tool => speaker.fileTools?.includes(tool.name)),
+    ...(browser?.tools ?? []).filter(tool => speaker.browserTools?.includes(tool.name))];
 }
 
 function describeAttachments(files: readonly AssistantFile[]) {
@@ -331,6 +482,12 @@ export const assistantRooms = defineExtension({ name: 'local_assistant_rooms', t
   }))),
 });
 
+export function createRoomBrowsers(input: Omit<RoomBrowserOptions, 'extensions'>) {
+  const options: RoomBrowserOptions = { ...input, extensions: new Map() };
+  return { extension: defineExtension({ ...assistantRooms, tasks: [Anchor, roomDelivery(options)] }),
+    browserFor: (pin: BrowserPin) => roomBrowserExtension(options, pin) };
+}
+
 function receipt(requestId: string, turn: Turn, status: Outcome | 'failed' | 'running' | 'queued') {
   return { requestId, memberId: turn.memberId, status, messageEntryId: turn.messageEntryId, answerEntryId: turn.answerEntryId ?? null };
 }
@@ -394,8 +551,11 @@ async function dispatchNextRoomTurn(tx: Tx, root: ConversationId, room: RoomExec
     const content = { room: room.title, recent, message: data.text,
       handoffMembers: turn.candidates.map(candidate => ({ id: candidate.memberId, name: candidate.name })),
       ...(data.attachments?.length ? { attachments: data.attachments } : {}) };
-    await configure(tx, speaker.target, { tools: speakerTools(speaker, turn.candidates, turn.attachments ?? []) });
+    const browser = speaker.browser ? room.browserFor?.(speaker.browser) : undefined;
+    if (speaker.browser && !browser) throw new RoomError(409, 'Reconnect the original room browser before starting its turn.');
+    await configure(tx, speaker.target, { tools: speakerTools(speaker, turn.candidates, turn.attachments ?? [], browser) });
     turn.deadlineAt = Date.now() + room.durationMs;
+    turn.limits = { ...room.limits };
     turn.taskId = await tx.createTask(Deliver, { speaker, key, requestId: data.requestId, content,
       deadlineAt: turn.deadlineAt, limits: room.limits }, { ownership: { kind: 'conversation' } });
     state.active = key;
@@ -455,18 +615,22 @@ export async function sendRoomMessage(root: Conversation, room: RoomExecution & 
     const seatFor = async (pin: AssistantCollaboratorPin): Promise<Speaker> => {
       const scopedFiles = allowWorkspaceTools && pin.workspace !== undefined;
       const readsSkill = allowWorkspaceTools && pin.tools.includes('read') && Boolean(pin.skillPins?.pins.length);
+      const browser = allowWorkspaceTools && pin.browser ? room.browserFor?.(pin.browser) : undefined;
+      if (allowWorkspaceTools && pin.browser && !browser) throw new RoomError(409, 'Reconnect the original room member browser before starting its turn.');
       const version = memberKey(pin.id, pin.revision, pin.workspace);
-      const readsPrivateFiles = pin.workspace !== undefined || pin.tools.includes(RoomReadFile.name) || Boolean(pin.skillPins?.pins.length);
+      const readsPrivateFiles = pin.workspace !== undefined || pin.tools.includes(RoomReadFile.name) || Boolean(pin.skillPins?.pins.length) || !!pin.browser;
       const seat = !allowWorkspaceTools && readsPrivateFiles ? version + ':paired' : version;
       let target = state.seats[seat];
       if (target === undefined) {
         const anchor = await tx.createTask(Anchor, null, { ownership: { kind: 'conversation' }, background: true });
         target = (await tx.createConversation({ ownership: { kind: 'task', taskId: anchor } })).id;
-        await configure(tx, target, { model: pin.model, thinkingLevel: pin.thinkingLevel ?? 'off', cwd: scopedFiles ? pin.workspace : workspace.root, extensions: [assistantRooms], tools: [], instructions:
+        await configure(tx, target, { model: pin.model, thinkingLevel: pin.thinkingLevel ?? 'off', cwd: scopedFiles ? pin.workspace : workspace.root,
+          extensions: [room.extension ?? assistantRooms, ...(browser ? [browser] : [])], tools: [], instructions:
           `${pin.instructions}\n\nYou are ${pin.name} in a local assistant room. Answer the owner message as yourself. The recent room messages are context.` + (readsSkill ? skillInstructions(pin.skillPins, false, false) : '') });
         state.seats[seat] = target;
       }
       return { target, memberId: pin.id, revision: pin.revision, name: pin.name,
+        ...(browser ? { browser: plain(pin.browser!), browserTools: browser.tools?.filter(tool => pin.tools.includes(tool.name)).map(tool => tool.name) ?? [] } : {}),
         ...(pin.workspace ? { workspace: pin.workspace } : {}),
         ...(scopedFiles ? { fileTools: pin.tools.filter(name => nativeFileTools.has(name)) } : readsSkill ? { fileTools: ['read'] } : {}),
         ...(readsSkill ? { skillPins: pin.skillPins } : {}),

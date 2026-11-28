@@ -18,7 +18,7 @@ import { GoalDoc, Reviews, changeGoal, goalExtension, plain, readGoal, remotePro
 import { localEnvironment, localExecution, taskCompaction } from "./execution.js";
 import { taskUsage } from "./budget.js";
 import { needsWeb, WebUse, webExtension } from "./web.js";
-import { assistantBrowserOwner, type ComputerBridge } from "./computer.js";
+import { assistantBrowserOwner, roomBrowserOwner, type ComputerBridge } from "./computer.js";
 import { briefDigest, budgetValues, preparationExtension, type Confirmation, type TaskBudget } from "./preparation.js";
 import { MemoryMutationError, MemoryUseDoc, memorySelectionId, type MemoryChange, type MemoryReference } from "./user-memory.js";
 import { hashFiles, verificationExtension } from "./verification.js";
@@ -61,8 +61,8 @@ import { AssistantPeers, AssistantPeerError, assistantWorkView, outstandingAssis
   type AssistantPeerEpoch, type AssistantRetirement, type AssistantWork, type AssistantWorkQuestion, type AssistantWorkInput } from './assistant-peer-state.js';
 import { assistantPeersExtension, restoreAssistantStopBoundaries, settleAssistantStops, stopAssistantWork } from './assistant-peers.js';
 import { answerAssistantWork, answerAssistantBrowserWork, assistantWorkAvailability, guideAssistantWork, type AssistantInputRequest, type AssistantPeerControlRunner } from './assistant-peer-inputs.js';
-import { RoomError, advanceRoomQueue, assistantRooms, interruptRoomQueue, pendingRoomTurn, readRoomAttachment,
-  roomMessageInput, roomTranscript, sendRoomMessage } from './assistant-rooms.js';
+import { RoomError, advanceRoomQueue, answerRoomBrowser, createRoomBrowsers, interruptRoomQueue, originalRoomBrowserRequest, pendingRoomTurn, readRoomAttachment,
+  roomBrowserQuestions, roomMessageInput, roomTranscript, sendRoomMessage, type RoomBrowserRequest, type RoomBrowserScope } from './assistant-rooms.js';
 import { VoiceNoteError, VoiceNotes, readVoiceClip, saveVoiceReply, siliconFlowVoiceSynthesizer, siliconFlowVoiceTranscriber,
   transcriptionText, validateVoiceClip, verifyVoiceReply, voiceNoteKey, type VoiceSynthesizer, type VoiceTranscriber } from './voice-notes.js';
 import { ThreadReports, selectThreadModel, threadReportRequestPrefix, threadTaskId, threadTitle, threadTools,
@@ -218,6 +218,8 @@ interface Active {
   meta: TaskMeta;
   workspace: Workspace;
   enabled: boolean;
+  retiring?: true;
+  roomBrowsers?: ReturnType<typeof createRoomBrowsers>;
   reviewExtensions: Extension[];
   executionExtensions: Extension[];
   childAdmission: SerialQueue;
@@ -250,7 +252,8 @@ type ComputerRuntime = Pick<ComputerBridge, 'forTask' | 'release'> &
   Partial<Pick<ComputerBridge, 'status' | 'takeover' | 'returnControl' | 'browserKey' | 'browserSession'>>;
 export interface RuntimeOptions { models: Models; extensions?: Extension[]; computer?: ComputerRuntime; browserProfiles?: ReadonlyMap<string, ComputerRuntime>;
   discovery?: DiscoveryOptions; routineClock?: Pick<LocalRoutineOptions, "now" | "setTimer">; routineHttp?: RoutineHttpNetwork; credentialNetwork?: CredentialNetwork; voiceTranscriber?: VoiceTranscriber; voiceSynthesizer?: VoiceSynthesizer; /** Compatibility fixtures only; never changes persisted tasks. */ legacyResources?: boolean }
-type BrowserHold = { taskId: string; questionId: string; scope?: { kind: 'assistant'; workId: string; conversationId: number } };
+type BrowserHold = { taskId: string; questionId: string; scope?: { kind: 'assistant'; workId: string; conversationId: number } |
+  { kind: 'room'; turnId: string; stage: number; conversationId: number } };
 const browserSignInRequest = (questionId: string) => 'browser-sign-in-' + questionId;
 const browserSignInCompleted = 'The user finished the requested browser step. Acquire a new lease and observe the browser before continuing.';
 const browserSignInDeclined = 'The user declined the requested browser step. Continue only if there is another authorized path.';
@@ -931,6 +934,7 @@ export class LocalRuntime {
 
   private roomExecution(meta: TaskMeta & { room: AssistantCollaboratorPin[] }) {
     return { members: meta.room, title: meta.objective, durationMs: meta.maxDurationMs ?? this.config.maxDurationMs,
+      ...this.active.get(meta.id)?.roomBrowsers,
       limits: { tokenLimit: meta.chatBudget?.tokenLimit ?? meta.maxTotalTokens ?? null,
         costLimit: meta.chatBudget?.costLimit ?? meta.maxEstimatedCostUsd ?? 1 } };
   }
@@ -1543,7 +1547,18 @@ export class LocalRuntime {
           } });
         extensions.push(peers); coordinatorOnly.push(peers);
       }
-      for (const extension of meta.room ? [assistantRooms] : [...extensions, ...(meta.preparation ? preparationExtensions : []), ...(meta.entrypoint === "chat" ? chatExtensions : []), ...(meta.schemaVersion !== undefined ? [readonly, review] : [])]) {
+      const roomBrowsers = meta.room ? createRoomBrowsers({ taskId: meta.id,
+        enabled: () => this.roomBrowserEnabled(meta.id),
+        select: pin => {
+          const computer = this.computerFor(pin.profile);
+          return computer?.browserKey?.() === pin.driver && computer.browserSession?.() === pin.session ? computer : undefined;
+        },
+        install: extension => registry.install(extension),
+        beforeInput: request => this.beforeRoomBrowserInput(meta.id, request),
+        release: scope => this.releaseRoomBrowser(meta.id, scope),
+      }) : undefined;
+      for (const member of meta.room ?? []) if (member.browser) roomBrowsers!.browserFor(member.browser);
+      for (const extension of roomBrowsers ? [roomBrowsers.extension] : [...extensions, ...(meta.preparation ? preparationExtensions : []), ...(meta.entrypoint === "chat" ? chatExtensions : []), ...(meta.schemaVersion !== undefined ? [readonly, review] : [])]) {
         if (meta.optionalToolDiscovery && extension.tools?.some(tool => optionalHostTool(tool.name))) {
           registry.install({ ...extension, tools:extension.tools.map(tool =>
             optionalHostTool(tool.name) ? { ...tool,deferred:true as const } : tool) });
@@ -1570,7 +1585,7 @@ export class LocalRuntime {
           ...(meta.room ? { tools: [] } : meta.assistant ? { tools: assistantTools(initialExtensions.flatMap(extension => extension.tools ?? []), meta.assistant) } : {}),
           instructions: (meta.entrypoint === "chat" ? conversationInstructions(meta.workspace, !remote ? meta.chatReminders ?? false : false, !remote && meta.historyRecall === true, !remote && !!meta.chatWorkItems) : this.instructions(meta, !!meta.preparation)) + (meta.assistant?.tools.includes('read') && (meta.entrypoint === 'chat' || meta.preparation) ? skillInstructions(meta.skillPins, false, false) : '') } });
         active = { harness, storage, root, meta, workspace, enabled: false, reviewExtensions: [readonly, review],
-          executionExtensions: extensions, childAdmission, preparationExtensions, chatExtensions, compactionCounts: new Map(), methods, skills, localContext };
+          executionExtensions: extensions, childAdmission, preparationExtensions, chatExtensions, compactionCounts: new Map(), methods, skills, localContext, roomBrowsers };
         this.active.set(meta.id, active);
         if (meta.schemaVersion !== undefined && meta.entrypoint !== "chat") await this.updateGoal(active, (state, record) => {
           if (state.initialized) return;
@@ -1942,7 +1957,7 @@ export class LocalRuntime {
     return action => active.childAdmission.run(async () => {
       const goal = await this.goalState(active);
       return action({ root: active.root.id, project: active.meta.collaborationProject ?? active.meta.collaborators![0]!.project, originTaskId: active.meta.id,
-        enabled: !this.closing && active.meta.control === 'active' && !!goal && !await this.budgetReason(active, goal),
+        enabled: !this.closing && !active.retiring && active.meta.control === 'active' && !!goal && !await this.budgetReason(active, goal),
         requiresConfirmation: !!active.meta.preparation, deadlineAt: this.deadline(active, goal), assistant: active.meta.assistant });
     });
   }
@@ -2734,9 +2749,13 @@ export class LocalRuntime {
       });
       if (hold === null) continue;
       if (!/^[a-f0-9-]{36}$/.test(hold.taskId) || !/^\d{1,20}$/.test(hold.questionId)) throw new Error('Invalid saved browser handoff.');
-      if (hold.scope !== undefined && (!hold.scope || typeof hold.scope !== 'object' || hold.scope.kind !== 'assistant' ||
-        typeof hold.scope.workId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9:_-]{0,119}$/.test(hold.scope.workId) ||
-        !Number.isSafeInteger(hold.scope.conversationId) || hold.scope.conversationId < 1)) throw new Error('Invalid saved assistant browser handoff.');
+      if (hold.scope !== undefined) {
+        const scope = hold.scope;
+        if (!scope || typeof scope !== 'object' || !Number.isSafeInteger(scope.conversationId) || scope.conversationId < 1 ||
+          (scope.kind === 'assistant' ? typeof scope.workId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9:_-]{0,119}$/.test(scope.workId)
+            : scope.kind === 'room' ? typeof scope.turnId !== 'string' || !/^[A-Za-z0-9_-]{1,120}$/.test(scope.turnId) || !Number.isSafeInteger(scope.stage) || scope.stage < 0
+              : true)) throw new Error('Invalid saved browser handoff scope.');
+      }
       this.browserHolds.set(session, hold);
       await computer?.takeover?.();
     }
@@ -2806,6 +2825,73 @@ export class LocalRuntime {
     });
   }
 
+  private roomBrowserEnabled(taskId: string) {
+    const active = this.active.get(taskId);
+    return !!active && !this.closing && !active.retiring && active.meta.control === 'active' && !active.meta.thread?.archivedAt;
+  }
+  private releaseRoomBrowser(taskId: string, scope: RoomBrowserScope) {
+    const owner = roomBrowserOwner(taskId, scope.turnId, scope.stage, scope.target);
+    for (const computer of [this.options.computer, ...(this.options.browserProfiles?.values() ?? [])]) computer?.release(owner);
+  }
+  private async beforeRoomBrowserInput(taskId: string, request: RoomBrowserRequest) {
+    const active = this.active.get(taskId);
+    if (!active) throw new RoomError(409, 'The original room browser host is unavailable.');
+    return this.computerCommands.run(() => active.childAdmission.run(async () => {
+      const original = await originalRoomBrowserRequest(active.root, request.question.turnId, request.question.id, ctx);
+      if (!this.roomBrowserEnabled(taskId) || !original.active) return false;
+      const question = original.question, pin = question.browser;
+      if (!question.answer || question.answer.action !== request.question.answer?.action || question.target !== request.question.target ||
+        question.stage !== request.question.stage || pin.driver !== request.question.browser.driver) throw new RoomError(409, 'The original room browser continuation changed.');
+      const computer = this.computerFor(pin.profile), status = computer?.status?.(), hold = this.browserHolds.get(pin.session);
+      const matches = hold?.taskId === taskId && hold.questionId === question.id && hold.scope?.kind === 'room' &&
+        hold.scope.turnId === question.turnId && hold.scope.stage === question.stage && hold.scope.conversationId === question.target;
+      if (!computer || computer.browserKey?.() !== pin.driver || computer.browserSession?.() !== pin.session || !status || status.takingOver) return false;
+      if (hold && !matches || !hold && status.mode === 'user') return false;
+      if (matches) await this.returnBrowserHold(pin.session, computer);
+      else this.releaseRoomBrowser(taskId, question);
+      return true;
+    }));
+  }
+  async roomBrowserQuestions(taskId: string) {
+    return this.changes.run(async () => {
+      const meta = await this.metadata(taskId);
+      if (!isRoom(meta) || meta.remotePolicy) throw new RoomError(404, 'Local assistant room not found.');
+      const active = await this.open(meta, false);
+      const requests = await roomBrowserQuestions(active.root, ctx);
+      return requests.map(({ question }) => ({ turnId: question.turnId, questionId: question.id, stage: question.stage,
+        memberId: question.memberId, name: question.name, text: question.text, browserSignIn: question.browserSignIn }));
+    });
+  }
+  async roomBrowserSignIn(taskId: string, turnId: string, questionId: string, action: 'takeover' | 'continue' | 'decline'): Promise<void> {
+    if (!/^[A-Za-z0-9_-]{1,120}$/.test(turnId) || !/^\d{1,20}$/.test(questionId) || !['takeover', 'continue', 'decline'].includes(action)) throw new RoomError(400, 'Choose the original room turn, browser question and protected action.');
+    return this.changes.run(async () => {
+      const meta = await this.metadata(taskId);
+      if (!isRoom(meta) || meta.remotePolicy) throw new RoomError(404, 'Local assistant room not found.');
+      const active = await this.open(meta, false), original = await originalRoomBrowserRequest(active.root, turnId, questionId, ctx);
+      const question = original.question, pin = question.browser;
+      const answer = () => answerRoomBrowser(active.root, turnId, questionId, action as 'continue' | 'decline', () => this.roomBrowserEnabled(taskId), ctx);
+      if (question.answer) {
+        if (action === 'takeover') throw new RoomError(409, 'The original room browser question is already answered.');
+        await answer(); return;
+      }
+      if (!this.roomBrowserEnabled(taskId) || !original.active) throw new RoomError(409, 'The original room browser stage or budget is no longer active.');
+      if (action !== 'decline') await this.computerCommands.run(async () => {
+        const computer = this.computerFor(pin.profile), status = computer?.status?.(), hold = this.browserHolds.get(pin.session);
+        const matches = hold?.taskId === taskId && hold.questionId === questionId && hold.scope?.kind === 'room' &&
+          hold.scope.turnId === turnId && hold.scope.stage === question.stage && hold.scope.conversationId === question.target;
+        if (!computer?.takeover || !computer.returnControl || computer.browserKey?.() !== pin.driver || computer.browserSession?.() !== pin.session) throw new RoomError(409, 'Reconnect the original room browser before handling this request.');
+        if (action === 'continue') {
+          if (!matches || status?.mode !== 'user' || status.takingOver) throw new RoomError(409, 'Take over the original room browser before returning user control.');
+          return;
+        }
+        const owner = roomBrowserOwner(taskId, turnId, question.stage, question.target);
+        if (hold && !matches || status?.owner && status.owner !== owner) throw new RoomError(409, 'The browser is already held by another original task or turn.');
+        if (!matches) await this.saveBrowserHold({ taskId, questionId, scope: { kind: 'room', turnId, stage: question.stage, conversationId: question.target } }, pin.session);
+        await computer.takeover();
+      });
+      if (action !== 'takeover') { await answer(); active.enabled = true; active.harness.resume(); }
+    });
+  }
   private async beforeAssistantBrowserInput(taskId: string, work: AssistantWork, question: AssistantWorkQuestion, input: AssistantWorkInput) {
     const active = this.active.get(taskId);
     if (!active) throw new AssistantPeerError(409, 'The original assistant browser host is unavailable.');
@@ -3197,12 +3283,17 @@ export class LocalRuntime {
   private async closeTask(id: string): Promise<void> {
     const active = this.active.get(id);
     if (!active) return;
+    active.retiring = true;
     this.computerFor(active.meta.browserProfile)?.release(id);
     active.enabled = false;
     try {
       if (active.meta.collaborators) {
         const state = await active.harness.snapshot(AssistantPeers, ctx);
         for (const work of Object.values(state?.work ?? {})) this.releaseAssistantBrowser(id, work);
+      }
+      if (active.meta.room) for (const computer of [this.options.computer, ...(this.options.browserProfiles?.values() ?? [])]) {
+        const owner = computer?.status?.().owner;
+        if (owner?.startsWith(id + ':room:')) computer!.release(owner);
       }
     } finally {
       try { await active.harness.close(ctx); } finally { this.active.delete(id); }

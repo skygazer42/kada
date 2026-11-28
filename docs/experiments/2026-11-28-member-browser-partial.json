@@ -1,6 +1,6 @@
 {
   "date": "2026-11-28",
-  "status": "partial implementation; group handoff and real-browser acceptance remain incomplete",
+  "status": "partial implementation; member and group synthetic paths verified, real-browser and whole-feature acceptance incomplete",
   "referenceCommit": "OpenMausBot 3aec210054cd",
   "baseline": "28c11699a314e98b64e1b5903f652a39535132a2",
   "foundationCommit": "edc9bfaaad1673ac8dafea0cdcf987174d80e856",
@@ -40,11 +40,32 @@
     "sourceReportsPerCase": 1,
     "originalAlphaBrowserKeptAfterFutureDefaultChangesToBeta": true
   },
+  "roomCases": [
+    "Owner speakers select their own profile and browser-authorized seats cannot be reused by paired replies",
+    "Private room browser questions preserve the original stage and queue through daemon restart",
+    "Actual CLI query/takeover/return and authenticated API operate the original turn/question",
+    "Paired HTTP routes cannot query or act on private browser requests; public history contains no private step or session details",
+    "An old daemon without room-browser capability receives no control request",
+    "Decline, duplicate/conflicting decisions, canceled or removed member, original deadline and original member usage budget are enforced",
+    "Replaced browser driver is refused until the original connection returns",
+    "Two sequential questions have separate receipts; replaying the first answer cannot return the second hold"
+  ],
+  "roomSigkillCases": ["question-saved", "hold-saved", "answer-saved", "answer-saved-offline"],
+  "roomSigkillAssertions": {
+    "sameRoomTurnTargetQuestionAndDeadline": true,
+    "nativeContinuationsPerCase": 1,
+    "firstProtectedProviderAdmissionsPerCase": 1,
+    "browserClickFileEffectsPerCase": 1,
+    "handoffsPerCase": 1,
+    "originalQueuedSiblingRunsAfterOriginalTurn": true,
+    "originalAlphaBrowserKeptAfterFutureDefaultChangesToBeta": true
+  },
   "verificationGroups": [
     { "description": "member/profile/lifecycle combination before owner integration", "tests": 43, "passed": 43, "failed": 0 },
     { "description": "original collaboration SIGKILL, computer and thinking regressions", "tests": 38, "passed": 38, "failed": 0 },
     { "description": "owner/member/entry/recovery/original sign-in integration", "tests": 59, "passed": 59, "failed": 0 },
-    { "description": "final expanded owner and SIGKILL suite including offline continuation", "tests": 11, "passed": 11, "failed": 0 }
+    { "description": "final expanded owner and SIGKILL suite including offline continuation", "tests": 11, "passed": 11, "failed": 0 },
+    { "description": "room native routing, private control, boundary/recovery, original room/shared/peer regressions", "tests": 44, "passed": 44, "failed": 0 }
   ],
   "verificationGroupsOverlap": true,
   "typecheck": "passed",
@@ -54,7 +75,7 @@
   "limitations": [
     "No real account or credential was used; browser login steps are synthetic.",
     "No real agent-browser or native-device acceptance for this new member feature yet.",
-    "Group turn/stage execution and protected handoff remain unimplemented.",
+    "Group turn/stage and protected handoff were exercised with the native runtime and synthetic MCP; real driver acceptance remains pending.",
     "No final full check or independent whole-feature review is claimed.",
     "The earlier 800-test full pass belongs to the preceding thinking feature and does not verify this feature.",
     "Real model quality, latency and cost have not been measured."

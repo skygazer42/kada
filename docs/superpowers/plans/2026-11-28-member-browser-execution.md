@@ -12,6 +12,8 @@
 
 当前进度：基础快照和 ComputerTaskBinding 已保存为本地 `edc9bfa`，成员原工作执行保存为 `90862e9`。owner 专用 API、终端和原控制权记录已接入，59 项相关组合通过，新增及扩展后的 11 项接管组合覆盖三个实际 SIGKILL 窗口、原输入保存后驱动断线、停止/暂停/预算及原驱动换回。完整能力仍为 proposed，群组、真实驱动及全量收尾未完成。下列复选框作为最终整项核对，逐步证据与规则记录保留于本机执行账本。
 
+群组也已接入原 Deliver/RoomState 的私有问题与 continuation，44 项相关组合通过，覆盖四个实际 SIGKILL 场景、原排队消息、成员与配对 seat 隔离、连续问题和 owner CLI/API。此阶段仍未进行真实 agent-browser 页面及冻结全量检查；下列复选框保留到整项收尾时逐项核对。
+
 ## Global Constraints
 
 - 普通配置默认关闭，实际浏览器验证仅操作合成本地网页，不安装驱动或请求系统权限。
@@ -83,6 +85,8 @@
 **Files:** assistant-rooms.ts、runtime.ts、server.ts、cli.ts；创建 assistant-room-browser.test.ts；扩展 assistant-room-recovery-worker.ts、assistant-rooms.test.ts、shared-assistant-rooms.test.ts。
 
 **Interfaces:** 增加 `LocalRuntime.roomBrowserSignIn(id, turnId, questionId, action)`，owner 路由为 `/v1/assistant-rooms/:id/turns/:turnId/questions/:questionId/browser-sign-in`。原 RoomState 私有 turn 保存待答及稳定后续输入；Deliver 增加等待分支，currentStage/settle 读取该阶段当前原输入。
+
+实际 owner 查询为 `/v1/assistant-rooms/:id/browser-requests` 和 `rooms browser-requests`。接管命令为 `rooms sign-in|signed-in|decline-sign-in 群组ID 回合ID 问题ID`，先检查 room-browser capability；共享群组路由不提供这些入口。恢复夹具复用原 computer-server 的可选浏览器效果文件，检查实际驱动调用一次，而非只检查模型文本。
 
 - [ ] 失败测试：owner 原 speaker 发起接管后 turn 保持 active、下一消息不提前运行、公开历史没有伪最终答复；回交沿同一 target/stage 完成后才交棒。
 - [ ] 失败测试：配对发言和其交棒链没有电脑工具；owner 的私有待答和工具原文不进入配对历史或附件接口。

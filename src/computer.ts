@@ -14,6 +14,7 @@ const browserAdapter = "kada-agent-browser-cli";
 
 export type BrowserPin = { profile?: string; session: string; driver: string };
 export const assistantBrowserOwner = (taskId: string, conversationId: number, workId: string) => `${taskId}:member:${conversationId}:${workId}`;
+export const roomBrowserOwner = (taskId: string, turnId: string, stage: number, target: number) => `${taskId}:room:${turnId}:${stage}:${target}`;
 type ComputerSignIn = { text: string; browserSignIn: 'login' | 'verification'; browserDriver: string };
 export type ComputerTaskBinding = {
   name: string;
