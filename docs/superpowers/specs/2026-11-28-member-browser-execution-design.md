@@ -1,0 +1,78 @@
+# 成员浏览器执行与受保护接管
+
+Status: proposed，设计评审待进行。基线为 cf5c478；当前仅为源码研究后的设计，尚未实现或验收。推理级别的全量检查仍在原工作区运行，实施前先完成它的收尾。
+
+## 用户目标
+
+用户为研究员、执行员等命名助手选好已有浏览器配置后，在已授权的协作任务中让成员各自完成浏览器工作，并能按原成员工作接管登录、回交和接收结果。群组的本机 owner 发言也需要沿当前成员和原回合完成同样流程。共享 profile 的相依操作必须独占，成员不能借用协调者的租约、改用另一浏览器或取得额外权限。
+
+沿用 TypeScript、Pi 1.4.0、现有 ComputerBridge 和已安装 agent-browser。普通配置仍默认关闭，实际验收只操作合成本地网页；不安装驱动，不操作真实账号，不引入执行内核、浏览器调度器、数据库或第二份控制权文件。跨主机电脑、云沙箱和组织设备政策仍是独立的完整对齐缺口。
+
+## 实际代码依据
+
+- [OpenMausBot host/browser.ts:364](https://github.com/milind-soni/OpenMausBot/blob/3aec210054cd/server/host/browser.ts#L364) 的 sessionFor 与 browserIntegration 沿实际 audience 选择执行会话；currentBrowserSession 供用户控制使用同一身份。
+- [OpenMausBot host/browser.test.ts:747](https://github.com/milind-soni/OpenMausBot/blob/3aec210054cd/server/host/browser.test.ts#L747) 验证成员、群组、团队以及共享/临时 profile 的分区。不能只提供选择字段或工具 schema。
+- [OpenMausBot bot-browser-profile.ts:24](https://github.com/milind-soni/OpenMausBot/blob/3aec210054cd/server/bot-browser-profile.ts#L24) 校验实际目录及活动控制权，不为未知名称创建浏览器。
+- Kada 的 src/computer.ts 的 forTask、agentCall、租约和 takeover/returnControl 已负责串行执行、驱动指纹、观察要求和不明确动作；本项保留这些执行保证。
+- src/assistant-peer-state.ts 的 claimAssistantWork 固定原角色、工作及 Pi 会话；src/assistant-peer-inputs.ts 的 sourceAssistantWork 和 assistantWorkAvailability 是当前工作的授权来源。src/assistant-rooms.ts 的 currentStage、Deliver 和原 speaker 是群组的对应边界。
+- 已安装 Pi 的 registry/configure 支持同名工具分属不同 extension，由会话选择实际执行器。本机原生证明 .harness/pi-browser-extension-routing.json 覆盖一个 registry 中 alpha/beta、root/owned child 和 SQLite 重开，两个执行器均只收到自己的调用。
+
+## 原配置、权限与实际执行
+
+1. 角色的 browserProfile 仍是未来默认，不单独授予工具权限。成员有效工具继续取原调用者上限、固定角色工具和该驱动实际工具的交集。没有明确浏览器工具的角色和没有电脑授权的来源，不得到电脑能力。
+2. 主任务、各成员会话使用 Pi 的不同 extension 身份选择执行器。所有电脑扩展变体均按来源权限过滤，不能仅排除字面 local_computer 后漏掉别名。普通 workers、准备/聊天阶段、配对来源以及不具权限的嵌套成员都要验证实际调用被拒绝。
+3. 原成员工作首次受理时固定实际 profile、session、driver key 及 target conversation。standing/new、返工和队列恢复沿原快照；角色或宿主目录修改不替换旧工作的浏览器。原请求重放先返回原回执，不重新解析当前默认。
+4. 租约 owner 由原宿主任务与实际 Pi target conversation 派生，不只使用助手 ID。不同 profile 可各自运行；同 profile 的成员和协调者必须互斥。每次重新取得租约或发生传输中断后先观察，再执行动作。
+5. 成员电脑派发边界复用当前 work/room stage 的检查，并在真正进入驱动前核对停止、预算、目标 epoch、会话、指纹和 abortSignal。入队前的一次判断不足以保证队列等待期间的取消。
+6. 原任务暂停、改目标、取消、预算到限、单项工作停止及成员返工，均释放对应原会话租约。不能释放另一成员的租约，也不能使队列中的旧动作在源工作结束后发生。效果不明的动作继续按已有策略要求重新观察，不自动重复。
+
+## 协作成员的受保护问题
+
+computer_request_sign_in 不能继续调用主任务的 saveQuestion。主任务 Questions 属于 root，原成员问题属于 AssistantPeers.work.questions；把成员请求写入 root 会改变 Goal 状态并触发成员退场，把请求留在子会话又会使 owner 入口读不到。
+
+在 ComputerBridge 的同一个原工具实现中提供问题保存的薄绑定：主任务保持旧行为，成员沿原 work/question/notice/input 链保存浏览器请求及指纹。原问题通知只携带说明和原标识，不携带密码、验证码、cookie 或驱动环境。它不把整个主任务切到 waiting_user，不中止仍有独立工作的其他成员。
+
+owner 用专门的 takeover/continue/decline 操作处理原 work/question。普通 assistant_answer、assistant_guide 和终端自由文本不能代答浏览器请求；专用答复仍使用原输入任务及稳定回执，不能新建替代工作。continue 要求该原问题已经取得用户控制、仍处于 user 模式且驱动指纹一致。重复操作只重放原结果；互相冲突或停止后的操作明确失败。
+
+BrowserHold 仍按 session 保存控制权，增加可选的工作/会话身份以区分原 root 和成员请求。旧 root 记录继续可读，不新增另一套 hold。重启按原问题及持有者恢复 user 模式；回交后释放原 hold，并要求成员取得新租约和重新观察。用户持有控制权期间，预算到限或源工作结束不得自动把浏览器交给 Agent。
+
+## 群组的完整路径
+
+群组需要沿 RoomState 的原 turn、stage 和 speaker 固定浏览器身份。只有本机 owner 授权的回合可以使用角色范围内的电脑工具；配对设备发言及其交棒链继续沿独立 seat，不因同一角色已有默认而借用本机 owner 的浏览器能力。
+
+受保护待答保存于原私有 turn，公开 RoomMessage 不保存原始电脑工具结果、登录问题详情或接管回执。owner 通过本机入口读取和处理原回合的问题；配对读取、群组公开历史、附件路由和可见角色目录必须明确测试这些字段不会泄露。
+
+Deliver 对等待浏览器的回合保持原阶段和排队身份，不能把工具终止当成公开最终答复或提前启动下一位成员。原答复后用同一成员会话继续；交棒只在当前回合按现有范围完成后推进。成员移除、目录编辑、队列取消、预算到限和原回合结束均使旧待答失效，同时保留已有用户接管的安全状态及可手动回交入口。
+
+## 用户入口与改动范围
+
+复用现有 owner API 的 assistant-work 和 assistant-rooms 命名空间、原终端查看/控制命令以及任务视图增加受保护问题操作。需要 capability 时先检查新后台能力，不能让旧服务静默忽略参数。配对 API 不提供这些本机操作。
+
+预计落点：src/computer.ts、assistant-peers.ts、assistant-peer-state.ts、assistant-peer-inputs.ts、assistant-rooms.ts、runtime.ts、server.ts、cli.ts、task-view.ts，及相关使用文档、能力矩阵、既有决策说明和测试夹具。优先在原模块补必要业务数据及绑定；不按每种入口建立新的执行服务。
+
+## 验收
+
+| 场景 | 必须观察到的结果 |
+| --- | --- |
+| 两名成员选择不同 profile | 实际原生 Pi 工具调用只进入各自驱动；结果和任务文件归原工作 |
+| 同 profile、多会话及 root 竞争 | 一个相依流程独占；其他成员不能使用它的 lease，释放后重新观察 |
+| standing/new、返工和角色编辑 | 新会话各有归属；旧工作重开/返工保持原选择和原回执 |
+| 未授权及扩展别名 | 普通 workers、准备、聊天、配对和越界成员实际不能派发驱动 |
+| 原成员请求登录 | owner 从正常终端/API 取得原问题；普通回答及指导拒绝，另一成员可继续独立工作 |
+| takeover/continue/decline | 仅处理原问题；密码不进入模型或普通消息；回交后重新观察；冲突与重复请求有明确回执 |
+| 强杀窗口 | 问题保存、hold 保存、答复已保存但未交付等窗口重启后接回原工作，无重复动作或错投 |
+| 暂停、改目标、停止与预算 | 队列里旧动作不发生；原租约释放；用户持有控制权不自动回交 |
+| 群组本机 owner 回合 | 原 speaker/turn/stage 完成接管与回交后才交棒，等待时不公开伪最终答复 |
+| 配对群组 | 发言及交棒不能取得本机浏览器；公开历史和附件读取不泄露受保护信息 |
+| 旧数据与指纹变更 | 旧 root hold 可恢复；旧成员工作不因新默认获得电脑能力；更换驱动必须恢复原连接或明确失败 |
+| 真实驱动 | 已安装 agent-browser 操作两个合成本地页面，验证不同成员、同 profile 互斥、重启接管及停止后无额外页面效果 |
+
+先写可复现的失败测试，再沿原生 Pi 和现有 MCP 夹具验证；真实 Chromium 验收与脚本化模型结果分别记录。完整 check 和源审查通过后才把本项改为 implemented，继续保留实体设备、真实账号、跨主机和组织权限等完整对齐缺口。
+
+## 真实取舍
+
+直接移除 privateExtensions 中的 local_computer 改动最少，但会沿用错误租约及主任务问题归属，也不能处理群组等待，因此不采用。为每个成员重新建立一套模型工具路由能独立选择执行器，但 Pi 已支持会话选择 extension，因此只增加必要的固定业务身份和原问题绑定。
+
+## 待实现前核对
+
+原群组没有受保护问答链，必须证明 Deliver 能保留原 generation/队列及预算，不能只给工具名。电脑扩展注册要覆盖恢复时的原指纹，且不把 driver 环境和凭据送入模型目录。设计评审和实现计划仍待完成，此草案不能作为功能完成证据。
