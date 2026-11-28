@@ -1983,9 +1983,9 @@ export class LocalRuntime {
     await settleAssistantStops(active.harness, works, ctx);
     for (const work of works) this.releaseAssistantBrowser(active.meta.id, work);
   }
-  private async dispatchOutbox(active: Active): Promise<void> {
+  private async dispatchOutbox(active: Active): Promise<boolean> {
     const outbox = (await readGoal(active.harness)).outbox;
-    if (!outbox) return;
+    if (!outbox) return true;
     const signInId = /^user:browser-sign-in-(\d{1,20})$/.exec(outbox.requestId)?.[1];
     if (signInId) {
       const question = (await active.harness.snapshot(Questions, active.root.id, ctx))?.questions[signInId];
@@ -2003,13 +2003,14 @@ export class LocalRuntime {
           }
           return true;
         });
-        if (!ready) return;
+        if (!ready) return false;
       }
     }
     const admitted = await active.harness.commit(tx => tx.submissionByRequest(active.root.id, outbox.requestId), ctx);
     if (!admitted) await active.root.submit({ type: "input", content: await imageInput(outbox.content, outbox.images,
       this.options.models.getModel(active.meta.model.provider, active.meta.model.modelId)!), requestId: outbox.requestId, whenBusy: "steer" }, ctx);
     await this.updateGoal(active, goal => { if (goal.outbox?.requestId === outbox.requestId) goal.outbox = null; });
+    return true;
   }
   private async dispatchQuestionOutbox(active: Active): Promise<void> {
     const outbox = (await active.harness.snapshot(Questions, active.root.id, ctx))?.outbox;
@@ -3080,7 +3081,7 @@ export class LocalRuntime {
         throw new Error("Task time budget has expired; resume with a fresh budget first");
       }
       if (before.outbox?.requestId === key) { await this.dispatchOutbox(active); active.enabled = true; return; }
-      if (before.outbox) await this.dispatchOutbox(active);
+      if (before.outbox && !await this.dispatchOutbox(active)) throw new TaskConflictError('The previous original input is still pending browser control. Return that browser control before sending another message.');
       if (await this.threadPostInProgress(active)) await active.root.abort(ctx, { background: false });
       if (preparing) {
         // User waiting time is not execution time; a reply starts another bounded preparation run.

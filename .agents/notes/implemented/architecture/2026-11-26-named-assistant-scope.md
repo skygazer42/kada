@@ -32,6 +32,8 @@ owner 的成员接管绑定原 task/work/question/target 和现有按 session �
 
 已经保存的 continue/decline 属于原投递事实，历史 hold 冲突不能把其原 Pi 投递任务永久置为 faulted。交互控制继续返回明确 409；root outbox 及成员/群组后台投递在同一冲突事实下保留原请求并等待，owner 显式 return 清理后接回一次。两种策略在原 hold 读取边界明确选择，不吞掉未知异常，不生成假成功回执。
 
+root dispatchOutbox 明确返回原输入是否已排空。后续普通消息先尝试派发前一输入，仍等待控制权时明确拒绝新消息且保留原 outbox，不能用新 user 输入覆盖已经保存的浏览器答复；同一原答复重试仍只重放原回执。
+
 交接驱动可能等待队列中需要 childAdmission 的调用，因此问题准备与实际接管 I/O 不持有同一锁；回交按 computerCommands 再 childAdmission 的顺序核对原工作、预算和控制权，随后在原输入派发前重新核对原工作。暂停、停止和预算到限保留用户控制；owner 的显式手动 return 仍可归还原浏览器。终端使用新 capability 检查和专用 slash 命令，普通用户消息和其他问题答复不能充当回交。
 
 群组的可选浏览器适配复用原 assistantRooms 扩展和同一个 Deliver 算法，在既有 registry 中安装按 profile 分区的 ComputerTaskBinding。owner 的 Speaker 固定浏览器及工具，浏览器角色也与配对回复分开 seat；配对消息和交棒链不选择本机电脑扩展。原 RoomState.turn 保存私有问题、原阶段和稳定 continuation，等待时保持原排队身份。currentStage 和最终答复读取实际原 continuation，而不是已结束的最初提问输入。旧问题的重放不能覆盖新问题或回交另一份 hold，owner 原问题 API 不向共享群组路由开放。

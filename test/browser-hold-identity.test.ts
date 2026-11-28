@@ -178,6 +178,13 @@ for (const target of ['root', 'member', 'room'] as const) test(`a saved ${target
   assert.equal(errors.length, 0, 'A historical hold conflict must not permanently fault its saved native delivery.');
   assert.equal(completedInputs, 0);
   assert.equal(browser.status().mode, 'user');
+  if (target === 'root') {
+    const saved = (await runtime.status(taskId)).goal!.outbox;
+    assert(saved);
+    await assert.rejects(runtime.followUp(taskId, 'An ordinary follow-up must not replace the pending browser input.', 'later-root-message'), /pending|previous.*input|original.*input/i);
+    assert.deepEqual((await runtime.status(taskId)).goal?.outbox, saved);
+    assert.equal(completedInputs, 0);
+  }
   await runtime.computerControl('return');
   await decline();
   if (target === 'room') await until(() => runtime.roomDetails(taskId), view => view.active === null);
