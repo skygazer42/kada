@@ -90,7 +90,7 @@ test('ordinary chat creates a named team, produces a real project file and recei
   assert.equal((await runtime.status(chat.id)).threadReports.length, 2); assert.equal(reports, 2);
 });
 
-test('chat team configuration starts no work and foreign project members or rooms cannot be used', async t => {
+test('chat team configuration starts no work and foreign members or mixed-scope rooms cannot execute without explicit selection', async t => {
   let members: { id: string; revision: number }[] = [], mode = 'create', foreignRoom = '', calls = 0;
   const f = await scriptedFixture(context => {
     if (String(context.messages.findLast(message => message.role === 'user')?.content).startsWith('{')) {
@@ -120,7 +120,7 @@ test('chat team configuration starts no work and foreign project members or room
   const directory = await f.runtime.create('List my current project teams.', f.workspace, [], { chat: true });
   const listed = await until(() => f.runtime.status(directory.id), row => row.status === 'answered');
   const listing = listed.messages.find((message): message is ToolResultMessage => message.role === 'toolResult' && message.toolName === 'teams_list')!;
-  assert(!value(listing).teams.some((team: { id: string }) => team.id === room.id));
+  assert(value(listing).teams.find((team: { id: string }) => team.id === room.id).requiresScope);
   foreignRoom = room.id; mode = 'send';
   const outsider = await f.runtime.create('Send the requested work.', f.workspace, [], { chat: true });
   const refused = await until(() => f.runtime.status(outsider.id), row => row.status === 'answered');

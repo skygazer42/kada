@@ -195,6 +195,10 @@ export class Assistants {
     return (await this.load()).filter(item => item.project === project).map(item => { const { instructions: _instructions, ...summary } = publicAssistant(item); return summary; });
   }
   async get(id: string): Promise<Assistant> { return publicAssistant(this.find(await this.load(), id)); }
+  async directory() {
+    return (await this.load()).filter(item=>!item.archived).map(({id,revision,project,name,description,tools})=>
+      ({id,revision,workspace:project,name,description:description.slice(0,300),toolCount:tools.length}));
+  }
   async create(input: unknown, request?: AssistantMutation): Promise<Assistant> {
     mutationRequest(request);
     const value = fields(input, ['workspace', ...definitionKeys]), settings = definition(value);

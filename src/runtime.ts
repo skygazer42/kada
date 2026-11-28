@@ -112,7 +112,7 @@ export interface TaskMeta {
   entrypoint?: "chat";
   chatReminders?: true | 'managed';
   chatRoutines?: true;
-  chatTeams?: true;
+  chatTeams?: true|'projects';
   chatWorkItems?: { project: string };
   chatAssistants?: { project: string };
   chatSkills?: { project: string };
@@ -707,13 +707,14 @@ export class LocalRuntime {
     prepare?: boolean; chat?: boolean; id?: string; budget?: TaskBudget; skills?: SkillSelection[]; thinkingLevel?: ModelThinkingLevel;
     assistant?: AssistantRef; collaborators?: AssistantCollaboratorRef[]; room?: AssistantCollaboratorRef[];
     routineOccurrenceId?: string; routineIssue?: GithubIssue; routinePullRequest?: GithubPullRequest; routineGmail?: RoutineGmailMatch;
-    notifyOnChange?: boolean; remote?: boolean; signal?: AbortSignal; requireRoutineAdmission?: () => Promise<void>;
+    notifyOnChange?: boolean; remote?: boolean; signal?: AbortSignal; requireRoutineAdmission?: () => Promise<void>; requireAdmission?:()=>Promise<void>;
     images?: InputImage[]; workItem?: WorkItemLink; openedThread?: ThreadOrigin; sourceInput?: SubmissionId; browserProfile?: string;
   } = {}): Promise<TaskMeta> {
     return this.changes.run(async () => {
       options.signal?.throwIfAborted();
       if (this.closing) throw new Error("Runtime is shutting down");
-      if (options.requireRoutineAdmission) await options.requireRoutineAdmission();
+      const requireAdmission=options.requireAdmission??options.requireRoutineAdmission;
+      if (requireAdmission) await requireAdmission();
       const thread = options.openedThread;
       const source = thread ? await this.metadata(thread.sourceTaskId) : undefined;
       if (source?.remotePolicy) throw new TaskConflictError('A remote task cannot open a local thread.');
@@ -868,7 +869,7 @@ export class LocalRuntime {
         ...(this.config.discovery === true && !this.options.legacyResources && localChat ? { discovery: true, userMemory: true as const, memoryTracking: true as const } : {}),
         ...(!room && (options.prepare || options.chat) ? { preparation: true } : {}),
         ...(options.chat ? { entrypoint: "chat" as const } : {}),
-        ...(options.chat && localChat ? { chatReminders: 'managed' as const, chatRoutines: true as const, chatTeams: true as const } : {}),
+        ...(options.chat && localChat ? { chatReminders: 'managed' as const, chatRoutines: true as const, chatTeams: 'projects' as const } : {}),
         ...(workItemProject ? { chatWorkItems: { project: workItemProject } } : {}),
         ...(options.chat && gmail ? { chatGmail:gmail.fingerprint } : {}),
         ...(gmail && gmailTools.length ? { gmailWrite:{fingerprint:gmail.fingerprint,tools:gmailTools} } : {}),
@@ -887,12 +888,12 @@ export class LocalRuntime {
         ...((budget?.maxTotalTokens ?? this.config.maxTotalTokens) === undefined ? {} : { maxTotalTokens: budget?.maxTotalTokens ?? this.config.maxTotalTokens }),
         maxEstimatedCostUsd: budget?.maxEstimatedCostUsd ?? this.config.maxEstimatedCostUsd ?? 1, review: this.config.review ?? false,
         maxReworks: this.config.maxReworks ?? 3, maxStalls: this.config.maxStalls ?? 2 };
-      if (options.requireRoutineAdmission) await options.requireRoutineAdmission();
+      if (requireAdmission) await requireAdmission();
       if (options.routineOccurrenceId && assistant) await this.assistants.select(meta.workspace, assistant);
       options.signal?.throwIfAborted();
       await atomicJson(this.metaFile(id), meta);
       try {
-        if (options.requireRoutineAdmission) await options.requireRoutineAdmission();
+        if (requireAdmission) await requireAdmission();
         options.signal?.throwIfAborted();
       } catch (error) {
         meta.control = 'cancelled';
@@ -904,12 +905,12 @@ export class LocalRuntime {
     });
   }
 
-  async createRoom(input: Record<string, unknown>) {
+  async createRoom(input: Record<string, unknown>,requireAdmission?:()=>Promise<void>) {
     const { workspace, members, id } = input;
     if (typeof workspace !== 'string' || !workspace.trim() || (id !== undefined && typeof id !== 'string')) {
       throw new RoomError(400, 'Choose an existing project workspace for the room.');
     }
-    const meta = await this.create(threadTitle(input.title), workspace, [], { chat: true, room: roomMemberRefs(members), id });
+    const meta = await this.create(threadTitle(input.title), workspace, [], { chat: true, room: roomMemberRefs(members), id,requireAdmission });
     return roomSummary({ ...meta, room: meta.room! });
   }
 
@@ -1120,18 +1121,25 @@ export class LocalRuntime {
 
   private async chatTeamTarget(sourceId: string, teamId: string, caller: TeamInvocation) {
     const source = await this.chatTeamSource(sourceId, caller), target = await this.metadata(teamId);
-    if (!isRoom(target) || target.remotePolicy || !sameTeamWorkspace(roomSummary(target), source.workspace)) throw new RoomError(404, 'Team not found in this original project workspace.');
+    if (!isRoom(target) || target.remotePolicy || target.workspace!==source.workspace || source.chatTeams!=='projects'&&!sameTeamWorkspace(roomSummary(target),source.workspace)) throw new RoomError(404, 'Team not found in this original project workspace.');
     return { source, target };
   }
 
-  private async createChatTeam(sourceId: string, input: { title: string; members: AssistantRef[] }, caller: TeamInvocation) {
+  private async createChatTeam(sourceId: string, input: { title: string; members: AssistantCollaboratorRef[] }, caller: TeamInvocation) {
     const source = await this.chatTeamSource(sourceId, caller);
+    const members=input.members.map(member=>assistantCollaboratorRef({...member,workspace:member.workspace??source.workspace}));
+    if(source.chatTeams!=='projects'&&members.some(member=>member.workspace!==source.workspace))throw new RoomError(409,'This original chat is limited to its own workspace.');
+    const id=threadTaskId(sourceId,'assistant','team-create-'+caller.taskId);
+    const saved=await this.metadata(id).catch(error=>{if((error as NodeJS.ErrnoException).code==='ENOENT')return undefined;throw error;});
+    if(!saved)for(const member of members)if(member.workspace!==source.workspace) {
+      const role=await this.assistants.get(member.id);
+      if(member.workspace!==role.project)throw new RoomError(409,'Choose the exact registered project workspace from team_directory.');
+    }
     return this.createRoom({ title: input.title, workspace: source.workspace,
-      members: input.members.map(member => ({ ...member, workspace: source.workspace })),
-      id: threadTaskId(sourceId, 'assistant', 'team-create-' + caller.taskId) });
+      members,id },async()=>{await this.chatTeamSource(sourceId,caller);});
   }
 
-  private async sendChatTeam(sourceId: string, input: { team_id: string; revision: number; member_id: string; message: string; budget: TaskBudget; files?: string[] }, caller: TeamInvocation) {
+  private async sendChatTeam(sourceId: string, input: { team_id: string; revision: number; member_id: string; message: string; budget: TaskBudget; files?: string[];scope?:AssistantCollaboratorRef[] }, caller: TeamInvocation) {
     return this.changes.run(async () => {
       const { source, target } = await this.chatTeamTarget(sourceId, input.team_id, caller);
       const active = await this.open(target, false), budget = budgetValues(input.budget);
@@ -1141,7 +1149,16 @@ export class LocalRuntime {
       const turn = await sendRoomMessage(active.root, { id: target.id, workspace: active.workspace, ...this.roomExecution(target) },
         roomMessageInput({ memberId: input.member_id, message: input.message, requestId, roomRevision: input.revision, files: input.files }), blocked, ctx, true,
         { budget, reportTo: { sourceTaskId: source.id, revision: input.revision },
-          requireAdmission: async () => { await this.chatTeamSource(sourceId, caller); } });
+          requireAdmission: async () => {
+            await this.chatTeamSource(sourceId, caller);
+            if(input.scope!==undefined||!sameTeamWorkspace(roomSummary(target),source.workspace)) {
+              const scope=input.scope?.map(assistantCollaboratorRef);
+              if(source.chatTeams!=='projects'||!scope||scope.length!==target.room.length||new Set(scope.map(member=>member.id)).size!==scope.length||
+                target.room.some(member=>!scope.some(ref=>ref.id===member.id&&ref.revision===member.revision&&ref.workspace===(member.workspace??target.workspace)))) {
+                throw new RoomError(409,'Declare every original team member, revision and workspace in scope before starting cross-project work.');
+              }
+            }
+          } });
       if (target.control === 'active' && (turn.status === 'running' || turn.status === 'queued')) { active.enabled = true; active.harness.resume(); }
       await this.queueRoomReports(active);
       return { teamId: target.id, title: target.objective, ...turn };
@@ -1654,13 +1671,20 @@ export class LocalRuntime {
           async () => (await this.listRooms()).filter(room => room.workspace === meta.workspace))] : []),
         ...(!remote && meta.chatTeams ? [chatTeamsExtension({
           list: async (offset, caller) => {
-            const source = await this.chatTeamSource(meta.id, caller), items = (await this.listRooms()).filter(room => sameTeamWorkspace(room, source.workspace));
+            const source = await this.chatTeamSource(meta.id, caller), items = (await this.listRooms()).filter(room => room.workspace===source.workspace&&(source.chatTeams==='projects'||sameTeamWorkspace(room,source.workspace)))
+              .map(room=>source.chatTeams==='projects'?{...room,members:room.members.map(member=>({...member,workspace:member.workspace??room.workspace})),requiresScope:!sameTeamWorkspace(room,source.workspace)}:room);
             return { teams: items.slice(offset, offset + 20), nextOffset: offset + 20 < items.length ? offset + 20 : null };
+          },
+          directory:async(offset,caller)=>{
+            const source=await this.chatTeamSource(meta.id,caller);
+            if(source.chatTeams!=='projects')throw new RoomError(409,'The registered project team directory is unavailable for this original chat.');
+            const assistants=(await this.assistants.directory()).sort((a,b)=>a.workspace.localeCompare(b.workspace)||a.name.localeCompare(b.name)||a.id.localeCompare(b.id)),page=assistants.slice(offset,offset+50);
+            return {projects:[...new Set(page.map(role=>role.workspace))].map(workspace=>({workspace,assistants:page.filter(role=>role.workspace===workspace)})),nextOffset:offset+50<assistants.length?offset+50:null};
           },
           create: (input, caller) => this.createChatTeam(meta.id, input, caller),
           send: (input, caller) => this.sendChatTeam(meta.id, input, caller),
           result: (id, requestId, caller) => this.chatTeamResult(meta.id, id, requestId, caller),
-        })] : []),
+        },meta.chatTeams==='projects')] : []),
         ...(credentialManagement ? [credentialManagement] : []),
         ...(questions ? [questions] : []),
         ...(!remote && meta.chatWorkItems ? [chatWorkItemsExtension(this.workItems, meta.workspace, meta.chatWorkItems.project, meta.id)] : []),
