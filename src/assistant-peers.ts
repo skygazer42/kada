@@ -364,6 +364,7 @@ export function assistantPeersExtension(options: Options): Extension {
         const appTools = new Set(apps?.tools?.map(tool => tool.name) ?? []);
         const eligible = new Set([...offered, ...(browser?.tools ?? []), ...(apps?.tools ?? [])].map(tool => tool.name));
         const effective = pin.tools.filter(name => eligible.has(name) && (tools.some(tool => tool.name === name) || appTools.has(name)) && (!sourcePin || sourcePin.tools.includes(name)));
+        if(pin.apps?.discovery==='deferred'&&appTools.has('tool_search')&&!effective.includes('tool_search'))effective.push('tool_search');
         if (originalTools?.some(name => !effective.includes(name))) throw new AssistantPeerError(409, 'The original rework tool scope is no longer available from its source.');
         return { pin, mode, reworkOf: args.reworkOf ?? null, origin: { revision: goal.revision, epoch: goal.epoch }, parentId: parent?.id ?? null,
           sourceRole: sourcePin ? { id: sourcePin.id, revision: sourcePin.revision } : null, tools: originalTools ?? effective };

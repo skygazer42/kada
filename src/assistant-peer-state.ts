@@ -53,7 +53,8 @@ function validate(intent: AssistantWorkIntent) {
   if (typeof intent.requestId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9:_-]{0,119}$/.test(intent.requestId) ||
     typeof intent.instructions !== 'string' || !intent.instructions.trim() || intent.instructions.length > 32_000 || intent.instructions.includes('\0') ||
     !modeValid || intent.reworkOf !== undefined && (typeof intent.reworkOf !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9:_-]{0,119}$/.test(intent.reworkOf)) ||
-    !Array.isArray(intent.tools) || new Set(intent.tools).size !== intent.tools.length || intent.tools.some(tool => typeof tool !== 'string' || !intent.assistant.tools.includes(tool)) ||
+    !Array.isArray(intent.tools) || new Set(intent.tools).size !== intent.tools.length || intent.tools.some(tool => typeof tool !== 'string' ||
+      !intent.assistant.tools.includes(tool)&&!(tool==='tool_search'&&intent.assistant.apps?.discovery==='deferred')) ||
     !Array.isArray(intent.files) || intent.files.length > 5 || intent.files.some(file => !isAbsolute(file.path) || file.sourcePath !== undefined && !isAbsolute(file.sourcePath) ||
       !Number.isSafeInteger(file.bytes) || file.bytes < 0 || file.bytes > 5 * 1024 * 1024 || !/^[a-f0-9]{64}$/.test(file.sha256))) {
     throw new AssistantPeerError(400, 'Provide an original assistant request, explicit tool intersection and up to five bounded file snapshots.');
@@ -98,7 +99,7 @@ export async function claimAssistantWork(tx: Tx, authority: AssistantAdmission, 
   if (authority.source !== authority.root) {
     const sourceSeat = state.seats[String(authority.source)];
     if (!sourceSeat || sourceSeat.root !== authority.root) throw new AssistantPeerError(409, 'The original source assistant conversation is missing.');
-    if (tools.some(tool => !sourceSeat.tools.includes(tool))) throw new AssistantPeerError(400, 'The target exceeds its fixed source assistant scope.');
+    if (tools.some(tool => !sourceSeat.tools.includes(tool)&&!(tool==='tool_search'&&intent.assistant.apps?.discovery==='deferred'))) throw new AssistantPeerError(400, 'The target exceeds its fixed source assistant scope.');
   }
   if (authority.source === authority.root && authority.parentId) throw new AssistantPeerError(409, 'The root conversation cannot claim another assistant’s source work.');
   const ancestors = parent?.lineage ?? (authority.sourceRole ? [authority.sourceRole.id] : []);

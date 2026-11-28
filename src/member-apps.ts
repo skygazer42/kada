@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Context } from '@earendil-works/chord';
 import { defineExtension, type Extension, type JsonObject, type ToolExecutionApi, type ToolRegistration } from '@earendil-works/pi-durable';
+import { createToolSearchTool } from '@earendil-works/pi-durable/tool-search';
 import { projectRoot, type McpPin, type McpTools } from './mcp-tools.js';
 import { gmailMutations, projectGmailExtension, projectGmailWrites, type GmailMutation, type ProjectGmail } from './project-gmail.js';
 import { calendarFreeBusyTool, calendarMutations, projectCalendarExtension, projectCalendarWrites, type CalendarMutation, type ProjectCalendars } from './project-calendars.js';
@@ -8,6 +9,7 @@ import { Workspace } from './workspace.js';
 import type { Approval, requestApproval } from './approvals.js';
 
 export type MemberAppPin = { workspace: string; project: string; mcp: Pick<McpPin, 'id' | 'revision' | 'tools'>[];
+  discovery?: 'deferred';
   approvalMcp?: Pick<McpPin,'id'|'revision'|'tools'>[]; gmail?: string; gmailWrites?: GmailMutation[];
   calendar?: { fingerprint: string; available: boolean }; calendarWrites?: CalendarMutation[] };
 export function memberAppKey(pin: MemberAppPin, scope: readonly string[]) { return 'local_member_apps_' + createHash('sha256').update(JSON.stringify([pin, scope])).digest('hex'); }
@@ -40,6 +42,7 @@ export class MemberApplications {
     const calendarWrites=calendarMutations.filter(tool=>calendarPin?.tools.includes(tool)&&calendarPin.approvalTools?.includes(tool));
     if (!selected.length && !approved.length && !mailbox && !calendar) return;
     return { workspace, project, mcp: selected, ...(mailbox ? { gmail: mailbox.fingerprint } : {}),
+      ...(selected.concat(approved).reduce((count,pin)=>count+pin.tools.length,0)>20?{discovery:'deferred' as const}:{}),
       ...(approved.length?{approvalMcp:approved}:{}),...(gmailWrites.length?{gmailWrites}:{}),...(calendarWrites.length?{calendarWrites}:{}),
       ...(calendar ? { calendar: { fingerprint: calendar.fingerprint, available } } : {}) };
   }
@@ -103,6 +106,14 @@ export class MemberApplications {
         return tool.execute(args, api, context);
       } });
     }
-    return defineExtension({ name: memberAppKey(pin, scope), tools: tools.filter(tool => scope.includes(tool.name)) });
+    const selected:ToolRegistration[]=tools.filter(tool=>scope.includes(tool.name)).map(tool=>pin.discovery==='deferred'&&tool.name.startsWith('mcp_')?{...tool,deferred:true as const}:tool);
+    if(pin.discovery==='deferred') {
+      const search:ToolRegistration=createToolSearchTool();
+      selected.push({...search,execute:async(args,api,context)=>{
+        await permit(api,context,search.name);
+        return search.execute(args,api,context);
+      }});
+    }
+    return defineExtension({ name: memberAppKey(pin, scope), tools: selected });
   }
 }
