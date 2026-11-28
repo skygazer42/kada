@@ -17,8 +17,12 @@ const provider = fauxProvider({ provider: model.provider, models: [{ id: model.m
 provider.setResponses(Array.from({ length: 16 }, () => async context => {
   const input = JSON.parse(String(context.messages.findLast(message => message.role === 'user')?.content));
   if (flavor?.startsWith('workflow')) assert.equal(input.workflow.revision, 1);
+  if(flavor==='workflow-context') {
+    assert.deepEqual(input.workflow.input,{record:'record 42'});assert(input.message.includes('"record 42"'));
+    if(input.workflow.step===1)assert(input.message.includes('42'));
+  }
   await appendFile(join(dataDir!, 'effects.log'), input.workflow?.step > 0 ? 'original-workflow-effect\n' : 'original-room-effect\n');
-  return fauxAssistantMessage('Original group result 42.');
+  return fauxAssistantMessage(flavor==='workflow-context'&&input.workflow.step===0?'{"total":42}':'Original group result 42.');
 }));
 models.setProvider(provider.provider);
 const runtime = new LocalRuntime({ dataDir: dataDir!, port: 4317, model, maxSubagents: 1, maxDurationMs: 60_000,
@@ -31,11 +35,12 @@ try {
     const room = await runtime.createRoom({ workspace, title: 'Recovery group', members: [{ id: lead.id, revision: 1 }, { id: next.id, revision: 1 }] });
     const save = (revision: number) => saveTeamWorkflow(runtime['active'].get(room.id)!.harness, {
       team_id: room.id, room_revision: 1, id: 'recovery', revision: revision - 1, title: 'Recovery workflow', steps: [
-        { memberId: lead.id, title: 'First', instructions: 'Original first step.' },
+        { memberId: lead.id, title: 'First', instructions: flavor==='workflow-context'?'Extract {{input.record}}.':'Original first step.' },
         ...(flavor==='workflow-approval'?[{type:'approval' as const,title:'Owner review',prompt:'Continue the original result?',timeoutMinutes:10,onApprove:2,onReject:null}]:[]),
-        { memberId: next.id, title: 'Next', instructions: 'Original next step.' },
+        { memberId: next.id, title: 'Next', instructions: flavor==='workflow-context'?'Publish {{steps.0.json.total}} for {{input.record}}.':'Original next step.' },
       ],
       ...(flavor==='workflow-approval'?{maxVisits:3}:{}),
+      ...(flavor==='workflow-context'?{context:true as const}:{}),
     }, 1, [{ id: lead.id }, { id: next.id }], 'save-' + revision, ctx);
     if (flavor?.startsWith('workflow')) await save(1);
     await writeFile(join(dataDir!, 'room.json'), JSON.stringify({ id: room.id }));
@@ -44,8 +49,8 @@ try {
     target.executeRoomRoutine = async (...args) => {
       const result = await execute(...args);
       if(flavor==='workflow-approval')return result;
-      await until(() => runtime.roomDetails(room.id), row => row.messages.filter(message => message.role === 'assistant').length === (flavor === 'workflow' ? 2 : 1));
-      if (flavor === 'workflow') await save(2);
+      await until(() => runtime.roomDetails(room.id), row => row.messages.filter(message => message.role === 'assistant').length === (flavor?.startsWith('workflow') ? 2 : 1));
+      if (flavor?.startsWith('workflow')) await save(2);
       await runtime.updateRoom(room.id, { revision: 1, title: 'Renamed after original admission' });
       console.log(JSON.stringify({ type: 'ready', room: room.id, turn: args[0].room!.turnId }));
       await setTimeout(60_000);
@@ -53,7 +58,7 @@ try {
     };
     await runtime.routines.create({ id: 'room-recovery', action: 'room', objective: 'Return the original group result.', workspace,
       room: { id: room.id, revision: 1, memberId: lead.id }, schedule: { kind: 'once', at: new Date(due).toISOString() },
-      ...(flavor?.startsWith('workflow') ? { workflow: { id: 'recovery', revision: 1 } } : {}),
+      ...(flavor?.startsWith('workflow') ? { workflow: { id: 'recovery', revision: 1,...(flavor==='workflow-context'?{input:{record:'record 42'}}:{}) } } : {}),
       budget: { maxEstimatedCostUsd: 1, maxDurationMs: 60_000, maxTotalTokens: 5000 } });
     await until(async () => clock.waitingAt(due), Boolean); clock.advanceTo(due);
     if(flavor==='workflow-approval') {
@@ -83,6 +88,7 @@ try {
       replies: transcript.messages.filter(message => message.role === 'assistant').length,
       ...(turn?.workflow ? { workflowRevision: turn.workflow.revision } : {}),
       ...(recoveredDigest?{digest:recoveredDigest}:{}),
+      ...(admitted.workflow?.input?{input:admitted.workflow.input}:{}),
       effects: await readFile(join(dataDir!, 'effects.log'), 'utf8'), revision: transcript.revision }));
   }
 } finally { await runtime.close(); }

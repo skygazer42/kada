@@ -3,7 +3,7 @@ import { mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { awaitWithContext, BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai";
-import { createRegistry, defineDoc, defineDocFamily, defineExtension, defineTask, Harness, type ConversationId, type Cursor, type Tx } from "@earendil-works/pi-durable";
+import { createRegistry, defineDoc, defineDocFamily, defineExtension, defineTask, Harness, type ConversationId, type Cursor, type JsonObject, type Tx } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { acceptanceChecks, type AcceptanceCheck } from "./checks.js";
 import { localEnvironment, shellEnvironment } from "./execution.js";
@@ -16,6 +16,7 @@ import { gmailSearchQuery, type ProjectGmail, type RoutineGmailBinding, type Rou
 import type { CalendarReminder, ProjectCalendars } from './project-calendars.js';
 import { assistantCollaboratorRef, assistantRef, type AssistantCollaboratorRef, type AssistantRef, type Assistants } from './assistants.js';
 import { normalizeRoutineHttp, sampleRoutineHttp, type RoutineHttpCheck, type RoutineHttpNetwork } from './routine-http.js';
+import { workflowObjectInput } from './workflow-context.js';
 
 export { nextRoutineTime, type RoutineSchedule } from "./routine-schedule.js";
 
@@ -26,7 +27,7 @@ export type RoutineBudget = {
 };
 export type RoutineRoomTarget = { id: string; revision: number; memberId: string };
 export type RoutineRoomRun = RoutineRoomTarget & { turnId: string };
-export type RoutineWorkflowTarget = { id: string; revision: number; scope?: AssistantCollaboratorRef[] };
+export type RoutineWorkflowTarget = { id: string; revision: number; scope?: AssistantCollaboratorRef[];input?:JsonObject };
 type EventIdentity = { source: string; type: string; eventId: string; issue?: GithubIssue; pullRequest?: GithubPullRequest };
 type EventData = Record<string, string | number | boolean | null>;
 type RoutineEvent = { source: string; type: string; equals: EventData };
@@ -389,7 +390,7 @@ function definition(input: RoutineInput): RoutineDefinition {
   let workflow: RoutineWorkflowTarget | undefined;
   if (selectedWorkflow !== undefined) {
     if (input.action !== 'room' || !room || !selectedWorkflow || typeof selectedWorkflow !== 'object' || Array.isArray(selectedWorkflow) ||
-      Object.keys(selectedWorkflow).some(key => !['id', 'revision', 'scope'].includes(key)) || typeof selectedWorkflow.id !== 'string' ||
+      Object.keys(selectedWorkflow).some(key => !['id', 'revision', 'scope','input'].includes(key)) || typeof selectedWorkflow.id !== 'string' ||
       !/^[a-z][a-z0-9-]{0,47}$/.test(selectedWorkflow.id) || !Number.isSafeInteger(selectedWorkflow.revision) || selectedWorkflow.revision < 1 ||
       selectedWorkflow.scope !== undefined && (!Array.isArray(selectedWorkflow.scope) || selectedWorkflow.scope.length < 2 || selectedWorkflow.scope.length > 8)) {
       throw new RoutineError(400, 'A workflow requires a room and an exact saved workflow ID/revision with optional complete member scope.');
@@ -398,7 +399,8 @@ function definition(input: RoutineInput): RoutineDefinition {
     if (scope?.some(member => !member.workspace) || scope && new Set(scope.map(member => member.id)).size !== scope.length) {
       throw new RoutineError(400, 'Declare distinct workflow scope members with their original revisions and workspaces.');
     }
-    workflow = { id: selectedWorkflow.id, revision: selectedWorkflow.revision, ...(scope ? { scope } : {}) };
+    workflow = { id: selectedWorkflow.id, revision: selectedWorkflow.revision, ...(scope ? { scope } : {}),
+      ...(selectedWorkflow.input===undefined?{}:{input:workflowObjectInput(selectedWorkflow.input)}) };
   }
   let schedule: RoutineSchedule;
   let acceptance: AcceptanceCheck[];
