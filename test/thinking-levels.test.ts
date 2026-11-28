@@ -62,6 +62,31 @@ test('an assistant thinking pin reaches real Pi stream options through preparati
   assert.equal((await runtime.list()).length, 2);
 });
 
+for (const { level, want } of [
+  { level: 'high', want: 'high' }, { level: 'low', want: 'low' },
+  { level: 'off', want: null }, { level: undefined, want: null },
+] as const) test(`an independent reviewer keeps the original ${level ?? 'default'} thinking level`, async t => {
+  const f = await scriptedFixture(() => assert.fail('The original fallback model must not be used.'));
+  await f.runtime.close();
+  const seen: { root: (string | null)[]; reviewer: (string | null)[] } = { root: [], reviewer: [] };
+  const provider = fauxProvider({ provider: ref.provider, models: [{ id: ref.modelId, reasoning: true }] });
+  provider.setResponses(Array.from({ length: 8 }, () => (context, options) => {
+    const reviewer = hasTool(context, 'review_result');
+    seen[reviewer ? 'reviewer' : 'root'].push(options?.reasoning ?? null);
+    return reviewer
+      ? call('review_result', { verdict: 'pass', reason: 'The submitted answer satisfies the request.', evidence: [] })
+      : call('task_submit', { summary: 'The original thinking selection is under review.', artifacts: [] });
+  }));
+  f.models.setProvider(provider.provider);
+  const runtime = new LocalRuntime({ ...f.settings, model: ref, review: true }, { models: f.models });
+  t.after(async () => { await runtime.close(); await f.close(); });
+  const task = await runtime.create('Review the submitted answer.', f.workspace, [], { thinkingLevel: level });
+  const done = await until(() => runtime.status(task.id), row => ['completed', 'failed'].includes(row.status));
+  assert.equal(done.status, 'completed', JSON.stringify(done.submission));
+  assert.equal(done.goal?.verification?.result.verdict, 'pass');
+  assert.deepEqual(seen, { root: [want], reviewer: [want] });
+});
+
 test('persistent peers and room members use their own thinking pin and default members never inherit coordinator high', async t => {
   const f = await scriptedFixture(() => assert.fail('Fallback model cannot be used.'));
   await f.runtime.close();

@@ -38,6 +38,25 @@ test('assistant thinking choices retain exact receipts and reject incompatible m
   assert.equal((await roles.get(first.id)).revision, 3);
 });
 
+for (const clearFirst of [false, true]) test(`assistant thinking receipts distinguish an omitted field from clearing it, clear first=${clearFirst}`, async t => {
+  const f = await fixture(t), provider = fauxProvider({ provider: 'thinking-roles', models: [{ id: 'reasoner', reasoning: true }] });
+  f.models.setProvider(provider.provider);
+  const first = await f.roles.create({ ...definition, workspace: f.project, model: { provider: provider.provider.id, modelId: 'reasoner' }, thinkingLevel: 'high' });
+  const request = { requestId: 'thinking-clear-presence', workspace: f.sub, project: f.project };
+  const edit = { revision: 1, description: 'The same edit.', ...(clearFirst ? { thinkingLevel: null } : {}) };
+  const saved = await f.roles.update(first.id, edit, request);
+  assert.equal(saved.thinkingLevel, clearFirst ? undefined : 'high');
+  const before = await readFile(f.file, 'utf8');
+  await assert.rejects(f.roles.update(first.id, { revision: 1, description: 'The same edit.', ...(!clearFirst ? { thinkingLevel: null } : {}) }, request), { status: 409 });
+  assert.equal(await readFile(f.file, 'utf8'), before);
+  const current = await f.roles.update(first.id, { revision: 2, thinkingLevel: 'low' });
+  const replayed = await f.open().update(first.id, edit, request);
+  assert.equal(replayed.revision, 2);
+  assert.equal(replayed.thinkingLevel, clearFirst ? undefined : 'high');
+  assert.equal(replayed.description, 'The same edit.');
+  assert.deepEqual(await f.roles.get(first.id), current);
+});
+
 test('assistant browser defaults retain revisions and historical receipts without changing an old task selection', async t => {
   const f = await fixture(t);
   let profiles = ['alpha', 'beta'];

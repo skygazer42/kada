@@ -10,7 +10,7 @@ Status: implemented
 
 Assistants 目录只保存项目角色配置及修订，新任务保存必要完整快照和解析后的模型。执行、会话、模型接入和持久恢复继续由 Pi 1.4.0 负责。目录保存不启动任务；owner CLI/API 管理配置，原 chat/run 选择明确 ID/修订。归档阻止新选择，既有任务从原入口管理。
 
-thinkingLevel 使用 Pi 的原生字段及真实模型支持集合。助手保存或换模时核对最终配置，任务受理再按实际模型验证；原请求回执先于新目录检查返回。新任务显式覆盖、源任务实际设置与助手默认按顺序选择，缺省保留原生 off。Pi 的 generation checkpoint 持有实际值，恢复不重新读角色。普通 workers 继承原生父设置，覆盖模型在 child 创建前校验；具名同事和群组显式采用自己的值或 off，避免承接协调者的高思考设置。 [推理级别契约](../../../../docs/superpowers/specs/2026-11-28-assistant-thinking-levels-design.md)
+thinkingLevel 使用 Pi 的原生字段及真实模型支持集合。助手保存或换模时核对最终配置，任务受理再按实际模型验证；原请求回执先于新目录检查返回。清除字段的 null 保留在请求摘要里，再按既有存储格式省略实际值，避免与未修改该字段的请求碰撞。新任务显式覆盖、源任务实际设置与助手默认按顺序选择，缺省保留原生 off。Pi 的 generation checkpoint 持有实际值，恢复不重新读角色。普通 workers 继承原生父设置，覆盖模型在 child 创建前校验；具名同事和群组显式采用自己的值或 off，避免承接协调者的高思考设置。独立验收会话没有父会话可继承，因此创建时显式使用原 TaskMeta 的模型和推理级别。 [推理级别契约](../../../../docs/superpowers/specs/2026-11-28-assistant-thinking-levels-design.md)
 
 新本机普通聊天通过原Pi薄工具管理同项目配置，项目由chatAssistants固定，工具参数不能更换workspace。创建/更新和原请求SHA-256摘要、当次公开结果在同一次atomicJson写入保存；安全重放返回历史结果，不覆盖后来的编辑或归档。回执身份由原chat ID和Pi taskId派生，所有公开入口剥离operations。目录按需只读已安装模型及原阶段工具元数据，不连接/启用新服务。聊天转Goal或进入子任务后不提供管理工具，选定角色仍由原允许表约束。[聊天管理契约](../../../../docs/specs/2026-11-26-chat-assistants.md)
 

@@ -223,7 +223,8 @@ export class Assistants {
       ...(value.skills === undefined ? {} : { skills: skillSelection(value.skills) }),
       ...(value.browserProfile === undefined ? {} : { browserProfile: browserProfile(value.browserProfile) }),
       ...(value.thinkingLevel === undefined ? {} : { thinkingLevel: value.thinkingLevel === null ? undefined : thinkingLevel(value.thinkingLevel) }) };
-    const fingerprint = createHash('sha256').update(JSON.stringify(['update', id, expected, patch, request?.project, request?.workspace])).digest('hex');
+    const requestPatch = { ...patch, thinkingLevel: value.thinkingLevel === null ? null : patch.thinkingLevel };
+    const fingerprint = createHash('sha256').update(JSON.stringify(['update', id, expected, requestPatch, request?.project, request?.workspace])).digest('hex');
     return this.changes.run(async () => {
       const items = await this.load(), receipt = replay(items, request, fingerprint); if (receipt) return receipt;
       await mutationScope(request);
