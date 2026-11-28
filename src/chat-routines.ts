@@ -9,7 +9,7 @@ import type { LocalRoutines, RoutineInput } from './routines.js';
 const objective = Type.String({ minLength: 1, maxLength: 32000 });
 const assistant = Type.Object({ id: Type.String({ minLength: 1, maxLength: 120 }), revision: Type.Integer({ minimum: 1 }) }, { additionalProperties: false });
 const room = Type.Object({ id: Type.String({ minLength: 1, maxLength: 120 }), revision: Type.Integer({ minimum: 1 }), memberId: Type.String({ minLength: 1, maxLength: 120 }) }, { additionalProperties: false });
-const budget = Type.Object({ maxEstimatedCostUsd: Type.Number({ exclusiveMinimum: 0 }), maxDurationMs: Type.Integer({ minimum: 1 }),
+export const budget = Type.Object({ maxEstimatedCostUsd: Type.Number({ exclusiveMinimum: 0 }), maxDurationMs: Type.Integer({ minimum: 1 }),
   maxTotalTokens: Type.Optional(Type.Integer({ minimum: 1 })) }, { additionalProperties: false });
 const identity = { id: Type.String({ minLength: 1, maxLength: 120 }), revision: Type.Integer({ minimum: 1 }) };
 const RoutineEdit = defineDoc<{ input?: RoutineInput }>({ scope: 'task', kind: 'local.chat_routine.edit', version: 1, initial: () => ({}), checkpointWhen: () => true });

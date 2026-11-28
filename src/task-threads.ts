@@ -9,7 +9,8 @@ import { thinkingLevels } from './config.js';
 
 export type ThreadOrigin = { sourceTaskId: string; title: string; openedBy: 'owner' | 'assistant'; reportBack?: true; modelSelection?: ModelRef };
 export type TaskThread = Partial<ThreadOrigin> & { revision: number; archivedAt?: number };
-export type ThreadReport = { taskId: string; sourceTaskId: string; title: string; revision: number; candidateId: string; completedAt: number; summary: string; artifacts: string[]; model?: Pick<ModelRef, 'provider' | 'modelId'> };
+type ReportFields = { taskId: string; sourceTaskId: string; title: string; revision: number; completedAt: number; summary: string; artifacts: string[]; model?: Pick<ModelRef, 'provider' | 'modelId'> };
+export type ThreadReport = ReportFields & ({ kind?: 'task'; candidateId: string } | { kind: 'room'; reportId: string; turnId: string; status: string });
 export type ReceivedThreadReport = ThreadReport & { mode: 'resumed' | 'recorded' };
 export const ThreadReports = defineDoc<{ outgoing?: ThreadReport; received: Record<string, ReceivedThreadReport> }>({
   scope: 'session', kind: 'local.thread_reports', version: 1, initial: () => ({ received: {} }), checkpointWhen: () => true,

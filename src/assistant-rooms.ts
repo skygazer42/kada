@@ -46,9 +46,12 @@ type Forwarded = Handoff & { stage?: number; from?: string; handoffMembers?: { i
 type Turn = { current: Speaker; memberId: string; candidates: Speaker[]; messageEntryId: EntryId; fingerprint: string; deadlineAt?: number;
   taskId?: TaskId; stage?: number; fileWorkId?: string; attachments?: AssistantFile[]; publications?: Record<string, Attachment>;
   handoff?: Handoff; outcome?: Outcome; answerEntryId?: EntryId; limits?: Limits;
-  browserQuestions?: Record<string, RoomBrowserQuestion>; continuation?: string; startedAt?: number;
+  browserQuestions?: Record<string, RoomBrowserQuestion>; continuation?: string; startedAt?: number; finishedAt?: number;
+  budget?: RoutineBudget; budgetExhausted?: true; reportTo?: { sourceTaskId: string; revision: number; reported?: true };
   routine?: { occurrenceId: string; budget: RoutineBudget; exhausted?: true; settled?: true } };
-export type RoomRoutineAdmission = { occurrenceId: string; budget: RoutineBudget; requireAdmission(): Promise<void> };
+export type RoomWorkAdmission = { occurrenceId?: string; budget: RoutineBudget; requireAdmission(): Promise<void>;
+  reportTo?: { sourceTaskId: string; revision: number } };
+export type RoomRoutineAdmission = RoomWorkAdmission & { occurrenceId: string };
 type Limits = { tokenLimit: number | null; costLimit: number };
 type RoomExecution = { members: AssistantCollaboratorPin[]; title: string; limits: Limits; durationMs: number;
   extension?: Extension; browserFor?: (pin: BrowserPin) => Extension | undefined };
@@ -113,6 +116,7 @@ async function settle(tx: Tx, delivery: Delivery, forwarded: Forwarded | undefin
     turn.answerEntryId = reply.id;
   }
   turn.outcome = turn.answerEntryId !== undefined ? 'answered' : interrupted ? 'interrupted' : 'unanswered';
+  turn.finishedAt = now;
   turn.candidates = [];
   delete turn.handoff;
   if (state.active === delivery.key) delete state.active;
@@ -135,16 +139,17 @@ async function canContinue(tx: Tx, speakers: Iterable<ConversationId>, limits: L
 
 async function roomBudgetBlocked(tx: Tx, now: number, conversation?: ConversationId) {
   const state = await tx.doc(RoomState), turn = state.active ? state.turns[state.active] : undefined;
-  if (!turn?.routine || conversation !== undefined && turn.current.target !== conversation || turn.deadlineAt === undefined || !turn.limits) return;
+  if (!turn || !(turn.budget ?? turn.routine?.budget) || conversation !== undefined && turn.current.target !== conversation || turn.deadlineAt === undefined || !turn.limits) return;
   if (now >= turn.deadlineAt || !await canContinue(tx, Object.values(state.seats), turn.limits)) {
-    turn.routine.exhausted = true;
+    turn.budgetExhausted = true;
+    if (turn.routine) turn.routine.exhausted = true;
     return 'The original room occurrence budget is exhausted.';
   }
 }
 
 async function roomBudgetGuard(api: HookApi, context: Context) {
   const state = await api.snapshot(RoomState, context), turn = state?.active ? state.turns[state.active] : undefined;
-  if (!turn?.routine || turn.current.target !== api.conversationId || !turn.limits || turn.deadlineAt === undefined) return;
+  if (!turn || !(turn.budget ?? turn.routine?.budget) || turn.current.target !== api.conversationId || !turn.limits || turn.deadlineAt === undefined) return;
   let tokens = 0, cost = 0;
   for (const id of Object.values(state!.seats)) {
     const ledger = await api.snapshot(UsageDoc, id, context);
@@ -576,7 +581,7 @@ export function readRoomTurn(harness: Harness, requestId: string, context: Conte
   return harness.commit(async tx => {
     const key = 'room:' + requestId, turn = (await tx.doc(RoomState)).turns[key];
     if (!turn) return;
-    const status = turn.routine?.exhausted ? 'budget_limited' as const : await turnStatus(tx, turn);
+    const status = turn.budgetExhausted || turn.routine?.exhausted ? 'budget_limited' as const : await turnStatus(tx, turn);
     const answer = turn.answerEntryId ? await tx.entry(RoomMessage, turn.answerEntryId) : undefined;
     const submission = await tx.submissionByRequest(turn.current.target, currentRequest(turn, key, turn.stage ?? 0));
     let modelRefusal: { code: AccountRefusal; at: number; submissionId: number } | undefined;
@@ -589,13 +594,38 @@ export function readRoomTurn(harness: Harness, requestId: string, context: Conte
     }
     return { ...receipt(requestId, turn, status === 'budget_limited' ? 'interrupted' : status), status,
       ...(turn.startedAt ? { createdAt: turn.startedAt } : {}), ...(answer ? { summary: answer.data.text } : {}),
-      ...(modelRefusal ? { modelRefusal } : {}), ...(turn.routine ? { occurrenceId: turn.routine.occurrenceId } : {}) };
+      ...(modelRefusal ? { modelRefusal } : {}), ...(turn.routine ? { occurrenceId: turn.routine.occurrenceId } : {}),
+      ...(turn.reportTo ? { reportSourceTaskId: turn.reportTo.sourceTaskId, reportRevision: turn.reportTo.revision } : {}) };
+  }, context);
+}
+
+export function pendingRoomReports(harness: Harness, context: Context) {
+  return harness.commit(async tx => {
+    const reports = [];
+    for (const [key, turn] of Object.entries((await tx.doc(RoomState)).turns)) {
+      if (!turn.reportTo || turn.reportTo.reported) continue;
+      const actual = await turnStatus(tx, turn);
+      if (actual === 'running' || actual === 'queued') continue;
+      const answer = turn.answerEntryId ? await tx.entry(RoomMessage, turn.answerEntryId) : undefined;
+      const status = turn.budgetExhausted ? 'budget_limited' as const : actual;
+      reports.push({ requestId: key.slice('room:'.length), sourceTaskId: turn.reportTo.sourceTaskId, revision: turn.reportTo.revision,
+        completedAt: turn.finishedAt ?? Date.now(), status, summary: answer?.data.text ?? `The team work ended with status ${status}.` });
+    }
+    return reports;
+  }, context);
+}
+
+export function acknowledgeRoomReport(harness: Harness, requestId: string, sourceTaskId: string, context: Context) {
+  return harness.commit(async tx => {
+    const turn = (await tx.doc(RoomState)).turns['room:' + requestId];
+    if (turn?.reportTo?.sourceTaskId !== sourceTaskId) throw new RoomError(409, 'The original team report source changed.');
+    turn.reportTo.reported = true;
   }, context);
 }
 
 async function interruptWaitingTurns(tx: Tx) {
   const state = await tx.doc(RoomState);
-  for (const key of state.queued ?? []) state.turns[key]!.outcome = 'interrupted';
+  for (const key of state.queued ?? []) { state.turns[key]!.outcome = 'interrupted'; state.turns[key]!.finishedAt = Date.now(); }
   delete state.queued;
 }
 
@@ -614,6 +644,7 @@ async function dispatchNextRoomTurn(tx: Tx, root: ConversationId, room: RoomExec
     const turn = state.turns[key]!;
     if (!available(turn.current) || !turn.candidates.every(available)) {
       turn.outcome = 'interrupted';
+      turn.finishedAt = Date.now();
       continue;
     }
     const { data } = (await tx.entry(RoomMessage, turn.messageEntryId))!;
@@ -635,10 +666,11 @@ async function dispatchNextRoomTurn(tx: Tx, root: ConversationId, room: RoomExec
     if (speaker.browser && !browser) throw new RoomError(409, 'Reconnect the original room browser before starting its turn.');
     await configure(tx, speaker.target, { extensions: [room.extension ?? assistantRooms, ...(browser ? [browser] : [])], tools: speakerTools(speaker, turn.candidates, turn.attachments ?? [], browser) });
     turn.startedAt = Date.now();
-    turn.deadlineAt = turn.startedAt + Math.min(room.durationMs, turn.routine?.budget.maxDurationMs ?? room.durationMs);
+    const budget = turn.budget ?? turn.routine?.budget;
+    turn.deadlineAt = turn.startedAt + Math.min(room.durationMs, budget?.maxDurationMs ?? room.durationMs);
     turn.limits = { ...room.limits };
-    if (turn.routine) {
-      const used = await roomUsage(tx, Object.values(state.seats)), budget = turn.routine.budget;
+    if (budget) {
+      const used = await roomUsage(tx, Object.values(state.seats));
       turn.limits.costLimit = Math.min(room.limits.costLimit, used.cost + budget.maxEstimatedCostUsd);
       if (budget.maxTotalTokens !== undefined) turn.limits.tokenLimit = Math.min(room.limits.tokenLimit ?? Infinity, used.tokens + budget.maxTotalTokens);
     }
@@ -673,11 +705,12 @@ export function roomMessageInput(input: Record<string, unknown>) {
 }
 
 export async function sendRoomMessage(root: Conversation, room: RoomExecution & { id: string; workspace: Workspace },
-  input: ReturnType<typeof roomMessageInput>, blocked: string | undefined, context: Context, allowWorkspaceTools: boolean, routine?: RoomRoutineAdmission) {
+  input: ReturnType<typeof roomMessageInput>, blocked: string | undefined, context: Context, allowWorkspaceTools: boolean, work?: RoomWorkAdmission) {
   const { workspace, members } = room;
   const { message, requestId } = input, key = `room:${requestId}`;
   const fingerprint = createHash('sha256').update(JSON.stringify([input.memberId, message, ...(input.files.length ? [input.files] : []),
-    ...(routine ? [{ occurrenceId: routine.occurrenceId, budget: routine.budget }] : [])])).digest('hex');
+    ...(work ? [{ ...(work.occurrenceId ? { occurrenceId: work.occurrenceId } : {}), budget: work.budget,
+      ...(work.reportTo ? { reportTo: work.reportTo } : {}) }] : [])])).digest('hex');
   const admitted = await root.commit(async tx => {
     const state = await tx.doc(RoomState), original = state.turns[key];
     if (original) {
@@ -687,7 +720,7 @@ export async function sendRoomMessage(root: Conversation, room: RoomExecution & 
     const member = members.find(pin => pin.id === input.memberId);
     if (!member) throw new RoomError(404, 'Choose a member of this assistant room.');
     if (blocked) throw new RoomError(409, blocked);
-    if (routine) await routine.requireAdmission();
+    if (work) await work.requireAdmission();
     if ((state.queued?.length ?? 0) >= roomQueueLimit) throw new RoomError(409, 'This room already has eight waiting messages.');
     const fileWorkId = 'room-' + createHash('sha256').update(JSON.stringify([room.id, requestId])).digest('hex');
     const attachments = input.files.length ? await prepareAssistantFiles(workspace, fileWorkId, input.files) : [];
@@ -736,7 +769,9 @@ export async function sendRoomMessage(root: Conversation, room: RoomExecution & 
       memberId: member.id, revision: member.revision, name: member.name, at: now, ...(attachmentList.length ? { attachments: attachmentList } : {}) } });
     const turn: Turn = { current: speaker, memberId: member.id, candidates, messageEntryId: userEntry.id, fingerprint, fileWorkId,
       ...(attachments.length ? { attachments } : {}) };
-    if (routine) turn.routine = { occurrenceId: routine.occurrenceId, budget: { ...routine.budget } };
+    if (work?.occurrenceId) turn.routine = { occurrenceId: work.occurrenceId, budget: { ...work.budget } };
+    else if (work) turn.budget = { ...work.budget };
+    if (work?.reportTo) turn.reportTo = { ...work.reportTo };
     state.turns[key] = turn;
     state.queued = [...(state.queued ?? []), key];
     return receipt(requestId, turn, 'queued');

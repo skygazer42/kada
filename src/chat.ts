@@ -424,11 +424,12 @@ export class ChatSession {
       }
     }
     for (const report of status.threadReports ?? []) {
-      const key = `thread-report:${report.taskId}`;
+      const key = `thread-report:${report.kind === 'room' ? report.reportId : report.taskId}`;
       if (this.printed.has(key)) continue;
       this.printed.add(key);
       const model = report.model ? ` · ${report.model.provider}/${report.model.modelId}` : '';
-      this.info(`独立工作回传 · ${report.title}${model}\n${report.summary}\n/attach ${report.taskId}`);
+      this.info(report.kind === 'room' ? `团队工作回传 · ${report.title} · ${report.status}\n${report.summary}\n群组 ${report.taskId}`
+        : `独立工作回传 · ${report.title}${model}\n${report.summary}\n/attach ${report.taskId}`);
     }
     for (const message of status.goal ? [] : status.messages) {
       if (message.role === 'toolResult' && ['propose_mcp_connection', 'propose_project_mcp_tools'].includes(message.toolName) && !message.isError) {
