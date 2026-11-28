@@ -38,7 +38,7 @@
 
 本机群组用 `rooms browser-requests 群组ID` 查询原成员的私有浏览器问题，再用 `rooms sign-in 群组ID 回合ID 问题ID` 接管，`rooms signed-in 群组ID 回合ID 问题ID` 回交，或 `rooms decline-sign-in 群组ID 回合ID 问题ID` 拒绝。回交前保留原回合与排队消息。配对设备只能访问授予的公开群组内容，不能读取这些私有问题或使用接管入口。
 
-成员及群组回交已有合成驱动、实际进程强杀恢复及已安装 agent-browser/Chromium 合成本地页面验收。整项全量检查和 Fork 同步仍待完成；真实账号、实体设备和模型质量收益不在这组验收结论内。[完整方案与状态](superpowers/specs/2026-11-28-member-browser-execution-design.md)
+成员及群组回交已有实际进程强杀恢复和已安装 agent-browser/Chromium 合成本地页面验收，849 项完整测试通过。真实账号、实体设备、跨主机和模型质量收益不在这组验收结论内。[完整方案与状态](superpowers/specs/2026-11-28-member-browser-execution-design.md)
 
 ## 本机语音
 

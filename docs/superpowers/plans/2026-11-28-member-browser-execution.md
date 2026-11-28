@@ -10,9 +10,9 @@
 
 **Spec:** [行为、固定源码和完整验收](../specs/2026-11-28-member-browser-execution-design.md)
 
-当前进度：成员执行、owner 私有接管、群组原回合/队列及强杀恢复已有实现与分段回归。已安装 agent-browser 0.38.1/Chromium 的两个合成本地页面验收通过。后续审查修复涉及原执行器选择、实际浏览器控制权、已保存输入的等待和主任务恢复；冻结源码为 `6e3e699`，整项全量检查仍在运行。完整能力仍为 proposed，尚未推送本批 Fork 变更。
+本项已实现并完成本机验收：已安装 agent-browser 0.38.1/Chromium 的两个合成本地页面通过成员与群组的原工作接管、重启回交、互斥和排队流程。源码 `6e3e699` 的完整 `npm run check` 退出 0，849 项全部通过，无跳过，类型/构建/提交检查通过。当前仅余本批 Fork 同步，完整参考能力对齐目标继续保留。
 
-群组的 44 项相关组合覆盖四个实际 SIGKILL 场景、原排队消息、成员与配对 seat 隔离、连续问题和 owner CLI/API。主任务等待输入与暂停恢复的最后 28 项组合通过。各组合重叠，不作为完整测试总数累加；下列复选框保留到整项收尾时逐项核对。[真实驱动记录](../../experiments/2026-11-28-member-browser-real.json)
+群组的 44 项相关组合覆盖四个实际 SIGKILL 场景、原排队消息、成员与配对 seat 隔离、连续问题和 owner CLI/API。主任务等待输入与暂停恢复的最后 28 项组合通过。各组合重叠，完整结果以本次 849 项为准。[真实驱动记录](../../experiments/2026-11-28-member-browser-real.json)
 
 ## Global Constraints
 
@@ -47,13 +47,13 @@
 
 **Interfaces:** 导出 BrowserPin 和 ComputerTaskBinding。ComputerTaskBinding.name 为稳定 profile 扩展名；authorize(api, context) 返回 `{ owner: string; browserDriver: string }`；readSignIn(api, context) 返回既有回执或 undefined；saveSignIn(api, `{ text, browserSignIn, browserDriver }`, context) 保存原问题并返回 ToolExecutionResult。root 不传 binding 时保持现有行为。
 
-- [ ] 写失败测试：旧 TaskMeta/群组成员没有 browser pin 时，实际调用计数为 0；新授权成员固定 session/driver，角色改动不影响原 pin；仅改群组标题不授权。
-- [ ] 写失败测试：同名工具的 alpha/beta 实际进入各自 MCP 执行器；同 profile 的不同 owner 不能共享租约；排队期间取消后调用计数不增加。
-- [ ] 运行 `npx tsx --test --test-concurrency=1 test/computer.test.ts test/assistant-browser-execution.test.ts`，确认按上述缺失行为失败。
-- [ ] 实现原 forTask 的可选 binding、实际派发前 authorize 和取消重检；沿原 pinParticipant/create/updateRoom 固定新 BrowserPin。不要在配置保存时启动驱动或在旧 metadata 恢复时补 pin。
-- [ ] 注册 profile 变体但不加入 root/普通 workers 所选扩展，工具解析沿 Pi registry；使用真正的 ToolSlot.taskId/nestedTools 运行项校验，不能把 ToolSlot 数组误当 TaskId 数组。
-- [ ] 复用 server.ts 已有的同 session 配置拒绝和 browser-sign-in.test.ts 对应回归；不再建立按配置别名各自持有的第二份实际浏览器租约。
-- [ ] 同命令验证通过，补跑原 computer-handoff 和 assistant-browser-profiles 回归后提交。
+- [x] 写失败测试：旧 TaskMeta/群组成员没有 browser pin 时，实际调用计数为 0；新授权成员固定 session/driver，角色改动不影响原 pin；仅改群组标题不授权。
+- [x] 写失败测试：同名工具的 alpha/beta 实际进入各自 MCP 执行器；同 profile 的不同 owner 不能共享租约；排队期间取消后调用计数不增加。
+- [x] 运行 `npx tsx --test --test-concurrency=1 test/computer.test.ts test/assistant-browser-execution.test.ts`，确认按上述缺失行为失败。
+- [x] 实现原 forTask 的可选 binding、实际派发前 authorize 和取消重检；沿原 pinParticipant/create/updateRoom 固定新 BrowserPin。不要在配置保存时启动驱动或在旧 metadata 恢复时补 pin。
+- [x] 注册 profile 变体但不加入 root/普通 workers 所选扩展，工具解析沿 Pi registry；使用真正的 ToolSlot.taskId/nestedTools 运行项校验，不能把 ToolSlot 数组误当 TaskId 数组。
+- [x] 复用 server.ts 已有的同 session 配置拒绝和 browser-sign-in.test.ts 对应回归；不再建立按配置别名各自持有的第二份实际浏览器租约。
+- [x] 同命令验证通过，补跑原 computer-handoff 和 assistant-browser-profiles 回归后提交。
 
 ### Task 2: 原协作工作和受保护待答
 
@@ -61,12 +61,12 @@
 
 **Interfaces:** assistantPeersExtension 的现有 Options 增加固定浏览器目录和原 registry.install 回调。profile 工具的 ComputerTaskBinding 由当前源扩展创建，复用 sourceAssistantWork、assistantWorkAvailability 和 QuestionNotice，不改变该函数的原 Extension 返回值。
 
-- [ ] 失败测试：具名成员的观察与动作沿其实际 target conversation；另一成员、普通 worker、未确认阶段、越界嵌套调用和旧原生 ToolTask 不能派发驱动。
-- [ ] 失败测试：computer_request_sign_in 保存原 work/question，另一成员仍可工作；assistant_answer、guidance 和 owner 普通文本均拒绝代答，原问题仍未答。
-- [ ] 失败测试：嵌套 executeTool 调用 computer_request_sign_in 被原生 callers 限制拒绝，不创建问题或改变控制权；绑定实现不得丢失 callers=['model']。
-- [ ] 执行 `npx tsx --test --test-concurrency=1 test/assistant-browser-execution.test.ts test/assistant-peers.test.ts test/assistant-peer-lifecycle.test.ts`，确认预期失败。
-- [ ] 沿原 work.questions 增加浏览器标记和指纹，复用原 QuestionNotice；普通 answer/guidance 拒绝代答。专用 continue/decline 输入与控制权清理一并由 Task 3 实现，避免先暴露未经 hold 核对的答复入口。
-- [ ] 在原暂停、取消、返工、改目标、单项停止及预算处理后按原会话释放租约；不得释放另一成员的新租约。验证同命令全部通过并提交。
+- [x] 失败测试：具名成员的观察与动作沿其实际 target conversation；另一成员、普通 worker、未确认阶段、越界嵌套调用和旧原生 ToolTask 不能派发驱动。
+- [x] 失败测试：computer_request_sign_in 保存原 work/question，另一成员仍可工作；assistant_answer、guidance 和 owner 普通文本均拒绝代答，原问题仍未答。
+- [x] 失败测试：嵌套 executeTool 调用 computer_request_sign_in 被原生 callers 限制拒绝，不创建问题或改变控制权；绑定实现不得丢失 callers=['model']。
+- [x] 执行 `npx tsx --test --test-concurrency=1 test/assistant-browser-execution.test.ts test/assistant-peers.test.ts test/assistant-peer-lifecycle.test.ts`，确认预期失败。
+- [x] 沿原 work.questions 增加浏览器标记和指纹，复用原 QuestionNotice；普通 answer/guidance 拒绝代答。专用 continue/decline 输入与控制权清理一并由 Task 3 实现，避免先暴露未经 hold 核对的答复入口。
+- [x] 在原暂停、取消、返工、改目标、单项停止及预算处理后按原会话释放租约；不得释放另一成员的新租约。验证同命令全部通过并提交。
 
 ### Task 3: owner 接管、回交和强杀恢复
 
@@ -74,11 +74,11 @@
 
 **Interfaces:** 增加 `LocalRuntime.assistantBrowserSignIn(id, workId, questionId, action)`，action 为 takeover/continue/decline。Owner API 使用 `/v1/tasks/:id/assistant-work/:workId/questions/:questionId/browser-sign-in`；终端沿 ChatSession 的原成员工作控制分支提供对应 slash 操作，不增加独立派发入口。BrowserHold 增加可选原工作身份，旧 root hold 仍可读。
 
-- [ ] 失败测试：正常终端/API 查看原问题并接管；普通回答拒绝；继续前必须有匹配的 hold、user 模式和原 driver；停止后 409；重复请求不重复输入。
-- [ ] 失败测试：真实 SIGKILL 分别发生在问题落盘、hold 落盘、答复落盘但未派发，重启后原工作、原问题、文件效果和单条回执保留。
-- [ ] 运行 `npx tsx --test --test-concurrency=1 test/assistant-browser-handoff.test.ts test/assistant-peer-entry.test.ts test/assistant-peer-recovery.test.ts test/assistant-browser-execution.test.ts`，确认失败再实现。continue、decline 和普通关闭/重开的三个入口测试已在实现前失败，实际 SIGKILL 测试仍待补齐。
-- [ ] 复用原 computerCommands、原输入任务及控制权文件；先保存答复和待派发事实，再清理匹配 hold，最后沿稳定请求接回。用户控制不能因预算到限或工作结束自动转给 Agent。
-- [ ] 验证通过并提交；终端输出不得包含驱动命令、环境变量、密码或验证码。
+- [x] 失败测试：正常终端/API 查看原问题并接管；普通回答拒绝；继续前必须有匹配的 hold、user 模式和原 driver；停止后 409；重复请求不重复输入。
+- [x] 失败测试：真实 SIGKILL 分别发生在问题落盘、hold 落盘、答复落盘但未派发，重启后原工作、原问题、文件效果和单条回执保留。
+- [x] 运行 `npx tsx --test --test-concurrency=1 test/assistant-browser-handoff.test.ts test/assistant-peer-entry.test.ts test/assistant-peer-recovery.test.ts test/assistant-browser-execution.test.ts`，确认失败再实现。continue、decline 和普通关闭/重开的三个入口测试已在实现前失败，实际 SIGKILL 覆盖问题、hold、答复和答复后离线四个窗口。
+- [x] 复用原 computerCommands、原输入任务及控制权文件；先保存答复和待派发事实，再清理匹配 hold，最后沿稳定请求接回。用户控制不能因预算到限或工作结束自动转给 Agent。
+- [x] 验证通过并提交；终端输出不得包含驱动命令、环境变量、密码或验证码。
 
 ### Task 4: 群组原回合的完整等待与恢复
 
@@ -88,21 +88,22 @@
 
 实际 owner 查询为 `/v1/assistant-rooms/:id/browser-requests` 和 `rooms browser-requests`。接管命令为 `rooms sign-in|signed-in|decline-sign-in 群组ID 回合ID 问题ID`，先检查 room-browser capability；共享群组路由不提供这些入口。恢复夹具复用原 computer-server 的可选浏览器效果文件，检查实际驱动调用一次，而非只检查模型文本。
 
-- [ ] 失败测试：owner 原 speaker 发起接管后 turn 保持 active、下一消息不提前运行、公开历史没有伪最终答复；回交沿同一 target/stage 完成后才交棒。
-- [ ] 失败测试：配对发言和其交棒链没有电脑工具；owner 的私有待答和工具原文不进入配对历史或附件接口。
-- [ ] 失败测试：等待时强杀、移除成员、取消队列、耗尽预算、driver 更换和重复回交都保持原回合与控制权边界。
-- [ ] 执行 `npx tsx --test --test-concurrency=1 test/assistant-room-browser.test.ts test/assistant-rooms.test.ts test/assistant-room-handoff.test.ts test/shared-assistant-rooms.test.ts`，确认失败后实现。
-- [ ] 只延伸原 Deliver/RoomState 和原 Pi submission；保护后续输入回执、最终答复来源和公开投递，不能建立替代群组队列。
-- [ ] 同命令及原 room recovery 场景通过后提交。
+- [x] 失败测试：owner 原 speaker 发起接管后 turn 保持 active、下一消息不提前运行、公开历史没有伪最终答复；回交沿同一 target/stage 完成后才交棒。
+- [x] 失败测试：配对发言和其交棒链没有电脑工具；owner 的私有待答和工具原文不进入配对历史或附件接口。
+- [x] 失败测试：等待时强杀、移除成员、取消队列、耗尽预算、driver 更换和重复回交都保持原回合与控制权边界。
+- [x] 执行 `npx tsx --test --test-concurrency=1 test/assistant-room-browser.test.ts test/assistant-rooms.test.ts test/assistant-room-handoff.test.ts test/shared-assistant-rooms.test.ts`，确认失败后实现。
+- [x] 只延伸原 Deliver/RoomState 和原 Pi submission；保护后续输入回执、最终答复来源和公开投递，不能建立替代群组队列。
+- [x] 同命令及原 room recovery 场景通过后提交。
 
 ### Task 5: 真实驱动与完整交付
 
 **Files:** 扩展现有本地 browser 验收脚本；更新本 Spec、能力矩阵、使用说明和原 named-assistant-scope 决策说明；在 docs/experiments 保存新证据。
 
-- [ ] 使用已安装 agent-browser 和两个合成本地页面，验证两成员不同 profile、同 profile 互斥、原成员接管/重启/回交、群组原回合以及停止后页面计数不再增加。清理测试驱动和页面进程。
-- [ ] 对照 Spec 的每项验收，记录源提交、原生/脚本化模型、实际驱动和未验证范围；没有真实账号或模型收益证据时明确保留缺口。
-- [ ] 运行类型检查、相关聚焦回归、内容检查和源审查，修复已证实问题后冻结源码，执行一次 `npm run check` 并读到终止退出码。
-- [ ] 只有完整结果支持时才把本项改为 implemented。提交身份 skygazer42，仅推送 Fork 的 codex/assistant-plan；上游 PR 仍由用户另行安排。保留完整能力对齐目标。
+- [x] 使用已安装 agent-browser 和两个合成本地页面，验证两成员不同 profile、同 profile 互斥、原成员接管/重启/回交、群组原回合以及停止后页面计数不再增加。清理测试驱动和页面进程。
+- [x] 对照 Spec 的每项验收，记录源提交、原生/脚本化模型、实际驱动和未验证范围；没有真实账号或模型收益证据时明确保留缺口。
+- [x] 运行类型检查、相关聚焦回归、内容检查和源审查，修复已证实问题后冻结源码，执行一次 `npm run check` 并读到终止退出码。
+- [x] 按完整结果把本项改为 implemented，保留真实账号、原生设备、跨主机和模型收益缺口。
+- [ ] 仅推送 Fork 的 codex/assistant-plan，核对远端和干净主目录的相同提交。提交身份 skygazer42，上游 PR 仍由用户另行安排。
 
 ## 计划自检
 

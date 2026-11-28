@@ -1,6 +1,6 @@
 {
   "date": "2026-11-28",
-  "status": "actual driver passed; final source recheck and full check pending",
+  "status": "actual driver passed; later root lifecycle corrections passed native regression and the 849-test full check at 6e3e699",
   "testedCommit": "442ca36adb1263a29bbc2260f48b8914549bc038",
   "productionOverlaySha256": null,
   "rawResult": ".harness/member-browser-live-5eb2da63-726/result.json",

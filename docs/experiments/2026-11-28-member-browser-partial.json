@@ -1,6 +1,6 @@
 {
   "date": "2026-11-28",
-  "status": "member/group implementation and installed-browser local-page acceptance verified; full feature check and Fork synchronization pending",
+  "status": "implemented for the specified local member/group scenarios; installed-browser acceptance and full check passed; Fork synchronization pending",
   "referenceCommit": "OpenMausBot 3aec210054cd",
   "baseline": "28c11699a314e98b64e1b5903f652a39535132a2",
   "foundationCommit": "edc9bfaaad1673ac8dafea0cdcf987174d80e856",
@@ -81,10 +81,27 @@
     "Pause/resume with collaborators preserves the original saved browser answer rather than replacing it with a resume prompt"
   ],
   "latestRootResumeVerification": { "tests": 28, "passed": 28, "failed": 0, "skipped": 0, "redGreenObserved": true },
+  "fullVerification": {
+    "command": "npm run check",
+    "sourceCommit": "6e3e699001ddf005c221563f4d6636063ad2385f",
+    "documentationHeadAtCompletion": "bfaca9486470b559803ee6f904c981092e5938e1",
+    "sourceUnchangedDuringCheck": true,
+    "exitCode": 0,
+    "tests": 849,
+    "passed": 849,
+    "failed": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "testDurationMs": 1429204.9028,
+    "typecheck": "passed",
+    "build": "passed",
+    "commitCandidatesChecked": 657,
+    "interruptedPreviousCheckCountedAsPass": false
+  },
   "limitations": [
     "No real account or credential was used; browser login steps are synthetic.",
     "Installed agent-browser/Chromium acceptance covers synthetic local pages; native-device or real-account acceptance is not claimed.",
-    "The full feature check is running; interrupted prior partial results are not full passes.",
+    "The full check passed for the specified source. Earlier interrupted partial results were not counted as full passes.",
     "Independent source review covered the main feature and found actionable issues that were repaired. Final root input/resume corrections have primary source audit and native regression proof, with no extra final independent report claimed.",
     "The earlier 800-test full pass belongs to the preceding thinking feature and does not verify this feature.",
     "Real model quality, latency and cost have not been measured."
