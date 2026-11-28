@@ -119,7 +119,7 @@ function belongs(fact: UserFact, project?: string): boolean {
   if (fact.scope === "global") return true;
   return !!project && !!fact.project && (fact.project === project || fact.project === claudeProject(project));
 }
-function terms(query: string): string[] {
+export function memoryTerms(query: string): string[] {
   const result = new Set<string>();
   for (const part of query.toLowerCase().match(/[a-z0-9_./-]{2,}|[\p{Script=Han}]{2,}/gu) ?? []) {
     if (/^[\p{Script=Han}]+$/u.test(part)) for (let i = 0; i < part.length - 1; i++) result.add(part.slice(i, i + 2));
@@ -485,8 +485,19 @@ export class UserMemoryStore {
       return fact?.state === "superseded" || fact?.state === "forgotten";
     });
   }
+  async historyExclusions(workspace:string):Promise<string[]> {
+    const value=await readJson<UserMemory>(join(this.directory,'user-memory.json')).catch(error=>{
+      if((error as NodeJS.ErrnoException).code==='ENOENT')return undefined;
+      throw error;
+    });
+    if(!value)return [];
+    if(value.schema!==1 || !Array.isArray(value.facts) || !value.facts.every(validFact))throw new Error('The existing memory exclusions are unavailable.');
+    const project=await memoryProject(workspace);
+    return [...new Set(value.facts.filter(fact=>belongs(fact,project)&&['forgotten','superseded'].includes(fact.state))
+      .flatMap(fact=>[fact.text,...fact.evidence.map(item=>item.quote)]).filter(Boolean))];
+  }
   context(value: UserMemory, query = "", project?: string): MemoryContext {
-    const domain = safeDomain(query), queryTerms = terms(query);
+    const domain = safeDomain(query), queryTerms = memoryTerms(query);
     const active = value.facts.filter(f => f.state === "active" && belongs(f, project) && ((f.domain ?? "unknown") === "general" || (f.domain ?? "unknown") === domain));
     const sorted = active.toSorted((a, b) => relevance(b, queryTerms) - relevance(a, queryTerms) || Number(b.origin === "organized") - Number(a.origin === "organized"));
     // Unrelated project observations in global vendor memories should not become generic preferences.
@@ -585,7 +596,7 @@ export class UserMemoryStore {
       name: "user_memory_search", description: "Find relevant source-bound user memories by words in the current task, filtering by explicit domain and current project. Imported memories are tentative; do not search unrelated personal context.",
       parameters: Type.Object({ query: Type.String({ minLength: 1, maxLength: 500 }), domain: Type.Union(domains.map(d => Type.Literal(d))), limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 20 })) }), replay: "safe", executionMode: "sequential",
       execute: async (args,_api,ctx) => {
-        const value = await this.refresh(await inventory(), workspace), project = await memoryProject(workspace), queryTerms = terms(args.query);
+        const value = await this.refresh(await inventory(), workspace), project = await memoryProject(workspace), queryTerms = memoryTerms(args.query);
         const matches = distinct(value.facts.filter(f => f.state === "active" && belongs(f, project) && (f.domain === args.domain || f.domain === "general") && relevance(f, queryTerms) > 0)
           .toSorted((a, b) => relevance(b, queryTerms) - relevance(a, queryTerms) || Number(b.origin === "organized") - Number(a.origin === "organized"))).slice(0, args.limit ?? 8);
         const references=suppliedReferences(value,matches),selection=memorySelectionId(references);

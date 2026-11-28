@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
-import { Harness, LiveDoc, UserEntry, AssistantEntry, UsageDoc, ROOT_CONVERSATION_ID, configure, createRegistry, createSession, defineExtension, type Conversation, type ConversationRecord, type Cursor, type EntryId, type EntryRecord, type Extension, type GenerationHooks, type SubmissionId, type SubmissionRecord, type TaskId, type Tx } from "@earendil-works/pi-durable";
+import { Harness, LiveDoc, UserEntry, AssistantEntry, UsageDoc, ROOT_CONVERSATION_ID, configure, createRegistry, createSession, defineExtension, type Conversation, type ConversationRecord, type Cursor, type EntryId, type EntryRecord, type Extension, type GenerationHooks, type HookApi, type SubmissionId, type SubmissionRecord, type TaskId, type Tx } from "@earendil-works/pi-durable";
 import { estimateContextTokens } from "@earendil-works/pi-ai/utils/estimate";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { createToolSearchExtension } from '@earendil-works/pi-durable/tool-search';
@@ -49,6 +49,7 @@ import { chatRoutinesExtension } from './chat-routines.js';
 import { chatTeamsExtension, type TeamInvocation } from './chat-teams.js';
 import { MemberApplications, memberAppKey } from './member-apps.js';
 import { historyExtension, historyInstructions, historyMatch, historyQuery, type HistoryMessage } from './history.js';
+import { HistoryRecallDoc,automaticHistoryExtension,recallDisclosure,recallMatch,recallTerms,type HistoryRecallSnapshot } from './history-recall.js';
 import { projectCatalogExtension, projectCatalogSections, projectTasksExtension, type ProjectCatalogSection } from './project-tasks.js';
 import { chatWorkItemsExtension } from './chat-work-items.js';
 import { Questions, QuestionError, currentQuestion, questionExtension, recordQuestionAnswer } from './questions.js';
@@ -118,6 +119,7 @@ export interface TaskMeta {
   modelProposals?: true;
   mcpProposals?: true;
   historyRecall?: true;
+  automaticHistory?: { project:string };
   projectTaskCatalog?: true;
   chatGmail?: string;
   gmailWrite?: { fingerprint: string; tools: GmailMutation[] };
@@ -878,6 +880,7 @@ export class LocalRuntime {
         ...(workItemProject ? { chatSkills: { project: workItemProject } } : {}),
         ...(workItemProject ? { projectCatalog: true as const, threadTools: true as const } : {}),
         ...(localChat ? { historyRecall: true as const, projectTaskCatalog: true as const, chartDelivery: true as const } : {}),
+        ...(localChat&&credentialProject&&!options.routineOccurrenceId&&thread?.openedBy!=='assistant'&&(!role||role.tools.includes('history_search'))?{automaticHistory:{project:credentialProject}}:{}),
         ...(!room ? { structuredQuestions: true as const } : {}),
         ...(credentialProject ? { credentialProject } : {}),
         ...((options.prepare || options.chat) && this.config.learning && localChat ? { learning: true } : {}),
@@ -1473,21 +1476,21 @@ export class LocalRuntime {
     return result;
   }
 
-  private async *historyMessages(meta: TaskMeta): AsyncGenerator<HistoryMessage> {
+  private async *historyMessages(meta: TaskMeta,context=ctx): AsyncGenerator<HistoryMessage> {
     const existing = this.active.get(meta.id)?.storage, path = join(this.directory(meta.id), 'session.sqlite');
     if (!existing) await access(path);
     const storage = existing ?? await openNodeSqliteStorage(path), seen = new Set<number>();
     try {
-      if (!await storage.conversation(ROOT_CONVERSATION_ID, ctx)) throw new Error('Historical Pi conversation is missing.');
+      if (!await storage.conversation(ROOT_CONVERSATION_ID, context)) throw new Error('Historical Pi conversation is missing.');
       let cursor: Cursor | undefined;
       do {
-        const page = await storage.scanSubmissions({ conversationId: ROOT_CONVERSATION_ID, order: 'descending' }, 200, cursor, ctx);
+        const page = await storage.scanSubmissions({ conversationId: ROOT_CONVERSATION_ID, order: 'descending' }, 200, cursor, context);
         for (const submission of page.items) {
           if (submission.type !== 'input' || !(submission.requestId?.startsWith('user:') || submission.requestId === 'initial' && !meta.routineOccurrenceId)) continue;
           for (const id of [submission.entry, submission.status === 'done' ? submission.answer : undefined]) {
             if (id === undefined || seen.has(id)) continue;
             seen.add(id);
-            const entry = (await storage.entry(ROOT_CONVERSATION_ID, id, ctx))?.entry;
+            const entry = (await storage.entry(ROOT_CONVERSATION_ID, id, context))?.entry;
             if (!UserEntry.is(entry) && !AssistantEntry.is(entry)) continue;
             for (const message of entry.model ?? []) {
               const text = message.role === 'user' ? typeof message.content === 'string' ? message.content : message.content.filter(block => block.type === 'text').map(block => block.text).join('\n') : conversationAnswer(message);
@@ -1502,17 +1505,56 @@ export class LocalRuntime {
   async searchHistory(callerId: string, query: string, limit = 8) {
     const terms = historyQuery(query, limit);
     // shortcut: scan original Pi history; add a derived index only if measured project-history latency warrants it.
-    return this.changes.run(async () => {
+    return this.changes.run(()=>this.matchedHistory(callerId,limit,message=>historyMatch(message,terms)));
+  }
+  private async matchedHistory(callerId:string,limit:number,match:(message:HistoryMessage)=>ReturnType<typeof historyMatch>,context=ctx) {
       const { project, owner } = await this.historyProject(callerId), hits: NonNullable<ReturnType<typeof historyMatch>>[] = [];
       for (const meta of await this.metadataList()) {
+        context.abortSignal?.throwIfAborted();
         if (meta.id === callerId || meta.remotePolicy || memoryOwner(meta) !== owner || await memoryProject(meta.workspace) !== project) continue;
-        for await (const message of this.historyMessages(meta)) {
-          const hit = historyMatch(message, terms);
+        for await (const message of this.historyMessages(meta,context)) {
+          const hit = match(message);
           if (hit) { hits.push(hit); hits.sort((a, b) => b.score - a.score || b.timestamp - a.timestamp || a.taskId.localeCompare(b.taskId) || b.entryId - a.entryId); hits.length = Math.min(hits.length, limit); }
         }
       }
       return hits.map(({ score: _score, ...hit }) => hit);
-    });
+  }
+
+  private async automaticHistory(meta:TaskMeta,api:HookApi,context:typeof ctx,text:string):Promise<HistoryRecallSnapshot|undefined> {
+    const active=this.active.get(meta.id);
+    if(!active||api.conversationId!==active.root.id||!meta.automaticHistory)return;
+    const inputId=(await api.snapshot(LiveDoc,api.conversationId,context))?.run?.inputs.at(-1);
+    const input=inputId===undefined?undefined:await active.storage.submission(inputId,context);
+    const entry=input?.entry===undefined?undefined:(await active.storage.entry(active.root.id,input.entry,context))?.entry;
+    const original=UserEntry.is(entry)?entry.model?.find(message=>message.role==='user'):undefined;
+    const originalText=original?.role==='user'?(typeof original.content==='string'?original.content:original.content.filter(block=>block.type==='text').map(block=>block.text).join('\n')):undefined;
+    const genuine=input?.type==='input'&&input.status==='placed'&&(input.requestId==='initial'||input.requestId?.startsWith('user:'))&&originalText===text;
+    // A host delivery may await this generation while holding its own action queue.
+      if(this.closing||active.retiring||context.abortSignal?.aborted)return;
+      const previous=(await active.harness.snapshot(HistoryRecallDoc,context))?.current;
+      if(!genuine||inputId===undefined) {
+        if(previous)await active.harness.commit(async tx=>{delete(await tx.doc(HistoryRecallDoc)).current;},context);
+        return;
+      }
+      if(previous?.inputId===inputId&&previous.status==='unavailable')return plain(previous);
+      let current:HistoryRecallSnapshot;
+      try {
+        if(await memoryProject(meta.workspace)!==meta.automaticHistory!.project)throw new Error('The original automatic history project changed.');
+        const excluded=await this.taskMemoryStore(meta).historyExclusions(meta.workspace);
+        const exclusionVersion=createHash('sha256').update(JSON.stringify(excluded)).digest('hex'),terms=recallTerms(text);
+        current=previous?.inputId===inputId?(previous.exclusionVersion===exclusionVersion?plain(previous):
+          {...plain(previous),status:'invalidated',hits:[],exclusionVersion,detail:'Memory corrections or forgetting changed; earlier automatic passages were omitted.'}):
+          {inputId,project:meta.automaticHistory!.project,status:'ready',selectedAt:Date.now(),
+            exclusionVersion,hits:terms.length?await this.matchedHistory(meta.id,4,message=>recallMatch(message,terms,excluded),context):[]};
+      } catch(error) {
+        context.abortSignal?.throwIfAborted();
+        current={inputId,project:meta.automaticHistory!.project,status:'unavailable',hits:[],selectedAt:Date.now(),detail:redactCredentials(errorText(error)).slice(0,500)};
+      }
+      if(JSON.stringify(previous)!==JSON.stringify(current))await active.harness.commit(async tx=>{
+        (await tx.doc(HistoryRecallDoc)).current=current;
+        await tx.appendEntry(active.root.id,{kind:'local.history_recall',data:current});
+      },context);
+      return current;
   }
   async readHistory(callerId: string, taskId: string, entryId: number) {
     return this.changes.run(async () => {
@@ -1547,6 +1589,7 @@ export class LocalRuntime {
       const rolePolicy = meta.assistant ? assistantPolicy(meta.assistant) : undefined;
       const imagePolicy = remote ? inputImageExtension(meta.model) : undefined;
       const history = !remote && meta.historyRecall ? historyExtension((query, limit) => this.searchHistory(meta.id, query, limit), (taskId, entryId) => this.readHistory(meta.id, taskId, entryId)) : undefined;
+      const recalled=meta.automaticHistory?automaticHistoryExtension((api,context,text)=>this.automaticHistory(meta,api,context,text)):undefined;
       const projectTasks = !remote && meta.projectTaskCatalog ? projectTasksExtension((filter, limit, offset) => this.projectTasks(meta.id, filter, limit, offset)) : undefined;
       const nativeSkills = meta.resourcePolicy === "pi-skills";
       const store = this.taskMemoryStore(meta);
@@ -1598,14 +1641,14 @@ export class LocalRuntime {
       const credentialManagement = !remote && meta.credentialProject ? credentialTools(this.credentials, meta.credentialProject, !!meta.preparation) : undefined;
       const credentialRequests = !remote && meta.credentialProject ? credentialExecution(this.credentials, meta.credentialProject, !!meta.preparation) : undefined;
       const preparation = preparationExtension(workspace, this.defaultBudget(meta), { remote });
-      const preparationExtensions = [...(localContext ? [preparation, readObserver, ...(memory ? [memory] : [])] : [preparation]),...posts,...(questions ? [questions] : []),...(credentialManagement ? [credentialManagement] : []),...(history ? [history] : []),...(projectTasks ? [projectTasks] : []),...(memoryUse ? [memoryUse] : []),...(policy ? [policy] : []), ...(imagePolicy ? [imagePolicy] : []), ...(rolePolicy ? [rolePolicy] : [])];
+      const preparationExtensions = [...(localContext ? [preparation, readObserver, ...(memory ? [memory] : [])] : [preparation]),...posts,...(questions ? [questions] : []),...(credentialManagement ? [credentialManagement] : []),...(history ? [history] : []),...(recalled?[recalled]:[]),...(projectTasks ? [projectTasks] : []),...(memoryUse ? [memoryUse] : []),...(policy ? [policy] : []), ...(imagePolicy ? [imagePolicy] : []), ...(rolePolicy ? [rolePolicy] : [])];
       const conversation = preparationExtension(workspace, this.defaultBudget(meta), { remote, startGoal: async () => {
         const messages = await statements();
         return { objective: messages.at(-1) ?? meta.objective, userMessages: messages.slice(0, -1),
           tokenLimit: meta.chatBudget?.tokenLimit ?? meta.maxTotalTokens ?? null,
           costLimit: meta.chatBudget?.costLimit ?? meta.maxEstimatedCostUsd ?? 1 };
       } });
-      const chatExtensions = [conversation, ...posts, ...(!remote && meta.chatReminders ? [reminderExtension(this.routines, meta.workspace, meta.id, this.options.routineClock?.now, meta.chatReminders === 'managed')] : []), ...(memory ? [memory] : []),
+      const chatExtensions = [conversation, ...posts, ...(!remote && meta.chatReminders ? [reminderExtension(this.routines, meta.workspace, meta.id, this.options.routineClock?.now, meta.chatReminders === 'managed')] : []), ...(memory ? [memory] : []),...(recalled?[recalled]:[]),
         ...(!remote && meta.chatRoutines ? [chatRoutinesExtension(this.routines, meta.workspace, meta.id,
           input => this.assertThreadInput(this.active.get(meta.id)!.meta, input), this.options.routineClock?.now,
           async () => (await this.listRooms()).filter(room => room.workspace === meta.workspace))] : []),
@@ -1687,7 +1730,7 @@ export class LocalRuntime {
       if (!remote && meta.schemaVersion === 3 && taskComputer && this.browserConnectionMatches(meta)) {
         extra.push(taskComputer.forTask(meta.id, meta.structuredQuestions === true, meta.browserDriver));
       }
-      const coordinatorOnly = [goal, verification, ...posts, ...(snapshots ? [snapshots] : []), ...(questions ? [questions] : []), ...(credentialManagement ? [credentialManagement] : []), ...(credentialRequests ? [credentialRequests] : []), ...(history ? [history] : []), ...(projectTasks ? [projectTasks] : []), ...(approvals ? [approvals] : []), ...(calendarWrites ? [calendarWrites] : []), ...(gmailWrites ? [gmailWrites] : []), ...(memory ? [memory] : []), ...(memoryUse ? [memoryUse] : []),...(learning ? [learning] : []), ...extra.filter(e => e.name === "local_computer")];
+      const coordinatorOnly = [goal, verification, ...posts, ...(snapshots ? [snapshots] : []), ...(questions ? [questions] : []), ...(credentialManagement ? [credentialManagement] : []), ...(credentialRequests ? [credentialRequests] : []), ...(history ? [history] : []),...(recalled?[recalled]:[]), ...(projectTasks ? [projectTasks] : []), ...(approvals ? [approvals] : []), ...(calendarWrites ? [calendarWrites] : []), ...(gmailWrites ? [gmailWrites] : []), ...(memory ? [memory] : []), ...(memoryUse ? [memoryUse] : []),...(learning ? [learning] : []), ...extra.filter(e => e.name === "local_computer")];
       const childAdmission = new SerialQueue();
       const extensions = [remote ? remoteFileTools(workspace) : meta.schemaVersion === 3 ? localExecution() : workspaceExtension(workspace), delegationExtension(meta.workspace, meta.maxSubagents, meta.subagentModel, coordinatorOnly,
         meta.schemaVersion === 3 && meta.maxSubagents > 0 ? async tx => {
@@ -1703,6 +1746,7 @@ export class LocalRuntime {
         ...(memoryUse ? [memoryUse] : []),
         ...(nativeSkills && !remote ? [readObserver,defineExtension({name:'local_skill_scripts',tools:[runSkillScript]})] : []),
         ...(history ? [history] : []),
+        ...(recalled?[recalled]:[]),
         ...(projectTasks ? [projectTasks] : []),
         ...(snapshots ? [snapshots] : []),
         ...(memory ? [memory] : []),
@@ -2668,6 +2712,7 @@ export class LocalRuntime {
         workItemAnswerVersion: workItemAnswerVersion(meta, goal),
         remoteControls, remoteControlVersion: remotelyControlled ? this.remoteControlVersion(meta, status, submission?.id, goal) : null,
         activeTools, interruptibleChildTools, delegations, approvals, userQuestion, assistantWork, threadReports, threadPosts,
+        ...(meta.automaticHistory?{recalledHistory:recallDisclosure((await active.harness.snapshot(HistoryRecallDoc,ctx))?.current)}:{}),
         briefDigest: goal?.brief ? briefDigest(goal.brief) : null,
         activeWorkerCount: new Set(inspection.tasks.map(t => t.record.conversationId).filter(id => workerIds.has(id))).size,
         compactions: compactions.total, rootCompactions: compactions.root,
