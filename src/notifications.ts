@@ -10,13 +10,15 @@ const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(valu
 const visible = new Set(['completed','failed','waiting_user','blocked','needs_attention','clarifying','awaiting_confirmation','budget_limited']);
 
 export function taskNotifications(status: TaskStatus): Notification[] {
+  const workflowDecisions=(status.workflowApprovals??[]).map(approval=>({id:hash([status.id,'workflow-approval',approval.turnId,approval.id,approval.digest]),taskId:status.id,
+    revision:approval.workflowRevision,event:'waiting_user',at:approval.createdAt,detail:`${approval.title}: ${approval.prompt}\nrooms workflow-approvals ${status.id}`,readAt:null}));
   const memberActions=(status.approvals??[]).filter(action=>action.member&&action.status==='pending').map(action=>({
     id:hash([status.id,'member-approval',action.id,action.digest]),taskId:status.id,revision:action.member!.assistantRevision,event:'waiting_user',
     at:action.createdAt,detail:`${action.member!.name}: review ${action.connection}/${action.tool} with /attach ${status.id}, then /approvals.`,readAt:null,
   }));
   if (!status.goal && status.userQuestion) return [...memberActions,{ id: hash([status.id, 'question', status.userQuestion.id]), taskId: status.id,
     revision: 1, event: 'waiting_user', at: status.userQuestion.createdAt, detail: status.userQuestion.text, readAt: null }];
-  return [...memberActions,...(status.goal?.events ?? []).filter(event => visible.has(event.type)).map(event => ({
+  return [...workflowDecisions,...memberActions,...(status.goal?.events ?? []).filter(event => visible.has(event.type)).map(event => ({
     id:hash([status.id,event.at,event.type,event.detail,event.revision ?? 1]),taskId:status.id,revision:event.revision ?? 1,
     event:event.type,at:event.at,detail:event.detail,readAt:null,
     ...(status.routineOccurrenceId ? {routineId:status.routineOccurrenceId.split('/')[0]} : {}),

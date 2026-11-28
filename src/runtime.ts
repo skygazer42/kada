@@ -47,7 +47,7 @@ import { modelAccountRefusal, type AccountRefusal } from './routine-account-back
 import { reminderExtension } from './reminders.js';
 import { chatRoutinesExtension } from './chat-routines.js';
 import { chatTeamsExtension, type TeamInvocation } from './chat-teams.js';
-import { readTeamWorkflows,saveTeamWorkflow,teamWorkflowExtension,type TeamWorkflow } from './team-workflows.js';
+import { isWorkflowApproval,workflowEntryMember,readTeamWorkflows,saveTeamWorkflow,teamWorkflowExtension,type TeamWorkflow,type WorkflowDecision } from './team-workflows.js';
 import { MemberApplications, memberAppKey } from './member-apps.js';
 import { historyExtension, historyInstructions, historyMatch, historyQuery, type HistoryMessage } from './history.js';
 import { HistoryRecallDoc,automaticHistoryExtension,recallDisclosure,recallMatch,recallTerms,type HistoryRecallSnapshot } from './history-recall.js';
@@ -68,7 +68,7 @@ import { AssistantPeers, AssistantPeerError, assistantWorkView, outstandingAssis
 import { assistantPeersExtension, restoreAssistantStopBoundaries, settleAssistantStops, stopAssistantWork } from './assistant-peers.js';
 import { answerAssistantWork, answerAssistantBrowserWork, assistantWorkAvailability, guideAssistantWork, sourceAssistantWork, type AssistantInputRequest, type AssistantPeerControlRunner } from './assistant-peer-inputs.js';
 import { RoomError, advanceRoomQueue, answerRoomBrowser, createRoomBrowsers, interruptRoomQueue, originalRoomBrowserRequest, pendingRoomTurn, readRoomAttachment,
-  readRoomTurn, roomTurnBudgetExceeded, settleRoomRoutineBudgets, pendingRoomReports, acknowledgeRoomReport, authorizeRoomApplication, roomApplicationApproval,
+  readRoomTurn, roomTurnBudgetExceeded, settleRoomRoutineBudgets, pendingRoomReports, acknowledgeRoomReport, authorizeRoomApplication, roomApplicationApproval,roomWorkflowApprovals,decideRoomWorkflow,
   roomBrowserQuestions, roomMessageInput, roomTranscript, sendRoomMessage, type RoomBrowserRequest, type RoomBrowserScope } from './assistant-rooms.js';
 import { VoiceNoteError, VoiceNotes, readVoiceClip, saveVoiceReply, siliconFlowVoiceSynthesizer, siliconFlowVoiceTranscriber,
   transcriptionText, validateVoiceClip, verifyVoiceReply, voiceNoteKey, type VoiceSynthesizer, type VoiceTranscriber } from './voice-notes.js';
@@ -114,7 +114,7 @@ export interface TaskMeta {
   chatReminders?: true | 'managed';
   chatRoutines?: true|'workflows';
   chatTeams?: true|'projects';
-  chatTeamWorkflows?:true|'routes';
+  chatTeamWorkflows?:true|'routes'|'approvals';
   chatWorkItems?: { project: string };
   chatAssistants?: { project: string };
   chatSkills?: { project: string };
@@ -331,7 +331,7 @@ export class LocalRuntime {
     this.routines = new LocalRoutines({...options.routineClock,dataDir:config.dataDir,mcp:this.mcp,gmail:this.gmail,calendar:this.calendars,assistants:this.assistants,http:options.routineHttp,lastUserActivity:workspace => this.lastUserActivity(workspace),
       validateReportTo: (workspace, id) => this.requireRoutineReportTarget(workspace, id),
       validateWorkflow: async (workspace, room, workflow, originChat) => { await this.requireRoutineWorkflow(workspace, room, workflow, originChat); },
-      validateRoom: (workspace, room) => this.requireRoutineRoom(workspace, room), roomOverview: room => this.routineRoomOverview(room), taskOverview:async id => {
+      validateRoom: (workspace, room,workflow) => this.requireRoutineRoom(workspace, room,!!workflow), roomOverview: room => this.routineRoomOverview(room), taskOverview:async id => {
       try { return await this.taskOverview(id); }
       catch (error) {
         const cause = error as NodeJS.ErrnoException;
@@ -872,7 +872,7 @@ export class LocalRuntime {
         ...(this.config.discovery === true && !this.options.legacyResources && localChat ? { discovery: true, userMemory: true as const, memoryTracking: true as const } : {}),
         ...(!room && (options.prepare || options.chat) ? { preparation: true } : {}),
         ...(options.chat ? { entrypoint: "chat" as const } : {}),
-        ...(options.chat && localChat ? { chatReminders: 'managed' as const, chatRoutines: 'workflows' as const, chatTeams: 'projects' as const,chatTeamWorkflows:'routes' as const } : {}),
+        ...(options.chat && localChat ? { chatReminders: 'managed' as const, chatRoutines: 'workflows' as const, chatTeams: 'projects' as const,chatTeamWorkflows:'approvals' as const } : {}),
         ...(workItemProject ? { chatWorkItems: { project: workItemProject } } : {}),
         ...(options.chat && gmail ? { chatGmail:gmail.fingerprint } : {}),
         ...(gmail && gmailTools.length ? { gmailWrite:{fingerprint:gmail.fingerprint,tools:gmailTools} } : {}),
@@ -953,12 +953,27 @@ export class LocalRuntime {
       const meta = await this.metadata(id);
       if (!isRoom(meta)) throw new RoomError(404, 'Assistant room not found.');
       const active = await this.open(meta, false);
-      return { ...roomSummary(meta), ...await roomTranscript(active.root, before, ctx) };
+      return { ...roomSummary(meta), ...await roomTranscript(active.root, before, ctx), workflowApprovals:await roomWorkflowApprovals(active.root,ctx) };
     });
   }
 
   async roomAttachment(id: string, entryId: number, attachmentId: number) {
     return (await this.readRoomAttachment(id, entryId, attachmentId)).file;
+  }
+
+  async roomWorkflowApprovals(id:string) {
+    return this.changes.run(async()=>{
+      const meta=await this.metadata(id);if(!isRoom(meta)||meta.remotePolicy)throw new RoomError(404,'The original local workflow room was not found.');
+      return roomWorkflowApprovals((await this.open(meta,false)).root,ctx);
+    });
+  }
+
+  async decideRoomWorkflow(id:string,turnId:string,approvalId:string,decision:WorkflowDecision,digest:string,notes?:string) {
+    return this.changes.run(async()=>{
+      const meta=await this.metadata(id);if(!isRoom(meta)||meta.remotePolicy)throw new RoomError(404,'The original local workflow room was not found.');
+      const active=await this.open(meta,false),receipt=await decideRoomWorkflow(active.root,turnId,approvalId,decision,digest,notes,()=>meta.control==='active',ctx);
+      if(meta.control==='active'){active.enabled=true;active.harness.resume();}return receipt;
+    });
   }
 
   async readRoomAttachment(id: string, entryId: number, attachmentId: number) {
@@ -1018,7 +1033,7 @@ export class LocalRuntime {
     }
   }
 
-  private async requireRoutineRoom(workspace: string, room: RoutineRoomTarget) {
+  private async requireRoutineRoom(workspace: string, room: RoutineRoomTarget,deferMemberTools=false) {
     const meta = await this.metadata(room.id);
     if (!isRoom(meta) || meta.remotePolicy || meta.workspace !== workspace || meta.control !== 'active' ||
       room.revision !== (meta.roomRevision ?? 1) || !meta.room.some(member => member.id === room.memberId)) {
@@ -1027,7 +1042,7 @@ export class LocalRuntime {
     for (const path of new Set([workspace, ...meta.room.flatMap(member => member.workspace ?? [])])) {
       if ((await Workspace.open(path, { create: false })).root !== path) throw new RoomError(409, 'The original room workspace changed.');
     }
-    for (const member of meta.room) if (member.browser) {
+    for (const member of meta.room) if (member.browser&&!deferMemberTools) {
       const computer = this.computerFor(member.browser.profile);
       if (computer?.browserKey?.() !== member.browser.driver || computer.browserSession?.() !== member.browser.session) {
         throw new RoomError(409, 'Reconnect the original room member browser before scheduling work.');
@@ -1057,7 +1072,7 @@ export class LocalRuntime {
     if (originChat) {
       await this.requireRoutineReportTarget(workspace, originChat);
       const source = await this.metadata(originChat);
-      if (source.chatRoutines !== 'workflows' || source.chatTeamWorkflows !== 'routes' || source.chatTeams !== 'projects') {
+      if (source.chatRoutines !== 'workflows' || source.chatTeamWorkflows!=='routes'&&source.chatTeamWorkflows!=='approvals' || source.chatTeams !== 'projects') {
         throw new RoomError(409, 'Saved workflow routines are unavailable in this original chat.');
       }
     }
@@ -1068,9 +1083,11 @@ export class LocalRuntime {
       }
     }
     const active = await this.open(meta, false), workflow = (await readTeamWorkflows(active.harness, ref.id, ctx)).workflow;
-    if (!workflow || workflow.revision !== ref.revision || workflow.roomRevision !== room.revision || workflow.steps[0]?.memberId !== room.memberId) {
+    if (!workflow || workflow.revision !== ref.revision || workflow.roomRevision !== room.revision || workflowEntryMember(workflow,meta.room[0]!.id) !== room.memberId) {
       throw new RoomError(409, 'The saved workflow revision, original team revision or first member changed. Read it before scheduling work.');
     }
+    if(originChat&&workflow.steps.some(isWorkflowApproval)&&(await this.metadata(originChat)).chatTeamWorkflows!=='approvals')throw new RoomError(409,'Workflow approvals are unavailable in this original chat.');
+    await this.requireRoutineRoom(workspace,room,workflow.steps.some(isWorkflowApproval));
     return workflow;
   }
 
@@ -1081,8 +1098,8 @@ export class LocalRuntime {
       const active = await this.open(meta, false), original = await readRoomTurn(active.harness, run.turnId, ctx);
       if (original && original.occurrenceId !== occurrence.id) throw new RoomError(409, 'This room turn belongs to another occurrence.');
       if (!original) {
-        await this.requireRoutineRoom(occurrence.workspace!, run);
         const workflow = occurrence.workflow ? await this.requireRoutineWorkflow(occurrence.workspace!, run, occurrence.workflow, occurrence.originChat) : undefined;
+        if(!workflow)await this.requireRoutineRoom(occurrence.workspace!,run);
         const blocked = await this.budgetReason(active);
         await sendRoomMessage(active.root, { id: run.id, workspace: active.workspace, ...this.roomExecution(meta) },
           roomMessageInput({ memberId: run.memberId, message: occurrence.objective, requestId: run.turnId, roomRevision: run.revision }), blocked, ctx, true,
@@ -1179,7 +1196,8 @@ export class LocalRuntime {
           requireAdmission: async () => {
             await this.chatTeamSource(sourceId, caller);
             if(input.workflow&&!source.chatTeamWorkflows)throw new RoomError(409,'Saved team workflows are unavailable in this original chat.');
-            if(input.workflow?.maxVisits!==undefined&&source.chatTeamWorkflows!=='routes')throw new RoomError(409,'This original chat supports ordered workflows only.');
+            if(input.workflow?.maxVisits!==undefined&&source.chatTeamWorkflows===true)throw new RoomError(409,'This original chat supports ordered workflows only.');
+            if(input.workflow?.steps.some(isWorkflowApproval)&&source.chatTeamWorkflows!=='approvals')throw new RoomError(409,'Workflow approvals are unavailable in this original chat.');
             if(input.scope!==undefined||!sameTeamWorkspace(roomSummary(target),source.workspace)) {
               const scope=input.scope?.map(assistantCollaboratorRef);
               if(source.chatTeams!=='projects'||!scope||scope.length!==target.room.length||new Set(scope.map(member=>member.id)).size!==scope.length||
@@ -1727,18 +1745,30 @@ export class LocalRuntime {
           },
           save:(input,caller)=>this.changes.run(async()=>{
             const {source,meta:team,active}=await this.workflowTarget(meta.id,input.team_id,caller);
-            if(input.maxVisits!==undefined&&source.chatTeamWorkflows!=='routes')throw new RoomError(409,'This original chat supports ordered workflow definitions only.');
+            if(input.maxVisits!==undefined&&source.chatTeamWorkflows===true)throw new RoomError(409,'This original chat supports ordered workflow definitions only.');
+            if(input.steps.some(isWorkflowApproval)&&source.chatTeamWorkflows!=='approvals')throw new RoomError(409,'Workflow approvals are unavailable in this original chat.');
             return saveTeamWorkflow(active.harness,input,team.roomRevision??1,team.room,'chat-'+meta.id+'-workflow-'+caller.taskId,ctx);
           }),
           read:async(id,workflowId,revision,caller)=>{
             const {source,active}=await this.workflowTarget(meta.id,id,caller),found=(await readTeamWorkflows(active.harness,workflowId,ctx)).workflow;
             if(!found||found.revision!==revision)throw new RoomError(409,'Read the saved workflow current revision before running it.');
-            if(found.maxVisits!==undefined&&source.chatTeamWorkflows!=='routes')throw new RoomError(409,'This original chat supports ordered workflows only.');
+            if(found.maxVisits!==undefined&&source.chatTeamWorkflows===true)throw new RoomError(409,'This original chat supports ordered workflows only.');
+            if(found.steps.some(isWorkflowApproval)&&source.chatTeamWorkflows!=='approvals')throw new RoomError(409,'Workflow approvals are unavailable in this original chat.');
             return found;
           },
-          run:(input,workflow,caller)=>this.sendChatTeam(meta.id,{team_id:input.team_id,revision:workflow.roomRevision,member_id:workflow.steps[0]!.memberId,
-            message:input.input,budget:input.budget,...(input.scope?{scope:input.scope}:{}),workflow},caller),
-        },meta.chatTeamWorkflows==='routes')]:[]),
+          run:async(input,workflow,caller)=>{
+            const team=await this.metadata(input.team_id);if(!isRoom(team))throw new RoomError(404,'The original team is missing.');
+            return this.sendChatTeam(meta.id,{team_id:input.team_id,revision:workflow.roomRevision,member_id:workflowEntryMember(workflow,team.room[0]!.id),
+              message:input.input,budget:input.budget,...(input.scope?{scope:input.scope}:{}),workflow},caller);
+          },
+          decide:(input,caller)=>this.changes.run(async()=>{
+            const {source}=await this.chatTeamTarget(meta.id,input.team_id,caller);
+            if(source.chatTeamWorkflows!=='approvals')throw new RoomError(409,'Workflow approvals are unavailable in this original chat.');
+            const team=await this.metadata(input.team_id),active=await this.open(team,false);
+            const receipt=await decideRoomWorkflow(active.root,input.request_id,input.approval_id,input.decision,input.digest,input.notes,()=>team.control==='active',ctx);
+            if(team.control==='active'){active.enabled=true;active.harness.resume();}return receipt;
+          }),
+        },typeof meta.chatTeamWorkflows==='string',meta.chatTeamWorkflows==='approvals')]:[]),
         ...(credentialManagement ? [credentialManagement] : []),
         ...(questions ? [questions] : []),
         ...(!remote && meta.chatWorkItems ? [chatWorkItemsExtension(this.workItems, meta.workspace, meta.chatWorkItems.project, meta.id)] : []),
@@ -2690,7 +2720,8 @@ export class LocalRuntime {
       work.origin.revision === goal.revision && work.origin.epoch === goal.epoch && !work.stop && !work.result &&
       Object.values(work.questions ?? {}).some(question => !question.answer));
     const waitingMemberAction=Object.values((await active.harness.snapshot(ApprovalDoc,ctx))?.requests??{}).some(request=>request.member&&request.status==='pending'&&Date.now()<request.expiresAt);
-    const status = meta.control !== "active" ? meta.control : waitingMemberAction ? 'waiting_user' : waitingAssistant ? 'waiting_assistant' : goal ?
+    const waitingWorkflow=meta.room&&(await roomWorkflowApprovals(active.harness,ctx)).length>0;
+    const status = meta.control !== "active" ? meta.control : waitingMemberAction||waitingWorkflow ? 'waiting_user' : waitingAssistant ? 'waiting_assistant' : goal ?
       goal.phase === "working" ? busy ? "running" : "pending" : ["clarifying", "awaiting_confirmation"].includes(goal.phase) && busy ? "running" : goal.phase === "submitted" ? "verifying" : goal.phase :
       busy ? "running" : userQuestion ? "waiting_user" : submission?.status === "done" ? "answered" : submission?.status === "unanswered" ? "failed" : "pending";
     return { submission, goal, status, userQuestion, assistantState };
@@ -2790,6 +2821,7 @@ export class LocalRuntime {
         workItemAnswerVersion: workItemAnswerVersion(meta, goal),
         remoteControls, remoteControlVersion: remotelyControlled ? this.remoteControlVersion(meta, status, submission?.id, goal) : null,
         activeTools, interruptibleChildTools, delegations, approvals, userQuestion, assistantWork, threadReports, threadPosts,
+        ...(meta.room&&!meta.remotePolicy&&view!=='shared-thread'?{workflowApprovals:await roomWorkflowApprovals(active.root,ctx)}:{}),
         ...(meta.automaticHistory?{recalledHistory:recallDisclosure((await active.harness.snapshot(HistoryRecallDoc,ctx))?.current)}:{}),
         briefDigest: goal?.brief ? briefDigest(goal.brief) : null,
         activeWorkerCount: new Set(inspection.tasks.map(t => t.record.conversationId).filter(id => workerIds.has(id))).size,

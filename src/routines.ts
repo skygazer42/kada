@@ -280,7 +280,7 @@ export interface LocalRoutineOptions {
   calendar?: Pick<ProjectCalendars, "watchCalendar" | "upcomingReminders">;
   assistants?: Pick<Assistants, 'select'>;
   validateReportTo?(workspace: string, taskId: string): Promise<void>;
-  validateRoom?(workspace: string, room: RoutineRoomTarget): Promise<void>;
+  validateRoom?(workspace: string, room: RoutineRoomTarget, workflow?:RoutineWorkflowTarget): Promise<void>;
   validateWorkflow?(workspace: string, room: RoutineRoomTarget, workflow: RoutineWorkflowTarget, originChat?: string): Promise<void>;
   http?: RoutineHttpNetwork;
   httpApplied?(pending: HttpPending): Promise<boolean>;
@@ -989,7 +989,7 @@ export class LocalRoutines {
   private async validateTarget(details: RoutineDefinition) {
     if (details.room) {
       if (!this.options.validateRoom || !this.options.roomOverview) throw new RoutineError(400, 'Room routines are unavailable for this host.');
-      await this.options.validateRoom(details.workspace!, details.room);
+      await this.options.validateRoom(details.workspace!, details.room,details.workflow);
     }
     if (details.originChat) {
       if (!this.options.validateReportTo) throw new RoutineError(400, 'Chat routine origins are unavailable for this host.');

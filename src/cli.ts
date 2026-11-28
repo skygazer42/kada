@@ -73,6 +73,7 @@ try {
     console.log('  rooms accounts 群组ID\n  rooms grant-account 群组ID 账户ID viewer|participant [files]\n  rooms revoke-account 群组ID 账户ID');
     console.log('  rooms file 群组ID 消息ID 附件编号');
     console.log('  rooms browser-requests 群组ID\n  rooms sign-in|signed-in|decline-sign-in 群组ID 回合ID 问题ID');
+    console.log('  rooms workflow-approvals 群组ID\n  rooms approve-workflow|reject-workflow 群组ID 回合ID 决策ID SHA256 [备注]');
     console.log('\n本机语音\n  voice transcribe 会话ID 工作区内WAV [请求ID]\n  voice show 会话ID 请求ID\n  voice send 会话ID 请求ID\n  voice render 会话ID [请求ID]\n  voice play 会话ID 请求ID');
     console.log('files chart 任务ID 编号　为已验收的 .chart.json 生成本机预览。');
     console.log('computer profiles 查看浏览器配置。run、chat 和 computer 可用 --browser-profile 名称选择。');
@@ -191,6 +192,14 @@ try {
       const path = '/v1/assistant-rooms';
       const [roomOrTitle, memberId, message, requestId] = rest;
       if (action === 'list' && rest.length === 0) result = await request(path);
+      else if(action==='workflow-approvals'&&roomOrTitle&&rest.length===1) {
+        if(!await client.healthy('workflow-approvals'))throw new Error('请重启到支持流程人工决策的后台版本。');
+        result=await request(path+'/'+segment(roomOrTitle)+'/workflow-approvals');
+      } else if(['approve-workflow','reject-workflow'].includes(action)&&(rest.length===4||rest.length===5)) {
+        if(!await client.healthy('workflow-approvals'))throw new Error('请重启到支持流程人工决策的后台版本。');
+        result=await request(path+'/'+segment(roomOrTitle)+'/turns/'+segment(memberId)+'/workflow-approvals/'+segment(message),'POST',
+          {decision:action==='approve-workflow'?'approve':'reject',digest:requestId,...(rest[4]===undefined?{}:{notes:rest[4]})});
+      }
       else if (action === 'browser-requests' && roomOrTitle && rest.length === 1) {
         if (!await client.healthy('room-browser')) throw new Error('请重启到支持群组浏览器接管的后台版本。');
         result = await request(path + '/' + segment(roomOrTitle) + '/browser-requests');

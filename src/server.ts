@@ -83,7 +83,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       if (!ready || !runtime) return send(503, { error: "Runtime is starting" });
       const url = new URL(req.url ?? "/", `http://127.0.0.1:${config.port}`);
       if (chartPreviews.handle(req, res, url)) return;
-      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-memory','assistant-collaboration','assistant-rooms','voice-notes','chart-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser'] });
+      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-memory','assistant-collaboration','assistant-rooms','voice-notes','chart-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals'] });
       const hook = await githubWebhook(req, url.pathname, config.githubWebhooks ?? [], runtime.routines);
       if (hook) return send(hook.status, hook.data);
       if (await remote(req,res)) return;
@@ -412,6 +412,15 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         if (req.method === 'GET') return send(200, await runtime.listRooms());
         if (req.method === 'POST') return send(201, await runtime.createRoom(await body(req)));
         return send(405, { error: 'Method not allowed' });
+      }
+      const workflowApprovals=/^\/v1\/assistant-rooms\/([a-f0-9-]{36})\/workflow-approvals$/.exec(url.pathname);
+      if(workflowApprovals)return req.method==='GET'?send(200,await runtime.roomWorkflowApprovals(workflowApprovals[1]!)):send(405,{error:'Method not allowed'});
+      const workflowDecision=/^\/v1\/assistant-rooms\/([a-f0-9-]{36})\/turns\/([A-Za-z0-9_-]{1,120})\/workflow-approvals\/(approval-\d+)$/.exec(url.pathname);
+      if(workflowDecision) {
+        if(req.method!=='POST')return send(405,{error:'Method not allowed'});
+        const input=await body(req);
+        if(Object.keys(input).some(key=>!['decision','digest','notes'].includes(key))||typeof input.digest!=='string'||!['approve','reject'].includes(input.decision as string)||input.notes!==undefined&&typeof input.notes!=='string')throw new RoomError(400,'Provide only the displayed workflow decision, digest and optional notes.');
+        return send(200,await runtime.decideRoomWorkflow(workflowDecision[1]!,workflowDecision[2]!,workflowDecision[3]!,input.decision as 'approve'|'reject',input.digest,input.notes as string|undefined));
       }
       const roomBrowserRequests = /^\/v1\/assistant-rooms\/([a-f0-9-]{36})\/browser-requests$/.exec(url.pathname);
       if (roomBrowserRequests) return req.method === 'GET' ? send(200, await runtime.roomBrowserQuestions(roomBrowserRequests[1]!)) : send(405, { error: 'Method not allowed' });
