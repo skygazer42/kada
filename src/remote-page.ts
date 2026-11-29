@@ -67,6 +67,8 @@ export const remotePage = String.raw`<!doctype html>
     .receipt .pending-message { flex-basis: 100%; overflow-wrap: anywhere; white-space: pre-wrap; }
     #composer { margin-bottom: 1.5rem; }
     textarea { min-height: 6rem; line-height: 1.4; resize: vertical; }
+    .queue-editor { width: min(32rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow: auto; }
+    .queue-editor label, .queue-editor .controls { margin-top: .75rem; }
     .compose-actions { display: flex; align-items: center; gap: .5rem; margin-top: .7rem; flex-wrap: wrap; }
     #voice-status:not(:empty) { margin-top: .5rem; }
     #file-label { display: flex; align-items: center; min-height: 44px; border: 1px solid var(--line); border-radius: var(--control-radius); padding: .7rem .8rem; cursor: pointer; }
@@ -163,6 +165,18 @@ export const remotePage = String.raw`<!doctype html>
     </div>
     </div>
   </main>
+  <dialog id="shared-queue-editor" class="panel queue-editor" aria-labelledby="shared-queue-title">
+    <form id="shared-queue-form">
+      <h2 id="shared-queue-title">Edit queued work</h2>
+      <label>Full requirements<textarea id="shared-queue-message" required maxlength="32000"></textarea></label>
+      <label>Estimated cost ceiling (US$)<input id="shared-queue-cost" type="number" min="0" step="any" required></label>
+      <label>Time limit (seconds)<input id="shared-queue-duration" type="number" min="0.001" step="0.001" required></label>
+      <label>Token limit (empty for no limit)<input id="shared-queue-tokens" type="number" min="1" step="1"></label>
+      <p>The original assistant and project stay selected. Execution needs a new brief confirmation.</p>
+      <p id="shared-queue-error" role="alert" hidden></p>
+      <div class="controls child-actions"><button id="shared-queue-save" class="primary">Save queued work</button><button id="shared-queue-cancel" type="button">Cancel changes</button></div>
+    </form>
+  </dialog>
 </body>
 </html>`;
 
@@ -243,6 +257,8 @@ let selectedSharedThread = "";
 let sharedThreadBefore = null;
 let sharedThreadAnswer;
 const sharedThreadActions = new Map();
+let sharedThreadQueueOffset=0,sharedQueueError='',sharedQueueEdit;
+const sharedQueueRequests=new Map(),sharedQueueBusy=new Set();
 let selectedRoom = "";
 let roomBefore = null;
 let roomListVersion = 0;
@@ -500,6 +516,7 @@ function sharedThreadPath(id) { return "/shared-threads/" + encodeURIComponent(i
 
 function selectSharedThread(id) {
   selectedSharedThread = id;
+  sharedThreadQueueOffset=0;sharedQueueError='';
   sharedThreadBefore = null;
   sharedThreadAnswer = undefined;
   sharedThreadSnapshot = "";
@@ -516,6 +533,7 @@ function clearSharedThreads() {
   sharedThreadListVersion++;
   sharedThreadListSnapshot = "";
   sharedThreadActions.clear();
+  sharedQueueRequests.clear();sharedQueueBusy.clear();
   sharedThreadList.replaceChildren();
   sharedThreads.hidden = true;
   selectSharedThread("");
@@ -753,10 +771,12 @@ roomComposer.addEventListener("submit", async event => {
 async function refreshSharedThread(device) {
   const id = selectedSharedThread;
   const before = sharedThreadBefore;
+  const queueOffset=sharedThreadQueueOffset;
   const version = ++sharedThreadVersion;
-  const current = () => device === identity && id === selectedSharedThread && version === sharedThreadVersion;
+  const current = () => device === identity && id === selectedSharedThread && version === sharedThreadVersion&&queueOffset===sharedThreadQueueOffset;
   let view;
-  try { view = await get(sharedThreadPath(id) + (before ? "?before=" + before : "")); }
+  const query=new URLSearchParams();if(before)query.set('before',before);if(queueOffset)query.set('queueOffset',queueOffset);
+  try { view = await get(sharedThreadPath(id) + (query.size ? "?" + query : "")); }
   catch (error) {
     if (!current()) return;
     if (error instanceof RequestError && error.status === 401) clearSharedThreads();
@@ -768,13 +788,14 @@ async function refreshSharedThread(device) {
     throw error;
   }
   if (!current()) return;
-  const snapshot = JSON.stringify([before, view]);
+  const snapshot = JSON.stringify([before,queueOffset,view]);
   if (snapshot === sharedThreadSnapshot) return;
   sharedThreadSnapshot = snapshot;
   sharedThreadDetail.replaceChildren();
   const title = element("h3", view.title, sharedThreadDetail);
-  const shown = () => device === identity && id === selectedSharedThread && before === sharedThreadBefore && title.parentNode === sharedThreadDetail;
+  const shown = () => device === identity && id === selectedSharedThread && before === sharedThreadBefore && queueOffset===sharedThreadQueueOffset&&title.parentNode === sharedThreadDetail;
   presentSharedThreadControls(view, device, id, shown);
+  presentSharedThreadQueue(view.workQueue,device,id,shown);
   if (view.summary) element("p", view.summary, sharedThreadDetail);
   for (const artifact of view.artifacts) {
     const item = element("div", "", sharedThreadDetail);
@@ -912,6 +933,39 @@ function presentSharedThreadControls(view, device, id, shown) {
   const labels = { pause: "Pause", continue: "Continue", cancel: "Cancel task" };
   for (const control of view.controls ?? []) addAction(labels[control], "/control", { action: control, version: view.controlVersion });
 }
+
+function presentSharedThreadQueue(queue,device,id,shown){
+  if(!queue)return;const panel=element('section','',sharedThreadDetail);panel.setAttribute('aria-label','Work queue');element('h4','Work queue · '+queue.total,panel);element('p','Each assignment needs its own brief confirmation. Stopping keeps later work; existing effects are not rolled back.',panel);
+  const controls=parent=>{const row=element('div','',parent);row.className='controls child-actions';return row;};
+  const add=(label,parent,work,decision)=>{const row=controls(parent),button=action(label,row,()=>decideSharedQueue(device,id,work,decision,queue.orderVersion,shown,row));button.disabled=sharedQueueBusy.has(device.pairingId+':'+id+':'+work.id);};
+  if(queue.current?.canStop)add('Stop current work',panel,queue.current,'stop');
+  if(!queue.items.length)element('p',queue.total?'No queued work on this page.':'No pending work.',panel);
+  for(const work of queue.items){const item=element('article','',panel);element('h4',work.message.slice(0,120),item);element('p',({queued:'Waiting for earlier work',blocked:'Preparation blocked',started:'Current assignment'})[work.status]||work.status,item);element('p','Requested budget · $'+work.budget.maxEstimatedCostUsd+' · '+work.budget.maxDurationMs/1000+' seconds'+(work.budget.maxTotalTokens===undefined?'':' · '+work.budget.maxTotalTokens+' tokens'),item);const full=element('details','',item);element('summary','Full requirements',full);element('p',work.message,full);if(work.error)element('p',work.error,item);if(work.messageRedacted)element('p','Protected values are hidden. Edit these requirements on the host.',item);
+    const row=controls(item);if(work.canEdit){const edit=action('Edit queued work',row,()=>{if(shown())openSharedQueueEditor(device,id,work);});edit.disabled=sharedQueueBusy.has(device.pairingId+':'+id+':'+work.id);}
+    for(const [decision,label,allowed] of [['up','Move up',work.canMoveUp],['down','Move down',work.canMoveDown],['cancel','Cancel queued work',work.canCancel],['retry','Retry preparation',work.canRetry]])if(allowed){const button=action(label,row,()=>decideSharedQueue(device,id,work,decision,queue.orderVersion,shown,row));button.disabled=sharedQueueBusy.has(device.pairingId+':'+id+':'+work.id);}
+  }
+  if(sharedQueueError){const failure=element('p',sharedQueueError,panel);failure.setAttribute('role','alert');}
+  const pages=controls(panel);for(const [label,offset] of [['Previous queue page',queue.previousOffset],['Next queue page',queue.nextOffset]])if(offset!==null)action(label,pages,async()=>{if(!shown())return;const previous=sharedThreadQueueOffset;sharedThreadQueueOffset=offset;try{await refreshSharedThread(device);}catch(error){if(device===identity&&id===selectedSharedThread&&sharedThreadQueueOffset===offset)sharedThreadQueueOffset=previous;throw error;}});
+}
+async function decideSharedQueue(device,id,work,decision,orderVersion,shown,controls){
+  const key=device.pairingId+':'+id+':'+work.id;if(!shown()||sharedQueueBusy.has(key))return;const move=decision==='up'||decision==='down',intent=key+':'+work.stateVersion+':'+decision+':'+(move?orderVersion:'');if(!sharedQueueRequests.has(intent))sharedQueueRequests.set(intent,crypto.randomUUID());sharedQueueBusy.add(key);sharedQueueError='';for(const button of controls.querySelectorAll('button'))button.disabled=true;let accepted=false;
+  try{await post(sharedThreadPath(id)+'/queue/'+work.id+'/'+decision,{requestId:sharedQueueRequests.get(intent),stateVersion:work.stateVersion,...(move?{orderVersion}:{})});accepted=true;sharedQueueRequests.delete(intent);}
+  catch(error){if(device===identity&&id===selectedSharedThread){sharedQueueError=error.message;report(error);}}
+  finally{sharedQueueBusy.delete(key);for(const button of controls.querySelectorAll('button'))button.disabled=false;if(device===identity&&id===selectedSharedThread){sharedThreadSnapshot='';try{await refreshSharedThread(device);}catch(error){sharedQueueError=(accepted?'Decision saved; refresh failed: ':'')+error.message;report(error);}}}
+}
+function openSharedQueueEditor(device,id,work){
+  const record={device,id,work,saving:false,saved:false};sharedQueueEdit=record;field('shared-queue-message').value=work.message;field('shared-queue-cost').value=work.budget.maxEstimatedCostUsd;field('shared-queue-duration').value=work.budget.maxDurationMs/1000;field('shared-queue-tokens').value=work.budget.maxTotalTokens??'';field('shared-queue-error').hidden=true;for(const input of field('shared-queue-form').querySelectorAll('input,textarea,button'))input.disabled=false;field('shared-queue-save').textContent='Save queued work';field('shared-queue-cancel').textContent='Cancel changes';field('shared-queue-editor').showModal();
+}
+field('shared-queue-form').addEventListener('submit',async event=>{
+  event.preventDefault();const record=sharedQueueEdit;if(!record||record.saving)return;const failure=field('shared-queue-error');failure.hidden=true;if(record.device!==identity||record.id!==selectedSharedThread){failure.textContent='Device or thread selection changed. Reopen the original item.';failure.hidden=false;return;}
+  const budget={maxEstimatedCostUsd:Number(field('shared-queue-cost').value),maxDurationMs:Math.round(Number(field('shared-queue-duration').value)*1000),...(field('shared-queue-tokens').value===''?{}:{maxTotalTokens:Number(field('shared-queue-tokens').value)})},payload={stateVersion:record.work.stateVersion,message:field('shared-queue-message').value,budget};if(!payload.message.trim()||!Number.isFinite(budget.maxEstimatedCostUsd)||budget.maxEstimatedCostUsd<=0){failure.textContent='Enter complete requirements and a positive cost ceiling.';failure.hidden=false;return;}const hash=JSON.stringify(payload);if(record.request?.hash!==hash)record.request={hash,id:crypto.randomUUID()};record.saving=true;field('shared-queue-form').setAttribute('aria-busy','true');field('shared-queue-save').disabled=true;field('shared-queue-cancel').disabled=true;
+  try{if(!record.saved){await post(sharedThreadPath(record.id)+'/queue/'+record.work.id+'/edit',{...payload,requestId:record.request.id});record.saved=true;for(const input of field('shared-queue-form').querySelectorAll('input,textarea'))input.disabled=true;}sharedThreadSnapshot='';await refreshSharedThread(record.device);if(sharedQueueEdit===record)field('shared-queue-editor').close();}
+  catch(error){if(sharedQueueEdit===record){failure.textContent=(record.saved?'Saved. Refresh failed: ':'')+error.message;failure.hidden=false;}}
+  finally{record.saving=false;field('shared-queue-form').setAttribute('aria-busy','false');if(sharedQueueEdit===record){field('shared-queue-save').disabled=false;field('shared-queue-cancel').disabled=false;if(record.saved){field('shared-queue-save').textContent='Refresh saved work';field('shared-queue-cancel').textContent='Close';}}}
+});
+field('shared-queue-cancel').addEventListener('click',()=>{if(!sharedQueueEdit?.saving)field('shared-queue-editor').close();});
+field('shared-queue-editor').addEventListener('cancel',event=>{if(sharedQueueEdit?.saving)event.preventDefault();});
+field('shared-queue-editor').addEventListener('close',()=>{sharedQueueEdit=undefined;});
 
 function workItemState(item) {
   return { open: "To do", parked: "On hold", done: "Done" }[item.status] + (item.archived ? " · Archived" : "");

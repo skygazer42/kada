@@ -50,7 +50,7 @@ export class RemoteDevices {
     });
   }
 
-  async setSharedThread(accountId: string, deviceId: string, taskId: string, shared: boolean, access: 'view' | 'replies' | 'controls' | 'files') {
+  async setSharedThread(accountId: string, deviceId: string, taskId: string, shared: boolean, access: 'view' | 'replies' | 'controls' | 'files' | 'queue') {
     this.validate(accountId, deviceId);
     return this.changes.run(async () => {
       const devices = await this.credentials();

@@ -20,6 +20,7 @@ import { Workspace } from "./workspace.js";
 import { WorkItemError, workItemOverdue, type WorkItem } from './work-items.js';
 import { artifactBinding } from './artifacts.js';
 import { VoiceNoteError, voiceClipLimit } from './voice-notes.js';
+import {workQueuePage,type WorkQueueAction} from './task-threads.js';
 
 function sharedWorkItem(item: WorkItem) {
   const { id, title, revision, updatedAt, status, archived, completedAt, priority, dueDate, dueAt, timeZone } = item;
@@ -35,7 +36,7 @@ export interface RemoteDevice {
   sharedWorkItemReplies?: string[];
   sharedWorkItemControls?: string[];
   sharedWorkItemEdits?: string[];
-  sharedThreads?: { taskId: string; replies?: true; controls?: true; files?: true }[];
+  sharedThreads?: { taskId: string; replies?: true; controls?: true; files?: true; queue?:true }[];
 }
 
 export interface RemoteOptions {
@@ -744,7 +745,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       const { pairingId, tokenHash, ...scope } = await authenticate(request);
       const actionApproval = /^\/remote\/api\/action-approvals\/([a-f0-9-]{36})\/(\d+)$/.exec(route);
       const workItem = /^\/remote\/api\/work-items(?:\/([a-f0-9-]{36})(?:\/runs\/([a-f0-9-]{36})(?:\/(answers|child-answers|control))?)?)?$/.exec(route);
-      const sharedThread = /^\/remote\/api\/shared-threads(?:\/([a-f0-9-]{36})(?:\/(answers|confirm|control|artifacts\/[0-9]+\/[a-f0-9]{64}))?)?$/.exec(route);
+      const sharedThread = /^\/remote\/api\/shared-threads(?:\/([a-f0-9-]{36})(?:\/(answers|confirm|control|queue\/(?:initial|work-\d+)\/(?:cancel|retry|edit|up|down|stop)|artifacts\/[0-9]+\/[a-f0-9]{64}))?)?$/.exec(route);
       const sharedRoom = /^\/remote\/api\/shared-rooms(?:\/([a-f0-9-]{36})(?:\/(messages)|\/attachments\/(\d+)\/(\d+))?)?$/.exec(route);
       if (method === "GET" && route === "/remote/api/session") {
         send(response, 200, { ...scope, pairingId, ...(runtime.voiceInputAvailable ? { voiceInput: true } : {}),
@@ -812,7 +813,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
         if (result !== true) send(response, 200, result);
       } else if (options.sharedDevices && sharedThread) {
         const [, id, action] = sharedThread;
-        const update = action === 'answers' || action === 'confirm' || action === 'control';
+        const update = action === 'answers' || action === 'confirm' || action === 'control' || action?.startsWith('queue/');
         if (method !== (update ? 'POST' : 'GET')) throw new HttpError(405, 'This method is unavailable for shared threads.');
         const input = update ? await json(request) : undefined;
         const result = await options.sharedDevices.withPairedDevice(tokenHash, async device => {
@@ -835,6 +836,13 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
             throw error;
           });
           if (meta.remotePolicy || meta.room) throw new HttpError(404, 'Shared thread not found.');
+          const queueAction=/^queue\/(initial|work-\d+)\/(cancel|retry|edit|up|down|stop)$/.exec(action??'');
+          if(queueAction){
+            if(!grant.queue)throw new HttpError(403,'The host has not shared queue management for this thread.');
+            if(!input||typeof input.requestId!=='string'||!idPattern.test(input.requestId))throw new HttpError(400,'Provide a stable original queue decision request ID.');
+            if(queueAction[2]==='edit'){const work=(await runtime.status(id)).workQueue.find(work=>work.id===queueAction[1]);if(work&&redactCredentials(work.input.message)!==work.input.message)throw new HttpError(403,'Edit protected requirements on the host to preserve their original values.');}
+            return runtime.decideOwnerWorkQueue(id,queueAction[1]!,queueAction[2] as WorkQueueAction,{...input,requestId:'phone-'+digest(JSON.stringify([pairingId,input.requestId]))},meta.workspace);
+          }
           if (action?.startsWith('artifacts/') && !grant.files) throw new HttpError(403, 'The host has not shared artifact downloads for this thread.');
           if (input && (action === 'confirm' || action === 'control')) {
             if (!grant.controls) throw new HttpError(403, 'The host has not shared control access to this thread.');
@@ -883,10 +891,16 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
             } : {}),
           }));
           const brief = grant.controls ? sharedThreadBrief(status) : null;
+          const queueOffset=Number(url.searchParams.get('queueOffset')??0);if(!Number.isSafeInteger(queueOffset)||queueOffset<0)throw new HttpError(400,'Provide a valid queue page offset.');
+          const workQueue=grant.queue&&status.workThreadContinuations?workQueuePage(status,status.workQueue,queueOffset,status.goal):null;
+          if(workQueue){
+            if(workQueue.current)workQueue.current.message=redactCredentials(workQueue.current.message);
+            workQueue.items=workQueue.items.map(work=>{const message=redactCredentials(work.message),redacted=message!==work.message;return {...work,message,error:work.error?redactCredentials(work.error):work.error,canEdit:work.canEdit&&!redacted,...(redacted?{messageRedacted:true}:{})};});
+          }
           return { id, title: redactCredentials((meta.thread?.title ?? meta.objective).slice(0, 120)), status: status.status,
             archived: !!meta.thread?.archivedAt, ...history, notes, question, canReply: !!grant.replies && !!question && status.status === 'waiting_user' && !meta.thread?.archivedAt,
             brief, briefDigest: brief ? status.briefDigest : null, controls: grant.controls ? status.remoteControls : [],
-            controlVersion: grant.controls ? status.remoteControlVersion : null,
+            controlVersion: grant.controls ? status.remoteControlVersion : null,workQueue,
             summary: status.status === 'completed' ? redactCredentials(status.goal?.candidate?.summary ?? '') : null,
             artifacts: grant.files ? verifiedArtifacts(status, basePath).map(({ snapshot: _snapshot,storage:_storage, ...artifact }) => artifact) : [],
           };

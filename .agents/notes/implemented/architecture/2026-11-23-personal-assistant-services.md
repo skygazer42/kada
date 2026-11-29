@@ -8,6 +8,10 @@ Status: implemented
 
 ## Decision
 
+手机原 sharedThreads 的 queue?:true 由 owner/CLI share-thread-queue 显式授给选定设备/原线程，先要求查看分享；旧 controls、回复及账户 participant 不扩权，执行确认仍需独立 controls。原 withPairedDevice 串行边界先核对 token/task grant，再调用原队列修改服务，按 pairingId 隔离稳定请求 ID，不增加回执库。撤权/重配对不能先读旧成功回执。公开队列/错误沿原脱敏，含保护值的要求限本机编辑，避免手机把遮盖值写回原文。
+
+原共享线程页同时关联设备、任务、历史 before、队列页和读取序号；原生编辑弹窗固定原项和版本，保存失败保留输入，已保存但读取失败只再刷新。提交中禁取消/Escape，确认成功后释放按钮请求 ID。所有执行、预算激活和产物仍沿原服务。[手机队列合同与固定源码](../../../../docs/superpowers/specs/2026-11-29-phone-work-queue-design.md)
+
 原独立助手的一项工作可通过原聊天 thread_work_queue 或目标项目工作台 stop，current 投影同时覆盖没有队列记录的 initial 和后续 work-N。停止版本绑定工作、Goal 修订/epoch/阶段和当前确认/候选、线程控制，区别于待办编辑的单项版本；来源模型须新的 placed owner 输入且晚于当前受理。停止意图、原 queueOperations 回执、Goal interrupted 和旧确认/问题/outbox 失效在原 Pi 事务一起保存，不能借整线程 cancel 或伪造 completed。ThreadReports.workStops 只保存原工作/版本/时间、清理和报告事实。
 
 恢复先清理已保存停止，再让 Pi 调度；原 abortSubmission/abortTask 和 Conversation.abort({background:true}) 结束当前拥有的工具/子任务，应用待审变 stale、在途结果维持 uncertain。清理确认后才允许原队列准备下一项，paused 保持暂停。原停止回执在下一项开始后重放不再中断、阻塞或补预算；没有下一项时 interrupted 保留，resume 和旧回复都不能重启该项，新 owner 工作仍走原 continue_thread。新项只为 completed 前项保留核验产物，停止项回传 work_stop 而没有 candidateId/核验产物，不当作成功。终端、工作台和目录归组显示停止，手机仅增加状态文案，没有新增控制授权。[停止当前工作及固定源码](../../../../docs/superpowers/specs/2026-11-29-assistant-work-stop-design.md)
@@ -122,6 +126,8 @@ thread_questions/thread_answer 要求原来源真实 owner 输入的 UserEntry.t
 
 ## Alternatives considered
 
+扩大旧 controls 能少一个字段，却会让已获暂停/继续的设备自动获得修改未来要求和预算的能力，故单列 queue。复用裸 requestId 最少接线，但会与其他设备、重配对或 owner 相撞，按当前配对隔离原身份即可。直接回写脱敏文本会破坏保护值，因此这些项仍可取消/排序/停止，内容在本机修改。
+
 复用整线程 cancel 有现成清理，却会取消后来排队项且禁止线程续接，不符合单项停止。把停止写作 completed 能直接复用派发，却要求伪造核验候选并误导交付，所以增加明确 interrupted 阶段。只在内存 abort 后保存最少改状态，但清理前崩溃会重跑；先保存停止和回执，恢复先清理，再继续原队列。全局 owner API 复用工作台令牌会扩大其他项目权限，因此仍用原 scoped 路由和同一服务。
 
 编辑时重建待办可以直接复用 enqueue，却会改变 work ID，并让旧工具重放重复排入或撤销新内容，所以保留受理身份，只改有效 input。按页内下标重排最少改 UI，但跨页邻项和并发编辑会漂移，故绑定完整未开始顺序后交换原 order。始终缓存按钮请求 ID 能恢复丢回执，却把移回原状后的新操作当旧操作；只在明确成功时释放客户端 ID，服务端历史回执保留。
@@ -225,6 +231,8 @@ GitHub 规则接受事件时从安全标量投影仓库与编号，随原发生�
 通过修改完整定义实现暂停能复用更新入口，但恢复会重置预检基线。周期暂停只移除原生定时任务，恢复时保留原定义。手机直接复用本机恢复入口会获得一轮新预算。手机接回只继续原提交。
 
 ## Consequences
+
+手机队列三项核心和 65 项相关组合通过，含撤权/重配对、旧回执、实际重启、跨页邻项、脱敏不回写和原共享控制/历史文件。真实 Chromium 390×844 验证草稿取消、保存冲突保留输入、新预算、上移/下移/再上移、取消 D、停止 A及分别确认 C/B 修订版；A 中断一次、C/B 各写一次、D cancelled。HTTP 原 B 下载通过；浏览器 Blob 下载未取得文件，不计为成功。agent-browser 捕获曾显示 extended Windows 路径错误，独立普通链接可原生下载，控制页 Blob 仍未通过，原因未确定；未据此猜改业务下载代码。真实模型/实体设备及浏览器下载继续留有缺口。[本轮证据和限制](../../../../docs/experiments/2026-11-29-phone-work-queue.json)
 
 停止当前工作的 5 项核心通过，原 28 项组合及补充后的 5 项核心覆盖真实 Pi 模型中断、初始/started 项、停止后原线程续项、无补预算恢复、paused/保存后清理恢复、旧版本/回执、来源派工输入与报告不得自停、未批准无效果及在途效果 uncertain。真实 Chromium 在 390×780 确认 A、停止 A、确认后续 B 并预览文件；A 模型只中断一次、B 文件只写一次、停止报告只有一项且无产物。相关构建/脚本解析通过。未验证新的实际进程强杀、真实外部账号或真实模型；此前硅基流动两次 402 余额不足仍未解除，没有再次消耗请求，也没有独立审查通过结论。[本轮记录](../../../../docs/experiments/2026-11-29-assistant-work-stop.json)
 

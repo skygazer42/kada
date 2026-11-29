@@ -1,0 +1,31 @@
+{
+  "date": "2026-11-29",
+  "reference": "OpenMausBot@3aec210054cd RoomQueueList.tsx:7, ComposerQueuedMessages.tsx:149/161 edit/cancel by original queueId, Runtime.cancel:659; existing reorder adapts Store.reorderGroups:1957 list persistence, not an upstream manual queue API. Fixed files read. Pi 1.4.0 original runtime/mutation and pairing services reused.",
+  "referenceAudit": "Suparagent@f2ae9d0f5cc4 workflow_service.py:36-46 resolves dictionary dot paths only. It does not implement JSONPath filters/wildcards. No new query dependency was installed for that incorrect parity gap; complex queries remain an additional possible capability, not claimed reference behavior.",
+  "red": "New owner share-thread-queue returned 404/Not found before implementation; expected the existing view prerequisite. Old shared-thread response and phone actions had no workQueue management.",
+  "environment": "Real original Pi/native tools, HTTP, local files, daemon restart and device records with a scripted provider; own agent-browser Chromium on synthetic localhost pages only.",
+  "implemented": [
+    "Explicit per-device/thread queue grant with a prior view grant; old controls/replies/account participant do not inherit queue, and queue alone cannot confirm execution",
+    "Original safe current/queue projection, independent queueOffset/history before, and original mutation service inside withPairedDevice authorization/serialization. Stable IDs are namespaced by current pairing, without another receipt store",
+    "Edit B to new requirements and budget, preserve original item, reorder C before B, cancel D, then separately confirm first/C/revised-B and read exact resulting file and authenticated HTTP download",
+    "Queue revoke blocks even old successful receipt; regrant permits exact replay, changed payload rejects. Actual restart preserves stop receipt, replacing a revoked pairing rejects old token and cannot inherit queue authority. New pairing may reuse its raw request ID for its own new work",
+    "Twenty-two pending jobs page 20/2; actual adjacent move crosses page boundary even with an independent history cursor. Other device/no grant rejects. Protected request text is redacted and not editable remotely, avoiding overwrite of hidden values"
+  ],
+  "verification": {
+    "command": "npx tsx --test --test-concurrency=1 test/shared-thread-queue.test.ts test/shared-thread-controls.test.ts test/shared-threads.test.ts test/remote-pending-page.test.ts test/workbench-queue.test.ts test/assistant-work-stop.test.ts test/work-delivery-history.test.ts",
+    "passed":65,"failed":0,"skipped":0,"exitCode":0,"coreCases":3,
+    "build": "npm run build exit 0; remote/workbench embedded scripts parsed using node:vm Script",
+    "notesAndCommitChecks": "20 active notes passed tree/format, 0 archived seals; git diff --check passed. Commit candidate scan checked 865 files with no private/generated paths, recognized credentials or conflict markers.",
+    "browser": "At 390x844, real page cancelled a draft and reopened unchanged content. A genuine concurrent phone API edit made the open form stale; Save returned 409 and retained all text/cost/duration/token inputs. Reopened the current item, saved revised B and US$0.5/90s/80000 tokens. Actual C up/down/up worked, D cancelled, initial A host-confirmed then stopped, C and revised-B separately confirmed and completed. Modal and final document width 390, screenshots visually inspected.",
+    "browserProof": {"status":"completed","phase":"completed","entered":1,"aborted":1,"writes":["JOB_C","JOB_B_REVISED"],"bytes":"JOB_B_REVISED","firstFile":false,"jobs":["C completed","B_REVISED completed with US$0.5/90000ms/80000 tokens","D cancelled"]},
+    "browserArtifacts": [".harness/phone-work-queue-conflict-mobile.png",".harness/phone-work-queue-next-mobile.png",".harness/phone-work-queue-complete-mobile.png",".harness/phone-work-queue-browser-proof.json"],
+    "browserDownload": "NOT PASSED: agent-browser download on the actual B button reported Download was canceled. Independent Blob and ordinary HTTP controls also failed under CLI download capture; Chrome showed a failed extended Windows save path. A normal click on an ordinary HTTP link saved 14 known bytes in Chrome's default Downloads, moved afterward to the task harness. Explicit native path/CDP configuration and a document-attached Blob control still did not yield an observed Blob file. Exact cause remains unproven; no business download code was changed to guess a fix.",
+    "cleanup": "Own phone and download-probe browsers closed; tty fixtures received q, gracefully closed servers/runtime and completed exit 0. Only the verified synthetic plain-probe download was moved into this workspace; no unrelated user files or browser state were cleaned. The main source worktree was untouched."
+  },
+  "review": "Author checked authorization before cache, per-pairing request identity, old grant preservation and confirm separation, full original item/version/order semantics, safe redaction without destructive edits, selected device/task/page read correlation, stale edit drafts and accepted-versus-unknown responses. No independent review success claim; known reviewer payload transport and missing TruffleHog were not retried.",
+  "remaining": [
+    "Browser Blob file download is unresolved and does not count as passed; HTTP bytes and queue execution do not prove browser download",
+    "No full-suite, physical phone or real remote account test. Provider live workflow remains unverified after the existing two SiliconFlow 402/code 30001 insufficient-balance failures; no repeat generation while quota is unchanged",
+    "Whole reference-capability goal remains active; this commit does not claim complete parity"
+  ]
+}

@@ -346,7 +346,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       }
       const device = /^\/v1\/remote\/devices\/([^/]+)\/([^/]+)$/.exec(url.pathname);
       if (device && req.method === 'DELETE') return send(200,await devices.revoke(decodeURIComponent(device[1]!),decodeURIComponent(device[2]!)));
-      const threadShare = /^\/v1\/tasks\/([a-f0-9-]{36})\/((?:un)?share-thread(?:-replies|-controls)?)$/.exec(url.pathname);
+      const threadShare = /^\/v1\/tasks\/([a-f0-9-]{36})\/((?:un)?share-thread(?:-replies|-controls|-queue)?)$/.exec(url.pathname);
       if (threadShare && req.method === 'POST') {
         const [, id, action] = threadShare;
         const { accountId, deviceId } = await body(req);
@@ -356,8 +356,9 @@ export async function serve(config: Config, options?: RuntimeOptions) {
           const task = await runtime.metadata(id!);
           if (task.remotePolicy) return send(409, { error: 'Share an original local thread from the host.' });
           if (task.room) return send(409, { error: 'Assistant rooms are available from the local host.' });
+          if(action!.endsWith('-queue'))await runtime.ownerWorkQueue(id!);
         }
-        const access = action!.endsWith('-controls') ? 'controls' : action!.endsWith('-replies') ? 'replies' : 'view';
+        const access = action!.endsWith('-queue')?'queue':action!.endsWith('-controls') ? 'controls' : action!.endsWith('-replies') ? 'replies' : 'view';
         return send(200, await devices.setSharedThread(accountId, deviceId, id!, shared, access));
       }
       const mailbox = /^\/v1\/gmail\/(source|search|message|attachments|attachment)$/.exec(url.pathname)?.[1];
