@@ -86,11 +86,17 @@ Goal 答复回执与原用户消息、修订和 outbox 在同一 Pi 事务保存
 
 thread_questions/thread_answer 要求原来源真实 owner 输入的 UserEntry.timestamp 晚于问题，派活输入和自动报告不能代答。答复的稳定请求绑定来源、原 Pi tool taskId、问题与答复，先重放原 native input/Goal.outbox/Questions.answer，再校验当前问题。实际恢复沿原 followUpTask，不新增消息队列或答复数据库；准备信息后仍待原宿主确认，执行信息沿原 Goal 和预算继续。终端按 reportId 分别展示原问题与最终文件。[原问题接回合同及固定执行源码](../../../../docs/superpowers/specs/2026-11-29-thread-question-relay-design.md)
 
+原聊天的显式 owner /plans 从原直属 reportBack 工作的实际 TaskStatus 投影待确认方案，不带入其他会话历史。原 briefText 同时显示机械检查、助手/模型/工具与总预算，成功显示后才在 ChatSession 保存 target 的 revision/digest；切换来源清除显示记录。/confirm target 通过范围限定的 owner API 重查原 source/target 和当前版本，再进入同一个 confirmTask。没有新的模型确认工具或自动批准报告，普通确认词仍只作用于当前会话自己的原方案。
+
+原 confirm 的已确认回放保留正在运行的 supervisor，并启用 working/submitted/verifying 阶段。原实现把 enabled 重新设为 phase===working，确认响应丢失后在 submitted 时重试会停止核验；保留原启用状态使同版本回放继续收尾，原确认时刻/截止、预算和 outbox 不改变。对源暂停/归档、目标澄清/暂停/取消、版本变更及跨来源的检查仍在动作边界执行。[原聊天方案确认及源码](../../../../docs/superpowers/specs/2026-11-29-source-thread-confirmation-design.md)
+
 应用凭据仅在新本机主会话固定项目范围。元数据沿原 Questions 保存，值通过 owner 专用入口进入受限本地文件，不作为工具参数或聊天消息；保存不授权执行。原子写入同时保留 HMAC 请求回执，重放确认历史结果而不覆盖轮换/删除。`credential_request` 只在已确认执行提供且不自动重放，沿原 Pi 预算/取消；原 origin+修订在公开 DNS 验证后再检查并固定连接地址，保留 TLS 校验。实际请求响应先脱敏再截断，返回有界白名单头。 [Rakazo 站点绑定](https://github.com/elie222/rakazo/blob/e64d73292179/packages/adapters/src/secrets/bot-secret-destination.ts#L33) · [请求实现](https://github.com/elie222/rakazo/blob/e64d73292179/packages/adapters/src/secrets/bot-secret-request.ts#L201)
 
 工作项日期截止保留日历日期和时区，精确时刻另存规范 ISO 时间。逾期由后端按存储时区投影，浏览器格式化明确时刻和原日期。规划使用原 WorkItems、修订和原子操作回执，执行和提醒继续保留各自明确入口。没有新字段时保持原摘要；旧回执从原结果投影缺省字段，不改写为当前记录，新字段仅在实际提供时参与摘要。 [Suparagent 日期与时刻契约](https://github.com/Anil-matcha/suparagent/blob/f2ae9d0f5cc4/backend/app/schemas/work_item.py#L10) · [实际更新与互斥校验](https://github.com/Anil-matcha/suparagent/blob/f2ae9d0f5cc4/backend/app/services/work_planner.py#L96)
 
 ## Alternatives considered
+
+为原聊天增加模型 confirm 工具便于自然回复“可以”，但会把信息答复和自动报告混成执行批准；继续由显式 owner 命令记录已展示版本。为每份方案再建批准状态可以推送卡片，却重复原 TaskBrief/confirmation/预算和 Pi outbox；读原状态、调用同一个 confirmTask 即可。保留原重试 enabled 赋值最少改动，但实际丢响应验收复现 submitted 后核验停住，因此在同一原确认 owner 修复，保持既有回执语义。
 
 只转发执行 ask_user 最少代码，但准备任务说明也会正常产生信息问题，用户仍须来回切换；因此同时绑定原 brief 修订/摘要与事件时间。为问题建立单独收件箱便于通用展示，却重复现有 ThreadReports 的投递与 Pi 输入回执；只存当前 outgoingQuestion，历史留在原 Questions/Goal 和来源 received。按目标 taskId 复用最终报告键最短，却会使问题覆盖最终核验结果；问题使用单独 reportId。让当前派活输入直接回答后来的问题减少一轮往返，但没有后续 owner 信息，故使用原输入/问题时间而不是模型自称获得答复。
 
@@ -179,6 +185,8 @@ GitHub 规则接受事件时从安全标量投影仓库与编号，随原发生�
 通过修改完整定义实现暂停能复用更新入口，但恢复会重置预检基线。周期暂停只移除原生定时任务，恢复时保留原定义。手机直接复用本机恢复入口会获得一轮新预算。手机接回只继续原提交。
 
 ## Consequences
+
+用户可留在原聊天查看并确认独立助手当前方案，原当前会话确认和原应用逐次审批仍保留；代价是用 /plans 与明确目标 ID，不自动把聊天文字当成子任务确认。真实 owner HTTP/ChatSession 三项新核心与原准备/终端/独立工作/问答/报告组合共 35 项通过，无跳过；构建通过。完整方案/检查与目标配置显示、改版后旧 digest 拒绝、普通“可以”/模型命令无批准、确认丢响应重试后原截止/额度和单次文件交付、鉴权及源/目标暂停取消已有验证。独立 reviewer 与一次补发均未收到正文，未读代码；结构化 autoreview 缺 TruffleHog 未启动，没有独立审查结论。没有真实模型、账户或成本收益结论。[实际验收](../../../../docs/experiments/2026-11-29-source-thread-confirmation.json)
 
 原聊天可以完成独立助手准备/执行的信息往返，并保留单次原文件交付；代价是来源和目标各维护原报告回执，且确认/凭据/浏览器/应用审批仍需对应原入口。7 项新核心及原助手派工、团队接回、结构化问题、问题恢复与报告组合共 31 项通过，无跳过，构建通过。实际 native read/write/task_submit、两阶段问题、终端分开显示、close/reopen 和答复回执丢失重放均已验证；实际 request_credential 不出现在来源消息且普通答复被拒。新接回的恢复是 close/reopen，组合 SIGKILL 属原问题/报告路径。独立 reviewer 与一次补发均未收到正文，未读代码；作者核对实际路径。结构化 autoreview 缺 TruffleHog 未启动，没有独立审查结论；未做真实模型、账号或成本收益对照。[实际记录](../../../../docs/experiments/2026-11-29-thread-question-relay.json)
 

@@ -5,6 +5,7 @@ import type { Config } from "./config.js";
 import type { LocalRuntime, TaskMeta } from "./runtime.js";
 
 export type TaskStatus = Awaited<ReturnType<LocalRuntime["status"]>>;
+export type ThreadPlan = Awaited<ReturnType<LocalRuntime['threadPlans']>>[number];
 export interface HarnessClient {
   request<T>(path: string, method?: string, data?: unknown): Promise<T>;
   healthy(requiredCapability?: string): Promise<boolean>;

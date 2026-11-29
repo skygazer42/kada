@@ -501,6 +501,17 @@ export async function serve(config: Config, options?: RuntimeOptions) {
           thinkingLevel: thinkingLevel(input.thinkingLevel),
           browserProfile: input.browserProfile as string | undefined }));
       }
+      const threadPlanRoute=/^\/v1\/tasks\/([a-f0-9-]{36})\/thread-plans(?:\/([a-f0-9-]{36}))?$/.exec(url.pathname);
+      if(threadPlanRoute){
+        const [,sourceId,targetId]=threadPlanRoute;
+        if(!targetId&&req.method==='GET')return send(200,await runtime.threadPlans(sourceId!));
+        if(targetId&&req.method==='POST'){
+          const input=await body(req);
+          if(Object.keys(input).some(key=>!['revision','digest'].includes(key))||!Number.isSafeInteger(input.revision)||(input.revision as number)<1||typeof input.digest!=='string'||!/^[a-f0-9]{64}$/.test(input.digest))throw new Error('Expected only positive revision and original brief digest.');
+          await runtime.confirmThreadPlan(sourceId!,targetId,input.revision as number,input.digest);return send(200,{ok:true});
+        }
+        return send(405,{error:'Method not allowed'});
+      }
       const threadRoute = /^\/v1\/tasks\/([a-f0-9-]{36})\/(threads?)$/.exec(url.pathname);
       if (threadRoute) {
         const [, taskId, route] = threadRoute;

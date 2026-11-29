@@ -23,7 +23,7 @@ export function progressText(status: TaskStatus): string {
   return lines.join("\n");
 }
 
-export function briefText(status: TaskStatus): string {
+export function briefText(status: Pick<TaskStatus,'workspace'|'budget'>&{goal?:Pick<NonNullable<TaskStatus['goal']>,'brief'|'confirmation'>},confirmationCommand?:string): string {
   const brief = status.goal?.brief;
   if (!brief) return "正在整理目标与交付标准。";
   const list = (name: string, values: string[]) => values.length ? `${name}：\n${values.map((v, i) => `  ${i + 1}. ${v}`).join("\n")}` : `${name}：无新增。`;
@@ -33,9 +33,10 @@ export function briefText(status: TaskStatus): string {
     list("交付物", brief.deliverables), list("输入资料", brief.inputs),
     list("交付标准", brief.criteria.map(c => `${c.text}〔${c.method === "check" ? "命令核验" : "内容自检"}〕${c.verification ? `\n     核对命令：${c.verification.command}\n     保持原样：${c.verification.inputs.join("、")}；核对产物：${c.verification.outputs.join("、")}` : ""}`)),
     list("执行范围", brief.scope), list("假设与限制", brief.assumptions),
+    ...(brief.checks.length?[list('自动核验条件',brief.checks.map(check=>JSON.stringify(check)))]:[]),
     `总费用上限：$${brief.budget.maxEstimatedCostUsd}（${status.budget.priceKnown === false ? '此模型价格未知，金额上限无法计量；使用 token 和时限控制' : '含已用澄清费用 $'+status.budget.estimatedCostUsd.toFixed(4)}）；执行时限：${brief.budget.maxDurationMs / 60_000} 分钟（从确认开始）。`,
     ...(brief.budget.maxTotalTokens === undefined ? [] : [`累计 token 上限：${brief.budget.maxTotalTokens}（含澄清）。`]),
-    status.goal?.confirmation ? "该版本已确认，普通阶段无需重复确认；实际核验见任务状态。" : brief.questions.length ? list("请补充必要信息", brief.questions) : "回复“确认开始”或 /confirm 执行；要修改内容或预算，直接说明。",
+    status.goal?.confirmation ? "该版本已确认，普通阶段无需重复确认；实际核验见任务状态。" : brief.questions.length ? list("请补充必要信息", brief.questions) : confirmationCommand?`使用 ${confirmationCommand} 确认此任务说明与预算；要修改内容或预算，请接入原任务。`:"回复“确认开始”或 /confirm 执行；要修改内容或预算，直接说明。",
   ].join("\n");
 }
 

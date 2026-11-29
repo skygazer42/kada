@@ -1539,6 +1539,31 @@ export class LocalRuntime {
     });
   }
 
+  private async threadPlanSource(id:string){
+    const source=await this.metadata(id);
+    if(source.remotePolicy||source.room||source.consultation||source.entrypoint!=='chat'||!source.threadTools||(await Workspace.open(source.workspace,{create:false})).root!==source.workspace)throw new TaskConflictError('Independent task plans require their original local source chat.');
+    return source;
+  }
+  private threadPlanRelated(source:TaskMeta,target:TaskMeta){
+    return !target.remotePolicy&&!target.room&&!target.consultation&&!target.thread?.archivedAt&&target.workspace===source.workspace&&target.thread?.sourceTaskId===source.id&&target.thread.reportBack===true;
+  }
+  async threadPlans(sourceId:string){
+    const source=await this.threadPlanSource(sourceId),targets=(await this.metadataList()).filter(target=>this.threadPlanRelated(source,target));
+    const statuses=await Promise.all(targets.map(target=>this.status(target.id)));
+    return statuses.flatMap(status=>{const brief=status.goal?.brief;if(status.status!=='awaiting_confirmation'||!brief||brief.questions.length||!status.briefDigest)return [];
+      return [{id:status.id,title:status.thread!.title!,workspace:status.workspace,model:status.model,thinkingLevel:status.thinkingLevel,
+        assistant:status.assistant?{id:status.assistant.id,revision:status.assistant.revision,name:status.assistant.name,tools:status.assistant.tools}:undefined,
+        goal:{brief},briefDigest:status.briefDigest,budget:status.budget}];});
+  }
+  async confirmThreadPlan(sourceId:string,id:string,revision:number,digest:string){
+    await this.changes.run(async()=>{
+      const source=await this.threadPlanSource(sourceId),target=await this.metadata(id);
+      if(source.control!=='active'||source.thread?.archivedAt)throw new TaskConflictError(`The original source chat must be active; it is ${source.control}.`);
+      if(!this.threadPlanRelated(source,target))throw new TaskConflictError('This task was not dispatched for return to the original source chat.');
+      await this.confirmTask(id,revision,digest);
+    });
+  }
+
   private async workQuestion(active:Active):Promise<ThreadQuestion|null>{
     if(!active.meta.thread?.reportQuestions||active.meta.control!=='active'||active.meta.thread.archivedAt)return null;
     const goal=await this.goalState(active),input=await this.latestInput(active);if(input?.status!=='done')return null;
@@ -3399,7 +3424,9 @@ export class LocalRuntime {
   }
   /** Only a host/user action can freeze the displayed brief and unlock execution. */
   async confirm(id: string, revision: number, digest: string): Promise<void> {
-    await this.changes.run(async () => {
+    await this.changes.run(()=>this.confirmTask(id,revision,digest));
+  }
+  private async confirmTask(id:string,revision:number,digest:string):Promise<void>{
       const meta = await this.metadata(id);
       if (meta.thread?.archivedAt) throw new TaskConflictError('Restore the archived thread before confirming.');
       if (meta.control !== "active") throw new Error(`Task is ${meta.control}; resume it before confirmation`);
@@ -3409,7 +3436,8 @@ export class LocalRuntime {
       if (goal.confirmation) {
         await this.configureStage(active);
         await this.dispatchOutbox(active);
-        active.enabled = goal.phase === "working";
+        // Confirmation replay must not disable verification or a pending question report.
+        active.enabled ||= ['working','submitted','verifying'].includes(goal.phase);
         return;
       }
       if (goal.phase !== "awaiting_confirmation" || goal.brief.questions.length) throw new Error("请先补齐任务说明中的必要信息，再确认执行。");
@@ -3440,7 +3468,6 @@ export class LocalRuntime {
       await this.dispatchOutbox(active);
       active.enabled = true;
       active.harness.resume();
-    });
   }
   async answerQuestion(id: string, questionId: string, requestId: string, answer: string, remoteWorkspace?: string): Promise<void> {
     if (!/^\d{1,20}$/.test(questionId) || !/^[A-Za-z0-9_-]{1,120}$/.test(requestId) || typeof answer !== 'string' || !answer.trim() || answer.length > 32000 || answer.includes('\0')) throw new QuestionError(400, 'Provide a question, request ID and nonblank answer.');

@@ -2,7 +2,7 @@ import { createInterface, clearLine, cursorTo } from "node:readline";
 import { randomUUID } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
 import { Writable, type Readable } from "node:stream";
-import type { HarnessClient, TaskMeta, TaskStatus } from "./client.js";
+import type { HarnessClient, TaskMeta, TaskStatus,ThreadPlan } from "./client.js";
 import type { LocalRuntime } from "./runtime.js";
 import type { ModelProposal } from './provider-settings.js';
 import type { McpSettingsProposal } from './mcp-tools.js';
@@ -20,7 +20,7 @@ export type ChatEvent = { kind: "info" | "answer" | "error"; text: string };
 function answerKey(message: Message, text: string): string { return `${message.timestamp}:${text}`; }
 const HELP = `直接输入消息：普通问答直接回复，需要实际交付时再提出任务说明与预算。\n\n/new [消息]       新建对话，原任务继续在后台运行\n/confirm          确认刚展示的任务说明与预算\n/run 目标         已有明确授权，沿用配置预算直接执行\n/memory list      查看当前项目记忆与来源\n/memory edit ID 内容 纠正一条记忆\n/memory forget ID 遗忘一条记忆\n/memory used      查看当前会话使用的记忆版本\n/tasks            列出最近的对话与任务\n/attach 任务ID    接回已有对话或任务\n/status           查看状态、预算、核验范围和进度\n/pause            暂停当前对话或任务\n/resume           恢复；显式补充一份配置/已确认预算，不代替目标确认\n/cancel           取消当前对话或任务\n/help             显示帮助\n/quit             退出聊天，后台任务继续运行`;
 const ASSISTANT_WORK_HELP = '/assistant-work [工作ID] 查看同事工作或原结果\n/reply-assistant 工作ID 问题ID 答复\n/guide-assistant 工作ID 补充说明\n/stop-assistant 工作ID 停止已查看的工作\n/sign-in-assistant 工作ID 问题ID 接管浏览器\n/signed-in-assistant 工作ID 问题ID 回交浏览器\n/decline-sign-in-assistant 工作ID 问题ID 拒绝浏览器步骤';
-const THREAD_HELP = '/thread [--model provider/modelId] 标题 | 任务说明  从当前会话打开独立工作\n/thread-report [--model provider/modelId] 标题 | 任务说明  验收后回传原会话\n/title 标题  修改当前会话的标题\n/archive  归档当前会话\n/unarchive  将当前会话移回列表\n/tasks archived  查找已归档会话';
+const THREAD_HELP = '/thread [--model provider/modelId] 标题 | 任务说明  从当前会话打开独立工作\n/thread-report [--model provider/modelId] 标题 | 任务说明  验收后回传原会话\n/plans  查看原聊天派出工作的待确认方案\n/confirm 任务ID  确认 /plans 刚展示的方案和预算\n/title 标题  修改当前会话的标题\n/archive  归档当前会话\n/unarchive  将当前会话移回列表\n/tasks archived  查找已归档会话';
 const MODEL_PROPOSAL_HELP = '/model-proposals  查看当前会话的项目模型建议\n/apply-model 建议ID  检查连通性并应用\n/decline-model 建议ID  拒绝建议';
 const MCP_PROPOSAL_HELP = '/mcp-proposals  查看当前会话的 MCP 连接与范围建议\n/apply-mcp 建议ID  应用建议\n/decline-mcp 建议ID  拒绝建议';
 
@@ -30,13 +30,14 @@ export class ChatSession {
   private printed = new Set<string>();
   private activity = "";
   private shownBrief?: { revision: number; digest: string };
+  private shownThreadPlans=new Map<string,{revision:number;digest:string}>();
   private shownApprovals = new Map<string, string>();
   private shownAssistantWork = new Map<string, string>();
   private pendingThread?: { source: string; title: string; message: string; reportBack: boolean; modelId?: string; requestId: string };
   constructor(private client: HarnessClient, private emit: (event: ChatEvent) => void, private workspace?: string, private protectedInput?: () => Promise<string>,
     private assistant?: AssistantRef, private collaborators?: AssistantCollaboratorRef[], private browserProfile?: string, private thinkingLevel?: ModelThinkingLevel) {}
   private info(text: string): void { this.emit({ kind: "info", text }); }
-  private select(id?: string): void { this.taskId = id; this.printed.clear(); this.activity = ""; this.shownBrief = undefined; this.shownApprovals.clear(); this.shownAssistantWork.clear(); }
+  private select(id?: string): void { this.taskId = id; this.printed.clear(); this.activity = ""; this.shownBrief = undefined; this.shownThreadPlans.clear();this.shownApprovals.clear(); this.shownAssistantWork.clear(); }
   async attach(id: string): Promise<void> {
     const status = await this.client.request<TaskStatus>(`/v1/tasks/${id}`);
     this.select(id);
@@ -233,7 +234,14 @@ export class ChatSession {
         return true;
       }
       if (command === "/help") { this.info(HELP+'\n\n'+THREAD_HELP+'\n'+MODEL_PROPOSAL_HELP+'\n'+MCP_PROPOSAL_HELP+'\n/tasks pending|running|delivered  筛选待处理、执行或交付\n/inbox /read 通知ID  查看通知及标记已读\n/files /open 编号  查看和打开核验产物\n/preview 编号  打开已验收 HTML 的隔离预览\n/approvals  查看动作参数\n/allow 动作ID /deny 动作ID  答复已展示的动作审批\n/choose 问题ID 编号  选择当前问题的一个选项\n/credential 问题ID  在交互终端无回显提供凭据，勿在命令中填值\n/decline-credential 问题ID  拒绝当前凭据请求\n/children  查看子会话 ID 和状态\n/stop-child 子会话ID  停止单个后台子任务\n/interrupt-child 子会话ID  中断该子任务当前工具\n/reply-child 子会话ID 问题ID 答复  回复原子会话\n'+ASSISTANT_WORK_HELP+'\n/remind ISO时间 内容  保存带时区的单次提醒\n模型、Skills、MCP、每周规则和设备管理：npm run harness -- help'); return true; }
-      if (command === "/confirm") { await this.confirm(); return true; }
+      if(command==='/plans'){
+        if(!this.taskId)throw new Error('先用 /attach 选择原聊天。');if(argument)throw new Error('用法：/plans');
+        const plans=await this.client.request<ThreadPlan[]>(`/v1/tasks/${this.taskId}/thread-plans`);this.shownThreadPlans.clear();
+        if(!plans.length)this.info('原聊天派出的工作当前没有待确认方案。');
+        for(const plan of plans){this.info(`独立任务方案 · ${plan.title} · ${plan.id}\n${plan.assistant?`助手：${plan.assistant.name} · v${plan.assistant.revision}\n工具：${plan.assistant.tools.join('、')}\n`:''}模型：${plan.model.provider}/${plan.model.modelId}${plan.thinkingLevel?' · '+plan.thinkingLevel:''}\n${briefText(plan,'/confirm '+plan.id)}`);
+          this.shownThreadPlans.set(plan.id,{revision:plan.goal.brief.revision,digest:plan.briefDigest});}return true;
+      }
+      if (command === "/confirm") { if(argument)await this.confirmThread(argument);else await this.confirm(); return true; }
       if (['/approvals', '/allow', '/deny'].includes(command!)) {
         if (!this.taskId) throw new Error('先用 /attach 选择任务。');
         const path = `/v1/tasks/${this.taskId}/approvals`;
@@ -393,6 +401,12 @@ export class ChatSession {
     this.activity = "";
     this.info(status.goal?.confirmation ? "该版本已确认；保留原预算与执行进度。" : "任务说明与预算已确认，Agent 将自主执行、验证和修正。");
   }
+  private async confirmThread(id:string):Promise<void>{
+    if(!this.taskId||!/^[a-f0-9-]{36}$/.test(id))throw new Error('用法：/confirm 任务ID；先用 /plans 查看原工作方案。');
+    const shown=this.shownThreadPlans.get(id);if(!shown)throw new Error('先用 /plans 查看该独立任务的当前方案与预算。');
+    await this.client.request(`/v1/tasks/${this.taskId}/thread-plans/${id}`,'POST',shown);
+    this.info('该独立任务说明与预算已确认；原任务继续执行，核验结果回到当前聊天。');
+  }
   private async send(message: string, confirmed = false): Promise<void> {
     if (!this.taskId) {
       if (this.assistant && !await this.client.healthy('named-assistants')) throw new Error('后台尚不支持命名助手；请重启到当前版本，角色请求不会降级为普通任务。');
@@ -476,7 +490,7 @@ export class ChatSession {
         const key = `thread:${receipt.id}`;
         if (!this.printed.has(key)) {
           this.printed.add(key);
-          this.info(`${receipt.thread.title ?? '独立工作'} · /attach ${receipt.id}`);
+          this.info(`${receipt.thread.title ?? '独立工作'} · /attach ${receipt.id}${receipt.thread.reportBack?'\n/plans 查看待确认方案；核对后用 /confirm '+receipt.id+' 在原聊天确认。':''}`);
         }
         continue;
       }

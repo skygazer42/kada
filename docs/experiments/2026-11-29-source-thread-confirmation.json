@@ -1,0 +1,36 @@
+{
+  "date": "2026-11-29",
+  "reference": "elie222/rakazo@e64d73292179 packages/db/src/threads/thread-ask.ts:214 original source/background/user ownership and :323 intended approval/run validation; milind-soni/OpenMausBot@3aec210054cd src/components/ApprovalCard.tsx:450 original human approval presentation",
+  "environment": "Pi 1.4.0 original TaskBrief revision/digest, confirm/Goal/outbox and verified ThreadReports; real localhost owner HTTP authentication and ChatSession; scripted provider with native write/task_submit and original file_contains verification",
+  "before": [
+    "Actual original-chat /plans returned unknown command before implementation",
+    "Accepted confirmation response deliberately lost; replay left original task status verifying, Goal phase submitted, reason null because shared confirm assigned enabled=false outside working. The focused failing check was observed before the root fix."
+  ],
+  "core": [
+    "Owner /plans displays original source direct reportBack assistant task, full native brief/input/scope/criteria/assumptions/mechanical check/actual role/model/tools/total budget, and explicit target confirmation command; selected source stays unchanged",
+    "Ordinary owner text 可以 and model-generated /confirm target text do not confirm the child or write a file; no model confirmation tool exists",
+    "An unseen target version cannot be confirmed from ChatSession; after display, explicit command confirms through scoped owner API and original native confirm",
+    "After synthetic lost response, same displayed command replays original confirmation and finishes original file/verification/report once, with unchanged confirmation deadline and cost limit; root fix preserves supervisor through submitted/verifying instead of resetting budgets",
+    "Original task revision changes after owner followup; prior displayed digest refuses without effects, redisplayed current plan confirms its exact revision and $0.5 total budget",
+    "Another local source sees no plan and cannot confirm the original source's work; unauthenticated GET/POST return 401, extra permission body fields reject, paused source and cancelled target cannot execute"
+  ],
+  "verification": {
+    "coreCommand": "npx tsx --test test/source-thread-confirmation.test.ts",
+    "corePassed": 3,
+    "relatedCommand": "npx tsx --test --test-concurrency=1 test/source-thread-confirmation.test.ts test/preparation.test.ts test/chat.test.ts test/thread-questions.test.ts test/assistant-threads.test.ts test/thread-reports.test.ts",
+    "combinationPassed": 35,
+    "combinationIncludesCore": true,
+    "failed": 0,
+    "skipped": 0,
+    "build": "npm run build passed",
+    "recovery": "New path simulates a lost accepted HTTP confirmation response and retries the same native version. Existing SIGKILL report saved/admitted tests belong to the related shared path; no new source-confirmation process-kill case.",
+    "notesAndCommitChecks": "Original Note tree/format: 20 active notes passed, 0 archived seals. git diff --check passed. npm run check:commit scanned 807 candidates without private/generated paths, recognized credentials or conflict markers."
+  },
+  "review": "Fresh reviewer and one plain followup both reported task payload omitted; no code was read and no independent conclusion exists. Author reviewed source/target projection and canonical workspace, local owner route authentication/shape, displayed cache versus current digest, command-only approval and original native confirmation replay/verification/budget ownership. Structured autoreview stopped before engine because TruffleHog is not installed.",
+  "limits": [
+    "Explicit local owner terminal/API only, direct same-workspace reportBack tasks; no automatic model confirmation or new approval queue",
+    "Plain confirmation words keep original current-chat semantics; child confirmation requires displayed target ID",
+    "No new browser UI, full-suite rerun, dedicated process-kill, live provider/account acceptance or real quality/cost comparison",
+    "Main checkout has another ongoing workbench implementation and is intentionally not integrated; this increment is built and pushed from its isolated worktree"
+  ]
+}
