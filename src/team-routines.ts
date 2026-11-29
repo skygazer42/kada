@@ -38,7 +38,7 @@ function mutation(raw:Record<string,unknown>) {
 }
 
 export async function saveTeamRoutine(runtime:LocalRuntime,workspace:string,teamId:string,raw:Record<string,unknown>,id?:string) {
-  if(Object.keys(raw).some(key=>!['requestId','revision','roomRevision','memberId','objective','workflow','input','scope','schedule','budget','precheck','sourceFingerprint'].includes(key))||
+  if(Object.keys(raw).some(key=>!['requestId','revision','roomRevision','memberId','objective','workflow','input','scope','schedule','budget','precheck','sourceFingerprint','continuity'].includes(key))||
     typeof raw.requestId!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(raw.requestId)||!Number.isSafeInteger(raw.roomRevision)||Number(raw.roomRevision)<1||
     typeof raw.memberId!=='string'||!raw.memberId||!id&&raw.revision!==undefined)throw new RoomError(400,'Provide the original team, member, routine request and per-run budget.');
   const request=id?{...mutation(raw),inputFingerprint:createHash('sha256').update(stableJson([workspace,teamId,raw])).digest('hex')}:undefined;
@@ -62,6 +62,7 @@ export async function saveTeamRoutine(runtime:LocalRuntime,workspace:string,team
   const input:RoutineInput={action:'room',objective:raw.objective as string,workspace,room:{id:teamId,revision:Number(raw.roomRevision),memberId:raw.memberId},
     schedule:schedule as RoutineSchedule,budget:raw.budget as RoutineBudget,...(workflow?{workflow}:{}),
     ...(id&&previous?preservedSettings(previous):{})};
+  if(raw.continuity!==undefined){if(typeof raw.continuity!=='boolean')throw new RoomError(400,'Choose whether to reference the previous completed report.');input.continuity=raw.continuity;}
   const check=raw.precheck;
   if(check!==undefined&&check!==null&&(!check||typeof check!=='object'||Array.isArray(check)||Object.keys(check).length!==1||!Object.keys(check).every(key=>['files','gmail','calendar','tool','http'].includes(key))))throw new RoomError(400,'Choose one supported original watch condition.');
   if(check===null)delete input.precheck;else if(check!==undefined)input.precheck=check as RoutineInput['precheck'];
@@ -77,8 +78,8 @@ export async function saveTeamRoutine(runtime:LocalRuntime,workspace:string,team
 }
 
 function preservedSettings(rule:Routine):Partial<RoutineInput> {
-  const {originChat,acceptance,missedPolicy,budgetPolicy,overlapPolicy,notifyOnChange,precheck,activity,accountBackoff,event}=rule;
-  return {originChat,acceptance,missedPolicy,budgetPolicy,overlapPolicy,notifyOnChange,precheck,activity,accountBackoff,event};
+  const {originChat,acceptance,missedPolicy,budgetPolicy,overlapPolicy,notifyOnChange,precheck,activity,accountBackoff,event,continuity}=rule;
+  return {originChat,acceptance,missedPolicy,budgetPolicy,overlapPolicy,notifyOnChange,precheck,activity,accountBackoff,event,continuity};
 }
 
 export async function controlTeamRoutine(runtime:LocalRuntime,workspace:string,teamId:string,id:string,action:string,raw:Record<string,unknown>) {

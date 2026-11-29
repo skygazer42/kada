@@ -1,0 +1,37 @@
+{
+  "date": "2026-11-29",
+  "reference": "milind-soni/OpenMausBot@3aec210054cd: server/routine-execution.ts continuityCarry/composeExecutionPrompt, server/routines.ts startTurn, server/routine-continuity.e2e.test.ts",
+  "environment": "Pi 1.4.0 native durable timer/memo, scripted provider with native write/task_submit, original LocalRuntime/LocalRoutines/ChatSession/team workflow, Chromium through named agent-browser session routine-continuity-8436388c0480",
+  "before": "The original chat tool schema rejected continuity. After initial implementation the lost-admission-receipt test failed because the latest failed history row hid the earlier claimed task reference; merging rows by occurrence preserved that reference and actual completion remained the eligibility check.",
+  "core": [
+    "Original native timer freezes prior report through interrupted admission and close/reopen; a later selection callback deliberately throws if invoked, and the recovered work still writes the original frozen JSON once",
+    "Chat creates the recurring original assistant task; first scheduled execution has no prior; the next Run now receives a redacted report capped at 2000 characters and delivers a real file/report",
+    "Synthetic admission response loss after original task creation, followed by actual completion and restart, preserves original task identity and report; retry creates no second execution, and the next run selects the actually completed response-loss task",
+    "Changing the selected assistant excludes the former target report, disabling removes future injection, and an old source snapshot rejects continuity in both tool schema and backend",
+    "Original team workflow preserves current JSON input, carries the prior final public report, holds its approval digest through human wait and close/reopen, then writes the original input and same prior to a real file",
+    "Event work excludes actually failed executions and other routine IDs; once/notify rules reject enabled continuity"
+  ],
+  "browser": [
+    "Created an original daily team schedule, enabled the checkbox and saved; original rules API returned continuity=true with overlapPolicy=skip",
+    "Reopened the saved schedule and observed checked=true; saved after unchecking, original JSON omitted continuity entirely, and reopening showed checked=false",
+    "Desktop screenshot screenshot-1795945336103.png was visually inspected; this increment reused the existing form layout",
+    "Named browser closed, task-local control endpoint gracefully shut down the synthetic daemon/fixture, and exec session 9803 completed with exit 0"
+  ],
+  "verification": {
+    "command": "npx tsx --test --test-concurrency=1 test/routine-continuity.test.ts test/routines.test.ts test/routine-manual.test.ts test/routine-event.test.ts test/chat-routines.test.ts test/workflow-routines.test.ts test/workflow-context.test.ts test/team-routines-page.test.ts",
+    "passed": 52,
+    "failed": 0,
+    "skipped": 0,
+    "recovery": "New continuity recovery uses real close/reopen and blocked admission/response loss. Existing shared SIGKILL regression in the related set is separate evidence, not a new continuity-specific process-kill test.",
+    "build": "npm run build passed after the implementation and necessary related tests; final four core tests and build passed again after the explanatory legacy-boundary comment",
+    "notes": "Original tree, format and archived-note seal validators passed for 20 active notes and zero archived notes",
+    "commitScan": "778 candidates checked; no private/generated paths, recognized credentials or conflict markers; git diff --check passed"
+  },
+  "review": "Independent reviewer and one plain-text followup reported both payloads unavailable at the gateway; no files were inspected and no independent verdict exists. Author inspected scope selection, actual completion and merged receipt references, native memo null/report persistence, original input/event and source capability boundaries, team form save/reload and public metadata projection. Structured autoreview invoked with py -3 stopped before its engine because TruffleHog was missing; the Windows python alias did not run the helper.",
+  "limits": [
+    "Pre-upgrade occurrence receipts lack target-scope evidence and are deliberately excluded; no old history migration or deletion",
+    "Only latest same-rule/same-target completed bounded report; no cross-rule memory, old model session reuse, report summarizer or cross-host synchronization",
+    "No full-suite rerun, real model quality/cost benefit or real external account acceptance",
+    "Browser verification covered original setting persistence; native Pi tests covered the actual multi-run file/report and recovery behavior"
+  ]
+}

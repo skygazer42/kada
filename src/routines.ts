@@ -29,6 +29,7 @@ export type RoutineBudget = {
 export type RoutineRoomTarget = { id: string; revision: number; memberId: string };
 export type RoutineRoomRun = RoutineRoomTarget & { turnId: string };
 export type RoutineWorkflowTarget = { id: string; revision: number; scope?: AssistantCollaboratorRef[];input?:JsonObject };
+export type RoutinePreviousRun={occurrenceId:string;completedAt:number;summary:string;truncated?:true;taskId?:string;room?:RoutineRoomRun};
 export type EventIdentity = { source: string; type: string; eventId: string; issue?: GithubIssue; pullRequest?: GithubPullRequest;gmail?:{messageIds:string[]};calendar?:{events:Pick<CalendarReminder,'id'|'start'>[]};files?:RoutineFilesChange;mcp?:McpWatchChange;webhook?:{id:string;deliveryId:string;data:EventData} };
 type EventData = Record<string, string | number | boolean | null>;
 type RoutineEvent = { source: string; type: string; equals: EventData };
@@ -53,6 +54,7 @@ export type RoutineInput = {
   precheck?: { command: string[] } | { mcp: McpPrecheck } | { gmail: { query: string } } | { calendar: { withinMinutes: number } } | { http: RoutineHttpCheck } | {files:RoutineFilesCheck} | {tool:McpWatch};
   activity?: { withinMinutes: number; minIntervalMinutes: number };
   accountBackoff?: true;
+  continuity?:boolean;
   event?: RoutineEvent;
 };
 
@@ -83,6 +85,7 @@ export type RoutineOccurrence = Omit<RoutineDefinition, "schedule" | "missedPoli
   fileSnapshot?:RoutineFilesSample;
   files?:RoutineFilesChange;
   toolWatch?:McpWatchChange;
+  previousRun?:RoutinePreviousRun;
 };
 
 export type RoutineExecution =
@@ -117,6 +120,7 @@ type Receipt = Pick<RoutineOccurrence, "id" | "scheduledAt" | "trigger" | "event
   accountCooldown?: AccountCooldown;
   blockedBy?: StartedOccurrence & { status: TaskState };
   eventFingerprint?: string;
+  previousRun?:RoutinePreviousRun;
 };
 
 export type RoutineOccurrenceRecord = Receipt & {
@@ -131,6 +135,9 @@ export type RoutineOccurrenceRecord = Receipt & {
   reportTo?: string;
   recordedAt: number;
   workflow?: RoutineWorkflowTarget;
+  workspace?:string;
+  roomTarget?:RoutineRoomTarget;
+  originChat?:string;
 };
 export type RoutineHistoryRecord = RoutineOccurrenceRecord & {
   sequence: number;
@@ -186,7 +193,7 @@ async function recordOccurrence(tx:Tx,conversationId:ConversationId,rule:StoredR
   const data:RoutineOccurrenceRecord={...receipt,routineId:rule.id,revision:rule.revision,action:rule.action,objective:rule.objective,
     missedPolicy:rule.missedPolicy,budgetPolicy:rule.budgetPolicy,...(rule.budget ? {budget:rule.budget} : {}),
     ...(rule.assistant ? { assistant: { ...rule.assistant } } : {}),...(rule.reportTo ? { reportTo: rule.reportTo } : {}),
-    ...(rule.workflow ? { workflow: snapshot(rule.workflow) } : {}),recordedAt};
+    ...(rule.workflow ? { workflow: snapshot(rule.workflow) } : {}),...(rule.workspace?{workspace:rule.workspace}:{}),...(rule.room?{roomTarget:{...rule.room}}:{}),...(rule.originChat?{originChat:rule.originChat}:{}),recordedAt};
   await tx.appendEntry(conversationId,{kind:occurrenceEntryKind,data});
   return data;
 }
@@ -296,12 +303,13 @@ export interface LocalRoutineOptions {
   gmail?: Pick<ProjectGmail, "watchMailbox" | "watchMessageIds">;
   calendar?: Pick<ProjectCalendars, "watchCalendar" | "upcomingReminders">;
   assistants?: Pick<Assistants, 'select'>;
-  validateReportTo?(workspace: string, taskId: string): Promise<void>;
+  validateReportTo?(workspace: string, taskId: string,continuity?:boolean): Promise<void>;
   validateRoom?(workspace: string, room: RoutineRoomTarget, workflow?:RoutineWorkflowTarget): Promise<void>;
   validateWorkflow?(workspace: string, room: RoutineRoomTarget, workflow: RoutineWorkflowTarget, originChat?: string): Promise<void>;
   http?: RoutineHttpNetwork;
   httpApplied?(pending: HttpPending): Promise<boolean>;
   lastUserActivity?(workspace: string): Promise<number | undefined>;
+  previousRun?(occurrence:RoutineOccurrence):Promise<RoutinePreviousRun|null>;
   now?: () => number;
   setTimer?: (callback: () => void, delayMs: number, options: { readonly background: boolean }) => (() => void) | undefined;
 }
@@ -429,6 +437,7 @@ function definition(input: RoutineInput): RoutineDefinition {
   if (schedule.kind === "event" && input.event === undefined) {
     throw new RoutineError(400, "An event-only routine requires an event filter.");
   }
+  if(input.continuity!==undefined&&(typeof input.continuity!=='boolean'||input.continuity&&(input.action==='notify'||!input.workspace||schedule.kind==='once')))throw new RoutineError(400,'Continuity requires a recurring project task or team and an explicit boolean.');
   const missedPolicy = input.missedPolicy === undefined
     ? (schedule.kind === "once" ? "run_once" : "skip")
     : input.missedPolicy;
@@ -448,7 +457,7 @@ function definition(input: RoutineInput): RoutineDefinition {
   }
   if (input.accountBackoff !== undefined && (input.accountBackoff !== true || input.action === 'notify' || !input.workspace ||
     input.event !== undefined || ['once', 'event'].includes(schedule.kind))) throw new RoutineError(400, 'Account backoff requires a recurring project task and the value true.');
-  let overlapPolicy = input.overlapPolicy ?? (activity || input.accountBackoff ? "skip" : undefined);
+  let overlapPolicy = input.overlapPolicy ?? (activity || input.accountBackoff||input.continuity ? "skip" : undefined);
   if (overlapPolicy !== undefined && (overlapPolicy !== "skip" || input.action === "notify" || schedule.kind === "once")) {
     throw new RoutineError(400, "The skip overlap policy requires a recurring task.");
   }
@@ -507,7 +516,7 @@ function definition(input: RoutineInput): RoutineDefinition {
   return {
     action: input.action,
     objective: input.objective.trim(),
-    ...(input.workspace ? { workspace: precheck ? resolve(input.workspace.trim()) : input.workspace.trim() } : {}),
+    ...(input.workspace ? { workspace: precheck||input.continuity ? resolve(input.workspace.trim()) : input.workspace.trim() } : {}),
     ...(assistant ? { assistant } : {}),
     ...(input.reportTo ? { reportTo: input.reportTo } : {}),
     ...(room ? { room: { id: room.id, revision: room.revision, memberId: room.memberId } } : {}),
@@ -520,6 +529,7 @@ function definition(input: RoutineInput): RoutineDefinition {
     ...(overlapPolicy ? { overlapPolicy } : {}),
     ...(activity ? { activity: { withinMinutes: activity.withinMinutes, minIntervalMinutes: activity.minIntervalMinutes } } : {}),
     ...(input.accountBackoff ? { accountBackoff: true as const } : {}),
+    ...(input.continuity?{continuity:true}:{}),
     notifyOnChange: input.notifyOnChange ?? false,
     ...(input.event === undefined ? {} : { event: eventRule(input.event) }),
     ...(precheck ? { precheck } : {}),
@@ -565,6 +575,7 @@ function occurrenceFor(rule: StoredRoutine, at: number, requestKey?: string): Ro
     ...(rule.reportTo ? { reportTo: rule.reportTo } : {}),
     ...(rule.originChat ? { originChat: rule.originChat } : {}),
     ...(rule.workflow ? { workflow: snapshot(rule.workflow) } : {}),
+    ...(rule.continuity?{continuity:true}:{}),
     ...(budget ? { budget } : {}),
     ...(precheck ? { precheck } : {}),
     ...(activity ? { activity } : {}),
@@ -923,7 +934,7 @@ function makeTimer(options: LocalRoutineOptions, openedAt: number) {
           precheck = { status: "interrupted", detail: "The prior check may have run. Inspect actual state before retrying." };
         }
         const timing=occurrence.timing ? {timing:occurrence.timing} : {};
-        const evidence = { id, scheduledAt, ...timing, ...(due.room ? { room: due.room } : {}), ...(due.trigger ? { trigger: due.trigger } : {}),
+        const evidence:Omit<Receipt,'status'> = { id, scheduledAt, ...timing, ...(due.room ? { room: due.room } : {}), ...(due.trigger ? { trigger: due.trigger } : {}),
           ...(due.event ? { event: due.event } : {}), ...(precheck ? { precheck } : {}), ...(activity ? { activity } : {}),
           ...(due.gmail ? { gmail: { messageIds: due.gmail.messageIds } } : {}), ...(due.calendar ? { calendar: due.calendar } : {}),...(due.files?{files:due.files}:{}),...(due.toolWatch?{toolWatch:due.toolWatch}:{}) };
         let receipt: Receipt;
@@ -931,6 +942,11 @@ function makeTimer(options: LocalRoutineOptions, openedAt: number) {
           if (precheck && precheck.status !== "changed") {
             receipt = { ...evidence, status: precheck.status === "failed" || precheck.status === "interrupted" ? "failed" : "skipped" };
           } else {
+            if(due.continuity){
+              let previous=await runtime.memo<RoutinePreviousRun|null>('previous-run:'+due.id,ctx);
+              if(previous===undefined){if(!options.previousRun)throw new RoutineError(409,'Routine report continuity is unavailable.');previous=await runtime.memo('previous-run:'+due.id,await options.previousRun(due),ctx);}
+              if(previous){due.previousRun=previous;evidence.previousRun=previous;}
+            }
             const result = await awaitWithContext(options.execute(due, runtime.signal), ctx);
             receipt = { ...evidence, status: result.status ?? "started", ...("taskId" in result ? { taskId: result.taskId } : 'room' in result ? { room: result.room } : {}) };
             if (due.activity && receipt.status === "started" && (due.action !== 'room' || 'startedAt' in result && result.startedAt !== undefined)) {
@@ -1042,11 +1058,11 @@ export class LocalRoutines {
     }
     if (details.originChat) {
       if (!this.options.validateReportTo) throw new RoutineError(400, 'Chat routine origins are unavailable for this host.');
-      await this.options.validateReportTo(details.workspace!, details.originChat);
+      await this.options.validateReportTo(details.workspace!, details.originChat,details.continuity);
     }
     if (details.reportTo) {
       if (!this.options.validateReportTo) throw new RoutineError(400, 'Chat report targets are unavailable for this routine host.');
-      await this.options.validateReportTo(details.workspace!, details.reportTo);
+      await this.options.validateReportTo(details.workspace!, details.reportTo,details.continuity);
     }
     if (!details.assistant) return;
     if (!this.options.assistants) throw new RoutineError(400, 'Named assistants are unavailable for this routine host.');

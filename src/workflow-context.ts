@@ -1,8 +1,8 @@
 import type { JsonObject } from '@earendil-works/pi-durable';
-import type { EventIdentity } from './routines.js';
+import type { EventIdentity,RoutinePreviousRun } from './routines.js';
 
 export type WorkflowInput=string|JsonObject;
-export type WorkflowContext={input:WorkflowInput;event?:EventIdentity;steps:Record<string,{output:string;status:'completed'|'approved'|'rejected';visit:number;decision?:'approve'|'reject';notes?:string}>};
+export type WorkflowContext={input:WorkflowInput;event?:EventIdentity;previous?:RoutinePreviousRun;steps:Record<string,{output:string;status:'completed'|'approved'|'rejected';visit:number;decision?:'approve'|'reject';notes?:string}>};
 export class WorkflowContextError extends Error {}
 
 export function workflowObjectInput(value:unknown):JsonObject {
@@ -25,10 +25,10 @@ export function workflowPath(path:string,stepCount=8) {
     if(/~(?:[^01]|$)/.test(path))throw new WorkflowContextError('Workflow JSON Pointer escapes must be ~0 or ~1.');
     parts=path.slice(1).split('/').map(part=>part.replace(/~1/g,'/').replace(/~0/g,'~'));
   } else {
-    if(!/^(?:input|steps|event)(?:\.[\p{L}\p{N}_-]+)*$/u.test(path))throw new WorkflowContextError('Use a workflow input/steps/event dot path or JSON Pointer, without expressions.');
+    if(!/^(?:input|steps|event|previous)(?:\.[\p{L}\p{N}_-]+)*$/u.test(path))throw new WorkflowContextError('Use a workflow input/steps/event/previous dot path or JSON Pointer, without expressions.');
     parts=path.split('.');
   }
-  if(parts.length>64||!['input','steps','event'].includes(parts[0]!)||parts[0]==='steps'&&parts.length>1&&
+  if(parts.length>64||!['input','steps','event','previous'].includes(parts[0]!)||parts[0]==='steps'&&parts.length>1&&
     (!/^[0-7]$/.test(parts[1]!)||Number(parts[1])>=stepCount||parts.length>2&&!['output','json','status','visit','decision','notes'].includes(parts[2]!))) {
     throw new WorkflowContextError('Choose only original input/event or existing workflow step output/json/status/visit/decision/notes.');
   }
