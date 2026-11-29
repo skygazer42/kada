@@ -21,6 +21,9 @@ import { WorkItemError, workItemOverdue, type WorkItem } from './work-items.js';
 import { artifactBinding } from './artifacts.js';
 import { VoiceNoteError, voiceClipLimit } from './voice-notes.js';
 import {workQueuePage,type WorkQueueAction} from './task-threads.js';
+import {AssistantError,assistantProject} from './assistants.js';
+import type {ProjectAssistantSettings} from './project-assistants-access.js';
+import {sharedProjectAssistantsPage} from './project-assistants-page.js';
 
 function sharedWorkItem(item: WorkItem) {
   const { id, title, revision, updatedAt, status, archived, completedAt, priority, dueDate, dueAt, timeZone } = item;
@@ -37,6 +40,7 @@ export interface RemoteDevice {
   sharedWorkItemControls?: string[];
   sharedWorkItemEdits?: string[];
   sharedThreads?: { taskId: string; replies?: true; controls?: true; files?: true; queue?:true }[];
+  sharedAssistantProjects?:string[];
 }
 
 export interface RemoteOptions {
@@ -48,6 +52,7 @@ export interface RemoteOptions {
   push?: boolean;
   pushSender?: PushSender;
   sharedDevices?: Pick<RemoteDevices, "withPairedDevice">;
+  assistantSettings?:ProjectAssistantSettings;
 }
 
 const digest = (value: string | Buffer) => createHash("sha256").update(value).digest("hex");
@@ -152,11 +157,11 @@ async function body(request: IncomingMessage, limit: number): Promise<Buffer> {
   return Buffer.concat(chunks, size);
 }
 
-async function json(request: IncomingMessage): Promise<Record<string, unknown>> {
+async function json(request: IncomingMessage,limit=64*1024): Promise<Record<string, unknown>> {
   if (request.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() !== "application/json") {
     throw new HttpError(415, "Expected application/json.");
   }
-  const bytes = await body(request, 64 * 1024);
+  const bytes = await body(request,limit);
   try {
     const value: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
     if (value && typeof value === "object" && !Array.isArray(value)) return value as Record<string, unknown>;
@@ -718,7 +723,8 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       "default-src 'none'; script-src 'self'; worker-src 'self'; manifest-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src blob:; media-src blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
     try {
       const method = request.method;
-      const portalDocument = method === "GET" && (route === "/remote" || route === "/remote/");
+      const assistantDocument=method==='GET'&&route==='/remote/assistant-settings';
+      const portalDocument = method === "GET" && (route === "/remote" || route === "/remote/" || assistantDocument);
       const topLevelNavigation = portalDocument && request.headers["sec-fetch-mode"] === "navigate" &&
         request.headers["sec-fetch-dest"] === "document";
       if (url.origin !== origin.origin || request.headers.host?.toLowerCase() !== origin.host ||
@@ -736,6 +742,12 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
         response.end(JSON.stringify(remoteManifest));
         return true;
       }
+      if(assistantDocument){
+        const nonce=randomBytes(18).toString('base64url');
+        response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',
+          'Content-Security-Policy':`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`});
+        response.end(sharedProjectAssistantsPage.replace('__ASSISTANTS_NONCE__',nonce));return true;
+      }
       if (portalDocument || method === "GET" && route === "/remote/app.js") {
         const script = route.endsWith(".js");
         response.writeHead(200, { "Content-Type": script ? "text/javascript; charset=utf-8" : "text/html; charset=utf-8" });
@@ -747,11 +759,35 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       const workItem = /^\/remote\/api\/work-items(?:\/([a-f0-9-]{36})(?:\/runs\/([a-f0-9-]{36})(?:\/(answers|child-answers|control))?)?)?$/.exec(route);
       const sharedThread = /^\/remote\/api\/shared-threads(?:\/([a-f0-9-]{36})(?:\/(answers|confirm|control|queue\/(?:initial|work-\d+)\/(?:cancel|retry|edit|up|down|stop)|artifacts\/[0-9]+\/[a-f0-9]{64}))?)?$/.exec(route);
       const sharedRoom = /^\/remote\/api\/shared-rooms(?:\/([a-f0-9-]{36})(?:\/(messages)|\/attachments\/(\d+)\/(\d+))?)?$/.exec(route);
+      const assistantSettings=/^\/remote\/api\/assistant-projects(?:\/([a-f0-9]{64})\/(state|roles)(?:\/([a-f0-9-]{36}))?)?$/.exec(route);
       if (method === "GET" && route === "/remote/api/session") {
         send(response, 200, { ...scope, pairingId, ...(runtime.voiceInputAvailable ? { voiceInput: true } : {}),
           ...(runtime.voiceOutputAvailable ? { voiceOutput: true } : {}),
           ...(options.computers?.length ? { computers: options.computers } : {}),
-          ...(options.sharedDevices ? { actionApprovals: true, workItems: true, sharedThreads: true, sharedRooms: true } : {}) });
+          ...(options.sharedDevices ? { actionApprovals: true, workItems: true, sharedThreads: true, sharedRooms: true,...(options.assistantSettings?{assistantSettings:true}:{}) } : {}) });
+      } else if(options.sharedDevices&&options.assistantSettings&&assistantSettings){
+        const [,projectId,action,id]=assistantSettings,write=method==='POST'&&action==='roles'&&!id||method==='PATCH'&&action==='roles'&&!!id;
+        if(method!=='GET'&&!write)throw new HttpError(405,'This method is unavailable for assistant settings.');
+        const input=write?await json(request,128*1024):undefined;
+        const result=await options.sharedDevices.withPairedDevice(tokenHash,async device=>{
+          const safe=<T>(value:T)=>JSON.parse(JSON.stringify(value,(_key,item)=>typeof item==='string'?redactCredentials(item):item)) as T;
+          const projects=device.sharedAssistantProjects??[];
+          if(!projectId)return safe(projects.map(project=>({id:digest(project),project})));
+          const project=projects.find(item=>digest(item)===projectId);
+          if(!project)throw new HttpError(404,'Shared assistant project not found.');
+          if(await assistantProject(project)!==project)throw new HttpError(409,'The original assistant project changed.');
+          const role=id?await options.assistantSettings!.role(project,id):undefined;
+          if(method==='GET'){
+            if(action==='state'&&!id){const state=await options.assistantSettings!.state(project);return safe({...state,skills:state.skills.map(({name,enabled,issue,versions})=>({name,enabled,issue,versions}))});}
+            if(action==='roles'&&role){const text=JSON.stringify(role);return {...safe(role),editingBlocked:redactCredentials(text)!==text};}
+            throw new HttpError(404,'Shared assistant settings action not found.');
+          }
+          if(role&&redactCredentials(JSON.stringify(role))!==JSON.stringify(role))throw new HttpError(403,'These settings contain protected values. Edit this assistant on the host.');
+          if(typeof input!.requestId!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(input!.requestId))throw new HttpError(400,'Provide the original assistant settings request ID.');
+          if(redactCredentials(JSON.stringify(input))!==JSON.stringify(input))throw new HttpError(400,'Enter protected credentials only in the original host controls.');
+          return safe(await options.assistantSettings!.save(project,id,{...input,requestId:digest(JSON.stringify([pairingId,project,input!.requestId]))},'phone-'));
+        });
+        if(result===undefined)throw new HttpError(401,'This device is no longer paired.');send(response,write&&!id?201:200,result);
       } else if (method === "POST" && route === "/remote/api/transcriptions") {
         if (request.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() !== "audio/wav") {
           request.resume();
@@ -1135,7 +1171,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
     } catch (error) {
       if (response.destroyed) return true;
       if (response.headersSent) response.destroy();
-      else if (error instanceof HttpError || error instanceof RemotePushError || error instanceof DelegationInputError || error instanceof ApprovalError || error instanceof TaskConflictError || error instanceof QuestionError || error instanceof RoomError || error instanceof WorkItemError || error instanceof VoiceNoteError) send(response, error.status, { error: error.message });
+      else if (error instanceof HttpError || error instanceof RemotePushError || error instanceof DelegationInputError || error instanceof ApprovalError || error instanceof TaskConflictError || error instanceof QuestionError || error instanceof RoomError || error instanceof WorkItemError || error instanceof VoiceNoteError || error instanceof AssistantError) send(response, error.status, { error: error.message });
       else send(response, 500, { error: "The portal could not complete this request." });
     }
     return true;

@@ -123,6 +123,10 @@ export const remotePage = String.raw`<!doctype html>
         <ul id="shared-thread-list"></ul>
         <div id="shared-thread-detail" hidden></div>
       </section>
+      <section id="shared-assistant-projects" class="panel" hidden aria-labelledby="shared-assistants-heading">
+        <h2 id="shared-assistants-heading">助手配置</h2>
+        <ul id="shared-assistant-project-list"></ul>
+      </section>
       <section id="shared-rooms" class="panel task" hidden aria-labelledby="shared-rooms-heading">
         <h2 id="shared-rooms-heading">Shared rooms</h2>
         <label for="shared-room">Room</label>
@@ -200,6 +204,8 @@ const workItemDetail = field("work-item-detail");
 const sharedThreads = field("shared-threads");
 const sharedThreadList = field("shared-thread-list");
 const sharedThreadDetail = field("shared-thread-detail");
+const assistantProjectsPanel=field('shared-assistant-projects'),assistantProjectList=field('shared-assistant-project-list');
+let assistantProjectListVersion=0;
 const roomPanel = field("shared-rooms");
 const roomPicker = field("shared-room");
 const roomDetail = field("shared-room-detail");
@@ -443,7 +449,7 @@ function resetConversationView() {
 
 async function refreshList() {
   const version = ++listVersion;
-  const [rows] = await Promise.all([get("/conversations"), refreshApprovals(), refreshWorkItems(), refreshSharedThreads(), refreshSharedRooms()]);
+  const [rows] = await Promise.all([get("/conversations"), refreshApprovals(), refreshWorkItems(), refreshSharedThreads(), refreshSharedRooms(),refreshAssistantProjects()]);
   if (version !== listVersion || !identity) return;
   conversations.replaceChildren();
   pendingTasks.replaceChildren();
@@ -529,6 +535,15 @@ function selectSharedThread(id) {
   }
 }
 
+function clearAssistantProjects(){assistantProjectListVersion++;assistantProjectList.replaceChildren();assistantProjectsPanel.hidden=true;}
+async function refreshAssistantProjects(){
+  const device=identity;if(!device?.assistantSettings)return;
+  const version=++assistantProjectListVersion,rows=await get('/assistant-projects');
+  if(device!==identity||version!==assistantProjectListVersion)return;
+  assistantProjectList.replaceChildren();
+  for(const row of rows){const item=element('li','',assistantProjectList),link=element('a',row.project,item);link.href='/remote/assistant-settings?project='+encodeURIComponent(row.id);}
+  assistantProjectsPanel.hidden=!rows.length;
+}
 function clearSharedThreads() {
   sharedThreadListVersion++;
   sharedThreadListSnapshot = "";
@@ -2112,6 +2127,7 @@ async function connect(value) {
   clearWorkItems();
   clearSharedThreads();
   clearSharedRooms();
+  clearAssistantProjects();
   resetConversationView();
   restoreComposer();
   if (pending) displayReceipt({ state: "unknown" });
@@ -2223,6 +2239,7 @@ signout.addEventListener("click", async () => {
   clearWorkItems();
   clearSharedThreads();
   clearSharedRooms();
+  clearAssistantProjects();
   childAnswerForms.clear();
   questionAnswerForms.clear();
   try {
@@ -2372,7 +2389,7 @@ setInterval(async () => {
   if (!identity || polling || document.hidden || busy) return;
   const device = identity;
   polling = true;
-  try { await refresh(); if (selectedSharedThread) await refreshSharedThreads(); await refreshSharedRooms(); }
+  try { await refresh(); if (selectedSharedThread) await refreshSharedThreads(); await refreshSharedRooms();await refreshAssistantProjects(); }
   catch (error) {
     if (device !== identity) return;
     if (error instanceof RequestError && error.status === 401) {
@@ -2381,6 +2398,7 @@ setInterval(async () => {
       clearWorkItems();
       clearSharedThreads();
       clearSharedRooms();
+      clearAssistantProjects();
       childAnswerForms.clear();
       questionAnswerForms.clear();
       sessionStorage.removeItem("kada-device-token");

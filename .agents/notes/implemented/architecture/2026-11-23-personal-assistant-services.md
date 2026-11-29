@@ -8,6 +8,10 @@ Status: implemented
 
 ## Decision
 
+手机助手配置使用原设备文档的可选 sharedAssistantProjects，由 owner API/CLI 明确授予当前 account/device 的 canonical 项目配置管理；覆盖该项目当前及未来助手，不继承任务、队列、账户 participant、执行确认或应用批准。原 withPairedDevice 在同一串行边界先查当前授权和原项目，再读/改原 Assistants；撤回或重新配对后的旧成功请求也不能取回回执。原目录缺失不重建，撤回不依赖目录仍存在；Windows 撤回可匹配大小写变体，有多个候选则要求确切原路径。
+
+配置请求 ID 按当前 pairingId、项目和原 requestId 派生，复用原 Assistants.operations 与配置原子保存，不增回执库。远程只投影必要模型目录、Skill 名/版本、浏览器名称/连接状态；逐字符串沿原脱敏，不把整段 JSON 当作可解析的脱敏文本。含保护值的角色只能在本机编辑，远程输入也拒绝保护值，避免覆盖遮盖文本。仅此配置写入入口使用 128 KiB，容纳原 16,000 字符指令和 128 个工具名；其他远程 JSON 保持 64 KiB。[合同和固定源码](../../../../docs/superpowers/specs/2026-11-29-phone-assistant-settings-design.md)
+
 手机原 sharedThreads 的 queue?:true 由 owner/CLI share-thread-queue 显式授给选定设备/原线程，先要求查看分享；旧 controls、回复及账户 participant 不扩权，执行确认仍需独立 controls。原 withPairedDevice 串行边界先核对 token/task grant，再调用原队列修改服务，按 pairingId 隔离稳定请求 ID，不增加回执库。撤权/重配对不能先读旧成功回执。公开队列/错误沿原脱敏，含保护值的要求限本机编辑，避免手机把遮盖值写回原文。
 
 原共享线程页同时关联设备、任务、历史 before、队列页和读取序号；原生编辑弹窗固定原项和版本，保存失败保留输入，已保存但读取失败只再刷新。提交中禁取消/Escape，确认成功后释放按钮请求 ID。所有执行、预算激活和产物仍沿原服务。[手机队列合同与固定源码](../../../../docs/superpowers/specs/2026-11-29-phone-work-queue-design.md)
@@ -126,6 +130,8 @@ thread_questions/thread_answer 要求原来源真实 owner 输入的 UserEntry.t
 
 ## Alternatives considered
 
+让任务 controls 或账户角色自动管理助手可以少一个授权，却扩大旧设备权限。逐角色授权范围更细，但不能覆盖创建新助手，故以明确的项目配置管理授权承接该完整流程，不授执行或应用批准。另建手机配置副本或回执库可以独立演进，却重复原项目归属、revision 和 operations，且易使重放覆盖后来编辑；只增加原配对命名空间即可。
+
 扩大旧 controls 能少一个字段，却会让已获暂停/继续的设备自动获得修改未来要求和预算的能力，故单列 queue。复用裸 requestId 最少接线，但会与其他设备、重配对或 owner 相撞，按当前配对隔离原身份即可。直接回写脱敏文本会破坏保护值，因此这些项仍可取消/排序/停止，内容在本机修改。
 
 复用整线程 cancel 有现成清理，却会取消后来排队项且禁止线程续接，不符合单项停止。把停止写作 completed 能直接复用派发，却要求伪造核验候选并误导交付，所以增加明确 interrupted 阶段。只在内存 abort 后保存最少改状态，但清理前崩溃会重跑；先保存停止和回执，恢复先清理，再继续原队列。全局 owner API 复用工作台令牌会扩大其他项目权限，因此仍用原 scoped 路由和同一服务。
@@ -231,6 +237,8 @@ GitHub 规则接受事件时从安全标量投影仓库与编号，随原发生�
 通过修改完整定义实现暂停能复用更新入口，但恢复会重置预检基线。周期暂停只移除原生定时任务，恢复时保留原定义。手机直接复用本机恢复入口会获得一轮新预算。手机接回只继续原提交。
 
 ## Consequences
+
+手机助手配置 3 项最终核心通过，覆盖真实 HTTP/CLI 授权/撤回、创建/完整编辑/归档恢复、原修订冲突、响应丢失重放/重启、设备和项目拒绝、保护值不覆盖、完整 UTF-8 配置、目录消失不重建及 Windows 异大小写撤回。初始 114 项相关组合通过；载荷上限修正后原远程与新核心 32 项通过，最终 grant 修正后三项再通过，构建通过。真实 Chromium 390×844 经原配对页面进入同一编辑器，保存模型/推理/私有记忆/固定 Skill、409 保留草稿、重新读取及归档恢复到 revision 4，撤权后入口消失且无横向溢出；配置页面模型请求为零。实体手机、真实账号/模型、专属 SIGKILL 和独立审查未验证。[验收记录](../../../../docs/experiments/2026-11-29-phone-assistant-settings.json)
 
 手机队列三项核心和 65 项相关组合通过，含撤权/重配对、旧回执、实际重启、跨页邻项、脱敏不回写和原共享控制/历史文件。真实 Chromium 390×844 验证草稿取消、保存冲突保留输入、新预算、上移/下移/再上移、取消 D、停止 A及分别确认 C/B 修订版；A 中断一次、C/B 各写一次、D cancelled。HTTP 原 B 下载通过；初验浏览器失败记录保留。补验以持续的原上下文下载配置和固定原页，在真实按钮点击后取得文本、二进制和零字节文件，三个 completed 事件与字节完全一致，业务下载代码未改。CLI 捕获与部分 Chrome 配置仍有限制，不能扩大为任意环境保证。真实模型/实体设备仍待验。[初验记录](../../../../docs/experiments/2026-11-29-phone-work-queue.json) · [浏览器补验](../../../../docs/experiments/2026-11-29-browser-file-delivery.json)
 

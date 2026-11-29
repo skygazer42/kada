@@ -62,6 +62,7 @@ try {
     console.log('  work-items accounts 工作项ID\n  work-items grant-account 工作项ID 账户ID viewer|participant [edits] [controls]\n  work-items revoke-account 工作项ID 账户ID');
     console.log("\n手机共享会话（本机授权）\n  remote share-thread|unshare-thread 会话ID 账户ID 设备ID\n  remote share-thread-replies|unshare-thread-replies 会话ID 账户ID 设备ID\n  remote share-thread-controls|unshare-thread-controls 会话ID 账户ID 设备ID\n  remote share-thread-queue|unshare-thread-queue 会话ID 账户ID 设备ID（编辑预算、排序、取消/重试和停止当前；执行确认需单独 controls）");
     console.log('  remote thread-accounts 会话ID\n  remote grant-thread-account 会话ID 账户ID viewer|participant [files] [controls]\n  remote revoke-thread-account 会话ID 账户ID');
+    console.log('  remote share-assistant-settings|unshare-assistant-settings 项目绝对路径 账户ID 设备ID（管理该项目的助手配置）');
     console.log('work-items edit 的 JSON 可带 revision、title/objective、status（open/parked/done）、archived（布尔值）、priority（low/normal/high/urgent）、dueDate（YYYY-MM-DD）或 dueAt（带 UTC 偏移的 ISO 时刻）及 timeZone（IANA）。截止用 null 清空，切换种类须清空旧字段。保存、完成或设截止不启动/取消原运行，也不创建提醒。');
     console.log('workbench --workspace 路径　获取本机桌面工作台链接。');
     console.log('work-items board-link --workspace 路径获取本机浏览器看板链接，--manage-sharing 打开账户授权管理。board 查看 JSON，edit-board 编辑.json 使用原看板版本。');
@@ -448,6 +449,11 @@ try {
       } else if (action === 'revoke-thread-account' && rest.length === 2) {
         result = await request('/v1/tasks/' + segment(rest[0]) + '/accounts/' + segment(rest[1]), 'DELETE');
       }
+      else if(action==='share-assistant-settings'||action==='unshare-assistant-settings'){
+        const [workspace,accountId,deviceId]=rest;
+        if(rest.length!==3)throw new Error('Use remote '+action+' <project-workspace> <account-id> <device-id>.');
+        result=await request('/v1/remote/'+action,'POST',{workspace:resolve(workspace!),accountId,deviceId});
+      }
       else if (action && /^(?:un)?share-thread(?:-replies|-controls|-queue)?$/.test(action)) {
         const [taskId, accountId, deviceId] = rest;
         if (rest.length !== 3) throw new Error('Use remote ' + action + ' <task-id> <account-id> <device-id>.');
@@ -459,7 +465,7 @@ try {
         const route = action === 'share-approval' ? '/share' : '/unshare';
         result = await request('/v1/tasks/'+segment(taskId)+'/approvals/'+segment(approvalId)+route,'POST',{accountId,deviceId,digest});
       }
-      else throw new Error('Use remote list, pair, revoke, share-approval, unshare-approval, or a share-thread or unshare-thread command.');
+      else throw new Error('Use remote list, pair, revoke, share-approval, unshare-approval, share-assistant-settings, unshare-assistant-settings, or a share-thread command.');
     } else if (command === 'computer') {
       if ((browserProfile || action === 'profiles') && !await client.healthy('browser-profiles')) throw new Error('请重启到支持浏览器配置的后台版本。');
       if (action === 'profiles') result = await request('/v1/computer/profiles');

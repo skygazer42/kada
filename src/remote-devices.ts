@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { isAbsolute,join } from 'node:path';
 import { createRemoteCredential, type RemoteDevice } from './remote.js';
 import { atomicJson, readJson, SerialQueue } from './util.js';
 
@@ -69,6 +69,21 @@ export class RemoteDevices {
       }
       await atomicJson(this.path, devices);
       return { shared };
+    });
+  }
+
+  async setSharedAssistantProject(accountId:string,deviceId:string,project:string,shared:boolean){
+    this.validate(accountId,deviceId);
+    if(typeof project!=='string'||!isAbsolute(project)||project.includes('\0'))throw Object.assign(new Error('Provide the original absolute assistant project.'),{status:400});
+    return this.changes.run(async()=>{
+      const devices=await this.credentials(),device=devices.find(item=>item.accountId===accountId&&item.deviceId===deviceId);
+      if(!device)throw Object.assign(new Error('Device pairing not found.'),{status:404});
+      const projects=device.sharedAssistantProjects??[];
+      const matches=projects.includes(project)?[project]:projects.filter(item=>!shared&&process.platform==='win32'&&item.toLowerCase()===project.toLowerCase());
+      if(matches.length>1)throw Object.assign(new Error('Choose the exact saved project path to withdraw this grant.'),{status:409});
+      const target=matches[0]??project;
+      if(projects.includes(target)!==shared){device.sharedAssistantProjects=shared?[...projects,target]:projects.filter(item=>item!==target);await atomicJson(this.path,devices);}
+      return {shared,project:target};
     });
   }
 

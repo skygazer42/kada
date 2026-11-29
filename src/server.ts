@@ -1,13 +1,13 @@
 import { createServer, type IncomingMessage } from "node:http";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { join } from "node:path";
+import { isAbsolute,join,resolve } from "node:path";
 import lockfile from "proper-lockfile";
 import { browserProfilePattern, thinkingLevel, type Config } from "./config.js";
 import { ComputerBridge } from "./computer.js";
 import { VERSION } from "./version.js";
 import { LocalRuntime, type RuntimeOptions } from "./runtime.js";
-import { AssistantError, type AssistantRef, type AssistantCollaboratorRef } from './assistants.js';
+import { AssistantError,assistantProject, type AssistantRef, type AssistantCollaboratorRef } from './assistants.js';
 import { AssistantPeerError } from './assistant-peer-state.js';
 import { RoomError } from './assistant-rooms.js';
 import { cloudModels } from "./models.js";
@@ -346,6 +346,13 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       }
       const device = /^\/v1\/remote\/devices\/([^/]+)\/([^/]+)$/.exec(url.pathname);
       if (device && req.method === 'DELETE') return send(200,await devices.revoke(decodeURIComponent(device[1]!),decodeURIComponent(device[2]!)));
+      const assistantShare=/^\/v1\/remote\/((?:un)?share)-assistant-settings$/.exec(url.pathname);
+      if(assistantShare&&req.method==='POST'){
+        const input=await body(req);
+        if(Object.keys(input).some(key=>!['workspace','accountId','deviceId'].includes(key))||typeof input.workspace!=='string'||!isAbsolute(input.workspace)||typeof input.accountId!=='string'||typeof input.deviceId!=='string')throw new AssistantError(400,'Provide the original project and paired account/device.');
+        const shared=assistantShare[1]==='share',project=shared?await assistantProject(input.workspace):resolve(input.workspace);
+        return send(200,await devices.setSharedAssistantProject(input.accountId,input.deviceId,project,shared));
+      }
       const threadShare = /^\/v1\/tasks\/([a-f0-9-]{36})\/((?:un)?share-thread(?:-replies|-controls|-queue)?)$/.exec(url.pathname);
       if (threadShare && req.method === 'POST') {
         const [, id, action] = threadShare;
@@ -740,7 +747,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       teams: assistantTeams.link, mcp: projectMcp.link,
     }, pagePreviews.issue);
     remote = createRemoteHandler(runtime,{directory:join(config.dataDir,'remote'),origin:config.remoteOrigin ?? `http://127.0.0.1:${config.port}`,
-      computers:config.remoteComputers,devices:()=>devices.credentials(),sharedDevices:devices,push:config.remotePush && Boolean(config.remoteOrigin)});
+      computers:config.remoteComputers,devices:()=>devices.credentials(),sharedDevices:devices,assistantSettings:projectAssistants.settings,push:config.remotePush && Boolean(config.remoteOrigin)});
     await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(config.port, "127.0.0.1", resolve); });
     await quarantineLegacyRemoteTasks(runtime,join(config.dataDir,'remote'));
     await runtime.recover();

@@ -14,6 +14,23 @@ export function createProjectAssistantsAccess(assistants: Assistants, models: Mo
   skills: (workspace: string) => Promise<SkillCatalogEntry[]>,
   browserProfiles: () => { name: string; connected: boolean }[], defaultModel: (workspace: string) => Promise<ModelRef | undefined>) {
   const host = new URL(origin).host, sessions = createLocalBrowserSessions();
+  const settings = {
+    async state(project:string) {
+      return {project,windows:process.platform==='win32',roles:await assistants.list(project,project),
+        models:models.getModels().map(model=>({provider:model.provider,modelId:model.id,name:model.name,thinkingLevels:getSupportedThinkingLevels(model)})),
+        defaultModel:await defaultModel(project)??null,skills:await skills(project),browserProfiles:browserProfiles()};
+    },
+    async role(project:string,id:string) {
+      if(await assistantProject(project)!==project)throw new AssistantError(409,'The original assistant project changed.');
+      const role=await assistants.get(id);if(role.project!==project)throw new AssistantError(404,'Assistant not found in this project.');return role;
+    },
+    async save(project:string,id:string|undefined,input:Record<string,unknown>,namespace:'browser-'|'phone-') {
+      const {requestId,...value}=input;
+      if(typeof requestId!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(requestId)||Object.hasOwn(value,'workspace'))throw new AssistantError(400,'Provide the original request ID and assistant settings.');
+      const scope={requestId:namespace+requestId,workspace:project,project};
+      return id?assistants.update(id,value,scope):assistants.create({...value,workspace:project},scope);
+    },
+  };
   async function link(workspace: unknown) {
     return { url: origin + prefix + '?open#' + sessions.ticket(await assistantProject(workspace)) };
   }
@@ -39,27 +56,17 @@ export function createProjectAssistantsAccess(assistants: Assistants, models: Mo
     }
     const project = sessions.scope(req.headers.authorization);
     if (!project) return send(401, { error: 'Open project assistants again from Kada.' });
-    if (path === prefix + '/state' && req.method === 'GET') return send(200, { project, windows: process.platform === 'win32', roles: await assistants.list(project, project),
-      models: models.getModels().map(model => ({ provider: model.provider, modelId: model.id, name: model.name, thinkingLevels: getSupportedThinkingLevels(model) })),
-      defaultModel: await defaultModel(project) ?? null, skills: await skills(project), browserProfiles: browserProfiles() });
+    if (path === prefix + '/state' && req.method === 'GET') return send(200,await settings.state(project));
     const id = /^\/project-assistants\/roles\/([a-f0-9-]{36})$/.exec(path)?.[1];
     if (id && req.method === 'GET') {
-      if (await assistantProject(project) !== project) throw new AssistantError(409, 'The original assistant project changed.');
-      const role = await assistants.get(id);
-      if (role.project !== project) throw new AssistantError(404, 'Assistant not found in this project.');
-      return send(200, role);
+      return send(200,await settings.role(project,id));
     }
     const create = path === prefix + '/roles' && req.method === 'POST';
     if (create || id && req.method === 'PATCH') {
-      const { requestId, ...value } = await readBody(req);
-      if (typeof requestId !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(requestId) || Object.hasOwn(value, 'workspace')) {
-        throw new AssistantError(400, 'Provide the original request ID and assistant settings.');
-      }
-      const scope = { requestId: 'browser-' + requestId, workspace: project, project };
-      if (create) return send(201, await assistants.create({ ...value, workspace: project }, scope));
-      return send(200, await assistants.update(id!, value, scope));
+      return send(create?201:200,await settings.save(project,id,await readBody(req),'browser-'));
     }
     return send(404, { error: 'Project assistant action not found.' });
   }
-  return { link, handle };
+  return { link, handle, settings };
 }
+export type ProjectAssistantSettings=ReturnType<typeof createProjectAssistantsAccess>['settings'];

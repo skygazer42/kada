@@ -1,0 +1,44 @@
+{
+  "date": "2026-11-29",
+  "reference": "Rakazo@e64d73292179 fleet-tools.ts:837 setChildInstructions original bot/version/commit and :878 model recheck; OpenMausBot@3aec210054cd cloud-team-roster.ts:87 session role revocation. Adapts configuration and authorization boundaries; no claim of identical upstream phone-project-grant API. Original Kada Assistants, project editor and Pi1.4.0 task/model/tool snapshots reused.",
+  "environment": "Actual local owner/paired HTTP and CLI, original role catalog/operation receipts, original Pi/native file work with a scripted provider, and real local Chromium through installed agent-browser at 390x844. All data and pairing credentials are synthetic; no real app-account or paid-model call.",
+  "redAndCorrections": [
+    "Initial new core failed because the remote assistant-project and owner grant routes did not exist",
+    "After wiring, the protected-role projection failed500 because the existing redactor replaces a whole credential-bearing line, so an entire JSON string is not parseable after redaction. Corrected the new projection to redact each string via the native JSON replacer; input detection and protected-role overwrite rejection remain at backend",
+    "A legal role with16000 CJK instruction characters and128 allowed tool names initially failed413 at the existing64KiB remote JSON cap. Only assistant-settings writes now use128KiB; other remote requests preserve64KiB, UTF-8 validation and existing bounds",
+    "Actual Windows CLI withdrawal using a case variant after directory removal initially returned shared=false but left its grant. Owner target resolution now prefers exact stored path, then a unique Windows case-insensitive match; ambiguous matches reject instead of choosing another project"
+  ],
+  "implemented": [
+    "Owner share-assistant-settings/unshare-assistant-settings API and CLI bind one canonical project to one current paired device. The explicit grant covers creation and settings of current/future roles, with no task execution, action approval, credential setting or other project/device access",
+    "Every request rechecks the original pairing/project under withPairedDevice before original receipt lookup. Pairing/project-salted request IDs reuse original Assistants.operations and revision checks; restart/replay cannot create duplicates or roll back later owner edits",
+    "Original project-assistants-access state/role/save functions and original editor serve both local and paired entrances. Remote state exposes model labels/IDs/levels, minimal Skill names/versions and browser name/connection status; no provider secret, package body or browser lease",
+    "Original mobile portal links only explicitly shared projects. The shared editor uses its pairing session outside URLs, preserves409 drafts and pending request identity, rereads current role after save and hides protected-role editing. Revoke removes the entry; old/replaced devices and other projects cannot read or mutate settings",
+    "Configuration editing itself starts no Goal or model request. Old task retains its original instructions/tools, while a newly confirmed task uses the saved role revision/model/memory-scope/Skill selection and real native file delivery"
+  ],
+  "verification": {
+    "coreCommand": "npx tsx --test --test-concurrency=1 test/shared-assistant-settings.test.ts",
+    "corePassed": 3,
+    "regressionCommand": "npx tsx --test --test-concurrency=1 test/shared-assistant-settings.test.ts test/assistants.test.ts test/named-assistant-entry.test.ts test/assistant-skills.test.ts test/thinking-entry.test.ts test/assistant-browser-profiles.test.ts test/remote.test.ts test/remote-pending-page.test.ts test/shared-threads.test.ts test/shared-thread-controls.test.ts test/shared-thread-queue.test.ts",
+    "regressionPassed": 114,
+    "regressionScope": "Initial stable implementation before the full-sized-body and Windows withdrawal corrections. The narrower final affected checks below ran after those changes; counts are overlapping, not summed",
+    "finalAffectedCommand": "npx tsx --test --test-concurrency=1 test/shared-assistant-settings.test.ts test/remote.test.ts",
+    "finalAffectedPassed": 32,
+    "finalScope": "32 passed after settings-only size correction; final3 core passed after owner grant case correction, including actual CLI share/unshare and no recreation. Original remote default parser behavior remains covered by the32 run",
+    "pinVerification": "The original/new task case was rerun successfully after explicitly asserting the new task model, memoryScope and selected Skill versions, as well as its real file output",
+    "failed": 0,
+    "skipped": 0,
+    "build": "npm run build exit0 after final production changes",
+    "actualEffects": "Remote creates one original role with stable receipt; full edit, archive and restore produce revision4. Earlier confirmed work writes PHONE_OLD_CONFIGURATION using its original read/write pin; new work carries the saved model/isolated scope/fixed Skills and write-only tool list, and writes PHONE_NEW_CONFIGURATION. No task/model request is created by configuration itself. Later owner edit survives response replay/restart. Foreign project/device, stale revision, changed request body and body.workspace reject. Protected role remains unchanged, protected input refuses, legal full-sized settings persist. Removed project is not recreated; owner CLI can withdraw its original grant, including Windows case variant. Re-pairing clears authority and cannot reuse earlier operation identity",
+    "browser": {"engine":"Chromium via agent-browser0.38.1","viewport":"390x844","result":"Original phone pairing -> shared-project link -> same editor -> create explicit model/off/isolated/code-work -> revision1. Owner revision2 edit leads to409 while UI_CONFLICT_DRAFT stays. Explicit reread, final save/archive revision3 and restore revision4 preserve fields. Protected role hides editor. Revocation removes all project links. Inspected states have no horizontal overflow; no model calls during UI configuration","screenshots":[".harness/phone-assistant-settings-mobile.png",".harness/phone-assistant-settings-mobile-conflict.png"],"records":[".harness/phone-assistant-settings-browser-create.json",".harness/phone-assistant-settings-browser-conflict.json",".harness/phone-assistant-settings-browser-final.json",".harness/phone-assistant-settings-browser-protected.json",".harness/phone-assistant-settings-browser-revoked.json"]},
+    "privateLogs": [".harness/phone-assistant-settings-red.log",".harness/phone-assistant-settings-size-red.log",".harness/phone-assistant-settings-case-red.log",".harness/phone-assistant-settings-regression.log",".harness/phone-assistant-settings-final-core.log",".harness/phone-assistant-settings-final-core-only.log",".harness/phone-assistant-settings-cli.log",".harness/phone-assistant-settings-pin.log",".harness/phone-assistant-settings-build.log"],
+    "checks": "20 active Note tree/format and 0 archived seals passed; git diff --check, experiment JSON parse and886-file original commit-candidate private-path/credential/conflict scan passed",
+    "cleanup": "Own named browser closed. UI fixture stopped by terminal interrupt (shell wrapper exit1); its final record confirms modelCalls0 and its data directory was removed; exact TCP65094 no longer listening. Core/regression helpers close their original runtime/server resources. No E:/kada changes"
+  },
+  "review": "Author checked fresh grant versus old controls/accounts, project canonicality and no recreation, pairing-salted operation identities, auth before receipt, original optimistic revisions, protected-value projection versus overwrite, same-editor route/session/nonce boundaries and current-role reread. No independent review success claim; known review payload transport and scanner availability failures were not retried.",
+  "limits": [
+    "Configuration grant intentionally covers all current/future roles of one selected project. No automatic grant from existing pairing or account/queue/control permissions",
+    "Protected-value configurations remain host-edit-only. Installed browser-profile selection does not install a driver or enable computer execution",
+    "No full suite, real physical phone, real app-account/model-quality/cost study or new assistant-config-specific SIGKILL case. Historical provider failures are not a current balance claim; no retired account endpoint or paid probe repeated",
+    "Whole reference-capability parity goal remains active"
+  ]
+}

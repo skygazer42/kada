@@ -1,6 +1,6 @@
 import { kadaWebTheme } from './web-theme.js';
 
-export const projectAssistantsPage = String.raw`<!doctype html>
+function assistantsPage(shared:boolean){return String.raw`<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
@@ -23,12 +23,13 @@ export const projectAssistantsPage = String.raw`<!doctype html>
 </head>
 <body class="kada-desktop kada-controls">
 <main class="kada-window kada-sheet">
-  <header class="kada-titlebar"><h1>项目助手</h1><p id="project"></p></header>
+  <header class="kada-titlebar"><h1>项目助手</h1><p id="project"></p><a id="portal" href="/remote" hidden>返回手机入口</a></header>
   <div class="kada-content">
   <section id="settings" hidden>
     <label for="roles">助手</label>
     <select id="roles"></select>
     <button id="refresh" type="button">重新读取</button>
+    <p id="blocked-settings" hidden>此配置包含本机保护值，请在本机编辑。</p>
     <form id="editor">
       <fieldset id="fields">
         <label for="name">名称</label><input id="name" required maxlength="80">
@@ -61,7 +62,11 @@ export const projectAssistantsPage = String.raw`<!doctype html>
 <script nonce="__ASSISTANTS_NONCE__">
 const field = id => document.getElementById(id);
 const roles = field('roles'), models = field('model'), status = field('status');
-const key = 'kada-project-assistants-session';
+const shared = ${JSON.stringify(shared)};
+const sharedProject = new URLSearchParams(location.search).get('project');
+const key = shared ? 'kada-device-token' : 'kada-project-assistants-session';
+const requestRoot = shared ? '/remote/api/assistant-projects/' + encodeURIComponent(sharedProject ?? '') : '/project-assistants';
+field('portal').hidden = !shared;
 let token, current, catalog = [], skillCatalog = [], browserProfiles = [], defaultModel, pending, workspaceArgument;
 function option(select, value, label) {
   const item = document.createElement('option');
@@ -74,12 +79,13 @@ function report(text, error = false) {
   status.classList.toggle('error', error);
 }
 async function request(path, method = 'GET', body) {
-  const response = await fetch('/project-assistants/' + path, {
+  const response = await fetch(requestRoot + '/' + path, {
     method, headers: { ...(token ? { Authorization:'Bearer ' + token } : {}), ...(body ? { 'Content-Type':'application/json' } : {}) },
     ...(body ? { body:JSON.stringify(body) } : {}),
   });
   const result = await response.json();
-  if (response.status === 401) sessionStorage.removeItem(key);
+  if (response.status === 401 && sessionStorage.getItem(key) === token) sessionStorage.removeItem(key);
+  if (shared && [401,403,404].includes(response.status)) field('settings').hidden = true;
   if (!response.ok) throw new Error(result.error);
   return result;
 }
@@ -94,6 +100,9 @@ async function perform(work) {
 function render(role) {
   current = role;
   pending = undefined;
+  const blocked = shared && role?.editingBlocked === true;
+  field('editor').hidden = blocked;
+  field('blocked-settings').hidden = !blocked;
   for (const id of ['name','description','instructions']) field(id).value = role?.[id] ?? '';
   field('tools').value = role?.tools.join('\n') ?? '';
   field('memoryScope').value = role?.memoryScope ?? 'shared';
@@ -121,7 +130,7 @@ function render(role) {
   }
   field('archive').hidden = !role;
   field('archived').checked = role?.archived ?? false;
-  field('launch').hidden = !role || role.archived;
+  field('launch').hidden = shared || !role || role.archived;
   field('command').value = role ? 'npm run harness -- chat --assistant ' + role.id + '@' + role.revision + ' --workspace ' + workspaceArgument : '';
   const selected = role?.model ? JSON.stringify(role.model) : '';
   models.replaceChildren();
@@ -198,8 +207,8 @@ field('editor').addEventListener('submit', event => {
     const signature = JSON.stringify([path, body]);
     if (pending?.signature !== signature) pending = { signature, id:crypto.randomUUID() };
     const saved = await request(path, method, { ...body, requestId:pending.id });
-    await refresh(saved.id, saved);
-    report('已保存助手，修订 ' + saved.revision + '。');
+    await refresh(saved.id, shared ? undefined : saved);
+    report('已保存助手，修订 ' + current.revision + '。');
   });
 });
 field('copy').addEventListener('click', () => void perform(async () => {
@@ -207,6 +216,12 @@ field('copy').addEventListener('click', () => void perform(async () => {
   report('已复制命令。');
 }));
 async function open() {
+  if (shared) {
+    if (!sharedProject || !/^[a-f0-9]{64}$/.test(sharedProject)) throw new Error('请从手机入口选择已授权项目。');
+    token = sessionStorage.getItem(key);
+    if (!token) throw new Error('请先返回手机入口配对设备。');
+    await refresh(); return;
+  }
   const ticket = location.hash.slice(1);
   if (ticket) {
     history.replaceState(null, '', location.pathname);
@@ -219,4 +234,6 @@ async function open() {
 open().catch(error => report(error.message, true));
 </script>
 </body>
-</html>`;
+</html>`;}
+export const projectAssistantsPage=assistantsPage(false);
+export const sharedProjectAssistantsPage=assistantsPage(true);
