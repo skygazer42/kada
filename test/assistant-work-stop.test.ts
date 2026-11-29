@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import test,{type TestContext} from 'node:test';
+import {access,readFile,mkdir} from 'node:fs/promises';
+import {createServer} from 'node:net';
+import {join} from 'node:path';
+import {fauxAssistantMessage,fauxToolCall,type ToolResultMessage,type TranscriptContext} from '@earendil-works/pi-ai';
+import {serve} from '../src/server.js';
+import {createClient} from '../src/client.js';
+import {readGoal} from '../src/goal.js';
+import {hasTool,scriptedFixture,until} from './helpers.js';
+const call=(name:string,args:Record<string,unknown>)=>fauxAssistantMessage(fauxToolCall(name,args),{stopReason:'toolUse'});
+const rows=(context:TranscriptContext)=>context.messages.slice(context.messages.findLastIndex(row=>row.role==='user')).filter((row):row is ToolResultMessage=>row.role==='toolResult');
+const value=(row:ToolResultMessage)=>JSON.parse(row.content.filter(part=>part.type==='text').map(part=>part.text).join(''));
+const budget={maxEstimatedCostUsd:1,maxDurationMs:120000,maxTotalTokens:100000};
+async function fixture(t:TestContext,approval=false,inflight=false){
+  const state={targetId:'',selected:{id:'',revision:1},entered:0,aborted:0,writes:0,reports:0,results:{} as Record<string,ToolResultMessage>};
+  let action='';
+  const f=await scriptedFixture(async(context,signal)=>{
+    const text=String(context.messages.findLast(row=>row.role==='user')?.content),result=rows(context);
+    if(JSON.stringify(context.messages.filter(row=>row.role==='system')).includes('CURRENT_STOP_WORKER')){
+      const name=context.messages.filter(row=>row.role==='user').map(row=>String(row.content).match(/JOB_[BC]|FIRST/)?.[0]).reverse().find(Boolean)??'FIRST',second=name!=='FIRST',path=second?name.slice(4).toLowerCase()+'.txt':'first.txt';
+      if(hasTool(context,'task_prepare'))return call('task_prepare',{outcome:name,deliverables:[path],inputs:[],scope:['Original project'],assumptions:[],questions:[],criteria:[{text:'Inspect original file.',method:'inspect'}]});
+      if(!second){if(action)return call(action,{});state.entered++;await new Promise<void>(done=>signal?.aborted?done():signal?.addEventListener('abort',()=>{state.aborted++;done();},{once:true}));return fauxAssistantMessage('The first work was interrupted.');}
+      if(!result.some(row=>row.toolName==='write')){state.writes++;return call('write',{path,content:name});}return call('task_submit',{summary:name+' delivered.',artifacts:[path],criteria:[{id:1,status:'passed',evidence:'Checked original file bytes.'}]});
+    }
+    if(text.includes('INDEPENDENT_WORK_STOP')){if(!result.length){state.reports++;return call('thread_work_queue',{thread_id:state.targetId,work_id:'initial',action:'stop',stateVersion:'0'.repeat(64)});}assert.equal(result[0]!.isError,true,'A stop report cannot authorize another stop.');return fauxAssistantMessage('The selected work stopped; no verified result is claimed.');}
+    if(text.startsWith('QUEUE_')&&!result.length)return call('continue_thread',{thread_id:state.targetId,assistant:state.selected,message:'JOB_'+text.slice(6)+': deliver original file.',budget,queue:true});
+    if(text==='DISPATCH_STOP'){
+      if(!result.length)return call('start_thread',{title:'New dispatch self-stop refusal',message:'Deliver FIRST.',assistant:state.selected,budget});
+      if(result.length===1)return call('thread_work_queue',{thread_id:value(result[0]!).id});
+      if(result.length===2){const current=value(result[1]!).current;return call('thread_work_queue',{thread_id:value(result[0]!).id,work_id:current.id,action:'stop',stateVersion:current.stateVersion});}
+    }
+    if(text==='STOP_FIRST'){
+      if(!result.length)return call('thread_work_queue',{thread_id:state.targetId});
+      if(result.length===1){const current=value(result[0]!).current;return call('thread_work_queue',{thread_id:state.targetId,work_id:current.id,action:'stop',stateVersion:current.stateVersion});}
+    }
+    if(text.startsWith('QUEUE_')||['STOP_FIRST','DISPATCH_STOP'].includes(text))state.results[text]=result.at(-1)!;return fauxAssistantMessage('Original owner request handled.');
+  });const effects=join(f.directory,'stopped-effects.txt');
+  if(approval){const script=`const fs=require('node:fs'),file=process.argv[1];require('node:readline').createInterface({input:process.stdin}).on('line',line=>{const r=JSON.parse(line);if(r.id===undefined)return;let result;if(r.method==='initialize')result={protocolVersion:r.params.protocolVersion,serverInfo:{name:'stopapp',version:'1'},capabilities:{tools:{}}};if(r.method==='tools/list')result={tools:[{name:'append',inputSchema:{type:'object'},annotations:{readOnlyHint:false}}]};if(r.method==='tools/call'){fs.appendFileSync(file,'original-effect');if(${inflight})return;result={content:[{type:'text',text:'changed'}]};}console.log(JSON.stringify({jsonrpc:'2.0',id:r.id,result}));});`;await f.runtime.mcp.configure({id:'stopapp',transport:'stdio',command:process.execPath,args:['-e',script,effects]});const checked=await f.runtime.mcp.test('stopapp');await f.runtime.mcp.enable('stopapp',['append'],checked.revision);await f.runtime.mcp.setApproval('stopapp',['append'],checked.revision);action=(await f.runtime.mcp.tools()).find(tool=>tool.name.startsWith('mcp_stopapp_'))!.name;}
+  await f.runtime.close();const socket=createServer();await new Promise<void>(done=>socket.listen(0,'127.0.0.1',done));const port=(socket.address() as {port:number}).port;await new Promise<void>(done=>socket.close(()=>done()));const settings={...f.settings,port},env={f,state,settings,server:await serve(settings,{models:f.models})};t.after(async()=>{await env.server.close();await f.close();});
+  const client=createClient(settings),role=await env.server.runtime.assistants.create({workspace:f.workspace,name:'Current stop worker',instructions:'CURRENT_STOP_WORKER',tools:['read','write',...(action?[action]:[])]});state.selected={id:role.id,revision:1};
+  const source=await env.server.runtime.create('Coordinate original assistant work.',f.workspace,[],{chat:true});await until(()=>env.server.runtime.status(source.id),row=>row.status==='answered');const target=await env.server.runtime.startThread(source.id,{title:'Current work stop',message:'Deliver FIRST.',requestId:'first',assistant:state.selected,budget,reportBack:true});state.targetId=target.id;const prepared=await until(()=>env.server.runtime.status(target.id),row=>row.status==='awaiting_confirmation');
+  const owner=async(command:string)=>{await env.server.runtime.followUp(source.id,command,command.toLowerCase());await until(()=>env.server.runtime.status(source.id),row=>row.status==='answered'&&state.results[command]!==undefined);return state.results[command]!;};
+  return {...env,env,client,source,target,prepared,owner,effects,path:'/v1/tasks/'+target.id+'/work-queue'};
+}
+
+test('stop current initial Pi work preserves queued B and exact stop replay never interrupts B or claims a verified first delivery',async t=>{
+  const x=await fixture(t);await x.server.runtime.confirm(x.target.id,x.prepared.goal!.brief!.revision,x.prepared.briefDigest!);await until(()=>Promise.resolve(x.state.entered),n=>n===1);assert.equal((await x.owner('QUEUE_B')).isError,false);
+  const queue=await x.client.request<any>(x.path);assert(queue.current,'Expose the actual current work even when it has no queued record');assert.equal(queue.current.id,'initial');assert.equal(queue.current.canStop,true);const input={requestId:'stop-first',stateVersion:queue.current.stateVersion},stop=x.path+'/initial/stop';
+  await assert.rejects(x.client.request(stop,'POST',{...input,stateVersion:'0'.repeat(64)}),/version|状态|changed/);const result=await x.client.request(stop,'POST',input);assert.equal((result as any).status,'interrupted');assert.equal(x.state.aborted,1);
+  const next=await until(()=>x.server.runtime.status(x.target.id),row=>row.status==='awaiting_confirmation'&&row.goal!.objective.includes('JOB_B'));assert.equal(next.control,'active');assert.deepEqual(next.goal!.brief!.budget,budget);assert.equal(x.state.writes,0);await assert.rejects(x.server.runtime.confirm(x.target.id,x.prepared.goal!.brief!.revision,x.prepared.briefDigest!),/更新|changed/);
+  assert.deepEqual(await x.client.request(stop,'POST',input),result);await assert.rejects(x.client.request(stop,'POST',{...input,stateVersion:'0'.repeat(64)}),/different|parameters/);assert.equal((await x.server.runtime.status(x.target.id)).goal!.phase,'awaiting_confirmation');
+  await x.server.runtime.confirm(x.target.id,next.goal!.brief!.revision,next.briefDigest!);await until(()=>x.server.runtime.status(x.target.id),row=>row.status==='completed');assert.equal(await readFile(join(x.f.workspace,'b.txt'),'utf8'),'JOB_B');await assert.rejects(access(join(x.f.workspace,'first.txt')),{code:'ENOENT'});assert.equal(x.state.writes,1);await until(()=>Promise.resolve(x.state.reports),n=>n===1);
+  const source=await x.server.runtime.status(x.source.id),stopped=source.threadReports.filter(row=>row.kind==='work_stop');assert.equal(stopped.length,1);assert.equal(stopped[0]!.artifacts.length,0);assert(!('candidateId' in stopped[0]!));
+});
+
+test('fresh original owner chat stops only the current work using actual native tools',async t=>{
+  const x=await fixture(t);await x.server.runtime.confirm(x.target.id,x.prepared.goal!.brief!.revision,x.prepared.briefDigest!);await until(()=>Promise.resolve(x.state.entered),n=>n===1);
+  const result=await x.owner('STOP_FIRST');assert.equal(result.isError,false,JSON.stringify(result));assert.equal(value(result).status,'interrupted');const stopped=await x.server.runtime.status(x.target.id);assert.equal(stopped.status,'interrupted');await x.server.runtime.resume(x.target.id);const still=await x.server.runtime.status(x.target.id);assert.equal(still.goal!.phase,'interrupted');assert.equal(still.goal!.costLimit,stopped.goal!.costLimit);assert.equal(x.state.entered,1);await assert.rejects(x.server.runtime.followUp(x.target.id,'Resume old stopped work.','late-old-reply'),/stopped|new assignment/);
+  await x.owner('QUEUE_B');await until(()=>x.server.runtime.status(x.target.id),row=>row.status==='awaiting_confirmation'&&row.goal!.objective.includes('JOB_B'));assert.equal(x.state.writes,0);assert.equal(x.state.aborted,1);
+  await x.owner('QUEUE_C');const queued=await x.client.request<any>(x.path);assert.match(queued.current.id,/^work-\d+$/);await x.client.request(x.path+'/'+queued.current.id+'/stop','POST',{requestId:'stop-started-b',stateVersion:queued.current.stateVersion});const c=await until(()=>x.server.runtime.status(x.target.id),row=>row.status==='awaiting_confirmation'&&row.goal!.objective.includes('JOB_C'));assert.equal(c.workQueue.find(item=>item.id===queued.current.id)!.status,'cancelled');await assert.rejects(x.server.runtime.confirm(x.target.id,x.prepared.goal!.brief!.revision,x.prepared.briefDigest!),/更新|changed/);await x.server.runtime.confirm(x.target.id,c.goal!.brief!.revision,c.briefDigest!);await until(()=>x.server.runtime.status(x.target.id),row=>row.status==='completed');assert.equal(await readFile(join(x.f.workspace,'c.txt'),'utf8'),'JOB_C');await assert.rejects(access(join(x.f.workspace,'b.txt')),{code:'ENOENT'});assert.equal(x.state.writes,1);
+  const refused=await x.owner('DISPATCH_STOP');assert.equal(refused.isError,true);assert.match(JSON.stringify(refused),/new owner reply/);
+  await until(()=>x.server.runtime.status(x.source.id),row=>row.status==='answered'&&x.state.reports===2);
+});
+
+test('saved current stop recovers before scheduling and preserves paused queue without refilling stopped work',async t=>{
+  const x=await fixture(t);await x.server.runtime.confirm(x.target.id,x.prepared.goal!.brief!.revision,x.prepared.briefDigest!);await until(()=>Promise.resolve(x.state.entered),n=>n===1);await x.owner('QUEUE_B');await x.server.runtime.pause(x.target.id);
+  const queue=await x.client.request<any>(x.path),engine=x.env.server.runtime as unknown as {settleThreadWorkStops(...args:unknown[]):Promise<void>},settle=engine.settleThreadWorkStops.bind(engine);const mock=t.mock.method(engine,'settleThreadWorkStops',async(...args)=>{if((await readGoal((args[0] as {harness:Parameters<typeof readGoal>[0]}).harness)).phase==='interrupted')throw new Error('SYNTHETIC_STOP_AFTER_SAVE');await settle(...args);});
+  const input={requestId:'saved-paused-stop',stateVersion:queue.current.stateVersion};await assert.rejects(x.client.request(x.path+'/initial/stop','POST',input),/SYNTHETIC_STOP_AFTER_SAVE/);mock.mock.restore();await x.env.server.close();x.env.server=await serve(x.settings,{models:x.f.models});
+  const restored=await x.env.server.runtime.status(x.target.id);assert.equal(restored.control,'paused');assert.equal(restored.goal!.phase,'interrupted');assert.equal(restored.workQueue[0]!.status,'queued');assert.equal(x.state.entered,1);assert.equal(x.state.writes,0);
+  assert.equal((await x.client.request<any>(x.path+'/initial/stop','POST',input)).status,'interrupted');await x.env.server.runtime.resume(x.target.id);const next=await until(()=>x.env.server.runtime.status(x.target.id),row=>row.status==='awaiting_confirmation'&&row.goal!.objective.includes('JOB_B'));await x.env.server.runtime.confirm(x.target.id,next.goal!.brief!.revision,next.briefDigest!);await until(()=>x.env.server.runtime.status(x.target.id),row=>row.status==='completed');assert.equal(x.state.entered,1);assert.equal(x.state.writes,1);await until(()=>x.env.server.runtime.status(x.source.id),row=>row.status==='answered'&&x.state.reports===1);
+});
+
+for(const inflight of [false,true])test(`scoped workbench stops an original ${inflight?'in-flight':'unapproved'} action with honest effect status and no authority over another project`,async t=>{
+  const x=await fixture(t,true,inflight);await x.server.runtime.confirm(x.target.id,x.prepared.goal!.brief!.revision,x.prepared.briefDigest!);const waiting=await until(()=>x.server.runtime.status(x.target.id),row=>row.approvals.some(action=>action.status==='pending'));const action=waiting.approvals.find(action=>action.status==='pending')!;await x.owner('QUEUE_B');if(inflight){await x.server.runtime.decideApproval(x.target.id,action.id,'allow',action.digest);await until(()=>readFile(x.effects,'utf8').catch(()=>''),bytes=>bytes==='original-effect');}
+  const origin='http://127.0.0.1:'+x.settings.port,link=await x.client.request<{url:string}>('/v1/workbench/link','POST',{workspace:x.f.workspace});const session=await fetch(origin+'/workbench/session',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({ticket:new URL(link.url).hash.slice(1)})}),{token}=await session.json() as {token:string};
+  const page=await(await fetch(origin+'/workbench/threads/'+x.target.id,{headers:{authorization:'Bearer '+token}})).json(),input={requestId:'stop-pending-action',stateVersion:page.workQueue.current.stateVersion},headers={origin,'content-type':'application/json',authorization:'Bearer '+token},path='/workbench/threads/'+x.target.id+'/queue/initial/stop';
+  assert.equal((await fetch(origin+x.path+'/initial/stop',{method:'POST',headers,body:JSON.stringify(input)})).status,401);assert.equal((await fetch(origin+path,{method:'POST',headers,body:JSON.stringify({...input,workspace:x.f.workspace})})).status,400);
+  const foreign=join(x.f.directory,'foreign');await mkdir(foreign);const other=await x.server.runtime.create('Foreign original task.',foreign,[],{chat:true});assert.equal((await fetch(origin+'/workbench/threads/'+other.id+'/queue/initial/stop',{method:'POST',headers,body:JSON.stringify(input)})).status,404);
+  const stopped=await fetch(origin+path,{method:'POST',headers,body:JSON.stringify(input)});assert.equal(stopped.status,200,await stopped.text());const next=await until(()=>x.server.runtime.status(x.target.id),row=>row.status==='awaiting_confirmation'&&row.goal!.objective.includes('JOB_B'));assert.equal(next.approvals.find(row=>row.id===action.id)!.status,inflight?'uncertain':'stale');
+  if(inflight){await x.server.runtime.decideApproval(x.target.id,action.id,'allow',action.digest);assert.equal(await readFile(x.effects,'utf8'),'original-effect');}else{await assert.rejects(x.client.request('/v1/tasks/'+x.target.id+'/approvals/'+action.id+'/allow','POST',{digest:action.digest}),/stale|current|pending|original|expired|changed/);await assert.rejects(access(x.effects),{code:'ENOENT'});}assert.equal(x.state.writes,0);await until(()=>x.server.runtime.status(x.source.id),row=>row.status==='answered'&&x.state.reports===1);
+});

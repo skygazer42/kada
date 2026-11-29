@@ -455,6 +455,7 @@ export class ChatSession {
         :report.kind==='question'?`独立工作问题 · ${report.title}${model}\n${report.question.text}\n${report.question.options.join(' / ')}${report.question.detail?'\n'+report.question.detail:''}\n请在原聊天补充信息；执行确认与动作审批仍使用原入口。\n/attach ${report.taskId}`
         : report.kind==='consultation'?`助手咨询回传 · ${report.assistant.name}${model} · ${report.status}\n${report.summary}\n/attach ${report.taskId}`
         : report.kind==='work_queue'?`排队工作受阻 · ${report.title}${model}\n${report.workId} · ${report.summary}\n请在原聊天明确查看队列、取消或重试；执行仍需确认新方案。\n/attach ${report.taskId}`
+        : report.kind==='work_stop'?`当前工作已停止 · ${report.title}${model}\n${report.workId} · 未声明核验完成，后续待办保留，开始仍需确认新方案。\n/attach ${report.taskId}`
         : `独立工作回传 · ${report.title}${model}\n${report.summary}\n/attach ${report.taskId}`);
     }
     for (const message of status.goal ? [] : status.messages) {
@@ -565,6 +566,7 @@ export class ChatSession {
     else if (status.status === "waiting_user" && !status.userQuestion) this.info(`需要补充信息：${goal?.question ?? goal?.reason}`);
     else if (["blocked", "needs_attention"].includes(status.status)) this.info(`任务已停止自动推进：${goal?.reason}\n可补充要求，或输入 /resume 重试。`);
     else if (status.status === "failed") this.emit({ kind: "error", text: `执行失败：${goal?.reason ?? (status.submission?.status === "unanswered" ? status.submission.reason : "未知原因")}。可以补充要求重试，或输入 /resume。` });
+    else if (status.status === "interrupted") {this.shownBrief=undefined;this.info('当前工作已停止，后续待办保留；新的工作请从原来源聊天交给同一助手。');}
     else if (status.status === "budget_limited") this.info(`任务预算已耗尽：${goal?.reason ?? "达到时限"}。输入 /resume 可按配置补充一份任务预算后继续。`);
     if (progress) this.info(progress);
   }

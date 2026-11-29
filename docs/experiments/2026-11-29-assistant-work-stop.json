@@ -1,0 +1,35 @@
+{
+  "date": "2026-11-29",
+  "reference": "milind-soni/OpenMausBot@3aec210054cd server/runtime/runtime.ts:659 Runtime.cancel and :768 settle abort/report; installed @earendil-works/pi-durable 1.4.0 README Abort and Subagents documents Conversation.abort(context,{background:true}), Harness.abortTask and abortSubmission. Read fixed sources, adapted original assignment boundary, no copied runtime.",
+  "environment": "Original Pi Goal/ThreadReports workQueue and queueOperations; scripted provider with real native tools and actual files/HTTP/daemon restart. Own named agent-browser Chromium session on synthetic localhost only.",
+  "red": "First core test failed because the real owner work-queue response lacked current for initial work; no current stop action existed. Native flow lacked current and stop recovery method. Initial cleanup fault injection was corrected to throw only after saved interrupted state, rather than during the initial open before admission.",
+  "core": [
+    "Stop an actual running Pi model request for initial work with queued B. Original signal aborts once; B keeps its original budget and requires a fresh host confirmation before actual b.txt delivery. No first.txt or verified first candidate is claimed",
+    "Current state version and stable stop request reject stale/changed requests; exact old stop replay after B starts leaves B untouched and returns the same receipt",
+    "Original owner chat reads current and calls the real thread_work_queue stop tool. Without pending work it remains interrupted; resume does not restart or refill it and old direct follow-up rejects. A new owner queue item reuses the same thread normally",
+    "Stop the subsequent started B while C is pending; B ends cancelled with a work_stop outcome, C separately prepares/confirms/delivers c.txt once, with no b.txt. A source dispatch input cannot stop the work it just created, and automatic stop reports cannot issue another stop",
+    "Inject interruption after stop+Goal+receipt save but before cleanup on a paused thread. Actual daemon restart settles the stop before scheduling; paused B remains queued. Exact stop retry succeeds, explicit resume then confirms/delivers B without running the stopped first assignment",
+    "Scoped workbench stops an unapproved MCP write with no effect; stale late allow rejects. A legitimately allowed in-flight MCP write happens once before stop, remains uncertain after native cleanup, and original decision replay does not repeat the effect. Workbench token on daemon API and another project reject; extra workspace fields reject"
+  ],
+  "verification": {
+    "regressionCommand": "npx tsx --test --test-concurrency=1 test/assistant-work-stop.test.ts test/workbench-queue.test.ts test/assistant-work-queue.test.ts test/continuing-assistant-work.test.ts test/source-thread-confirmation.test.ts test/thread-action-approvals.test.ts test/workbench-approvals.test.ts test/task-view.test.ts",
+    "regression": {"passed":28,"failed":0,"skipped":0,"exitCode":0,"includes":"Four initial stop cases before the final in-flight and stopped-idle assertions"},
+    "finalCoreCommand": "npx tsx --test --test-concurrency=1 test/assistant-work-stop.test.ts",
+    "finalCore": {"passed":5,"failed":0,"skipped":0,"exitCode":0},
+    "finalAffectedCommand": "npx tsx --test --test-concurrency=1 test/assistant-work-stop.test.ts test/task-view.test.ts",
+    "finalAffected": {"passed":8,"failed":0,"skipped":0,"exitCode":0,"includes":"Final interrupted overview and terminal state changes"},
+    "build": "npm run build exit 0; embedded remote/workbench scripts parse with node:vm Script",
+    "notesAndCommitChecks": "20 active notes passed tree/format, 0 archived seals; git diff --check passed. npm run check:commit checked 861 candidates without private/generated paths, recognized credentials or conflict markers.",
+    "browser": "Real page at 390x780: host-confirm current A, click Stop current work, observe preserved B and its new brief, separately host-confirm B, open after-stop.txt preview and read its actual text. Document width 390 without horizontal overflow. Screenshots of new confirmation and actual file preview visually inspected.",
+    "browserArtifacts": [".harness/assistant-work-stop-running-mobile.png",".harness/assistant-work-stop-next-mobile.png",".harness/assistant-work-stop-delivery-mobile.png",".harness/assistant-work-stop-browser-proof.json"],
+    "browserFinalProof": {"status":"completed","phase":"completed","entered":1,"aborted":1,"writes":1,"bytes":"后续工作B已交付，当前工作A已停止。","stoppedFile":false,"queuedB":"completed with original US$1/120000ms/100000 tokens","stopReports":1,"stoppedArtifacts":[]},
+    "cleanup": "Own browser session closed, q on tty fixture gracefully closed runtime/server and temporary files, handle completed exit 0"
+  },
+  "review": "Author inspected stop admission/replay versus cleanup, initial and subsequent IDs, Goal revision/epoch and input freshness, stopped-idle behavior, original budget activation and completed-only artifact retention, paused scheduling, old approval state and persisted source reports. No independent review success claimed; previous reviewer payload transport and missing TruffleHog remain unresolved, without repeating failing setup.",
+  "limits": [
+    "Original local source chat and owner/workbench only; no new paired-phone queue mutation authorization or physical mobile validation",
+    "Saved-before-cleanup daemon restart was tested, not a new process-kill scenario. Scripted providers and local MCP/file effects do not prove real model quality or remote account cancellation",
+    "Existing live SiliconFlow DeepSeek/Qwen probes returned 402/code 30001 account balance insufficient before dispatch. No repeat live generation while quota is unchanged; complete reference parity is still active",
+    "No full-suite rerun or cost/quality comparison; ongoing E:/kada UI work untouched"
+  ]
+}

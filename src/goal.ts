@@ -13,7 +13,7 @@ import type { InputImage } from "./input-images.js";
 import { outstandingApproval } from "./approvals.js";
 import { hasQueuedAssistantReport, outstandingAssistantWork } from './assistant-peer-state.js';
 
-export type GoalPhase = "working" | "clarifying" | "awaiting_confirmation" | "submitted" | "verifying" | "completed" | "waiting_user" | "blocked" | "needs_attention" | "failed";
+export type GoalPhase = "working" | "clarifying" | "awaiting_confirmation" | "submitted" | "verifying" | "completed" | "waiting_user" | "blocked" | "needs_attention" | "failed" | "interrupted";
 export type ReviewVerdict = { verdict: "pass" | "rework" | "blocked"; reason: string; evidence: string[] };
 export type GoalState = {
   initialized: boolean;

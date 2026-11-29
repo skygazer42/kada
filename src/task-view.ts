@@ -42,7 +42,7 @@ export type TaskView = ReturnType<typeof taskView>;
 
 export function taskGroup(status: TaskStatus['status']) {
   return ['waiting_user','waiting_assistant','blocked','needs_attention','clarifying','awaiting_confirmation','failed','paused','budget_limited'].includes(status) ? 'pending'
-    : ['completed','answered'].includes(status) ? 'delivered' : status === 'cancelled' ? 'closed' : 'running';
+    : ['completed','answered'].includes(status) ? 'delivered' : ['cancelled','interrupted'].includes(status) ? 'closed' : 'running';
 }
 
 type HandoffStatus = Pick<TaskStatus, 'status' | 'goal' | 'thread' | 'interaction' | 'userQuestion'> & {
@@ -59,7 +59,7 @@ export function taskHandoffSummary(status: HandoffStatus) {
     .find(work => !work.stop && !work.result && work.origin.revision === goal?.revision && work.origin.epoch === goal?.epoch &&
       work.questions.some(question => !question.answer))?.questions.find(question => !question.answer) : undefined;
   const question = goal?.question ?? status.userQuestion?.text ?? child?.question?.text ?? peerQuestion?.text ?? null;
-  const summary = group === 'pending' ? question ?? goal?.reason ?? (status.status === 'awaiting_confirmation' ? '等待确认任务说明和预算' : status.status)
+  const summary = status.status==='interrupted' ? goal?.reason ?? '当前工作已停止' : group === 'pending' ? question ?? goal?.reason ?? (status.status === 'awaiting_confirmation' ? '等待确认任务说明和预算' : status.status)
     : goal?.candidate?.summary ?? step ?? (status.interaction === 'chat' ? '普通对话' : '执行目标');
   return {group,summary:summary.slice(0,2000),question,step:step ?? null};
 }

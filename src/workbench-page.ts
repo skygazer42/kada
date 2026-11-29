@@ -233,7 +233,7 @@ export const workbenchPage = String.raw`<!doctype html>
       awaiting_confirmation: '等待确认', waiting_user: '等待答复', clarifying: '正在澄清',
       waiting_assistant: '等待协作结果', paused: '已暂停', budget_limited: '已达到预算上限',
       needs_attention: '需要处理', blocked: '执行受阻', failed: '执行失败', cancelled: '已取消',
-      completed: '已交付'
+      completed: '已交付', interrupted: '当前工作已停止'
     };
     const live = new Set(['initializing', 'queued', 'running', 'verifying']);
     let token = sessionStorage.getItem(key);
@@ -423,6 +423,7 @@ export const workbenchPage = String.raw`<!doctype html>
       const queue=task.workQueue;if(!queue)return null;const refreshing=queueLoading||queueOffset!==queue.offset;
       const section=element('section','','inline-state');section.setAttribute('aria-label','工作队列');section.setAttribute('aria-busy',String(refreshing));
       section.append(element('h2','工作队列 · '+queue.total+' 项'),element('p','后续工作按顺序准备，执行仍需确认新方案。','status-text'));
+      if(queue.current?.canStop){const work=queue.current,busy=decidingQueue.has(task.id+':'+work.id),stop=button(busy?'正在停止…':'停止当前工作',()=>decideQueue(task.id,work,'stop'));stop.disabled=busy||refreshing;section.append(element('p','停止当前工作会保留后续待办；已经发生的效果不会撤销。','status-text'),stop);}
       if(refreshing)section.append(element('p','正在读取队列…','status-text'));
       else if(!queue.items.length)section.append(element('p',queue.total?'此页暂无待办，请返回上一页。':'暂无待办工作。','status-text'));
       const labels={queued:'等待前项完成',blocked:'准备受阻',started:'当前工作'};
@@ -483,7 +484,7 @@ export const workbenchPage = String.raw`<!doctype html>
           for (const option of question.options) options.append(button(option, () => { field.value = option; field.focus(); }));
           state.append(options);
         }
-      } else if (task.reason && ['failed', 'blocked', 'paused', 'needs_attention', 'budget_limited'].includes(task.status)) {
+      } else if (task.reason && ['failed', 'blocked', 'paused', 'needs_attention', 'budget_limited', 'interrupted'].includes(task.status)) {
         state.append(element('p', task.reason, 'status-text'));
       }
       if (task.progress.steps.length && live.has(task.status)) {

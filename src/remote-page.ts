@@ -1658,7 +1658,7 @@ function taskStatusLabel(status) {
     pending: "Pending", queued: "Queued", running: "Running", working: "Working", clarifying: "Clarifying", awaiting_confirmation: "Ready for confirmation",
     submitted: "Submitted", verifying: "Verifying", completed: "Completed",
     waiting_user: "Waiting for you", blocked: "Blocked", needs_attention: "Needs attention",
-    failed: "Failed", paused: "Paused", cancelled: "Cancelled", budget_limited: "Budget limit reached", answered: "Answered",
+    failed: "Failed", paused: "Paused", cancelled: "Cancelled", interrupted: "Current work stopped", budget_limited: "Budget limit reached", answered: "Answered",
   };
   return labels[status] || String(status || "Task").replace(/_/g, " ");
 }
