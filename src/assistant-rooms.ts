@@ -13,7 +13,7 @@ import { nativeFileTools, scopedNativeFileArguments } from './remote-policy.js';
 import { Workspace } from './workspace.js';
 import { skillInstructions, type SkillState } from './skills.js';
 import { plain } from './goal.js';
-import type { RoutineBudget } from './routines.js';
+import type { EventIdentity,RoutineBudget } from './routines.js';
 import { memberAppKey } from './member-apps.js';
 import { modelAccountRefusal, type AccountRefusal } from './routine-account-backoff.js';
 import { roomBrowserOwner, type BrowserPin, type ComputerBridge, type ComputerTaskBinding } from './computer.js';
@@ -49,7 +49,7 @@ type Attachment = { id: number; name: string; bytes: number };
 type Handoff = { receiver: Speaker; message: string };
 type HumanDecision={decision:WorkflowDecision;notes?:string;step:number;visit:number};
 type Forwarded = Handoff & { stage?: number;workflowStep?:number;workflowDecision?:HumanDecision; from?: string; handoffMembers?: { id: string; name: string }[]; attachments?: Attachment[];previousResult?:string;previousResultTruncated?:true };
-type WorkflowApproval={id:string;turnId:string;step:number;visit:number;title:string;prompt:string;template?:string;input:WorkflowInput;previousResult:string;previousResultTruncated?:true;
+type WorkflowApproval={id:string;turnId:string;step:number;visit:number;title:string;prompt:string;template?:string;input:WorkflowInput;event?:EventIdentity;previousResult:string;previousResultTruncated?:true;
   workflowId:string;workflowRevision:number;createdAt:number;expiresAt:number;digest:string;status:'pending'|'approved'|'rejected'|'expired'|'cancelled';decision?:HumanDecision&{at:number}};
 type DeliveryState={phase:'deliver';forwarded?:Forwarded}|{phase:'approval';step:number;stage:number;previousResult:string;previousResultTruncated?:true};
 type Turn = { current: Speaker; memberId: string; candidates: Speaker[]; messageEntryId: EntryId; fingerprint: string; deadlineAt?: number;
@@ -59,9 +59,9 @@ type Turn = { current: Speaker; memberId: string; candidates: Speaker[]; message
   budget?: RoutineBudget; budgetExhausted?: true; browserRequest?:string; reportTo?: { sourceTaskId: string; revision: number; reported?: true };
   workflow?:{definition:TeamWorkflow;speakers:Speaker[];roomId?:string;input?:JsonObject;currentStep?:number;limitReached?:true;stopReason?:string;pending?:string;approvals?:Record<string,WorkflowApproval>;
     results:{step:number;visit?:number;route?:WorkflowRoute;memberId?:string;type?:'approval';decision?:WorkflowDecision;title:string;summary:string;messageEntryId:EntryId;truncated?:true}[]};
-  routine?: { occurrenceId: string; budget: RoutineBudget; exhausted?: true; settled?: true } };
+  event?:EventIdentity;routine?: { occurrenceId: string; budget: RoutineBudget; exhausted?: true; settled?: true } };
 export type RoomWorkAdmission = { occurrenceId?: string; budget: RoutineBudget; requireAdmission(): Promise<void>;
-  reportTo?: { sourceTaskId: string; revision: number };workflow?:TeamWorkflow;workflowInput?:JsonObject;browserRequest?:string };
+  reportTo?: { sourceTaskId: string; revision: number };workflow?:TeamWorkflow;workflowInput?:JsonObject;event?:EventIdentity;browserRequest?:string };
 export type RoomRoutineAdmission = RoomWorkAdmission & { occurrenceId: string };
 type Limits = { tokenLimit: number | null; costLimit: number };
 type RoomExecution = { members: AssistantCollaboratorPin[]; title: string; limits: Limits; durationMs: number;
@@ -90,7 +90,7 @@ const Anchor = defineTask<null, { phase: 'done' }, null>({
 
 type Delivery = { speaker: Speaker; key: string; requestId: string; deadlineAt: number; limits: Limits;firstApproval?:true;
   content: { room: string; recent: { role: 'user' | 'assistant' | 'handoff' | 'attachment' | 'decision'; member: string; text: string }[];
-    message: string; handoffMembers: { id: string; name: string }[]; attachments?: Attachment[];
+    message: string; handoffMembers: { id: string; name: string }[]; attachments?: Attachment[];event?:EventIdentity;
     workflow?:{id:string;title:string;revision:number;step:number;visit:number;total:number;input:WorkflowInput;template?:string;maxVisits?:number};previousResult?:string;previousResultTruncated?:true } };
 
 function stageRequest(key: string, stage: number) {
@@ -127,7 +127,7 @@ async function roomReply(tx:Tx,turn:Turn,delivery:Delivery,forwarded:Forwarded|u
 }
 
 async function workflowData(tx:Tx,turn:Turn,delivery:Delivery,current?:{step:number;text:string;visit:number}):Promise<WorkflowContext> {
-  const flow=turn.workflow!,data:WorkflowContext={input:delivery.content.workflow!.input,steps:{}};
+  const flow=turn.workflow!,data:WorkflowContext={input:delivery.content.workflow!.input,steps:{},...(turn.event?{event:plain(turn.event)}:{})};
   const latest=new Map(flow.results.map(result=>[result.step,result]));
   for(const [step,result] of latest) {
     if(current?.step===step)continue;
@@ -266,6 +266,7 @@ function roomDelivery(options?: RoomBrowserOptions) { return defineTask<Delivery
         }
       }
       const content = continuation?.answer ? { type: 'browser_step', turnId: input.requestId, questionId: continuation.id,
+        ...(turnBefore.event?{event:plain(turnBefore.event)}:{}),
         action: continuation.answer.action, text: continuation.answer.action === 'continue'
           ? 'The user returned the original browser. Acquire a new lease and observe again before continuing.'
           : 'The user declined the original browser step. Continue only with another authorized path.' }
@@ -382,9 +383,9 @@ function roomDelivery(options?: RoomBrowserOptions) { return defineTask<Delivery
           }
         }
         const createdAt=runtime.now(),expiresAt=Math.min(input.deadlineAt,createdAt+step.timeoutMinutes*60_000);
-        const digest=createHash('sha256').update(JSON.stringify([flow.roomId,input.requestId,flow.definition,checkpoint.step,checkpoint.stage,checkpoint.previousResult,input.content.workflow!.input,prompt])).digest('hex');
+        const digest=createHash('sha256').update(JSON.stringify([flow.roomId,input.requestId,flow.definition,checkpoint.step,checkpoint.stage,checkpoint.previousResult,input.content.workflow!.input,prompt,...(turn.event?[turn.event]:[])])).digest('hex');
         approval={id,turnId:input.requestId,step:checkpoint.step,visit:checkpoint.stage+1,title:step.title,prompt,...(flow.definition.context?{template:step.prompt}:{}),
-          input:input.content.workflow!.input,previousResult:checkpoint.previousResult,...(checkpoint.previousResultTruncated?{previousResultTruncated:true as const}:{}),
+          input:input.content.workflow!.input,...(turn.event?{event:plain(turn.event)}:{}),previousResult:checkpoint.previousResult,...(checkpoint.previousResultTruncated?{previousResultTruncated:true as const}:{}),
           workflowId:flow.definition.id,workflowRevision:flow.definition.revision,createdAt,expiresAt,digest,status:'pending'};
         flow.approvals[id]=approval;flow.pending=id;flow.currentStep=checkpoint.step;turn.stage=checkpoint.stage;
       }
@@ -808,6 +809,7 @@ export function readRoomTurn(harness: Harness, requestId: string, context: Conte
     return { ...receipt(requestId, turn, status === 'budget_limited' ? 'interrupted' : status), status,
       ...(turn.startedAt ? { createdAt: turn.startedAt } : {}), ...(workflowStopDetail(turn)?{summary:workflowStopDetail(turn)}:answer ? { summary: answer.data.text } : {}),
       ...(modelRefusal ? { modelRefusal } : {}), ...(turn.routine ? { occurrenceId: turn.routine.occurrenceId } : {}),
+      ...(turn.event?{event:plain(turn.event)}:{}),
       ...(turn.browserRequest?{browserRequest:turn.browserRequest}:{}),
       ...(turn.reportTo ? { reportSourceTaskId: turn.reportTo.sourceTaskId, reportRevision: turn.reportTo.revision } : {}),
       ...(turn.workflow?{workflow:{id:turn.workflow.definition.id,revision:turn.workflow.definition.revision,step:turn.workflow.currentStep??turn.stage??0,total:turn.workflow.definition.steps.length,results:plain(turn.workflow.results),
@@ -880,6 +882,7 @@ async function dispatchNextRoomTurn(tx: Tx, root: ConversationId, room: RoomExec
     const flow=turn.workflow?.definition;
     const firstStep=flow?.steps[0],firstApproval=firstStep&&isWorkflowApproval(firstStep);
     const content = { room: room.title, recent, message: firstStep?(isWorkflowApproval(firstStep)?firstStep.prompt:firstStep.instructions):data.text,
+      ...(turn.event?{event:plain(turn.event)}:{}),
       handoffMembers: flow?[]:turn.candidates.map(candidate => ({ id: candidate.memberId, name: candidate.name })),
       ...(flow?{workflow:{id:flow.id,title:flow.title,revision:flow.revision,step:0,visit:1,total:flow.steps.length,input:turn.workflow?.input??data.text,...(flow.maxVisits===undefined?{}:{maxVisits:flow.maxVisits})}}:{}),
       ...(data.attachments?.length ? { attachments: data.attachments } : {}) };
@@ -936,7 +939,7 @@ export async function sendRoomMessage(root: Conversation, room: RoomExecution & 
   const workflowInput=work?.workflowInput===undefined?undefined:workflowObjectInput(work.workflowInput);
   const fingerprint = createHash('sha256').update(JSON.stringify([input.memberId, message, ...(input.files.length ? [input.files] : []),
     ...(work ? [{ ...(work.occurrenceId ? { occurrenceId: work.occurrenceId } : {}), budget: work.budget,
-      ...(work.reportTo ? { reportTo: work.reportTo } : {}),...(work.workflow?{workflow:work.workflow}:{}),...(workflowInput?{workflowInput}:{}),...(work.browserRequest?{browserRequest:work.browserRequest}:{}) }] : [])])).digest('hex');
+      ...(work.reportTo ? { reportTo: work.reportTo } : {}),...(work.workflow?{workflow:work.workflow}:{}),...(workflowInput?{workflowInput}:{}),...(work.event?{event:work.event}:{}),...(work.browserRequest?{browserRequest:work.browserRequest}:{}) }] : [])])).digest('hex');
   const admitted = await root.commit(async tx => {
     const state = await tx.doc(RoomState), original = state.turns[key];
     if (original) {
@@ -1006,6 +1009,7 @@ export async function sendRoomMessage(root: Conversation, room: RoomExecution & 
     if (work?.occurrenceId) turn.routine = { occurrenceId: work.occurrenceId, budget: { ...work.budget } };
     else if (work) turn.budget = { ...work.budget };
     if (work?.reportTo) turn.reportTo = { ...work.reportTo };
+    if(work?.event)turn.event=plain(work.event);
     if(work?.browserRequest)turn.browserRequest=work.browserRequest;
     if(work?.workflow) {
       const speakers=[copySpeaker(speaker),...candidates.map(copySpeaker)];

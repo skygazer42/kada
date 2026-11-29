@@ -20,20 +20,28 @@ Status: implemented
 
 固定源码出处与实施范围见[功能计划](../../../../docs/superpowers/plans/2026-11-28-chat-execution-routines.md)。
 
+新的 `chatRoutineEvents: true` 快照增加事件条件、纯事件/cron/间隔日程及原发生项查询；旧 chatRoutines 会话保留原 schema。事件条件仍由原 LocalRoutines 验证匹配，省略保留、null 显式移除；纯事件清除条件必须改成定时，新的单次规则不混合事件。routines_info 只为当前聊天的原规则显示 Owner API 路径和 GitHub 入口配置/凭据可用状态，不透露凭据和环境变量名。它不创建来源、修改 daemon 配置或宣称外部已连通。[Rakazo 实际创建/编辑和元数据参考](../../../../docs/superpowers/specs/2026-11-28-chat-routine-events-design.md)
+
+已受理的安全事件身份沿原 RoomWorkAdmission/Turn 保存，成员阶段、交棒和浏览器回交读取同一份。只有原 source/type/eventId 与 GitHub Issue/PR 机器投影进入模型，任意 payload 仍只参与原匹配。context 流程通过 event 根访问身份，原 input 不被覆盖；人工提示解析原身份并绑定摘要。重启优先原回合，不能从后来事件或编辑重建身份。原应用权限及逐次审批不改变。[原流程决定](2026-11-28-team-workflow-steps.md)
+
 ## Alternatives considered
 
 仅新增 owner 群组投递接口仍要求用户离开聊天配置，不能完成自然语言自动化，因此先接普通聊天，群组投递保留为后续目标。
 
 另建聊天调度器、报告消息存储或新的 Agent 循环会重复现有 Pi/LocalRoutines/ThreadReports；本次直接复用，不增加依赖。
 
+将任意事件 payload 或原 Webhook 正文透传给执行者可减少字段映射，但会把标题、正文和未授权数据变成指令上下文。这里继续复用已有机器投影。把事件塞进 workflow.input 会使用户固定输入改变形状或覆盖同名字段；独立 event 数据根保存原输入契约，非事件执行按原缺值语义停止。
+
 ## Consequences
 
 用户可以在聊天安排实际工作并接回完成结果。初次保存只安排日程；Run now 需要单独请求。每次执行预算不是整个长期规则的累计费用上限，未来停止使用已有暂停/取消。执行失败仍沿已有例行历史、任务状态和收件箱处理，不伪造完成报告。
 
-新能力由新聊天的 `chatRoutines` 标记固定；旧会话不自动扩展工具许可。当前聊天日程覆盖 once/daily/weekly，Owner API 也可配置群组事件规则。群组内部规则管理和更广的聊天事件配置入口仍待扩展。原助手或群组目标变更继续阻止新发生项，已经受理的工作保存原配置并优先重放原回执。
+新能力由新聊天的 `chatRoutines` 和增量 `chatRoutineEvents` 标记固定；旧会话不自动扩展工具许可。新聊天可配置原事件自动任务与完整原日程，读取实际历史；旧会话继续 once/daily/weekly。群组内部规则管理、通用应用事件订阅和自动外部来源配置仍待扩展。原助手或群组目标变更继续阻止新发生项，已经受理的工作保存原配置并优先重放原回执。
 
 ## Testing
 
 四项聚焦原生 Pi 测试验证聊天管理、真实任务执行回传、重启去重、跨会话/助手范围及控制回执重放；相关提醒、命名助手、Run now 和报告共 27 项回归通过。这里的模型是脚本化 provider，不代表真实模型理解自然语言的质量；没有真实账号写入或全量测试。
 
 群组增量另有四项聚焦测试，包括实际 SIGKILL 跨群组更名后的单次原效果恢复；相关群组、聊天、Run now、HTTP 及账户降频 43 项回归通过。[群组契约与验收范围](../../../../docs/superpowers/specs/2026-11-28-room-routines-design.md)。
+
+事件增量三项实际 Pi 聊天/签名 HTTP 场景与受影响聊天、群组、上下文、工作流、事件和验签回归共 34 项通过，无跳过。验证原命名助手回传、原 PR 流程模板/false 条件/人工/实际文件、close/reopen 后原身份与摘要、第二条 PR 隔离、更新清除、旧快照及报告/跨聊天拒绝。独立只读源码复核未发现本功能阻断问题，未执行工具或服务。构建、提交扫描和 Note 校验通过；结构化 autoreview 缺少 TruffleHog，未运行模型评审。没有新事件强杀专测、全量、真实账号或模型质量验收，既有共享路径的强杀回归与新 close/reopen 证据分别陈述。[实际记录](../../../../docs/experiments/2026-11-28-chat-routine-events.json)

@@ -115,6 +115,7 @@ export interface TaskMeta {
   entrypoint?: "chat";
   chatReminders?: true | 'managed';
   chatRoutines?: true|'workflows';
+  chatRoutineEvents?:true;
   chatTeams?: true|'projects';
   chatTeamEdits?:true;
   chatTeamWorkflows?:true|'routes'|'approvals'|'context';
@@ -875,7 +876,7 @@ export class LocalRuntime {
         ...(this.config.discovery === true && !this.options.legacyResources && localChat ? { discovery: true, userMemory: true as const, memoryTracking: true as const } : {}),
         ...(!room && (options.prepare || options.chat) ? { preparation: true } : {}),
         ...(options.chat ? { entrypoint: "chat" as const } : {}),
-        ...(options.chat && localChat ? { chatReminders: 'managed' as const, chatRoutines: 'workflows' as const, chatTeams: 'projects' as const,chatTeamEdits:true as const,chatTeamWorkflows:'context' as const } : {}),
+        ...(options.chat && localChat ? { chatReminders: 'managed' as const, chatRoutines: 'workflows' as const,chatRoutineEvents:true as const, chatTeams: 'projects' as const,chatTeamEdits:true as const,chatTeamWorkflows:'context' as const } : {}),
         ...(workItemProject ? { chatWorkItems: { project: workItemProject } } : {}),
         ...(options.chat && gmail ? { chatGmail:gmail.fingerprint } : {}),
         ...(gmail && gmailTools.length ? { gmailWrite:{fingerprint:gmail.fingerprint,tools:gmailTools} } : {}),
@@ -1223,7 +1224,7 @@ export class LocalRuntime {
         await sendRoomMessage(active.root, { id: run.id, workspace: active.workspace, ...this.roomExecution(meta) },
           roomMessageInput({ memberId: run.memberId, message: occurrence.objective, requestId: run.turnId, roomRevision: run.revision }), blocked, ctx, true,
           { occurrenceId: occurrence.id, budget: occurrence.budget!, requireAdmission, ...(workflow ? { workflow } : {}),
-            ...(occurrence.workflow?.input===undefined?{}:{workflowInput:occurrence.workflow.input}) });
+            ...(occurrence.event?{event:occurrence.event}:{}),...(occurrence.workflow?.input===undefined?{}:{workflowInput:occurrence.workflow.input}) });
       }
       if (meta.control === 'active') { active.enabled = true; active.harness.resume(); }
       const turn = original ?? await readRoomTurn(active.harness, run.turnId, ctx);
@@ -1842,7 +1843,11 @@ export class LocalRuntime {
       const chatExtensions = [conversation, ...posts, ...(!remote && meta.chatReminders ? [reminderExtension(this.routines, meta.workspace, meta.id, this.options.routineClock?.now, meta.chatReminders === 'managed')] : []), ...(memory ? [memory] : []),...(recalled?[recalled]:[]),
         ...(!remote && meta.chatRoutines ? [chatRoutinesExtension(this.routines, meta.workspace, meta.id,
           input => this.assertThreadInput(this.active.get(meta.id)!.meta, input), this.options.routineClock?.now,
-          async () => (await this.listRooms()).filter(room => room.workspace === meta.workspace), meta.chatRoutines === 'workflows',meta.chatTeamWorkflows==='context')] : []),
+          async () => (await this.listRooms()).filter(room => room.workspace === meta.workspace), meta.chatRoutines === 'workflows',meta.chatTeamWorkflows==='context',
+          meta.chatRoutineEvents?rule=>{const grant=this.config.githubWebhooks?.find(entry=>entry.routineId===rule.id);return {
+            ownerApi:{method:'POST',path:'/v1/routines/'+encodeURIComponent(rule.id)+'/events',requiresOwnerAuthentication:true},
+            githubWebhook:{configured:!!grant,credentialsAvailable:!!grant&&!!process.env[grant.secretEnv]},
+            githubFeed:{configured:!!this.config.githubIssuePolling?.includes(rule.id)}};}:undefined)] : []),
         ...(!remote && meta.chatTeams ? [chatTeamsExtension({
           list: async (offset, caller) => {
             const source = await this.chatTeamSource(meta.id, caller), items = (await this.listRooms()).filter(room => room.workspace===source.workspace&&(source.chatTeams==='projects'||sameTeamWorkspace(room,source.workspace)))

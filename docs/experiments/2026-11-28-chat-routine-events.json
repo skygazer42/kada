@@ -1,0 +1,24 @@
+{
+  "date": "2026-11-28",
+  "reference": "elie222/rakazo@e64d73292179",
+  "environment": "Original Pi host with scripted provider, synthetic local GitHub signatures and real HTTP daemon",
+  "verification": "34 core and affected checks passed with no skips; TypeScript build, commit scan and 19-note validators passed",
+  "review": "Independent read-only source review found no concrete blockers; reviewer did not execute tools, tests or services. Structured autoreview stopped before engine invocation because TruffleHog was unavailable.",
+  "observed": [
+    "Chat event-only creation failed on the old schema before implementation; event workflow templates failed on the old root validator",
+    "Chat saves a fixed named assistant event rule without starting work; reports source configuration before and after owner-supplied webhook setup without revealing environment names or secrets",
+    "Signed Issue 42 delivers one original task and one original chat report; duplicate delivery creates no new task",
+    "Automatic report attempts a complete valid event creation and is refused by the existing text-reply-only boundary",
+    "Chat reads actual original occurrence history and status, preserves event and budget on unrelated edits, explicitly clears to cron and restores an interval event rule",
+    "Invalid empty/nested event filters, event plus once, stale versions, foreign chat updates/history and historical schemas are refused",
+    "Signed PR 7 and PR 8 each carry their own machine identifiers through member template, false-valued condition, owner approval and an actual file",
+    "Daemon close/reopen during PR 7 approval preserves the original digest, identity and first member result; duplicate signed delivery resumes that turn",
+    "Original workflow input stays an independent fixed JSON object; payload titles, bodies and signing secret never enter model messages"
+  ],
+  "limits": [
+    "No live GitHub installation, real account writes or real model language-quality comparison",
+    "No new browser UI in this increment; existing browser regression is separate",
+    "External source registration remains owner configuration; stored event filters do not connect a source",
+    "Generic event values only filter; source-specific payload adapters remain future work"
+  ]
+}
