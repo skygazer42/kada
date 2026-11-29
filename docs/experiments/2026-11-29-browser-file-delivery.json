@@ -1,0 +1,26 @@
+{
+  "date": "2026-11-29",
+  "sourceCommit": "2e4ee93e9cca986f04a47d67f1e9af28d7ac7515",
+  "reference": "OpenMausBot@3aec210054cd server/host/handoff-files.ts:1/263 original file ownership and original bytes; existing Kada verifiedBytes and paired grant checks remain unchanged.",
+  "applicationCodeChanged": false,
+  "initialFailure": "Preserved in 2026-11-29-phone-work-queue.json: CLI download capture canceled and previous Blob controls did not produce an observed file. Failed attempts are not counted as successful.",
+  "method": "Kept a CDP configuration/observer connection open on the exact own browser context with a normal Windows download directory. Used agent-browser 0.38.1 to pair the original remote page, open the original shared assistant thread, click the actual text artifact and original directory members. Edge was an already installed executable, launched headless with an isolated task profile; every attached CLI call selected its CDP endpoint and pinned the original tab so the download flyout could not replace it. No installed driver, product grant, file permissions or artifact bytes were altered.",
+  "sourceFlow": "Original independent FIRST was stopped before execution; original queued JOB_B_REVISED prepared and was host-confirmed. Real native Pi write produced the UTF-8 file once, then the original task verified the text and supplied binary/empty directory members. Source status and Goal phase completed, writes=1.",
+  "browser": "Edge 158.0.0.0 / Windows 11, driven by existing agent-browser; original page 390x844, document width 375, no horizontal overflow",
+  "downloadEventsCompleted": 3,
+  "files": [
+    {"name":"b_revised.txt","bytes":29,"sha256":"5dc641b1f4e72f2448f8814773f6a359b5591d146e983118e7fad5a3eb73d458","nativeDownloadCompleted":true},
+    {"name":"payload.bin","bytes":5,"sha256":"db5e315ff8a328c5cf8ba5e7c8eae13b7e7950d6692645b99199808ceeba7680","nativeDownloadCompleted":true},
+    {"name":"empty.txt","bytes":0,"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","nativeDownloadCompleted":true}
+  ],
+  "assertions": "Each original button produced Browser.downloadWillBegin and a matching completed progress event; receivedBytes/totalBytes match the actual downloaded file length. UTF-8 text, all binary bytes and zero-byte length match expected originals. Edge downloads UI listed all three as completed and its screenshot was visually inspected. Observer only configured downloads and observed events; application UI/network code performed authentication and transferred original bytes.",
+  "notesAndCommitChecks": "20 active notes passed tree/format, 0 archived seals; git diff --check passed. Commit candidate scan checked 866 files without private/generated paths, recognized credentials or conflict markers. Application source remains exactly at 2e4ee93.",
+  "artifacts": [".harness/phone-download-verified.json",".harness/phone-download-edge-app-events.json",".harness/phone-download-app-proof.json",".harness/phone-download-page-mobile.png",".harness/phone-download-completed-mobile.png",".harness/edge-downloads/b_revised.txt",".harness/edge-downloads/payload.bin",".harness/edge-downloads/empty.txt"],
+  "otherEvidence": "Chrome control Blob plus original application text/zero-byte downloads also completed with the live observer. An additional Chrome binary attempt retained an in-progress file and displayed a crash failure; its exact cause was not proven. Edge attached without pinning initially selected its download flyout after a successful text download; explicit CDP plus pinning retained the original application tab.",
+  "cleanup": "All own observer/probe/application tty helpers received q and completed exit 0. Named browser sessions closed; the separately launched headless Edge was closed with Browser.close only after checking its recorded PID command line matched the task profile. No user browser profile, source E:/kada checkout or unrelated download was modified.",
+  "limits": [
+    "This proves actual original page downloads with the recorded setup; it does not repair or certify the CLI download capture command or every Chrome configuration",
+    "No code change or full-suite/build rerun; prior phone queue regression remains 65/65 with unchanged application sources. New evidence consists of real browser events and exact local bytes, not a model self-report",
+    "No physical phone or real account/model quality validation. Existing SiliconFlow 402 balance failures remain; no additional live model requests. Full reference parity goal stays active"
+  ]
+}
