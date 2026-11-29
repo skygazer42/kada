@@ -245,10 +245,10 @@ export class ChatSession {
       if (['/approvals', '/allow', '/deny'].includes(command!)) {
         if (!this.taskId) throw new Error('先用 /attach 选择任务。');
         const path = `/v1/tasks/${this.taskId}/approvals`;
-        const approvals = await this.client.request<TaskStatus['approvals']>(path);
+        const approvals = await this.client.request<Awaited<ReturnType<LocalRuntime['approvals']>>>(path);
         if (command === '/approvals') {
           this.shownApprovals = new Map(approvals.map(item => [item.id, item.digest]));
-          this.info(approvals.length ? approvals.map(item => `${item.id} [${item.status}] ${item.connection}/${item.tool}${item.member ? '\n成员 ' + item.member.name + ' · 原工作 ' + item.member.workId : ''}\n参数 ${JSON.stringify(item.arguments)}\nSHA-256 ${item.digest}\n有效至 ${new Date(item.expiresAt).toISOString()}${item.result ? '\n结果 ' + item.result : ''}`).join('\n\n') : '当前任务没有待审批动作。');
+          this.info(approvals.length ? approvals.map(item => `${item.id} [${item.status}] ${item.connection}/${item.tool}${item.member ? '\n成员 ' + item.member.name + ' · 原工作 ' + item.member.workId : item.source?'\n独立助手 '+item.source.name+' · 原任务 '+item.source.taskId:''}\n参数 ${JSON.stringify(item.arguments)}\nSHA-256 ${item.digest}\n有效至 ${new Date(item.expiresAt).toISOString()}${item.result ? '\n结果 ' + item.result : ''}`).join('\n\n') : '当前任务没有待审批动作。');
         } else {
           const action = approvals.find(item => item.id === argument);
           if (!action) throw new Error('从 /approvals 选择动作 ID。');
@@ -443,13 +443,14 @@ export class ChatSession {
       }
     }
     for (const report of status.threadReports ?? []) {
-      const key = `thread-report:${report.kind === 'room'||report.kind==='question' ? report.reportId : report.taskId}`;
+      const key = `thread-report:${report.kind === 'room'||report.kind==='question'||report.kind==='approval' ? report.reportId : report.taskId}`;
       if (this.printed.has(key)) continue;
       this.printed.add(key);
       const model = report.model ? ` · ${report.model.provider}/${report.model.modelId}` : '';
       this.info(report.kind === 'room' ? report.approval?`团队动作回传 · ${report.title} · ${report.approval.name}\n${report.approval.connection}/${report.approval.tool} · ${report.taskId}:${report.approval.id}\n/approvals 查看当前状态和确切参数；核对后用 /allow 或 /deny 决定一次。`
         :report.question?`团队问题回传 · ${report.title} · ${report.question.name}\n${report.question.text}\n${report.question.options.join(' / ')}${report.question.detail?'\n'+report.question.detail:''}\n请在原聊天答复；信息答复不批准应用动作。`
         :`团队工作回传 · ${report.title} · ${report.status}\n${report.summary}\n群组 ${report.taskId}`
+        :report.kind==='approval'?`独立助手动作回传 · ${report.approval.name}${model}\n${report.approval.connection}/${report.approval.tool} · ${report.taskId}:${report.approval.id}\n/approvals 查看当前确切参数；核对后用 /allow 或 /deny 决定一次。`
         :report.kind==='question'?`独立工作问题 · ${report.title}${model}\n${report.question.text}\n${report.question.options.join(' / ')}${report.question.detail?'\n'+report.question.detail:''}\n请在原聊天补充信息；执行确认与动作审批仍使用原入口。\n/attach ${report.taskId}`
         : report.kind==='consultation'?`助手咨询回传 · ${report.assistant.name}${model} · ${report.status}\n${report.summary}\n/attach ${report.taskId}`
         : `独立工作回传 · ${report.title}${model}\n${report.summary}\n/attach ${report.taskId}`);

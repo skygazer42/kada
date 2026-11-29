@@ -1,0 +1,34 @@
+{
+  "date": "2026-11-29",
+  "reference": "Anil-matcha/suparagent@f2ae9d0f5cc4 backend/app/services/composio_bridge.py:358 _execute_checked consumes original matching approval and rereads current app/account policy; milind-soni/OpenMausBot@3aec210054cd src/components/ApprovalCard.tsx:450 original human action request/decision and :508 parameter presentation",
+  "environment": "Pi 1.4.0 original root ApprovalDoc/revision/epoch/digest/reported and unchanged native decideApproval/executor; original ThreadReports; real owner HTTP and ChatSession; actual local stdio MCP append effect files, native write/task_submit and SQLite close/reopen",
+  "before": "Original independent task had real pending ApprovalDoc request and zero app effects, while original source approvals remained []; bounded public-owner API assertion failed before implementation.",
+  "core": [
+    "Source chat starts original selected assistant work, owner reviews/confirms its plan, native MCP request stages original approval without app effects; source receives a metadata-only action notice with no arguments",
+    "Automated notice attempting start_thread is blocked as text-only; ordinary owner 可以 does not allow the app action; terminal cannot decide until exact current source /approvals view is shown",
+    "Actual current role identity/connection/tool/parameters/digest appear in source owner view. Other source, incorrect digest, composite shared route and historical source flag cannot decide",
+    "After daemon close/reopen, original pending request and one source notice remain. Owner allows first append once; next distinct action must be separately shown and allowed; effects are exactly first newline second newline and original verified file/report returns",
+    "Owner denial has no MCP effect; original task reports the denied outcome in its original delivery file. Same decision replay through source/original record does not repeat effect, opposite decision rejects",
+    "Approval pending in the original notification queue is discarded after direct original-owner denial or task cancellation; no source approval notice or app effect is produced"
+  ],
+  "verification": {
+    "coreCommand": "npx tsx --test test/thread-action-approvals.test.ts",
+    "corePassed": 4,
+    "relatedCommand": "npx tsx --test --test-concurrency=1 test/thread-action-approvals.test.ts test/approvals.test.ts test/approval-recovery.test.ts test/chat-team-action-approvals.test.ts test/thread-questions.test.ts",
+    "combinationPassed": 26,
+    "combinationIncludesCore": true,
+    "failed": 0,
+    "skipped": 0,
+    "build": "npm run build passed",
+    "recovery": "New source relay uses server close/reopen. Original pending/dispatched SIGKILL recovery and permission/revision/expiry/connection/deadline cases are in the related suite; native executor and uncertain algorithm unchanged.",
+    "fixtureCorrection": "Original Pi approval result is a UserMessage text-block array. String(content) became [object Object] and made the scripted provider reject an already completed original action. Fixture now reads native text blocks; no product/executor change for this test issue.",
+    "notesAndCommitChecks": "Original Note tree and format: 20 active notes passed, 0 archived seals. git diff --check passed; npm run check:commit scanned 811 candidates without private/generated paths, recognized credentials or conflict markers. Build passed again on resume; no product code changed since the passing 26-case run."
+  },
+  "review": "Fresh reviewer and one plain followup both reported omitted task payload, so no code was read and no independent conclusion exists. Author reviewed source/target flags/canonical scope, original pending revision/epoch/budget, received/reported identity, parameter-free notice, current source projection and unchanged native dispatch/replay/member routes. Structured autoreview stopped before engine because TruffleHog is not installed.",
+  "limits": [
+    "New local source and newly snapshotted reportBack independent root actions only; original target controls remain and older work is not upgraded",
+    "Only existing configured/mandatory approval requests are relayed; original tool authorization/classification is unchanged; no model approval tool, long-lived app grant or executor",
+    "No live Gmail/Calendar/other account acceptance, real model/quality/cost comparison, new browser UI or full-suite rerun",
+    "No dedicated new source-relay process-kill case; main checkout has separate workbench development and is left untouched"
+  ]
+}
