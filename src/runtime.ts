@@ -920,7 +920,69 @@ export class LocalRuntime {
     return roomSummary({ ...meta, room: meta.room! });
   }
 
-  async updateRoom(id: string, { revision, title, members }: Record<string, unknown>,caller?:TeamInvocation&{sourceTaskId:string}) {
+  async createBrowserRoom(workspace:string,raw:Record<string,unknown>) {
+    const {requestId,title,members}=raw;
+    if(Object.keys(raw).some(key=>!['requestId','title','members'].includes(key))||typeof requestId!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(requestId))throw new RoomError(400,'Provide the original team request ID, title and members.');
+    const root=(await Workspace.open(workspace,{create:false})).root;
+    if(root!==workspace)throw new RoomError(409,'The original team workspace changed.');
+    const refs=roomMemberRefs(members).map(ref=>({...ref,workspace:ref.workspace??workspace})),id=threadTaskId(workspace,'owner','browser-room-'+requestId);
+    const saved=await this.metadata(id).catch(error=>{if((error as NodeJS.ErrnoException).code==='ENOENT')return;throw error;});
+    if(!saved)for(const ref of refs)if(ref.workspace!==workspace&&(await this.assistants.get(ref.id)).project!==ref.workspace)throw new RoomError(409,'Choose each member’s exact registered project workspace.');
+    return this.createRoom({workspace,title,members:refs,id});
+  }
+
+  async browserRoomWork(workspace:string,id:string,raw:Record<string,unknown>) {
+    const {requestId,revision,memberId,message,workflow:ref,input,files,scope}=raw;
+    if(Object.keys(raw).some(key=>!['requestId','revision','memberId','message','workflow','input','files','scope','budget'].includes(key))||
+      typeof requestId!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(requestId)||!Number.isSafeInteger(revision)||Number(revision)<1||!raw.budget||typeof raw.budget!=='object')throw new RoomError(400,'Provide the original work request, budget and current team revision.');
+    const selected=ref as {id:string;revision:number}|undefined;
+    if(selected!==undefined&&(!selected||Object.keys(selected).some(key=>!['id','revision'].includes(key))||typeof selected.id!=='string'||!Number.isSafeInteger(selected.revision)||selected.revision<1))throw new RoomError(400,'Choose the saved workflow ID and revision.');
+    const structured=input===undefined?undefined:workflowObjectInput(input),budget=budgetValues(raw.budget as TaskBudget),
+      turnId='browser-'+createHash('sha256').update(JSON.stringify([workspace,requestId])).digest('hex');
+    const normalized=roomMessageInput({memberId,message,requestId:turnId,roomRevision:revision,files});
+    const refs=scope===undefined?undefined:roomMemberRefs(scope);
+    const fingerprint=createHash('sha256').update(JSON.stringify([id,normalized,budget,selected,structured,refs])).digest('hex');
+    return this.changes.run(async()=>{
+      const meta=await this.metadata(id);
+      if(!isRoom(meta)||meta.remotePolicy||meta.workspace!==workspace||(await Workspace.open(workspace,{create:false})).root!==workspace)throw new RoomError(404,'Team not found in the original project.');
+      const active=await this.open(meta,false),original=await readRoomTurn(active.harness,turnId,ctx);
+      if(original) {
+        if(original.browserRequest!==fingerprint)throw new RoomError(409,'This team work request already has different content.');
+        if(meta.control==='active'){active.enabled=true;active.harness.resume();}
+        return original;
+      }
+      if(meta.control!=='active'||revision!==(meta.roomRevision??1))throw new RoomError(409,'The team changed or is stopped. Read its current settings.');
+      if(refs!==undefined||!sameTeamWorkspace(roomSummary(meta),workspace)) {
+        if(!refs||refs.length!==meta.room.length||meta.room.some(pin=>!refs.some(ref=>ref.id===pin.id&&ref.revision===pin.revision&&ref.workspace===(pin.workspace??workspace))))throw new RoomError(409,'Select every original member, revision and workspace in scope.');
+      }
+      const workflow=selected?await this.requireRoutineWorkflow(workspace,{id,revision:Number(revision),memberId:normalized.memberId},{...selected,...(refs?{scope:refs}:{}),...(structured?{input:structured}:{})}):undefined;
+      if(structured&&!workflow?.context)throw new RoomError(409,'Choose a context-enabled workflow for object input.');
+      const accepted=await sendRoomMessage(active.root,{id,workspace:active.workspace,...this.roomExecution(meta)},normalized,await this.budgetReason(active),ctx,true,
+        {budget,requireAdmission:async()=>{},browserRequest:fingerprint,...(workflow?{workflow}:{}),...(structured?{workflowInput:structured}:{})});
+      active.enabled=true;active.harness.resume();return accepted;
+    });
+  }
+
+  async roomWorkflows(id:string) {
+    return this.changes.run(async()=>{
+      const meta=await this.metadata(id);if(!isRoom(meta)||meta.remotePolicy)throw new RoomError(404,'Original local team not found.');
+      const active=await this.open(meta,false);return (await readTeamWorkflows(active.harness,undefined,ctx)).workflows??[];
+    });
+  }
+
+  async roomWorkResults(id:string,requestIds:string[]) {
+    return this.changes.run(async()=>{
+      const meta=await this.metadata(id);if(!isRoom(meta)||meta.remotePolicy)throw new RoomError(404,'Original local team not found.');
+      const active=await this.open(meta,false),results=[];
+      for(const requestId of requestIds) {
+        const turn=await readRoomTurn(active.harness,requestId,ctx);
+        if(turn)results.push({requestId,status:turn.status,summary:turn.summary,workflow:turn.workflow});
+      }
+      return results;
+    });
+  }
+
+  async updateRoom(id: string, { revision, title, members }: Record<string, unknown>,caller?:(TeamInvocation&{sourceTaskId:string})|{workspace:string;requestId:string}) {
     if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 1) throw new RoomError(400, 'Provide the displayed room revision.');
     const name = title === undefined ? undefined : threadTitle(title);
     const requestedRefs = members === undefined ? undefined : roomMemberRefs(members);
@@ -929,10 +991,17 @@ export class LocalRuntime {
       if (!isRoom(meta)) throw new RoomError(404, 'Assistant room not found.');
       let refs=requestedRefs,key:string|undefined,fingerprint:string|undefined;
       if(caller) {
-        const {source}=await this.chatTeamTarget(caller.sourceTaskId,id,caller);
-        if(!source.chatTeamEdits)throw new RoomError(409,'Team editing is unavailable in this original chat.');
+        let source:Pick<TaskMeta,'id'|'workspace'|'chatTeams'>;
+        if('sourceTaskId' in caller) {
+          const found=await this.chatTeamTarget(caller.sourceTaskId,id,caller);
+          if(!found.source.chatTeamEdits)throw new RoomError(409,'Team editing is unavailable in this original chat.');
+          source=found.source;key=source.id+':'+caller.taskId;
+        } else {
+          if(typeof caller.requestId!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(caller.requestId)||meta.remotePolicy||meta.workspace!==caller.workspace||(await Workspace.open(caller.workspace,{create:false})).root!==caller.workspace)throw new RoomError(404,'Team not found in the original project.');
+          source={id:caller.workspace,workspace:caller.workspace,chatTeams:'projects'};key='browser:'+createHash('sha256').update(caller.workspace).digest('hex')+':'+caller.requestId;
+        }
         if(name===undefined&&refs===undefined)throw new RoomError(400,'Provide a team title or the complete desired members.');
-        key=source.id+':'+caller.taskId;fingerprint=createHash('sha256').update(JSON.stringify([id,revision,name,requestedRefs])).digest('hex');
+        fingerprint=createHash('sha256').update(JSON.stringify([id,revision,name,requestedRefs])).digest('hex');
         const receipt=meta.roomEditReceipts?.[key];
         if(receipt){if(receipt.fingerprint!==fingerprint)throw new RoomError(409,'This team edit request already has different content.');return receipt.result;}
         if(refs)refs=await Promise.all(refs.map(async ref=>{
@@ -956,7 +1025,7 @@ export class LocalRuntime {
       if(!changed&&!caller)return roomSummary(meta);
       const active=changed?await this.open(meta,false):this.active.get(id);
       if(changed)await active!.installMemberApps(room);
-      if(caller)await this.chatTeamSource(caller.sourceTaskId,caller);
+      if(caller&&'sourceTaskId' in caller)await this.chatTeamSource(caller.sourceTaskId,caller);
       const turn = changed?await pendingRoomTurn(active!.harness, ctx):undefined;
       if (turn && [turn, ...turn.candidates].some(member => !room.some(pin => pin.id === member.memberId && pin.revision === member.revision &&
         pin.workspace === member.workspace))) {

@@ -27,6 +27,7 @@ import { createWorkboardAccess } from './workboard-access.js';
 import { createProjectModelAccess } from './project-model-access.js';
 import { createProjectMcpAccess } from './project-mcp-access.js';
 import { createProjectAssistantsAccess } from './project-assistants-access.js';
+import { createAssistantTeamsAccess } from './assistant-teams-access.js';
 import { createWorkspaceSnapshotAccess } from './workspace-snapshot-access.js';
 import { createMcpConnectionsAccess } from './mcp-connections-access.js';
 import { runMcpConnectionAction, type McpConnectionAction } from './mcp-connection-actions.js';
@@ -57,6 +58,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
   let projectModels: ReturnType<typeof createProjectModelAccess>;
   let projectMcp: ReturnType<typeof createProjectMcpAccess>;
   let projectAssistants: ReturnType<typeof createProjectAssistantsAccess>;
+  let assistantTeams:ReturnType<typeof createAssistantTeamsAccess>;
   let snapshotsBrowser: ReturnType<typeof createWorkspaceSnapshotAccess>;
   let mcpConnections: ReturnType<typeof createMcpConnectionsAccess>;
   let pushRun: Promise<void> | undefined;
@@ -83,7 +85,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       if (!ready || !runtime) return send(503, { error: "Runtime is starting" });
       const url = new URL(req.url ?? "/", `http://127.0.0.1:${config.port}`);
       if (chartPreviews.handle(req, res, url)) return;
-      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-memory','assistant-collaboration','assistant-rooms','voice-notes','chart-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals'] });
+      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-rooms','voice-notes','chart-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals'] });
       const hook = await githubWebhook(req, url.pathname, config.githubWebhooks ?? [], runtime.routines);
       if (hook) return send(hook.status, hook.data);
       if (await remote(req,res)) return;
@@ -93,6 +95,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       if (await snapshotsBrowser.handle(req, res, url)) return;
       if (await mcpConnections.handle(req, res, url)) return;
       if (await projectAssistants.handle(req, res, url)) return;
+      if(await assistantTeams.handle(req,res,url))return;
       if (url.pathname === '/v1/settings/mcp/oauth/callback' && req.method === 'GET') {
         if (req.headers.host !== new URL(`http://127.0.0.1:${config.port}`).host) return send(403, { error: 'Use the local OAuth callback address.' });
         res.setHeader('Referrer-Policy', 'no-referrer');
@@ -413,6 +416,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         if (req.method === 'POST') return send(201, await runtime.createRoom(await body(req)));
         return send(405, { error: 'Method not allowed' });
       }
+      if(url.pathname==='/v1/assistant-rooms/browser-link'&&req.method==='POST')return send(201,await assistantTeams.link((await body(req)).workspace));
       const workflowApprovals=/^\/v1\/assistant-rooms\/([a-f0-9-]{36})\/workflow-approvals$/.exec(url.pathname);
       if(workflowApprovals)return req.method==='GET'?send(200,await runtime.roomWorkflowApprovals(workflowApprovals[1]!)):send(405,{error:'Method not allowed'});
       const workflowDecision=/^\/v1\/assistant-rooms\/([a-f0-9-]{36})\/turns\/([A-Za-z0-9_-]{1,120})\/workflow-approvals\/(approval-\d+)$/.exec(url.pathname);
@@ -691,6 +695,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
     projectAssistants = createProjectAssistantsAccess(runtime.assistants, models, `http://127.0.0.1:${config.port}`, body,
       workspace => runtime!.skillCatalog(workspace), () => runtime!.computerProfiles().map(({ name, connected }) => ({ name, connected })),
       workspace => runtime!.providers.selected(config.model, workspace));
+    assistantTeams=createAssistantTeamsAccess(runtime,`http://127.0.0.1:${config.port}`,body);
     remote = createRemoteHandler(runtime,{directory:join(config.dataDir,'remote'),origin:config.remoteOrigin ?? `http://127.0.0.1:${config.port}`,
       computers:config.remoteComputers,devices:()=>devices.credentials(),sharedDevices:devices,push:config.remotePush && Boolean(config.remoteOrigin)});
     await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(config.port, "127.0.0.1", resolve); });

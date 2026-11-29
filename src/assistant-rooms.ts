@@ -56,12 +56,12 @@ type Turn = { current: Speaker; memberId: string; candidates: Speaker[]; message
   taskId?: TaskId; stage?: number; fileWorkId?: string; attachments?: AssistantFile[]; publications?: Record<string, Attachment>;
   handoff?: Handoff; outcome?: Outcome; answerEntryId?: EntryId; limits?: Limits;
   browserQuestions?: Record<string, RoomBrowserQuestion>; continuation?: string; startedAt?: number; finishedAt?: number;
-  budget?: RoutineBudget; budgetExhausted?: true; reportTo?: { sourceTaskId: string; revision: number; reported?: true };
+  budget?: RoutineBudget; budgetExhausted?: true; browserRequest?:string; reportTo?: { sourceTaskId: string; revision: number; reported?: true };
   workflow?:{definition:TeamWorkflow;speakers:Speaker[];roomId?:string;input?:JsonObject;currentStep?:number;limitReached?:true;stopReason?:string;pending?:string;approvals?:Record<string,WorkflowApproval>;
     results:{step:number;visit?:number;route?:WorkflowRoute;memberId?:string;type?:'approval';decision?:WorkflowDecision;title:string;summary:string;messageEntryId:EntryId;truncated?:true}[]};
   routine?: { occurrenceId: string; budget: RoutineBudget; exhausted?: true; settled?: true } };
 export type RoomWorkAdmission = { occurrenceId?: string; budget: RoutineBudget; requireAdmission(): Promise<void>;
-  reportTo?: { sourceTaskId: string; revision: number };workflow?:TeamWorkflow;workflowInput?:JsonObject };
+  reportTo?: { sourceTaskId: string; revision: number };workflow?:TeamWorkflow;workflowInput?:JsonObject;browserRequest?:string };
 export type RoomRoutineAdmission = RoomWorkAdmission & { occurrenceId: string };
 type Limits = { tokenLimit: number | null; costLimit: number };
 type RoomExecution = { members: AssistantCollaboratorPin[]; title: string; limits: Limits; durationMs: number;
@@ -808,6 +808,7 @@ export function readRoomTurn(harness: Harness, requestId: string, context: Conte
     return { ...receipt(requestId, turn, status === 'budget_limited' ? 'interrupted' : status), status,
       ...(turn.startedAt ? { createdAt: turn.startedAt } : {}), ...(workflowStopDetail(turn)?{summary:workflowStopDetail(turn)}:answer ? { summary: answer.data.text } : {}),
       ...(modelRefusal ? { modelRefusal } : {}), ...(turn.routine ? { occurrenceId: turn.routine.occurrenceId } : {}),
+      ...(turn.browserRequest?{browserRequest:turn.browserRequest}:{}),
       ...(turn.reportTo ? { reportSourceTaskId: turn.reportTo.sourceTaskId, reportRevision: turn.reportTo.revision } : {}),
       ...(turn.workflow?{workflow:{id:turn.workflow.definition.id,revision:turn.workflow.definition.revision,step:turn.workflow.currentStep??turn.stage??0,total:turn.workflow.definition.steps.length,results:plain(turn.workflow.results),
         ...(status==='waiting_user'?{approval:plain(pending!)}:{}),
@@ -935,7 +936,7 @@ export async function sendRoomMessage(root: Conversation, room: RoomExecution & 
   const workflowInput=work?.workflowInput===undefined?undefined:workflowObjectInput(work.workflowInput);
   const fingerprint = createHash('sha256').update(JSON.stringify([input.memberId, message, ...(input.files.length ? [input.files] : []),
     ...(work ? [{ ...(work.occurrenceId ? { occurrenceId: work.occurrenceId } : {}), budget: work.budget,
-      ...(work.reportTo ? { reportTo: work.reportTo } : {}),...(work.workflow?{workflow:work.workflow}:{}),...(workflowInput?{workflowInput}:{}) }] : [])])).digest('hex');
+      ...(work.reportTo ? { reportTo: work.reportTo } : {}),...(work.workflow?{workflow:work.workflow}:{}),...(workflowInput?{workflowInput}:{}),...(work.browserRequest?{browserRequest:work.browserRequest}:{}) }] : [])])).digest('hex');
   const admitted = await root.commit(async tx => {
     const state = await tx.doc(RoomState), original = state.turns[key];
     if (original) {
@@ -1005,6 +1006,7 @@ export async function sendRoomMessage(root: Conversation, room: RoomExecution & 
     if (work?.occurrenceId) turn.routine = { occurrenceId: work.occurrenceId, budget: { ...work.budget } };
     else if (work) turn.budget = { ...work.budget };
     if (work?.reportTo) turn.reportTo = { ...work.reportTo };
+    if(work?.browserRequest)turn.browserRequest=work.browserRequest;
     if(work?.workflow) {
       const speakers=[copySpeaker(speaker),...candidates.map(copySpeaker)];
       turn.workflow={definition:plain(work.workflow),speakers,roomId:room.id,results:[],...(workflowInput?{input:plain(workflowInput)}:{})};turn.candidates=speakers.map(copySpeaker);

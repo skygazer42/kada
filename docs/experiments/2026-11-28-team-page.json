@@ -1,0 +1,34 @@
+{
+  "feature": "local project team page",
+  "baseline": "d20dfe0f4485a16efe13538e3ee3bd18264a7e50",
+  "driver": "installed agent-browser 0.38.1 with local Chrome 158",
+  "environment": "synthetic local daemon, Pi faux provider, local file/MCP effects, synthetic ComputerBridge protocol",
+  "observed": [
+    "Created the original two-member cross-project team from the complete registered catalog.",
+    "Edited the original team; a competing owner rename caused a revision conflict without clearing title or selected members.",
+    "Read-only refresh retained the editor draft and choices.",
+    "Submitted explicit cost/duration and full displayed cross-project scope.",
+    "An action card appeared before the local synthetic effect; allowing it produced one original local effect and published file.",
+    "Normal browser click downloaded the original file into its configured download directory; downloaded text matched the original bytes.",
+    "Started a saved context workflow with JSON input, reviewed its bound owner prompt, supplied notes and approved the original visit.",
+    "An observed background status refresh kept the exact original notes control and value.",
+    "A controlled synthetic historical-approval response changed while the original workflow visit remained; the same note text and original DOM field were preserved after refresh.",
+    "After a definitive team revision conflict, New round remained available; refreshing and explicitly starting it submitted the unchanged work content with the new team revision.",
+    "Browser sign-in card took over and returned the original synthetic browser, then the same team received its result.",
+    "The latest page showed answered from its real original turn, rather than pending from an idle root session.",
+    "At 390 by 844 the document scroll width was 390, with member paths, budgets, decisions and original messages accessible.",
+    "Desktop and narrow screenshots were visually inspected; the final acceptance receipt wording distinguishes admission-time state from actual current results."
+  ],
+  "evidence": {
+    "desktop": ".harness/team-page-final-desktop.png",
+    "narrow": ".harness/team-page-final-mobile.png",
+    "conflictAndApprovals": "current session agent-browser tool results",
+    "apiTests": "test/assistant-teams-page.test.ts"
+  },
+  "limits": [
+    "The driver download helper returned cancellation and a diagnostic data-link attempt timed out; a normal click with an explicit browser download directory succeeded.",
+    "The cross-card notes check used a synthetic read-response mock, not a real simultaneous application approval or effect.",
+    "An earlier manual browser-return attempt exceeded the fixture's existing 30 second room cap and was interrupted; the final uninterrupted control chain completed with the same production budget logic.",
+    "No real accounts, third-party apps, desktop sign-in, physical mobile device, workflow canvas or full repository validation."
+  ]
+}
