@@ -1,0 +1,40 @@
+{
+  "date": "2026-11-29",
+  "reference": "milind-soni/OpenMausBot@3aec210054cd: coordinate_bots consult in server/drivers/agents-catalog.ts:174, actual mode and original direct thread/enqueue in server/index.ts:13545/13575, consultation-only composeEnvelope in server/runtime/envelope.ts:125 and original RuntimeCoordinator.handoff:263",
+  "environment": "Installed Pi 1.4.0; original LocalRuntime.create/metadata/native read/configure/submit/abort and ThreadReports; SQLite close/reopen; scripted provider and actual terminal ChatSession rendering; no dependencies or extra runtime",
+  "before": [
+    "Ordinary local chat returned Tool assistant_consult is not available",
+    "An actual cancelled consultation initially reported failed because active metadata retained active; original cancel owner now applies its saved metadata before report collection",
+    "Recovery after committed one-token response before supervisor collection retained active and could report successful advice; actual committed UsageDoc now determines the report",
+    "Paused consultation resume changed deadlineAt; it now preserves the original absolute deadline and cumulative limits"
+  ],
+  "core": [
+    "Owner-requested ordinary chat selects same-project assistant ID/revision and explicit total budget, gets one original child thread immediately, both source and consultation remain without a Goal",
+    "Native read retrieves original fixture bytes; actual well-formed write and bash calls fail without files, actual outside-workspace read fails without exposing outside bytes; no actions/delegation/management tools are offered",
+    "Original answer returns once as advisory consultation report, original result query reads it, terminal ChatSession shows one assistant consultation notice and original thread link",
+    "Automatic report cannot start more consultation; consultation cannot expand through followUp; foreign/stale role and other source result access reject; historical source lacks the new capability",
+    "Admitted consultation survives a lost create response, role instruction/tool edits and close/reopen with one original role revision, read and returned advice",
+    "No-read role answers from question only; actual cancellation and one-token exhaustion report cancelled/budget_limited and exhausted consultation cannot resume",
+    "Paused consultation resume retains original deadline; committed over-budget and late-completing answers report budget_limited after recovery, on-time answer collected after deadline retains answered without another generation",
+    "Source pending question keeps its original identity and waiting_user status while advice is recorded without another model reply"
+  ],
+  "verification": {
+    "coreCommand": "npx tsx --test test/chat-consultations.test.ts",
+    "corePassed": 9,
+    "relatedCommand": "npx tsx --test --test-concurrency=1 test/thread-reports.test.ts test/local-threads.test.ts test/thread-posts.test.ts test/chat-assistants.test.ts test/assistant-policy.test.ts test/chat.test.ts",
+    "relatedPassed": 37,
+    "failed": 0,
+    "skipped": 0,
+    "build": "npm run build passed",
+    "recovery": "New consultation cases use close/reopen. Related existing SIGKILL cases cover original creation, wake, report saved and report admitted boundaries. Timing cases adjust only saved fixture deadline after completion to distinguish original completion from delayed collection.",
+    "notesAndCommitChecks": "Note tree and format: 20 active notes passed, 0 archived seals. git diff --check passed; npm run check:commit checked 795 candidates without private/generated paths, recognized credentials or conflict markers."
+  },
+  "review": "Fresh reviewer could not start due to unavailable gpt-6.2-astra service channel. Replacement reviewer and one plain followup both reported omitted task payload and did not review code. No independent conclusion. Author reviewed actual create/admission/replay, read intersection, model/thinking/skill pinning, initial/configure/recovery tools, original control/budget and report/terminal consumers. Structured autoreview stopped before engine invocation because TruffleHog is not installed.",
+  "limits": [
+    "Same-project single consultation only; no standing continuous consultation, cross-project or application data consultation, writes, browser, commands, further delegation or consultation-owned questions",
+    "Advice summary is redacted and capped at 8000 characters; complete original answer stays in the consultation thread, no verified candidate/artifacts are claimed",
+    "Source capability is snapshotted; old sources do not gain authority. Test intentionally removing it after accepted work triggers original report scope rejection and retains history",
+    "Tool/role restrictions depend on trusted Pi read/host and are not OS isolation",
+    "No full-suite rerun, consultation-specific process-kill, live model/account acceptance, alternate-model efficacy test or quality/cost comparison"
+  ]
+}

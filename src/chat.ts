@@ -436,6 +436,7 @@ export class ChatSession {
       this.info(report.kind === 'room' ? report.approval?`团队动作回传 · ${report.title} · ${report.approval.name}\n${report.approval.connection}/${report.approval.tool} · ${report.taskId}:${report.approval.id}\n/approvals 查看当前状态和确切参数；核对后用 /allow 或 /deny 决定一次。`
         :report.question?`团队问题回传 · ${report.title} · ${report.question.name}\n${report.question.text}\n${report.question.options.join(' / ')}${report.question.detail?'\n'+report.question.detail:''}\n请在原聊天答复；信息答复不批准应用动作。`
         :`团队工作回传 · ${report.title} · ${report.status}\n${report.summary}\n群组 ${report.taskId}`
+        : report.kind==='consultation'?`助手咨询回传 · ${report.assistant.name}${model} · ${report.status}\n${report.summary}\n/attach ${report.taskId}`
         : `独立工作回传 · ${report.title}${model}\n${report.summary}\n/attach ${report.taskId}`);
     }
     for (const message of status.goal ? [] : status.messages) {
