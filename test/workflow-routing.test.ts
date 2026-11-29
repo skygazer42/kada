@@ -140,7 +140,7 @@ if(r.method==='initialize')result={protocolVersion:r.params.protocolVersion,serv
   await runtime.close();runtime=new LocalRuntime(f.settings,{models:f.models});await runtime.recover();
   await runtime.decideApproval(team,firstApproval.id,'allow',firstApproval.digest);assert.equal(await readFile(effects,'utf8'),'visit-1\n');
   await runtime.decideApproval(team,secondApproval.id,'allow',secondApproval.digest);
-  await until(()=>runtime.status(source.id),row=>row.threadReports.length===1);
+  await until(()=>runtime.status(source.id),row=>row.threadReports.some(report=>report.kind==='room'&&!report.approval&&!report.question));
   assert.equal(await readFile(effects,'utf8'),'visit-1\nvisit-2\n');
   const request=(await runtime.roomDetails(team)).messages.find(message=>message.role==='user')!;
   const run=await readRoomTurn(runtime['active'].get(team)!.harness,request.requestId,ctx);assert.deepEqual(run!.workflow!.results.map(item=>item.step),[0,0,1]);

@@ -1,0 +1,38 @@
+{
+  "date": "2026-11-29",
+  "reference": "Anil-matcha/suparagent@f2ae9d0f5cc4: workflow_service.py evaluate_condition/condition step and WorkflowCanvas.tsx matches_regex selection",
+  "environment": "Original Pi 1.4.0 host with scripted provider, real native file effects, original team workflow transactions, Chromium through named agent-browser session workflow-patterns-8436388c0480",
+  "before": "The original team_workflow_save schema rejected matches_regex; the new source workflow test failed on the missing operator before execution.",
+  "core": [
+    "New local chat saves a pattern workflow without execution, then matches Ticket: ab-42 after 8200 preceding output characters using case-insensitive groups, classes, whitespace and digit quantifiers",
+    "Matched route enters the original human checkpoint, survives close/reopen with the same digest, then writes pattern-accepted.txt containing match; unmatched input writes pattern-unmatched.txt containing no-match",
+    "Original visit sequence is match:0, match:2, no-match:0, no-match:3; a pattern syntax error rejects the edit and preserves saved revision 1",
+    "Removing the original source pattern capability rejects later pattern definition save/run and source-routine selection without additional work",
+    "Structured input field matching preserves original context, with inv-42 matching and inv-A2 not matching",
+    "Pathological (a+)+$ matching against 30000 a characters and a trailing exclamation mark times out, ends the original turn unanswered and never executes either proposed branch; a later original team work still completes"
+  ],
+  "browser": [
+    "Actual local team editor offers the new regex operator and changes the comparison value label to the case-insensitive regex expression label",
+    "Saving invalid ( reports the original syntax error, keeps the same draft/value and saved revision 1",
+    "Corrected pattern saves revision 2; reopening the saved workflow reads matches_regex and the identical expression",
+    "Running that saved workflow from the original page produces browser-pattern-result.txt containing Original UI-42 pattern result.",
+    "Desktop editor screenshots were visually inspected; no new layout was introduced and no additional narrow-screen sweep was performed",
+    "An initial screenshot showed the top of the scrolled editor; scrolled to the operator and inspected the actual regex field screenshot",
+    "Named browser session was closed. The helper stdin had already closed, so its exact synthetic listener/process command line was checked and stopped; the original result bytes were copied into the ignored task evidence directory. No user daemon was stopped"
+  ],
+  "verification": {
+    "affectedCommand": "npx tsx --test --test-concurrency=1 test/workflow-patterns.test.ts test/workflow-routing.test.ts test/workflow-context.test.ts test/workflow-routines.test.ts test/workflow-approvals.test.ts test/workflow-editor.test.ts",
+    "initialAffectedResult": "18 passed, one existing repeated-member approval test failed because any one source report was incorrectly treated as final completion after source action notices had been introduced",
+    "correction": "Changed only that waiting predicate to the final room report variant, keeping exact two-write and original [0,0,1] visit assertions. The full three-case workflow-routing.test.ts file passed; the other sixteen affected cases passed in the original run. No product code changed after the affected run",
+    "build": "npm run build passed",
+    "notes": "Original Note tree, format and archive seal validators passed",
+    "commitScan": "768 commit candidates checked without recognized credentials, private/generated paths or conflict markers"
+  },
+  "review": "The independent reviewer twice reported that its task payload was unavailable, and did not review or change files. No independent clean verdict exists. Author separately inspected fixed vm code/data separation, original syntax-save transaction, WorkflowContextError termination, source save/run/routine gates and editor draft/save behavior. Structured autoreview stopped before its engine because TruffleHog was unavailable.",
+  "limits": [
+    "New recovery is close/reopen at the original human checkpoint; existing approval/context/routine SIGKILL regressions are separate evidence",
+    "ECMAScript pattern syntax differs from Python; fixed i matching and 100 ms per match may end expensive otherwise valid expressions as incomplete",
+    "No full-suite, real model quality/cost, real external account, native-device or cross-host acceptance",
+    "JSONPath filters/wildcards, free canvas and other reference capabilities remain incomplete"
+  ]
+}

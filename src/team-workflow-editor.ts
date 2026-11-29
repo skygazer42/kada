@@ -17,7 +17,7 @@ export const workflowEditorMarkup=String.raw`
 `;
 export const workflowEditorScript=String.raw`
 let workflowEditing,workflowPending,wfNode=0;
-const wfOperators=[['contains','包含'],['not_contains','不包含'],['equals','相等'],['not_equals','不等'],['is_empty','为空'],['is_not_empty','非空']];
+const wfOperators=[['contains','包含'],['not_contains','不包含'],['equals','相等'],['not_equals','不等'],['is_empty','为空'],['is_not_empty','非空'],['matches_regex','正则匹配（忽略大小写）']];
 function renderWorkflowCatalog(){
   const selected=el('workflow-list').value;el('workflow-list').replaceChildren();
   for(const flow of current.workflows){const option=node('option',flow.title+' · 修订 '+flow.revision);option.value=flow.id;el('workflow-list').append(option);}
@@ -63,7 +63,7 @@ function renderWorkflowNode(){
     if(step.when){const condition=step.when;container.append(
       wfSelect('比较方式','wf-op',wfOperators,condition.operator,value=>{condition.operator=value;renderWorkflowNode();drawWorkflowGraph();}),
       wfText('字段路径（留空用当前完整输出）','wf-target',condition.target,value=>{if(value)condition.target=value;else delete condition.target;},{max:200}));
-      if(!['is_empty','is_not_empty'].includes(condition.operator))container.append(wfText('比较值','wf-value',condition.value,value=>{condition.value=value;},{max:2000}));
+      if(!['is_empty','is_not_empty'].includes(condition.operator))container.append(wfText(condition.operator==='matches_regex'?'正则表达式（忽略大小写）':'比较值','wf-value',condition.value,value=>{condition.value=value;},{max:2000}));
       container.append(wfSelect('符合时','wf-true',wfTargets(),wfTargetValue(condition.onTrue),value=>{condition.onTrue=wfTarget(value);drawWorkflowGraph();}),
         wfSelect('不符时','wf-false',wfTargets(),wfTargetValue(condition.onFalse),value=>{condition.onFalse=wfTarget(value);drawWorkflowGraph();}));
     }else container.append(wfSelect('下一步','wf-next',wfTargets(true),wfTargetValue(step.next),value=>{const target=wfTarget(value);if(target===undefined)delete step.next;else step.next=target;drawWorkflowGraph();}));
