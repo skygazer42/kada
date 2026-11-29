@@ -1,0 +1,27 @@
+{
+  "feature": "graphical editor for original team workflows",
+  "baseline": "2d11e10593d30c1d18a6e78bf3363f59e957a389",
+  "driver": "installed agent-browser 0.38.1 with local Chrome",
+  "environment": "synthetic local daemon, Pi faux provider and original local file/room effects",
+  "observed": [
+    "Created a three-node member/condition/owner-review workflow from the original team page and saved it without executing work.",
+    "Selected real SVG nodes and changed member, instructions, JSON input selector, routes, approval prompt and approval target through the original definition form.",
+    "Moving the owner review before the extractor changed steps.0 output references to steps.1, and moving it back restored the original source; explicit approval route retained its original target identity.",
+    "Ran the saved graph with JSON input, reached its original owner decision, approved it and received the original room result/file.",
+    "Deleting an explicitly referenced node left its target unavailable rather than silently choosing end; save was refused and cancellation left the original stored definition unchanged.",
+    "A concurrent original definition save caused revision conflict; the title draft and three graph nodes remained present.",
+    "Read-only refresh preserved the graph editor draft.",
+    "A final controlled check showed a deleted-node explanation before save, and a newly saved flow selected the same original ID for subsequent edit and run.",
+    "At 390 by 844, document scroll width was 390; graph and node form were accessible in a single column.",
+    "Desktop and narrow screenshots were visually inspected and browser reported no application errors."
+  ],
+  "evidence": {
+    "desktop": ".harness/workflow-editor-desktop.png",
+    "narrow": ".harness/workflow-editor-mobile.png",
+    "api": "test/workflow-editor.test.ts"
+  },
+  "limits": [
+    "Automatic-layout graph editing is verified; free drawing, spatial persistence, zoom/pan and the full reference canvas suite remain outside this increment.",
+    "No real accounts, physical phone, model quality or complete repository test run."
+  ]
+}

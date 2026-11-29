@@ -47,7 +47,7 @@ import { modelAccountRefusal, type AccountRefusal } from './routine-account-back
 import { reminderExtension } from './reminders.js';
 import { chatRoutinesExtension } from './chat-routines.js';
 import { chatTeamsExtension, type TeamInvocation } from './chat-teams.js';
-import { isWorkflowApproval,workflowEntryMember,readTeamWorkflows,saveTeamWorkflow,teamWorkflowExtension,type TeamWorkflow,type WorkflowDecision } from './team-workflows.js';
+import { isWorkflowApproval,workflowEntryMember,parseWorkflowSave,readTeamWorkflows,saveTeamWorkflow,teamWorkflowExtension,type TeamWorkflow,type WorkflowDecision } from './team-workflows.js';
 import { workflowObjectInput } from './workflow-context.js';
 import { MemberApplications, memberAppKey } from './member-apps.js';
 import { historyExtension, historyInstructions, historyMatch, historyQuery, type HistoryMessage } from './history.js';
@@ -967,6 +967,26 @@ export class LocalRuntime {
     return this.changes.run(async()=>{
       const meta=await this.metadata(id);if(!isRoom(meta)||meta.remotePolicy)throw new RoomError(404,'Original local team not found.');
       const active=await this.open(meta,false);return (await readTeamWorkflows(active.harness,undefined,ctx)).workflows??[];
+    });
+  }
+
+  async browserRoomWorkflow(workspace:string,id:string,workflowId:string) {
+    return this.changes.run(async()=>{
+      const meta=await this.metadata(id);
+      if(!isRoom(meta)||meta.remotePolicy||meta.workspace!==workspace||(await Workspace.open(workspace,{create:false})).root!==workspace)throw new RoomError(404,'Workflow team not found in the original project.');
+      return (await readTeamWorkflows((await this.open(meta,false)).harness,workflowId,ctx)).workflow!;
+    });
+  }
+
+  async saveBrowserRoomWorkflow(workspace:string,id:string,raw:Record<string,unknown>) {
+    const {requestId,...value}=raw;
+    if(typeof requestId!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(requestId)||Object.hasOwn(value,'team_id'))throw new RoomError(400,'Provide the original workflow save request and definition fields.');
+    const input=parseWorkflowSave({...value,team_id:id});
+    return this.changes.run(async()=>{
+      const meta=await this.metadata(id);
+      if(!isRoom(meta)||meta.remotePolicy||meta.workspace!==workspace||(await Workspace.open(workspace,{create:false})).root!==workspace)throw new RoomError(404,'Workflow team not found in the original project.');
+      const active=await this.open(meta,false),key='browser-workflow-'+createHash('sha256').update(JSON.stringify([workspace,requestId])).digest('hex');
+      return saveTeamWorkflow(active.harness,input,meta.roomRevision??1,meta.room,key,ctx);
     });
   }
 

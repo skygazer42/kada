@@ -49,6 +49,12 @@ export function createAssistantTeamsAccess(runtime:LocalRuntime,origin:string,re
       return send(200,await runtime.updateRoom(id!,input,{workspace,requestId}));
     }
     if(action==='work'&&req.method==='POST')return send(200,await runtime.browserRoomWork(workspace,id!,await readBody(req)));
+    if(action==='workflows'&&req.method==='POST') {
+      const input=await readBody(req),saved=await runtime.saveBrowserRoomWorkflow(workspace,id!,input);
+      return send(input.revision===0?201:200,saved);
+    }
+    const definition=/^workflows\/([a-z][a-z0-9-]{0,47})$/.exec(action??'');
+    if(definition&&req.method==='GET')return send(200,await runtime.browserRoomWorkflow(workspace,id!,definition[1]!));
     const attachment=/^attachments\/(\d+)\/(\d+)$/.exec(action??'');
     if(attachment&&req.method==='GET') {
       const {file,data}=await runtime.readRoomAttachment(id!,Number(attachment[1]),Number(attachment[2]));

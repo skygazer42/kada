@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { Type } from '@earendil-works/pi-ai';
-import { LiveDoc,ROOT_CONVERSATION_ID,defineDoc,defineExtension,defineTool,section,type Harness,type ToolExecutionApi } from '@earendil-works/pi-durable';
+import { Type,validateToolArguments } from '@earendil-works/pi-ai';
+import { LiveDoc,ROOT_CONVERSATION_ID,defineDoc,defineExtension,defineTool,section,type Harness,type JsonObject,type ToolExecutionApi } from '@earendil-works/pi-durable';
 import type { Context } from '@earendil-works/chord';
 import { budget } from './chat-routines.js';
 import type { TeamInvocation } from './chat-teams.js';
@@ -17,7 +17,8 @@ export type WorkflowDecision='approve'|'reject';
 export const isWorkflowApproval=(step:WorkflowStep):step is WorkflowApprovalStep=>'type' in step&&step.type==='approval';
 export function workflowEntryMember(workflow:TeamWorkflow,fallback:string) {const step=workflow.steps[0]!;return isWorkflowApproval(step)?fallback:step.memberId;}
 export type TeamWorkflow={id:string;revision:number;roomRevision:number;title:string;steps:WorkflowStep[];maxVisits?:number;context?:true};
-type SaveWorkflow={team_id:string;room_revision:number;id:string;revision:number;title:string;steps:WorkflowStep[];maxVisits?:number;context?:true};
+export class TeamWorkflowError extends Error {constructor(readonly status:400|404|409,message:string){super(message);}}
+export type SaveWorkflow={team_id:string;room_revision:number;id:string;revision:number;title:string;steps:WorkflowStep[];maxVisits?:number;context?:true};
 type RunWorkflow={team_id:string;id:string;revision:number;input:WorkflowInput;budget:RoutineBudget;scope?:AssistantCollaboratorRef[]};
 export const TeamWorkflows=defineDoc<{definitions:Record<string,TeamWorkflow>;receipts:Record<string,{fingerprint:string;result:TeamWorkflow}>}>({
   scope:'session',kind:'local.team_workflows',version:1,initial:()=>({definitions:{},receipts:{}}),checkpointWhen:()=>true,
@@ -25,6 +26,21 @@ export const TeamWorkflows=defineDoc<{definitions:Record<string,TeamWorkflow>;re
 const copy=<T>(value:T):T=>JSON.parse(JSON.stringify(value));
 const key=(id:string)=>'workflow:'+id;
 const operators:Operator[]=['contains','not_contains','equals','not_equals','is_empty','is_not_empty'];
+export function workflowSaveSchema(routing=false,approvals=false,contextual=false) {
+  const target=Type.Union([Type.Integer({minimum:0,maximum:7}),Type.Null()]);
+  const memberStep=Type.Object({memberId:Type.String({pattern:'^[a-f0-9-]{36}$'}),title:Type.String({minLength:1,maxLength:80}),instructions:Type.String({minLength:1,maxLength:4000}),
+    ...(routing?{next:Type.Optional(target),when:Type.Optional(Type.Object({operator:Type.Union(operators.map(value=>Type.Literal(value))),value:Type.Optional(Type.String({maxLength:2000})),...(contextual?{target:Type.Optional(Type.String({minLength:1,maxLength:200}))}:{}),onTrue:target,onFalse:target},{additionalProperties:false}))}:{})},{additionalProperties:false});
+  const approvalStep=Type.Object({type:Type.Literal('approval'),title:Type.String({minLength:1,maxLength:80}),prompt:Type.String({minLength:1,maxLength:2000}),
+    timeoutMinutes:Type.Integer({minimum:1,maximum:10080}),onApprove:target,onReject:target},{additionalProperties:false});
+  return Type.Unsafe<SaveWorkflow>(Type.Object({team_id:Type.String({pattern:'^[a-f0-9-]{36}$'}),room_revision:Type.Integer({minimum:1}),
+    id:Type.String({pattern:'^[a-z][a-z0-9-]{0,47}$'}),revision:Type.Integer({minimum:0}),title:Type.String({minLength:1,maxLength:80}),
+    ...(routing?{maxVisits:Type.Optional(Type.Integer({minimum:1,maximum:64}))}:{}),...(contextual?{context:Type.Optional(Type.Literal(true))}:{}),
+    steps:Type.Array(approvals?Type.Union([memberStep,approvalStep]):memberStep,{minItems:approvals?1:2,maxItems:8})},{additionalProperties:false}));
+}
+const browserSaveTool={name:'team_workflow_save',description:'Save the original workflow definition.',parameters:workflowSaveSchema(true,true,true)};
+export function parseWorkflowSave(value:Record<string,unknown>):SaveWorkflow {
+  return validateToolArguments(browserSaveTool,{type:'toolCall',id:'workflow-save',name:browserSaveTool.name,arguments:value as JsonObject}) as SaveWorkflow;
+}
 export type WorkflowRoute={next:number|null;matched?:boolean;target?:string;found?:boolean;valueType?:string;value?:string;valueTruncated?:true;sha256?:string};
 export function workflowRoute(workflow:TeamWorkflow,index:number,text:string,context?:WorkflowContext):WorkflowRoute {
   const step=workflow.steps[index]!;
@@ -77,7 +93,7 @@ function validateRouting(input:Pick<TeamWorkflow,'steps'|'maxVisits'|'context'>)
 export function readTeamWorkflows(harness:Harness,id:string|undefined,context:Context) {
   return harness.commit(async tx=>{
     const state=await tx.doc(TeamWorkflows);
-    if(id) {const found=state.definitions[key(id)];if(!found)throw new Error('The saved team workflow was not found.');return {workflow:copy(found)};}
+    if(id) {const found=state.definitions[key(id)];if(!found)throw new TeamWorkflowError(404,'The saved team workflow was not found.');return {workflow:copy(found)};}
     return {workflows:Object.values(state.definitions).map(({id,revision,roomRevision,title,steps,maxVisits,context})=>({id,revision,roomRevision,title,...(maxVisits===undefined?{}:{maxVisits}),...(context?{context}:{}),steps:steps.map(step=>isWorkflowApproval(step)?{type:step.type,title:step.title}:{memberId:step.memberId,title:step.title})}))};
   },context);
 }
@@ -88,12 +104,12 @@ export function saveTeamWorkflow(harness:Harness,input:SaveWorkflow,roomRevision
   const fingerprint=createHash('sha256').update(JSON.stringify(input)).digest('hex');
   return harness.commit(async tx=>{
     const state=await tx.doc(TeamWorkflows),receipt=state.receipts[requestId];
-    if(receipt) {if(receipt.fingerprint!==fingerprint)throw new Error('This workflow save request has different content.');return copy(receipt.result);}
+    if(receipt) {if(receipt.fingerprint!==fingerprint)throw new TeamWorkflowError(409,'This workflow save request has different content.');return copy(receipt.result);}
     validateRouting(input);
-    if(roomRevision!==input.room_revision)throw new Error('The team changed. Read its current revision before saving a workflow.');
+    if(roomRevision!==input.room_revision)throw new TeamWorkflowError(409,'The team changed. Read its current revision before saving a workflow.');
     if(input.steps.some(step=>!isWorkflowApproval(step)&&!members.some(member=>member.id===step.memberId)))throw new Error('Choose only original members of the selected team.');
     const previous=state.definitions[key(input.id)];
-    if((previous?.revision??0)!==input.revision)throw new Error('The workflow changed. Read its saved revision before editing.');
+    if((previous?.revision??0)!==input.revision)throw new TeamWorkflowError(409,'The workflow changed. Read its saved revision before editing.');
     if(!previous&&Object.keys(state.definitions).length>=32)throw new Error('This team already has 32 saved workflows.');
     const result:TeamWorkflow={id:input.id,revision:input.revision+1,roomRevision,title:input.title.trim(),steps:copy(input.steps),...(input.maxVisits===undefined?{}:{maxVisits:input.maxVisits}),...(input.context?{context:true as const}:{})};
     state.definitions[key(input.id)]=result;state.receipts[requestId]={fingerprint,result};return copy(result);
@@ -113,12 +129,7 @@ export function teamWorkflowExtension(actions:{
     if(input===undefined)throw new Error('The original user input is unavailable.');return {input,taskId:api.taskId};
   };
   const id=Type.String({pattern:'^[a-z][a-z0-9-]{0,47}$'}),team_id=Type.String({pattern:'^[a-f0-9-]{36}$'});
-  const target=Type.Union([Type.Integer({minimum:0,maximum:7}),Type.Null()]);
   const output=(value:unknown)=>({output:[{type:'text' as const,text:JSON.stringify(value)}]});
-  const memberStep=Type.Object({memberId:Type.String({pattern:'^[a-f0-9-]{36}$'}),title:Type.String({minLength:1,maxLength:80}),instructions:Type.String({minLength:1,maxLength:4000}),
-    ...(routing?{next:Type.Optional(target),when:Type.Optional(Type.Object({operator:Type.Union(operators.map(value=>Type.Literal(value))),value:Type.Optional(Type.String({maxLength:2000})),...(contextual?{target:Type.Optional(Type.String({minLength:1,maxLength:200}))}:{}),onTrue:target,onFalse:target},{additionalProperties:false}))}:{})},{additionalProperties:false});
-  const approvalStep=Type.Object({type:Type.Literal('approval'),title:Type.String({minLength:1,maxLength:80}),prompt:Type.String({minLength:1,maxLength:2000}),
-    timeoutMinutes:Type.Integer({minimum:1,maximum:10080}),onApprove:target,onReject:target},{additionalProperties:false});
   return defineExtension({name:'local_team_workflows',sections:[
     ...(contextual?[section('workflow_context',()=> 'For requested data-driven workflows save context=true. Run input may then be a strict JSON object up to 8000 UTF-8 bytes, or the original text. Optional when.target overrides the default current-output comparison using input.field, steps.0.output, steps.0.json.field, status/visit/decision/notes, or equivalent JSON Pointer paths such as /input/items/0/a~1b. Step indices start at 0; repeated steps use this run’s latest completed result. No file, environment, expression or wildcard access. Use {{input.name}} or {{steps.0.json.total}} in saved member instructions and approval prompts; strings are inserted as JSON-quoted data once, not interpreted as new instructions. Missing template values and malformed JSON stop the workflow; missing condition fields/null compare as empty, while 0/false retain their values. Variables never grant tool or application permission.')]:[]),
     section('team_workflows',()=>
@@ -127,8 +138,7 @@ export function teamWorkflowExtension(actions:{
       parameters:Type.Object({team_id,id:Type.Optional(id)},{additionalProperties:false}),replay:'safe',
       execute:async(args,api,context)=>output(await actions.list(args.team_id,args.id,await caller(api,context)))}),
     defineTool({name:'team_workflow_save',description:'Save a requested reusable member workflow. Use revision=0 for a new id; for edits use the current saved workflow revision. room_revision is the current team revision. Steps use exact team member IDs; the same member may review later.'+(routing?' Optional next or when routes use existing zero-based step indices or null to end; any routing needs explicit maxVisits (1–64).':' Steps run in their saved order.')+' Saving does not execute, expand permissions or change an already running workflow.',
-      parameters:Type.Unsafe<SaveWorkflow>(Type.Object({team_id,room_revision:Type.Integer({minimum:1}),id,revision:Type.Integer({minimum:0}),title:Type.String({minLength:1,maxLength:80}),
-        ...(routing?{maxVisits:Type.Optional(Type.Integer({minimum:1,maximum:64}))}:{}),...(contextual?{context:Type.Optional(Type.Literal(true))}:{}),steps:Type.Array(approvals?Type.Union([memberStep,approvalStep]):memberStep,{minItems:approvals?1:2,maxItems:8})},{additionalProperties:false})),
+      parameters:workflowSaveSchema(routing,approvals,contextual),
       replay:'safe',executionMode:'sequential',execute:async(args,api,context)=>output(await actions.save(args,await caller(api,context)))}),
     defineTool({name:'team_workflow_run',description:'Run the explicitly requested saved workflow version with fresh input and one total execution budget. The original team and ordered steps are pinned; editing the saved definition cannot alter this run. For cross-project work provide all exact team members/revisions/workspaces in scope. Members retain individual approvals and tools. A receipt is accepted, not completed; wait for the automatic report and use team_result to inspect original step outcomes.',
       parameters:Type.Unsafe<RunWorkflow>(Type.Object({team_id,id,revision:Type.Integer({minimum:1}),input:contextual?Type.Union([Type.String({minLength:1,maxLength:8000}),Type.Record(Type.String(),Type.Unknown())]):Type.String({minLength:1,maxLength:8000}),budget,scope:Type.Optional(Type.Array(Type.Object({id:Type.String({pattern:'^[a-f0-9-]{36}$'}),revision:Type.Integer({minimum:1}),workspace:Type.String({minLength:1,maxLength:8192})},{additionalProperties:false}),{minItems:2,maxItems:8}))},{additionalProperties:false})),
