@@ -1,0 +1,37 @@
+{
+  "date": "2026-11-29",
+  "reference": "OpenMausBot@3aec210054cd agents-catalog.ts:174 consult/standing, bot-cwd.ts:58 receiver folder, runtime/envelope.ts:125 advisory data boundary; Suparagent@f2ae9d0f5cc4 composio_bridge.py:358 current app/account permission and actual dispatch. Fixed sources read. Existing MemberApplications and Pi 1.4.0 hooks/search/submit/usage reused, no new runtime or dependencies.",
+  "environment": "Real original Pi sessions/native tools, actual local MCP processes and files with a scripted provider. Gmail/calendar records are synthetic MCP responses through original project/account wrappers, not real external accounts.",
+  "redAndCorrections": [
+    "Actual assistant_consult schema rejected workspace/applications before implementation",
+    "Author found an uncommitted scope-order defect: classifying an already parent-filtered role removed curated mailbox markers and a native raw-mailbox call returned success instead of an error. Fixed once at pinning: classify the full receiver role, then intersect the parent ceiling; the same call now rejects and no RPC log is created",
+    "Initial affected run had 36/37 pass: a historical continuation test waited for latest submission to equal the owner request, but a legitimate queued cancellation report became latest. Wait now observes the new owner invocation being processed, preserving refusal and unique-target assertions. Final affected run passes"
+  ],
+  "implemented": [
+    "Fresh source capability exposes optional registered workspace and explicit initial applications=true. Default/legacy consultations keep file-only scope, Goal peer consultation unchanged",
+    "Original target role/model/Skills and sources stay pinned. Sanitized read pin excludes approvalMcp/gmailWrites/calendarWrites; actual root tool set includes only file reads, original permitted readonly app tools and their native discovery/result readers",
+    "Application state, original running ToolTask, budget, target project, connection revision and current permission checked through existing services. Revoked or newly approval-required reads never dispatch; data does not grant writes or delegation",
+    "Initial same-owner invocation replay returns the same target without another app query; changed application mode under the same request rejects. Original question history, role edits, actual close/reopen, separate per-question reports/budgets and original-source advisory delivery remain",
+    "Wrong/old source, arbitrary registered-role mismatch, missing project with no recreation, original thread source expansion and switching its project reject",
+    "Twenty-one original read tools use Pi native search. A permission change after discovery blocks the read; an allowed restored read queries once and its 18000-character response tail is read from the original scoped result cache",
+    "New receipts/current results/reports carry the pinned project and application-mode choice, with terminal cross-project provenance. Mode selection does not claim a query succeeded"
+  ],
+  "verification": {
+    "command": "npx tsx --test --test-concurrency=1 test/consultation-context.test.ts test/chat-consultations.test.ts test/continuing-consultations.test.ts test/assistant-peer-entry.test.ts test/cross-project-threads.test.ts test/member-apps.test.ts test/mcp-discovery.test.ts test/tool-results.test.ts",
+    "passed":40,"failed":0,"skipped":0,"exitCode":0,"newCoreCases":3,
+    "build": "npm run build exit 0 after the final scope-order correction",
+    "notesAndCommitChecks": "20 active notes passed tree/format, 0 archived seals; git diff --check passed. Candidate scan checked 870 files with no private/generated paths, recognized credentials or conflict markers.",
+    "actualEffects": "Original target file TARGET_RECORD_73 plus MCP APP_RECORD_29, target mailbox TARGET_MAIL_11 and calendar TARGET_CALENDAR_17 return as advice. Three allowed RPCs, no mutation/approval-only call or source-private bytes. After restart and revocation no additional RPC. Parent-ceiling raw-mailbox test leaves no RPC log.",
+    "httpEntry": {"entry":"Original HTTP + ChatSession + native assistant_consult","sourceStatus":"answered","targetStatus":"answered","sourceHasGoal":false,"targetHasGoal":false,"projectMatched":true,"appQueries":1,"adviceReturned":true,"terminalProjectShown":true,"noticeCount":1},
+    "privateArtifacts": [".harness/consultation-context-red.log",".harness/consultation-context-ceiling-red.log",".harness/consultation-context-final-core.log",".harness/consultation-context-final-regression.log",".harness/consultation-context-final-build.log",".harness/consultation-context-http-proof.json"],
+    "cleanup": "All core/regression/HTTP helpers completed exit 0 and temporary runtimes, HTTP servers and MCP processes closed normally. No source E:/kada worktree modifications."
+  },
+  "liveReadiness": {"modelGenerations":0,"historicalGenerationFailure":"Two earlier provider probes returned 402/code30001; retained as history, not a current balance claim","latestFreeAccountCheck":{"httpStatus":410,"code":20092,"message":"This endpoint is deprecated and is no longer available.","balance":"unknown"},"meaning":"The retired account endpoint does not prove an invalid credential or available/insufficient funds. No extra paid model requests or real app-account calls were made."},
+  "review": "Author checked hard tools versus model visibility, receiver classification before source ceiling, sanitized pin and live app authorization, native search-only tool loading, scoped result reads, old hash shapes and original-source/canonical project report boundaries. No independent review success claim; known reviewer payload transport and missing TruffleHog were not retried.",
+  "limits": [
+    "New ordinary chat only; no automatic capability expansion for old chats or original file-only consultations. Goal assistant_assign consult retains its original file-only contract",
+    "Readonly classification uses original configured service contracts and tested permissions; it is not a guarantee about arbitrary malicious external server implementations",
+    "No full suite, new process-kill scenario, real account/model-quality or cost/completion-rate comparison. Consultation history persists in original Pi; retained large-body pages keep existing expiry/restart limits",
+    "Whole reference-capability objective remains active"
+  ]
+}

@@ -453,7 +453,7 @@ export class ChatSession {
         :`团队工作回传 · ${report.title} · ${report.status}\n${report.summary}\n群组 ${report.taskId}`
         :report.kind==='approval'?`独立助手动作回传 · ${report.approval.name}${model}\n${report.approval.connection}/${report.approval.tool} · ${report.taskId}:${report.approval.id}\n/approvals 查看当前确切参数；核对后用 /allow 或 /deny 决定一次。`
         :report.kind==='question'?`独立工作问题 · ${report.title}${model}\n${report.question.text}\n${report.question.options.join(' / ')}${report.question.detail?'\n'+report.question.detail:''}\n请在原聊天补充信息；执行确认与动作审批仍使用原入口。\n/attach ${report.taskId}`
-        : report.kind==='consultation'?`助手咨询回传 · ${report.assistant.name}${model} · ${report.status}\n${report.summary}\n/attach ${report.taskId}`
+        : report.kind==='consultation'?`助手咨询回传 · ${report.assistant.name}${model} · ${report.status}${report.workspace&&report.workspace!==status.workspace?'\n项目：'+report.workspace:''}\n${report.summary}\n/attach ${report.taskId}`
         : report.kind==='work_queue'?`排队工作受阻 · ${report.title}${model}\n${report.workId} · ${report.summary}\n请在原聊天明确查看队列、取消或重试；执行仍需确认新方案。\n/attach ${report.taskId}`
         : report.kind==='work_stop'?`当前工作已停止 · ${report.title}${model}\n${report.workId} · 未声明核验完成，后续待办保留，开始仍需确认新方案。\n/attach ${report.taskId}`
         : `独立工作回传 · ${report.title}${model}\n${report.summary}\n/attach ${report.taskId}`);

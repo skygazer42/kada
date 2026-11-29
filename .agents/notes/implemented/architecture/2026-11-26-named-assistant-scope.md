@@ -8,6 +8,12 @@ Status: implemented
 
 ## Decision
 
+新普通聊天的 chatConsultationContext 开放 workspace 与初始 applications:true，目标 consultationContext 固定原项目和应用选择。workspace 只选目录里助手自己的 canonical project；不填写仍按原同项目合同，默认只读文件。新来源和目标缺标记时不扩权，文件咨询不能在续问时变成应用咨询，也不能更换项目/角色。受理回执、查询和逐问题建议带固定项目及应用模式，模式不代表实际查询成功；终端跨目录建议注明原项目。[原咨询目录/快速核对及代码契约](../../../../docs/superpowers/specs/2026-11-29-consultation-context-design.md)
+
+应用先按接收角色完整 tools 经原 MemberApplications.pin 固定范围，再与来源角色 ceiling 取交集。不能先缩减列表再做应用分类，否则丢失专用邮箱/日历标记会把原来被排除的原始 MCP 入口开放。原 pin 去掉 approvalMcp/gmailWrites/calendarWrites，执行端不传写入批准回调；只有实际只读交集进入 Pi 硬工具集合。模型与所有工具核对原状态/预算；实际应用派发再由原服务检查项目、修订、当前许可和正在运行的原 ToolTask。文件仍用原 scopedNativeFileArguments。
+
+超过 20 项沿原 Pi tool_search，只有内置发现能加载已注册的只读模型目录；其他工具仍不能动态增权。大结果用原 toolResultsExtension 和任务/会话归属分页，不重查原应用。跨项目只新增咨询专用关系和原回传检查，不扩大 relatedThread/post/archive/工作确认。每问原预算、创建摘要、Pi input 去重、角色 pin 和问答报告沿用旧机制；应用参数仅在实际指定时扩展摘要，旧回执不变。
+
 普通聊天可用 continue_thread 的显式 queue=true 接受同一原助手的后续要求；省略/false 仍要求已核验完成且空闲，原摘要不改变。ThreadReports.workQueue 只记录必要待办、pin/预算、原 owner input、native metadata entry 顺序和状态，旧 one-shot 来源/目标不获得该入口。排队不把内容送入当前模型 inbox，不回答当前问题或确认当前任务，等待时不消耗未来 grant。角色目录修改不更换原 pin。原 supervisor 的完成/恢复边界和 beginThreadAssignment 共用一次 Goal/outbox 受理，不增加调度器或会话引擎。
 
 同一 owner 输入下完全相同的 queued 要求/预算只代表一份意图，模型换一个 tool 调用重试也复用原 work_id；queueAliases 固定新调用身份到原记录，原身份变参先拒绝，不能借另一个已受理意图绕过摘要检查。跨 owner 输入不合并相同工作。仅按 ToolTask ID 防重会在模型收到失败后再次调用时排两份，和参考 enqueue 的同父回合/同 brief 规则不符；实际重试用例先得到不同 work ID，再修为一个待办及原回执。
@@ -36,7 +42,7 @@ Pi 工具选择与角色名单取交集，固定 ToolTask.beforeTool 允许表�
 
 咨询在原 standing key 和工作 fingerprint 中增加专属域，即使工具同为 read 也不能与普通工作复用会话；省略/false 保持旧普通工作哈希和回执。返工继承原工作 consult 与 pin，原指导和重启不改变工具；报告沿原 ASSISTANT_REPORT/assistant_result 回收，为主任务提供建议证据，不能作为应用批准。原目标预算、归属、停止、并发和深度限制继续生效。[固定执行源码及咨询契约](../../../../docs/superpowers/specs/2026-11-29-assistant-consultation-design.md)
 
-新普通本机聊天的 chatConsultations 快照提供 assistant_consult/result，无需先建 Goal 或团队。原 owner 输入和同项目助手 ID/修订受理后，以原 Pi tool taskId 派生独立线程并固定完整问题、角色、模型、推理级别、Skills 和显式预算；目标工具仅保留来源与角色的 read 交集，初始、阶段重配和恢复只安装咨询扩展。咨询不执行，也不继承普通 chat 的管理工具。旧 source/远程/成员/自动报告不能发起。
+默认普通本机聊天的 chatConsultations 快照提供 assistant_consult/result，无需先建 Goal 或团队。原 owner 输入和同项目助手 ID/修订受理后，以原 Pi tool taskId 派生独立线程并固定完整问题、角色、模型、推理级别、Skills 和显式预算；目标工具仅保留来源与角色的 read 交集，初始、阶段重配和恢复只安装咨询扩展。咨询不执行，也不继承普通 chat 的管理工具。旧 source/远程/成员/自动报告不能发起。
 
 新 source 使用 chatConsultations='threads'，初次目标固定 consultationThreads；assistant_consult 可带原 thread_id、原助手 ID/修订和本次明确预算，向已空闲的同一只读 Pi 历史继续提问。旧 boolean source/旧目标保持单次合同。受理重新核对原 owner 输入、来源、canonical workspace 和角色 pin，当前目录修改不替换原模型、指令或工具。忙碌、暂停、取消及归档拒绝新问题；新问题显式给预算才可从先前额度停止继续，原 resume 不补额度。
 
@@ -84,13 +90,15 @@ root dispatchOutbox 明确返回原输入是否已排空。后续普通消息先
 
 ## Alternatives considered
 
+直接复制成员的全部应用扩展最少接线，却会把需逐次审批的动作也交给咨询；保留原只读 pin 和当前许可复查，不传执行批准入口。先按父工具过滤再识别应用看似减少工作量，但真实反例中开放了接收者本已排除的原始邮箱工具；原角色先分类，再取父范围，确保收窄不增权。另建咨询查询服务/缓存会重复现成项目和结果归属，故复用 MemberApplications 和原分页。
+
 Pi 原 whenBusy=followUp 能现成排模型输入，但一次输入结束时原 Goal 可能尚未核验，直接提交会让下一项混用旧确认与预算。每份待办另建 worker 可以等待完成，却增加运行和角色状态。把必要要求留在原会话业务文档，以 native entry ID 排序并沿现有完成边界激活，复用原 Goal 的准备/确认/预算/恢复。每次因启动失败把原 Goal 改成 failed 可以省一个状态，却会抹错上一项已完成结果，因此启动前 blocked 属于那份待办，明确 owner 重试才前进。
 
 每次继续都调用 start_thread 能复用现有创建流程，却丢失同事实际读过的历史；copy 摘要又不能等同原历史。直接 followUp 原任务最少代码，但继承上一项确认、检查和累计预算，不能表示一份新工作。continue_thread 只表达原目标和新要求/预算，沿原 Goal/outbox 转入只读准备；不增加新建线程的标题、模型或目录字段。为每项新建会话再关联旧线程会重复 Pi 的历史及身份归属。
 
 每问新建咨询可以完全沿用旧单次接口，但无法保留助手此前实际读到的材料；复制建议到新会话又失去原 Pi 历史。允许任意时刻 followUp 最接近普通聊天，却混合两个问题的预算与报告。沿空闲原会话提交、原 input 参数摘要和逐问题回执，保留历史且不并发混账。新建独立预算文档可以精确分账，但现有 chatBudget 已能表示累计用量加本次明确 grant。
 
-只在原问题前加“只给建议”最少代码，也最接近参考项目的消息表达，但不能约束已有写工具。仅改 modelTools 能减少可见工具，却保留嵌套动作能力。复用原工具交集、claim、seat 和 configure.tools，可以在执行边界区分咨询。把所有标注 readOnly 的应用工具都纳入更方便查询，但当前产品没有统一的无动作契约，因此咨询仅保留现成 read；应用数据咨询另按实际需求扩展。
+只在原问题前加“只给建议”最少代码，也最接近参考项目的消息表达，但不能约束已有写工具。仅改 modelTools 能减少可见工具，却保留嵌套动作能力。复用原工具交集、claim、seat 和 configure.tools，可以在执行边界区分咨询。把所有标注 readOnly 的应用工具默认纳入更方便查询，却不能给出统一的无动作保证，因此默认及 Goal 内咨询保留原 read；普通聊天的显式应用模式沿原角色/项目服务合同复查，不能把第三方标记当作绝对无副作用证明。
 
 要求先确认一个执行 Goal 可以复用已有 peer 咨询，但会把普通建议变成执行授权，原聊天也无法直接接回；原独立线程/ThreadReports 已有身份和回传，因此以 consultation 内部模式复用。另建咨询调度器可以单独管理生命周期，但重复 Pi 和现有线程职责。恢复沿普通 chat 重新发放预算最省改动，却超出这次总咨询额度；保留原截止与累计额度。仅在实时 supervisor 查预算会遗漏重启前已完成的超额答复，按收集时刻判断又误伤合法完成，故在原报告事务读真实累计用量及生成结束时刻。
 
@@ -116,6 +124,10 @@ OpenMausBot 在活动回合或用户接管期间拒绝就地换 profile；Kada �
 
 ## Consequences
 
+咨询上下文三项最终核心和 40 项受影响回归通过，无跳过；新普通聊天实际读取另一登记项目的文件、原 MCP/邮箱/日历，拒绝写入/需审批工具和来源私有路径，回建议而无 Goal。原角色修改/真实 close-reopen/撤权保持 pin，原调用同参重放一次、变更应用模式拒绝，旧来源/旧线程扩权/非法或消失目录拒绝且不重建。21 项目录先发现，派发前改成需审批时无查询；恢复读取后只查询一次并从原缓存取得尾部。父范围收窄的原始邮箱反例先 RED 后修正为实际拒绝、无 RPC。
+
+真实 owner HTTP + ChatSession 入口另验一次：一个原应用查询、目标文件/应用原数据回源、终端项目说明一次，双方无 Goal。初次 37 项组合中历史测试错误等待“最后提交必须是用户输入”，遇到合法晚到报告后超时；改为确认这次 owner 调用已处理，权限拒绝和唯一目标断言保留。本轮无独立审查结论，不重复已知正文传递与 TruffleHog 配置失败。真实模型和账号/成本收益仍未验；本轮免费账户接口仅返回 410/20092“接口已退役”，余额未知，零模型请求，历史 402 不当作当前余额结论。[事实与限制](../../../../docs/experiments/2026-11-29-consultation-context.json)
+
 真实模型联调采用原 Pi/SiliconFlow API、正常工具选择和独立合成 CSV，不用脚本化模型补结果。DeepSeek V3.2 与已登记 Qwen2.5 7B 都在首个生成返回 402/code30001 余额不足；目录认证正常，但没有开始目标助手工作流。各 1 次生成调用、0 已报告 token、实际费用未知。受限驱动/两个失败记录已保存，原模型验收仍未通过，也没有据此认定生产派工代码失败。凭据仅隐藏 stdin/进程内存，未写源码或记录；等待可用额度后才能取得真实派工/队列/交付证据。[真实验收范围与运行命令](../../../../docs/superpowers/specs/2026-11-29-live-agent-workflow-design.md) · [原始结果摘要](../../../../docs/experiments/2026-11-29-live-agent-workflow.json)
 
 原排队内核的本机图形入口由[会话服务的工作台队列决定](2026-11-23-personal-assistant-services.md)补齐，使用同一工作/版本/回执，不降低 source 模型权限校验。下述 459eeb3 阶段的原聊天验收不代表本机面板缺口仍未实现；原生手机和待办编辑/重排另留后续。
@@ -130,7 +142,7 @@ OpenMausBot 在活动回合或用户接管期间拒绝就地换 profile；Kada �
 
 普通聊天现在可把独立工作交给指定助手，用户查看原方案并明确确认后执行，核验结果可自动回原聊天；原聊天可用 /plans 与 /confirm target 完成这次确认，仍保留单次明确授权，不等同参考项目的即时 standing 派工。3 项核心与线程/角色/推理/报告/咨询组合共 29 项通过，无跳过；构建通过。实际不同 provider/high 推理、目标独立预算、确认前无写入、原生读取/文件交付/核验报告和终端接回均已验证，角色修改/close-reopen/回执重放保留单次效果。集中 reviewer 与一次补发均未收到任务正文，未读代码；作者核对原入口和执行路径。结构化 autoreview 缺 TruffleHog 未启动，没有独立审查结论。新派活的信息问题及原聊天确认由[会话服务决定](2026-11-23-personal-assistant-services.md)负责；跨项目直接派工、standing 及真实模型和账号收益未验证。[工作线程验收](../../../../docs/experiments/2026-11-29-assistant-work-threads.json)
 
-用户可在原确认目标内先向指定助手咨询，再决定如何执行，原建议可核对并纳入交付；这种 peer 咨询消耗主任务额度。普通聊天另以明确总预算启动独立咨询，不引入新的动作审批语义。咨询/普通历史隔离会增加一个原 Pi 会话，换取指导及后续任务不混用执行权限。只读本地材料和无工具建议已接入；standing 连续咨询、跨项目/应用数据咨询及咨询内主动提问仍有差距。
+用户可在原确认目标内先向指定助手咨询，再决定如何执行，原建议可核对并纳入交付；这种 peer 咨询消耗主任务额度。普通聊天另以明确总预算启动独立咨询，不引入新的动作审批语义。咨询/普通历史隔离会增加一个原 Pi 会话，换取指导及后续任务不混用执行权限。只读本地材料和无工具建议已接入；持续咨询和普通聊天跨项目/应用读取已沿对应增量实现；Goal 内跨项目/应用咨询及咨询内主动提问仍留差距。
 
 普通聊天咨询 9 项核心及原线程/报告/角色/终端 37 项回归通过，无跳过；构建通过。实际 native read、write/bash/越界拒绝、终端单次回传、原来源待答、角色修订保留、回执丢失与 close/reopen、取消、token 到限、暂停不续预算及生成/收集时限均有验证。重启前超额与暂停延长截止先观察失败再修复；移除旧 source 能力的夹具触发原报告范围拒绝，历史仍保留。独立 reviewer 首次服务不可用，替代 reviewer 及一次补发均未收到正文，未读代码；作者核对实际执行路径。结构化 autoreview 因缺 TruffleHog 未进入引擎。无真实账号、模型质量或成本收益结论。[普通聊天验收](../../../../docs/experiments/2026-11-29-chat-consultations.json)
 
