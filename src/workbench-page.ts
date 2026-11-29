@@ -234,8 +234,14 @@ export const workbenchPage = String.raw`<!doctype html>
     let draft;
     let sending = false;
     const decidingApprovals = new Set();
+    const decidingQueue = new Set();
+    const queueRequests = new Map();
+    let queueOffset = 0;
+    let queueLoading = false;
+    let queueError = '';
     let loading = false;
     let selectionVersion = 0;
+    let taskReadVersion = 0;
     let preview;
 
     function element(tag, text = '', className = '') {
@@ -399,6 +405,43 @@ export const workbenchPage = String.raw`<!doctype html>
       catch(failure){if(id===selected&&version===selectionVersion)error(failure.message);}
       finally{decidingApprovals.delete(key);if(id===selected&&version===selectionVersion)renderChat();}
     }
+    function renderWorkQueue(task) {
+      const queue=task.workQueue;if(!queue)return null;const refreshing=queueLoading||queueOffset!==queue.offset;
+      const section=element('section','','inline-state');section.setAttribute('aria-label','工作队列');section.setAttribute('aria-busy',String(refreshing));
+      section.append(element('h2','工作队列 · '+queue.total+' 项'),element('p','后续工作按顺序准备，执行仍需确认新方案。','status-text'));
+      if(refreshing)section.append(element('p','正在读取队列…','status-text'));
+      else if(!queue.items.length)section.append(element('p',queue.total?'此页暂无待办，请返回上一页。':'暂无待办工作。','status-text'));
+      const labels={queued:'等待前项完成',blocked:'准备受阻',started:'当前工作'};
+      for(const work of queue.items){
+        const card=element('section','','brief'),busy=decidingQueue.has(task.id+':'+work.id);
+        card.setAttribute('aria-busy',String(busy));card.append(element('h3',work.message.slice(0,120)),element('p',busy?'正在处理决定…':labels[work.status]||work.status,'status-text'));
+        const limits=['US$'+work.budget.maxEstimatedCostUsd+' 上限',work.budget.maxDurationMs/60000+' 分钟'];if(work.budget.maxTotalTokens!==undefined)limits.push(work.budget.maxTotalTokens+' token');card.append(element('p','排入时预算：'+limits.join(' · '),'status-text'));
+        const detail=element('details');detail.append(element('summary','完整要求'),element('pre',work.message,'status-text'));card.append(detail);
+        if(work.error)card.append(element('p',work.error,'status-text'));
+        const actions=element('div','','actions');
+        for(const [action,label,allowed] of [['cancel','取消待办',work.canCancel],['retry','重试准备',work.canRetry]])if(allowed){const control=button(label,()=>decideQueue(task.id,work,action));control.disabled=busy||refreshing;control.setAttribute('aria-label',label+' '+work.message.slice(0,60));actions.append(control);}
+        card.append(actions);section.append(card);
+      }
+      if(queueError){const failure=element('p',queueError,'status-text');failure.setAttribute('role','alert');section.append(failure,button('刷新队列',()=>loadQueuePage(queue.offset)));}
+      const pages=element('div','','actions');
+      for(const [label,offset] of [['上一页',queue.previousOffset],['下一页',queue.nextOffset]])if(offset!==null){const control=button(label,()=>loadQueuePage(offset));control.disabled=refreshing;pages.append(control);}
+      section.append(pages);return section;
+    }
+    async function loadQueuePage(offset){
+      const id=selected,version=selectionVersion,previous=queueOffset;if(queueLoading)return;
+      queueOffset=offset;queueLoading=true;queueError='';renderChat();
+      try{await refreshTask(id,version);}
+      catch(failure){if(id===selected&&version===selectionVersion){queueOffset=previous;queueError=failure.message;}}
+      finally{if(id===selected&&version===selectionVersion){queueLoading=false;renderChat();}}
+    }
+    async function decideQueue(id,work,action){
+      const key=id+':'+work.id,version=selectionVersion,offset=queueOffset;if(decidingQueue.has(key))return;let accepted=false;
+      const intent=key+':'+work.stateVersion+':'+action;if(!queueRequests.has(intent))queueRequests.set(intent,crypto.randomUUID());
+      decidingQueue.add(key);queueError='';renderChat();
+      try{await api(taskPath(id)+'/queue/'+work.id+'/'+action,{requestId:queueRequests.get(intent),stateVersion:work.stateVersion});accepted=true;await refreshTask(id,version);}
+      catch(failure){if(id===selected&&version===selectionVersion){if(accepted)queueError='决定已提交，队列读取失败：'+failure.message;else if(offset===queueOffset)queueError=failure.message;if(!accepted)try{await refreshTask(id,version);}catch(refreshFailure){if(id===selected&&version===selectionVersion)queueError=failure.message+'；队列读取失败：'+refreshFailure.message;}}}
+      finally{decidingQueue.delete(key);if(id===selected&&version===selectionVersion)renderChat();}
+    }
     function renderState(task) {
       const state = element('section', '', 'inline-state' + (task.delivery ? ' delivery' : ''));
       const actionWait=task.approvals?.some(action=>action.status==='pending'&&!action.decision)&&!task.userQuestion;
@@ -474,6 +517,7 @@ export const workbenchPage = String.raw`<!doctype html>
         if (before ?? current.before) column.prepend(button('较早的消息', loadEarlier));
         if (current.brief && ['awaiting_confirmation', 'clarifying'].includes(current.status)) column.append(renderBrief(current));
         if(current.approvals?.length)column.append(renderApprovals(current));
+        const queue=renderWorkQueue(current);if(queue)column.append(queue);
         const state = renderState(current);
         if (state.childNodes.length) column.append(state);
       }
@@ -498,6 +542,7 @@ export const workbenchPage = String.raw`<!doctype html>
       current = undefined;
       older = [];
       before = null;
+      queueOffset=0;queueLoading=false;queueError='';
       field.value = '';
       draft = undefined;
       setReference('');
@@ -514,12 +559,16 @@ export const workbenchPage = String.raw`<!doctype html>
       }
     }
     async function refreshTask(id, version, end = false) {
-      const next = await api(taskPath(id));
-      if (id !== selected || version !== selectionVersion) return;
-      if (preview && !next.files.some(file => file.index === preview.file.index && file.deliveryId===preview.file.deliveryId && file.sha256 === preview.file.sha256)) closePreview();
-      if (JSON.stringify(next) === JSON.stringify(current)) return;
-      current = next;
-      renderChat(end);
+      if(id!==selected||version!==selectionVersion)return;
+      const offset=queueOffset,read=++taskReadVersion;
+      const currentRead=()=>id===selected&&version===selectionVersion&&offset===queueOffset&&read===taskReadVersion;
+      try{
+        const next = await api(taskPath(id)+'?queueOffset='+offset);if(!currentRead())return;
+        queueLoading=false;
+        if (preview && !next.files.some(file => file.index === preview.file.index && file.deliveryId===preview.file.deliveryId && file.sha256 === preview.file.sha256)) closePreview();
+        if (JSON.stringify(next) === JSON.stringify(current)) return;
+        current = next;renderChat(end);
+      }catch(failure){if(!currentRead())return;if(current?.workQueue&&offset!==current.workQueue.offset){queueOffset=current.workQueue.offset;queueLoading=false;queueError=failure.message;renderChat();}throw failure;}
     }
     async function loadEarlier() {
       const id = selected, version = selectionVersion;
@@ -691,7 +740,7 @@ export const workbenchPage = String.raw`<!doctype html>
     });
     let polling = false;
     setInterval(async () => {
-      if (!token || document.hidden || polling || sending || view !== 'chat' || !selected || !live.has(current?.status)) return;
+      if (!token || document.hidden || polling || sending || queueLoading || view !== 'chat' || !selected || !live.has(current?.status)&&!current?.workQueue?.poll) return;
       polling = true;
       const version = selectionVersion;
       try {

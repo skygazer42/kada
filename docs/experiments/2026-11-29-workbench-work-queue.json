@@ -1,0 +1,37 @@
+{
+  "date": "2026-11-29",
+  "reference": "milind-soni/OpenMausBot@3aec210054cd src/components/RoomQueueList.tsx:7 original queue projection; src/components/ComposerQueuedMessages.tsx:161 onCancel(item.queueId). Both fixed sources read and cached.",
+  "environment": "Pi 1.4.0 original workQueue/queueOperations and Goal/outbox, original local workspace browser sessions, owner HTTP authentication. Scripted provider and real native files; own named agent-browser Chromium on synthetic localhost only.",
+  "before": [
+    "Real scoped workbench JSON omitted workQueue while original native queued jobs existed",
+    "Old same-version backend with ordinary-chat/desktop-workbench/workbench-approvals was accepted by CLI and did not reject link issuance before new workbench-queue capability"
+  ],
+  "core": [
+    "Original ordinary chat queues two real jobs; workbench projects exact original requirements and budgets and current action permissions without source input/hash/receipt internals",
+    "Source transitions to its own unconfirmed Goal, yet authenticated project UI still cancels only one independent target job without changing source Goal or confirming original target",
+    "Invalid session and workspace token on daemon API reject; real other-project target refuses read/write; extra workspace body and stale stateVersion reject; duplicate exact decision succeeds and conflicting decision under same request ID rejects",
+    "Original target host-confirmed execution finishes; synthetic blocked queue start preserves old delivery and exposes real error; UI retry accepted before a lost response returns the original cached result on repeat, new UUID with old snapshot rejects",
+    "After actual daemon restart, owner API replays exact accepted retry receipt despite current version change; target still requires fresh confirmation and writes B once in original project",
+    "Twenty-two pending jobs paginate 20/2; cancel one on second page retains committed offset and correct total/remaining item, leaving original task unconfirmed and no execution"
+  ],
+  "verification": {
+    "command": "npx tsx --test --test-concurrency=1 test/workbench-queue.test.ts test/assistant-work-queue.test.ts test/workbench.test.ts test/workbench-approvals.test.ts test/source-thread-confirmation.test.ts test/work-delivery-history.test.ts",
+    "passed": 15,
+    "includesCore": 2,
+    "failed": 0,
+    "skipped": 0,
+    "exitCode": 0,
+    "build": "npm run build passed; embedded remote/workbench scripts parsed with node:vm Script",
+    "notesAndCommitChecks": "20 active notes passed tree/format, 0 archived seals; git diff --check passed. npm run check:commit checked 850 candidates without private/generated paths, recognized credentials or conflict markers.",
+    "browser": "Actual own Chromium page clicked Cancel A, saw only B; at 390x780 clicked host confirmation for first work, observed B blocked, clicked Retry preparation, then host-confirmed new B brief and observed completed delivery/empty queue. Width 390, document horizontal overflow false in blocked and complete states. Inspected blocked screenshot.",
+    "browserArtifacts": [".harness/workbench-work-queue-blocked-mobile.png", ".harness/workbench-work-queue-complete-mobile.png", ".harness/workbench-work-queue-browser-proof.json"],
+    "browserFinalProof": {"status":"completed","goalPhase":"completed","jobA":"cancelled","jobB":"completed","writes":2,"bytes":"完成待办B"},
+    "cleanup": "Browser session closed; fixture launched with tty=true, q line performed graceful server/runtime close and temporary fixture cleanup, exec handle completed exit 0"
+  },
+  "review": "Author checked owner versus model trust boundaries, workspace scope before reads/cache, shared transaction and stateVersion cache ordering, per-item busy/stable request IDs, data-only text rendering, page/selection/latest-read correlation and partial read failure. Independent reviewer payload transport and TruffleHog remain unavailable; no repeated failing setup or independent clean claim.",
+  "limits": [
+    "Only original local target-workspace panel and owner APIs; no new paired-phone queue mutations or native mobile queue controls",
+    "Queue editing/reordering and stopping a currently started assignment independently remain outside this panel; unstarted cancel and blocked retry are implemented",
+    "No full-suite rerun, physical phone, real model/account, new process-kill or quality/cost comparison; ongoing main-directory UI work untouched"
+  ]
+}

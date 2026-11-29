@@ -12,6 +12,7 @@ import type { TaskBudget } from './preparation.js';
 import { budget } from './chat-routines.js';
 import type { UserQuestion } from './questions.js';
 import type { WorkDeliverySnapshot } from './artifacts.js';
+import type { TaskMeta } from './runtime.js';
 
 export type ThreadOrigin = { sourceTaskId: string; title: string; openedBy: 'owner' | 'assistant'; reportBack?: true;reportQuestions?:true;reportApprovals?:true;workspace?:string;sourceWorkspace?:string; modelSelection?: ModelRef };
 export type TaskThread = Partial<ThreadOrigin> & { revision: number; archivedAt?: number };
@@ -21,6 +22,17 @@ export type ThreadReport = ReportFields & ({ kind?: 'task'; candidateId: string;
 export type ReceivedThreadReport = ThreadReport & { mode: 'resumed' | 'recorded' };
 export type QueuedThreadWork={id:string;input:ContinuingWorkRequest;sourceInput:SubmissionId;hash:string;order:number;createdAt:number;version:number;status:'queued'|'started'|'completed'|'cancelled'|'blocked';error?:string;blockedAt?:number;reported?:true};
 export type WorkQueueQuery={thread_id:string;work_id?:string;action?:'cancel'|'retry';offset?:number};
+export function workQueueStateVersion(meta:Pick<TaskMeta,'id'|'control'|'thread'>,work:QueuedThreadWork){
+  return createHash('sha256').update(JSON.stringify([meta.id,work.id,work.input,work.status,work.version,work.error,meta.control,meta.thread?.revision,meta.thread?.archivedAt])).digest('hex');
+}
+export function workQueuePage(meta:Pick<TaskMeta,'id'|'control'|'thread'>,queue:QueuedThreadWork[],offset=0){
+  if(!Number.isSafeInteger(offset)||offset<0)throw new Error('Provide a valid queue page offset.');
+  const pending=queue.filter(work=>['queued','blocked','started'].includes(work.status)).sort((a,b)=>a.order-b.order);
+  return {offset,total:pending.length,previousOffset:offset>0?Math.max(0,offset-20):null,nextOffset:offset+20<pending.length?offset+20:null,
+    poll:meta.control==='active'&&!meta.thread?.archivedAt&&pending.length>0,
+    items:pending.slice(offset,offset+20).map(work=>({id:work.id,message:work.input.message,budget:work.input.budget,status:work.status,createdAt:work.createdAt,error:work.error,
+      stateVersion:workQueueStateVersion(meta,work),canCancel:work.status==='queued'||work.status==='blocked',canRetry:work.status==='blocked'&&meta.control==='active'&&!meta.thread?.archivedAt}))};
+}
 export const ThreadReports = defineDoc<{ outgoing?: ThreadReport;outgoingQuestion?:Extract<ThreadReport,{kind:'question'}>&{delivered?:true};consultations?:Record<string,{report:Extract<ThreadReport,{kind:'consultation'}>;delivered?:true}>;work?:Record<string,{report:Extract<ThreadReport,{candidateId:string}>;delivered?:true}>;deliveries?:Record<string,WorkDeliverySnapshot>;workQueue?:Record<string,QueuedThreadWork>;queueAliases?:Record<string,string>;queueOperations?:Record<string,{hash:string;result:{id:string;work_id:string;status:'cancelled'|'queued'}}> ;received: Record<string, ReceivedThreadReport> }>({
   scope: 'session', kind: 'local.thread_reports', version: 1, initial: () => ({ received: {} }), checkpointWhen: () => true,
 });

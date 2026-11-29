@@ -166,7 +166,7 @@ try {
     if (id) throw new Error('Use workbench --workspace PATH.');
     const { ensureDaemon } = await import('./daemon.js');
     await ensureDaemon(config, args.values.config);
-    if (!await client.healthy('workbench-approvals')) throw new Error('请重启到支持工作台动作审批的后台版本。');
+    if (!await client.healthy('workbench-queue')) throw new Error('请重启到支持工作台队列的后台版本。');
     const workspace = resolve(args.values.workspace ?? process.cwd());
     console.log(JSON.stringify(await request('/v1/workbench/link', 'POST', { workspace }), null, 2));
   } else if (command === "models") {

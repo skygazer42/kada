@@ -11,6 +11,7 @@ import type { LocalRuntime, TaskMeta } from './runtime.js';
 import { taskView } from './task-view.js';
 import { workbenchPage } from './workbench-page.js';
 import { Workspace } from './workspace.js';
+import { workQueuePage } from './task-threads.js';
 
 const prefix = '/workbench';
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
@@ -98,7 +99,7 @@ export function createWorkbenchAccess(runtime: LocalRuntime, origin: string,
       return send(200, await links[destination]!(project));
     }
 
-    const route = /^\/workbench\/threads\/([a-f0-9-]{36})(?:\/(messages|confirm|read|pause|resume|cancel|approvals\/(?:[a-f0-9-]{36}:)?\d+\/(?:allow|deny)|files\/(\d+)\/(preview|open)))?$/.exec(path);
+    const route = /^\/workbench\/threads\/([a-f0-9-]{36})(?:\/(messages|confirm|read|pause|resume|cancel|queue\/work-\d+\/(?:cancel|retry)|approvals\/(?:[a-f0-9-]{36}:)?\d+\/(?:allow|deny)|files\/(\d+)\/(preview|open)))?$/.exec(path);
     if (!route || !uuid.test(route[1]!)) return send(404, { error: '当前工作台没有该入口。' });
     const [, id, action, index, fileAction] = route;
     const meta = await findTask(id!);
@@ -111,6 +112,8 @@ export function createWorkbenchAccess(runtime: LocalRuntime, origin: string,
       const messages = history.messages.filter(message => message.role !== 'user' || !message.text.startsWith('USER_CONFIRMED_BRIEF '));
       if (before !== undefined) return send(200, { messages, before: history.before });
       const status = await runtime.status(meta.id);
+      const queueOffset=Number(url.searchParams.get('queueOffset')??0);
+      if(!Number.isSafeInteger(queueOffset)||queueOffset<0)return send(400,{error:'无效的队列分页位置。'});
       const { brief, briefDigest, budget, resumeBudget, question, userQuestion, reason, progress, delivery } = taskView(status);
       const files = (await artifactList(status,true)).filter(file=>'deliveryId' in file||status.status==='completed').map(file => {
         const { index: fileIndex, name, state } = file;
@@ -121,10 +124,16 @@ export function createWorkbenchAccess(runtime: LocalRuntime, origin: string,
         brief, briefDigest, budget, resumeBudget, question, userQuestion, reason, progress,
         delivery: delivery ? { summary: delivery.summary, verification: delivery.verification } : null,
         approvals:(await runtime.approvals(meta.id)).filter(action=>!action.member),control:status.control,
+        workQueue:status.workThreadContinuations?workQueuePage(status,status.workQueue,queueOffset):null,
         files, before: history.before, messages, archived: Boolean(meta.thread?.archivedAt) });
     }
     if (req.method !== 'POST' || !action) return send(405, { error: '当前请求不支持该操作。' });
     const input = await readBody(req);
+    const queue=/^queue\/(work-\d+)\/(cancel|retry)$/.exec(action);
+    if(queue){
+      if(Object.keys(input).some(key=>!['requestId','stateVersion'].includes(key))||typeof input.requestId!=='string'||!requestPattern.test(input.requestId)||typeof input.stateVersion!=='string'||!/^[a-f0-9]{64}$/.test(input.stateVersion))return send(400,{error:'请核对当前待办及状态版本。'});
+      return send(200,await runtime.decideOwnerWorkQueue(meta.id,queue[1]!,queue[2] as 'cancel'|'retry',input,project));
+    }
     const approval=/^approvals\/((?:[a-f0-9-]{36}:)?\d+)\/(allow|deny)$/.exec(action);
     if(approval){
       if(Object.keys(input).some(key=>key!=='digest')||typeof input.digest!=='string'||!/^[a-f0-9]{64}$/.test(input.digest))return send(400,{error:'请核对当前动作参数与摘要。'});

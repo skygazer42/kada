@@ -78,7 +78,7 @@ import { RoomError, advanceRoomQueue, answerRoomBrowser, createRoomBrowsers, int
   roomBrowserQuestions,roomQuestions,answerRoomQuestion,requestRoomTurnStop,settleRoomTurnStops, roomMessageInput, roomTranscript, sendRoomMessage, type RoomBrowserRequest, type RoomBrowserScope } from './assistant-rooms.js';
 import { VoiceNoteError, VoiceNotes, readVoiceClip, saveVoiceReply, siliconFlowVoiceSynthesizer, siliconFlowVoiceTranscriber,
   transcriptionText, validateVoiceClip, verifyVoiceReply, voiceNoteKey, type VoiceSynthesizer, type VoiceTranscriber } from './voice-notes.js';
-import { ThreadReports, selectThreadModel, threadReportRequestPrefix,threadReportKey, threadTaskId, threadTitle, threadTools,
+import { ThreadReports, selectThreadModel, threadReportRequestPrefix,threadReportKey, threadTaskId, threadTitle, threadTools,workQueueStateVersion,workQueuePage,
   type ReceivedThreadReport, type TaskThread, type ThreadInvocation, type ThreadOrigin, type ThreadReport,type ThreadQuestion,type ContinuingWorkRequest,type WorkQueueQuery } from './task-threads.js';
 import { ThreadPosts, postInformation, threadPostExtension, threadPostWakeId, threadPostWakePrefix,
   type ThreadPost, type ThreadPostRequest } from './thread-posts.js';
@@ -1345,18 +1345,37 @@ export class LocalRuntime {
         if(input.work_id){const work=items.find(work=>work.id===input.work_id);if(!work)throw new TaskConflictError('Original queued work not found.');return plain(work);}
         const offset=input.offset??0;return {id:meta.id,items:items.slice(offset,offset+20).map(({input:request,...work})=>({...plain(work),message:request.message.slice(0,500),truncated:request.message.length>500,budget:request.budget})),nextOffset:offset+20<items.length?offset+20:null};
       }
-      const result=await active.harness.commit(async tx=>{
-        const reports=await tx.doc(ThreadReports),work=reports.workQueue?.[input.work_id!];if(!work)throw new TaskConflictError('Original queued work not found.');
-        if(input.action==='retry'){
-          if(work.status!=='blocked'||meta.control!=='active'||meta.thread?.archivedAt)throw new TaskConflictError('Retry only a blocked queue start in its active original thread.');
-          work.status='queued';work.version++;delete work.error;delete work.blockedAt;delete work.reported;
-        }else{if(!['queued','blocked','cancelled'].includes(work.status))throw new TaskConflictError('Only unstarted work can be cancelled here; use original task controls for running work.');work.status='cancelled';}
-        const result={id:meta.id,work_id:work.id,status:input.action==='retry'?'queued' as const:'cancelled' as const};
-        if(!reports.queueOperations)reports.queueOperations={};reports.queueOperations[key]={hash,result};return result;
-      },ctx);
-      if(meta.control==='active'&&!meta.thread?.archivedAt&&(await readGoal(active.harness)).phase==='completed')active.enabled=true;
-      return result;
+      return this.changeQueuedWork(active,input.work_id!,input.action,key,hash);
     });
+  }
+  private async changeQueuedWork(active:Active,id:string,action:'cancel'|'retry',key:string,hash:string,stateVersion?:string){
+    const meta=active.meta,result=await active.harness.commit(async tx=>{
+      const reports=await tx.doc(ThreadReports),saved=reports.queueOperations?.[key];
+      if(saved){if(saved.hash!==hash)throw new TaskConflictError('The original queue operation has different parameters.');return plain(saved.result);}
+      const work=reports.workQueue?.[id];if(!work)throw new TaskConflictError('Original queued work not found.');
+      if(stateVersion!==undefined&&workQueueStateVersion(meta,work)!==stateVersion)throw new TaskConflictError('队列状态已变化，请查看当前工作后再决定。');
+      if(action==='retry'){
+        if(work.status!=='blocked'||meta.control!=='active'||meta.thread?.archivedAt)throw new TaskConflictError('Retry only a blocked queue start in its active original thread.');
+        work.status='queued';work.version++;delete work.error;delete work.blockedAt;delete work.reported;
+      }else{if(!['queued','blocked','cancelled'].includes(work.status))throw new TaskConflictError('Only unstarted work can be cancelled here; use original task controls for running work.');work.status='cancelled';}
+      const result={id:meta.id,work_id:work.id,status:action==='retry'?'queued' as const:'cancelled' as const};
+      if(!reports.queueOperations)reports.queueOperations={};reports.queueOperations[key]={hash,result};return result;
+    },ctx);
+    if(meta.control==='active'&&!meta.thread?.archivedAt&&(await readGoal(active.harness)).phase==='completed')active.enabled=true;
+    return result;
+  }
+  private async ownerWorkQueueTask(id:string,workspace?:string){
+    const meta=await this.metadata(id);
+    if(!meta.workThreadContinuations||meta.remotePolicy||meta.room||workspace!==undefined&&meta.workspace!==workspace)throw new TaskConflictError('The original assistant work queue is unavailable in this scope.');
+    return this.open(meta,false);
+  }
+  async ownerWorkQueue(id:string,offset=0,workspace?:string){
+    return this.changes.run(async()=>{const active=await this.ownerWorkQueueTask(id,workspace);return workQueuePage(active.meta,Object.values((await active.harness.snapshot(ThreadReports,ctx))?.workQueue??{}),offset);});
+  }
+  async decideOwnerWorkQueue(id:string,workId:string,action:'cancel'|'retry',input:Record<string,unknown>,workspace?:string){
+    if(!/^work-\d+$/.test(workId)||!['cancel','retry'].includes(action)||!input||Object.keys(input).some(key=>!['requestId','stateVersion'].includes(key))||typeof input.requestId!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(input.requestId)||typeof input.stateVersion!=='string'||!/^[a-f0-9]{64}$/.test(input.stateVersion))throw new TaskConflictError('Provide the original queue item, displayed state version and stable decision request.');
+    const requestId=input.requestId,stateVersion=input.stateVersion;
+    return this.changes.run(async()=>{const active=await this.ownerWorkQueueTask(id,workspace),hash=createHash('sha256').update(JSON.stringify([id,workId,action,stateVersion])).digest('hex');return this.changeQueuedWork(active,workId,action,'owner-'+requestId,hash,stateVersion);});
   }
   private async consultationSource(sourceId:string,caller:ConsultationCaller){
     const source=await this.metadata(sourceId);await this.assertThreadInput(source,caller.input);
