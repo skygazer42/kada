@@ -1,0 +1,32 @@
+{
+  "date": "2026-11-28",
+  "reference": "elie222/rakazo@e64d73292179",
+  "environment": "Original Pi host with scripted provider, real stdio Calendar MCP and synthetic accounts/events",
+  "review": "Independent read-only source review found no core blockers; focused re-review of original-date/default range and history-hint fixture correction found no blockers. Reviewer did not run tools, tests or services.",
+  "observed": [
+    "Old chat schema rejected the Calendar precheck before implementation",
+    "Chat selects original assistant and project calendar with explicit read access and a per-run budget",
+    "Valid upcoming timed event starts one original task; other accounts, cancellation, all-day and outside-window objects do not enter its reading",
+    "Standalone task has no raw source Calendar tools and reads only matched id/start, writes meeting-prep.txt and reports to its original chat",
+    "Repeated checks and restart do not create a second automatic execution",
+    "Default original-occurrence reading initially failed with empty events when it used host today; service-owned defaults now select original dates in the bound calendar zone",
+    "Pacific/Kiritimati UTC date crossing uses the correct original calendar date; rereading the same ID after its start changes returns no match and leaves the original file unchanged",
+    "Original team workflow preserves event id/start and fixed JSON input through owner approval and restart; cancelling future checks leaves the admitted file delivery intact",
+    "Missing assistant access and access withdrawn before polling refuse execution; notification creation remains allowed under its original permission",
+    "Calendar rebinding after sampling is rejected at admission with original selected IDs retained and no new task",
+    "Historical Gmail-only chat snapshots refuse Calendar watch arguments"
+  ],
+  "verification": {
+    "initial": "24 affected checks: 23 passed, one Calendar mutation fixture selected historical recall data instead of the owner request",
+    "fixtureDiagnosis": "Captured user messages showed AUTO_HISTORY_CONTEXT with an old Edit request preceding the current Cancel request; c4b8e59 had the same first-user selection",
+    "finalCalendar": "Corrected only the fixture input selection and retained exact action assertions; mutation check individually and all seven affected Calendar checks passed",
+    "otherAffected": "The other 17 affected checks passed before the Calendar-only default-range adjustment; no full-suite rerun",
+    "build": "TypeScript build and commit scan passed"
+  },
+  "limits": [
+    "New recovery uses close/reopen; original shared pipeline SIGKILL checks remain separate",
+    "No live account writes, remote model quality, automatic meeting join, recording or new UI verification",
+    "Group member calendar reading keeps its original role/application scope; only the standalone occurrence list is restricted to matched id/start",
+    "Structured autoreview stops before engine invocation because TruffleHog is unavailable"
+  ]
+}

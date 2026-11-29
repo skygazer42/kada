@@ -179,7 +179,9 @@ test('project calendar mutations dispatch the approved target once and reject a 
   const start = '2026-11-09T10:00:00-05:00', end = '2026-11-09T11:00:00-05:00';
   const recurring = ['RRULE:FREQ=WEEKLY;COUNT=5'];
   const f = await scriptedFixture(context => {
-    const initial = JSON.stringify(context.messages.find(message => message.role === 'user')?.content);
+    // Historical hints can precede the original owner request and are not the requested action.
+    const initial = JSON.stringify(context.messages.find(message => message.role === 'user' &&
+      !(typeof message.content==='string'&&message.content.startsWith('AUTO_HISTORY_CONTEXT ')))?.content);
     const viaChat = initial.includes('from this chat');
     if (!hasTool(context,'task_submit')) {
       assert(!hasTool(context,'project_calendar_create'));

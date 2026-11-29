@@ -28,7 +28,7 @@ export type RoutineBudget = {
 export type RoutineRoomTarget = { id: string; revision: number; memberId: string };
 export type RoutineRoomRun = RoutineRoomTarget & { turnId: string };
 export type RoutineWorkflowTarget = { id: string; revision: number; scope?: AssistantCollaboratorRef[];input?:JsonObject };
-export type EventIdentity = { source: string; type: string; eventId: string; issue?: GithubIssue; pullRequest?: GithubPullRequest;gmail?:{messageIds:string[]} };
+export type EventIdentity = { source: string; type: string; eventId: string; issue?: GithubIssue; pullRequest?: GithubPullRequest;gmail?:{messageIds:string[]};calendar?:{events:Pick<CalendarReminder,'id'|'start'>[]} };
 type EventData = Record<string, string | number | boolean | null>;
 type RoutineEvent = { source: string; type: string; equals: EventData };
 
@@ -75,7 +75,7 @@ export type RoutineOccurrence = Omit<RoutineDefinition, "schedule" | "missedPoli
   timing?: RoutineTiming;
   gmailMailbox?: RoutineGmailBinding;
   gmail?: RoutineGmailMatch;
-  calendarSource?: { fingerprint: string };
+  calendarSource?: { fingerprint: string;id?:string };
   calendar?: CalendarReminder[];
   httpPending?: HttpPending[];
 };
@@ -263,7 +263,7 @@ type StoredRoutine = Routine & {
   lastPrecheckScheduledAt?: string;
   gmailMailbox?: RoutineGmailBinding;
   gmailBaseline?: true;
-  calendarSource?: { fingerprint: string };
+  calendarSource?: { fingerprint: string;id?:string };
   lastStarted?: StartedOccurrence;
   lastStartedAt?: number;
   lastAccountResult?: string;
@@ -457,10 +457,10 @@ function definition(input: RoutineInput): RoutineDefinition {
       precheck = { gmail: { query: gmailSearchQuery(value.query) } };
     } else if ("calendar" in precheck) {
       const value = precheck.calendar;
-      if (input.action !== 'notify' || schedule.kind === 'once' || schedule.kind === 'event' || input.event !== undefined ||
+      if (schedule.kind === 'once' || schedule.kind === 'event' || input.event !== undefined ||
           !value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== 1 ||
           !Number.isSafeInteger(value.withinMinutes) || value.withinMinutes < 1 || value.withinMinutes > 1440) {
-        throw new RoutineError(400, 'A calendar precheck requires a recurring project notification and a lead time of 1 to 1440 minutes.');
+        throw new RoutineError(400, 'A calendar precheck requires a recurring project rule and a lead time of 1 to 1440 minutes.');
       }
       precheck = { calendar: { withinMinutes: value.withinMinutes } };
     } else if (input.action === 'notify') throw new RoutineError(400, 'Command and MCP prechecks require a task or room.');
@@ -618,7 +618,7 @@ async function samplePrecheck(due: RoutineOccurrence, precheck: NonNullable<Rout
   if ("calendar" in precheck) {
     try {
       if (!options.calendar || !due.calendarSource) throw new Error('Calendar prechecks are unavailable.');
-      const calendar = await options.calendar.upcomingReminders(workspace, due.calendarSource.fingerprint, now, precheck.calendar.withinMinutes, signal());
+      const calendar = await options.calendar.upcomingReminders(workspace, due.calendarSource.fingerprint, now, precheck.calendar.withinMinutes, signal(),due.action!=='notify');
       return { calendar, sha256: createHash('sha256').update(JSON.stringify(calendar.map(({id,start}) => [id,start]))).digest('hex') };
     } catch {
       ctx.abortSignal?.throwIfAborted();
@@ -979,7 +979,7 @@ export class LocalRoutines {
       }
       if ("calendar" in check) {
         if (!this.options.calendar) throw new Error("Calendar prechecks are unavailable.");
-        return { calendarSource: await this.options.calendar.watchCalendar(details.workspace!) };
+        return { calendarSource: await this.options.calendar.watchCalendar(details.workspace!,details.action!=='notify') };
       }
       if (!this.options.mcp) throw new Error("MCP prechecks are unavailable.");
       await this.options.mcp.validatePrecheck(details.workspace!, check.mcp);
