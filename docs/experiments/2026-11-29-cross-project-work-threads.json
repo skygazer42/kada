@@ -1,0 +1,34 @@
+{
+  "date": "2026-11-29",
+  "reference": "milind-soni/OpenMausBot@3aec210054cd server/drivers/agents-catalog.ts:174 coordinate_bots/in_my_folder; server/bot-cwd.ts:58 inMyFolderCwd and sharedProjectFolder canonical folder handling; server/index.ts:13575 original recipient thread creation",
+  "environment": "Installed Pi 1.4.0; original create/hash/pinned assistant/root/Goal/confirmation/Questions/ThreadReports. Scripted source and distinct target provider with actual high reasoning options, native target read/write/task_submit, original local directory metadata, SQLite close/reopen.",
+  "before": "Actual ordinary-chat start_thread rejected workspace as schema false/additional property before implementation.",
+  "core": [
+    "Real team_directory metadata and start_thread select exact registered other-project assistant/workspace and explicit budget; target uses its own distinct provider/high reasoning and original target seed",
+    "Target preparation question includes a private marker but no source report appears. Original source can see minimal linked task state, cannot read preparation question, and source /plans or /approvals does not gain other-workspace authority",
+    "Owner answers and confirms in target task; target plan displays original source project/return ownership; original post-confirmation question returns to source, genuine new source reply resumes the same target and final verified summary returns",
+    "Original target file contains exact B_SEED_64/both fields; no corresponding file is created in source and source private seed is not copied into target context",
+    "Role edit and runtime close/reopen retain original role revision and exact task identity; identical request replay does not repeat file effect, changed workspace under same request rejects",
+    "Unregistered/wrong root and relative path reject. Removing old source capability blocks new cross work. After closing, moving original pinned target causes recovery to pause without recreating its old directory"
+  ],
+  "verification": {
+    "coreCommand": "npx tsx --test test/cross-project-threads.test.ts",
+    "corePassed": 3,
+    "relatedCommand": "npx tsx --test --test-concurrency=1 test/cross-project-threads.test.ts test/assistant-threads.test.ts test/local-threads.test.ts test/thread-models.test.ts test/thread-questions.test.ts test/thread-reports.test.ts test/workbench-approvals.test.ts",
+    "combinationPassed": 26,
+    "combinationIncludesCore": true,
+    "failed": 0,
+    "skipped": 0,
+    "build": "npm run build passed",
+    "recovery": "New cross cases use close/reopen and moved-directory recovery. Existing related process-kill cases cover original thread creation and saved/admitted report boundaries; no new cross-specific SIGKILL claim.",
+    "notesAndCommitChecks": "Note tree and format: 20 active notes passed, 0 archived seals. Fresh build and git diff --check passed. npm run check:commit scanned 830 candidates without private/generated paths, recognized credentials or conflict markers."
+  },
+  "review": "Author reviewed registered role/root validation before fresh target access, original cache-first role pin, new source flag and old hash compatibility, canonical source/target tuple, pre-confirmation information suppression, real target ownership display and unchanged same-workspace plan/approval/workbench controls. Independent reviewer payload transport and TruffleHog remain unavailable; no repeated failing setup or independent clean claim.",
+  "limits": [
+    "Only explicitly selected registered local project assistant work; no cross-project consultation or automatic upgrade for old sources",
+    "Target original role/native tools keep local user permissions, not an OS sandbox",
+    "Plan and application approval remain in original target project; source workspace browser token is not expanded",
+    "Output remains at target; original source receives verified summary and task ID, no implicit file copying",
+    "No dedicated browser/cross-specific process-kill, real model/account acceptance or quality/cost comparison; ongoing main UI work untouched"
+  ]
+}

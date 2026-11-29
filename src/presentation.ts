@@ -23,13 +23,14 @@ export function progressText(status: TaskStatus): string {
   return lines.join("\n");
 }
 
-export function briefText(status: Pick<TaskStatus,'workspace'|'budget'>&{goal?:Pick<NonNullable<TaskStatus['goal']>,'brief'|'confirmation'>},confirmationCommand?:string): string {
+export function briefText(status: Pick<TaskStatus,'workspace'|'budget'>&{goal?:Pick<NonNullable<TaskStatus['goal']>,'brief'|'confirmation'>;thread?:TaskStatus['thread']},confirmationCommand?:string): string {
   const brief = status.goal?.brief;
   if (!brief) return "正在整理目标与交付标准。";
   const list = (name: string, values: string[]) => values.length ? `${name}：\n${values.map((v, i) => `  ${i + 1}. ${v}`).join("\n")}` : `${name}：无新增。`;
   return [
     `任务说明 v${brief.revision}${status.goal?.confirmation ? "（已确认）" : brief.questions.length ? "（待澄清）" : "（待确认）"}`,
     `目标：${brief.outcome}`, `工作区：${status.workspace}`,
+    ...(status.thread?.sourceWorkspace?[`来源项目：${status.thread.sourceWorkspace}；原会话 ${status.thread.sourceTaskId}。${status.thread.reportBack?'核验结果回传原聊天。':'未启用自动回传。'}方案和应用动作在当前目标项目确认。`]:[]),
     list("交付物", brief.deliverables), list("输入资料", brief.inputs),
     list("交付标准", brief.criteria.map(c => `${c.text}〔${c.method === "check" ? "命令核验" : "内容自检"}〕${c.verification ? `\n     核对命令：${c.verification.command}\n     保持原样：${c.verification.inputs.join("、")}；核对产物：${c.verification.outputs.join("、")}` : ""}`)),
     list("执行范围", brief.scope), list("假设与限制", brief.assumptions),

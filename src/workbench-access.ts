@@ -116,7 +116,7 @@ export function createWorkbenchAccess(runtime: LocalRuntime, origin: string,
         const { index: fileIndex, name, state } = file;
         return state === 'verified' ? { index: fileIndex, name, state, sha256: file.sha256 } : { index: fileIndex, name, state };
       }) : [];
-      return send(200, { id: status.id, title: status.thread?.title ?? status.objective, status: status.status,
+      return send(200, { id: status.id, title: status.thread?.title ?? status.objective, status: status.status,workspace:status.workspace,thread:status.thread,
         brief, briefDigest, budget, resumeBudget, question, userQuestion, reason, progress,
         delivery: delivery ? { summary: delivery.summary, verification: delivery.verification } : null,
         approvals:(await runtime.approvals(meta.id)).filter(action=>!action.member),control:status.control,

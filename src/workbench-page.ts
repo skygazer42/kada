@@ -343,6 +343,7 @@ export const workbenchPage = String.raw`<!doctype html>
       const brief = task.brief;
       const card = element('section', '', 'inline-state brief');
       card.append(element('h2', '执行方案'), element('p', brief.outcome));
+      if(task.thread?.sourceWorkspace)card.append(element('p','执行目录：'+task.workspace+'；来源项目：'+task.thread.sourceWorkspace+'。'+(task.thread.reportBack?'核验结果回传原聊天。':'未启用自动回传。')+'方案与应用动作在此目标项目确认。','status-text'));
       for (const [label, values] of [
         ['交付物', brief.deliverables], ['输入资料', brief.inputs], ['验收标准', brief.criteria.map(item => item.text)],
         ['执行范围', brief.scope], ['假设', brief.assumptions], ['待补充', brief.questions]

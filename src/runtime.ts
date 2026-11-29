@@ -1,5 +1,5 @@
 import { access, mkdir, readdir, stat } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join, resolve,isAbsolute } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
@@ -140,6 +140,7 @@ export interface TaskMeta {
   chatAssistantThreads?:true;
   chatThreadQuestions?:true;
   chatThreadApprovals?:true;
+  chatThreadProjects?:true;
   consultation?:true;
   chatSkills?: { project: string };
   modelProposals?: true;
@@ -773,7 +774,10 @@ export class LocalRuntime {
       if(options.consultation!==undefined&&(options.consultation!==true||!options.chat||!source||!source.chatConsultations||thread?.openedBy!=='assistant'||!thread.reportBack||options.sourceInput===undefined||!options.assistant||!options.budget||options.prepare||options.remote||options.room||options.collaborators||options.workItem||options.routineOccurrenceId||options.browserProfile||options.skills||options.thinkingLevel||thread.modelSelection))throw new TaskConflictError('A consultation requires its original authorized local chat, selected assistant and explicit budget, without execution options.');
       if (source?.remotePolicy) throw new TaskConflictError('A remote task cannot open a local thread.');
       if (source?.room) throw new TaskConflictError('Open independent work from an ordinary local thread.');
-      if (source) workspace = source.workspace;
+      if(thread?.workspace!==undefined||thread?.sourceWorkspace!==undefined){
+        if(!source?.chatThreadProjects||typeof thread.workspace!=='string'||!isAbsolute(thread.workspace)||thread.sourceWorkspace!==source.workspace||!options.assistant||!options.budget||!options.prepare||options.chat||options.remote||options.room||options.collaborators||options.consultation||thread.modelSelection)throw new TaskConflictError('Cross-project work requires its original chat capability, registered absolute workspace, selected assistant, preparation and explicit budget.');
+      }
+      if (source) workspace = thread?.workspace??source.workspace;
       if (options.images?.length && !options.remote) throw new Error("Image references require a scoped remote submission.");
       const requestedBrowserProfile = options.browserProfile;
       if (requestedBrowserProfile !== undefined && (typeof requestedBrowserProfile !== 'string' || !browserProfilePattern.test(requestedBrowserProfile) || options.remote || options.room)) {
@@ -829,6 +833,7 @@ export class LocalRuntime {
         await this.assertThreadInput(source, options.sourceInput);
       }
       const projectWorkspace = workspace === undefined || options.remote ? undefined : requestedWorkspace;
+      if(thread?.workspace){const registered=await this.assistants.get(assistant!.id);if(registered.project!==thread.workspace||requestedWorkspace!==thread.workspace)throw new TaskConflictError('Choose the exact registered assistant project workspace from the directory.');}
       const selectedModel = thread?.modelSelection;
       const inherited = !options.consultation&&!assistant&&(thread?.openedBy === 'assistant' || selectedModel) ? source : undefined;
       const role = assistant ? await this.assistants.select(requestedWorkspace, assistant) : inherited?.assistant;
@@ -951,7 +956,7 @@ export class LocalRuntime {
         ...(calendar && calendarTools.length ? { calendarWrite:{fingerprint:calendar.fingerprint,tools:calendarTools} } : {}),
         ...(calendar && calendarAvailable ? {calendarAvailability:calendar.fingerprint} : {}),
         ...(workItemProject ? { chatAssistants: { project: workItemProject }, modelProposals: true as const, mcpProposals: true as const } : {}),
-        ...(workItemProject?{chatConsultations:true as const,chatAssistantThreads:true as const,chatThreadQuestions:true as const,chatThreadApprovals:true as const}:{}),
+        ...(workItemProject?{chatConsultations:true as const,chatAssistantThreads:true as const,chatThreadQuestions:true as const,chatThreadApprovals:true as const,chatThreadProjects:true as const}:{}),
         ...(workItemProject ? { chatSkills: { project: workItemProject } } : {}),
         ...(workItemProject ? { projectCatalog: true as const, threadTools: true as const } : {}),
         ...(localChat ? { historyRecall: true as const, projectTaskCatalog: true as const, chartDelivery: true as const,pageDelivery:true as const } : {}),
@@ -1221,23 +1226,26 @@ export class LocalRuntime {
   }
 
   async startThread(sourceTaskId: string, input: Record<string, unknown>, sourceInput?: SubmissionId) {
-    if (Object.keys(input).some(key => !['title', 'message', 'requestId', 'reportBack', 'modelSelection', 'thinkingLevel','assistant','budget'].includes(key)) ||
+    if (Object.keys(input).some(key => !['title', 'message', 'requestId', 'reportBack', 'modelSelection', 'thinkingLevel','assistant','budget','workspace'].includes(key)) ||
       input.reportBack !== undefined && typeof input.reportBack !== 'boolean') throw new Error('Provide a thread title, message, request ID and optional reportBack or modelSelection.');
     const title = threadTitle(input.title);
     const modelSelection = modelRef(input.modelSelection, 'Thread model selection');
     const assistant=input.assistant===undefined?undefined:assistantRef(input.assistant);
     if(input.budget!==undefined&&!assistant||assistant&&(!input.budget||typeof input.budget!=='object'||modelSelection))throw new TaskConflictError('Select an assistant with an explicit budget and without a model override.');
     const budget=assistant?budgetValues(input.budget as TaskBudget):undefined;
+    if(input.workspace!==undefined&&(!assistant||typeof input.workspace!=='string'||!isAbsolute(input.workspace)||input.workspace.includes('\0')))throw new TaskConflictError('Choose an absolute registered workspace together with its assistant and budget.');
     if (typeof input.message !== 'string' || input.message.includes('\0')) throw new Error('Provide the first thread message.');
     const requestId = sourceInput === undefined ? input.requestId : String(sourceInput);
     if (typeof requestId !== 'string' || !/^[A-Za-z0-9_-]{1,120}$/.test(requestId)) throw new Error('Provide an original thread request ID.');
     const openedBy = sourceInput === undefined ? 'owner' : 'assistant';
-    const reportSource=input.reportBack?await this.metadata(sourceTaskId):undefined;
+    const source=await this.metadata(sourceTaskId),cross=input.workspace!==undefined&&input.workspace!==source.workspace;
+    if(input.workspace!==undefined&&!source.chatThreadProjects)throw new TaskConflictError('Project selection is unavailable in this original source chat.');
+    const reportSource=input.reportBack?source:undefined;
     const reportQuestions=reportSource?.chatThreadQuestions,reportApprovals=reportSource?.chatThreadApprovals;
     const task = await this.create(input.message, undefined, [], { id: threadTaskId(sourceTaskId, openedBy, requestId), prepare: true,
       thinkingLevel: parseThinkingLevel(input.thinkingLevel),
       ...(assistant?{assistant,budget}:{}),
-      openedThread: { sourceTaskId, title, openedBy, ...(input.reportBack ? { reportBack: true } : {}),...(reportQuestions?{reportQuestions:true}:{}),...(reportApprovals?{reportApprovals:true}:{}), ...(modelSelection ? { modelSelection } : {}) }, sourceInput });
+      openedThread: { sourceTaskId, title, openedBy, ...(input.reportBack ? { reportBack: true } : {}),...(reportQuestions?{reportQuestions:true}:{}),...(reportApprovals&&!cross?{reportApprovals:true}:{}),...(cross?{workspace:input.workspace as string,sourceWorkspace:source.workspace}:{}), ...(modelSelection ? { modelSelection } : {}) }, sourceInput });
     return { id: task.id, thread: task.thread!, model: task.model,confirmationRequired:true,...(assistant?{assistant:{id:task.assistant!.id,revision:task.assistant!.revision,name:task.assistant!.name}}:{}) };
   }
 
@@ -1537,7 +1545,7 @@ export class LocalRuntime {
     return this.changes.run(async () => {
       const source = await this.metadata(sourceId);
       if (source.remotePolicy || !source.threadTools) throw new TaskConflictError('The local thread directory is unavailable.');
-      const rows = (await this.metadataList()).filter(target => relatedThread(source, target));
+      const rows = (await this.metadataList()).filter(target => relatedThread(source, target)||this.crossThreadRelated(source,target));
       const view = (task: TaskMeta) => ({ id: task.id, title: (task.thread?.title ?? task.objective).slice(0, 80),
         revision: task.thread?.revision ?? 0, archived: !!task.thread?.archivedAt });
       const limit = 20, threads = [];
@@ -1549,6 +1557,13 @@ export class LocalRuntime {
     });
   }
 
+  private crossThreadRelated(source:TaskMeta,target:TaskMeta){
+    return source.chatThreadProjects===true&&!target.remotePolicy&&!target.room&&!target.consultation&&target.thread?.sourceTaskId===source.id&&target.thread.sourceWorkspace===source.workspace&&target.thread.workspace===target.workspace&&target.assistant?.project===target.workspace;
+  }
+  private async checkCrossThreadWorkspaces(source:TaskMeta,target:TaskMeta){
+    if(!this.crossThreadRelated(source,target))throw new TaskConflictError('The original cross-project thread scope changed.');
+    for(const workspace of [source.workspace,target.workspace])if((await Workspace.open(workspace,{create:false})).root!==workspace)throw new TaskConflictError('The original cross-project workspace changed.');
+  }
   private async threadPlanSource(id:string){
     const source=await this.metadata(id);
     if(source.remotePolicy||source.room||source.consultation||source.entrypoint!=='chat'||!source.threadTools||(await Workspace.open(source.workspace,{create:false})).root!==source.workspace)throw new TaskConflictError('Independent task plans require their original local source chat.');
@@ -1584,6 +1599,7 @@ export class LocalRuntime {
   private async workQuestion(active:Active):Promise<ThreadQuestion|null>{
     if(!active.meta.thread?.reportQuestions||active.meta.control!=='active'||active.meta.thread.archivedAt)return null;
     const goal=await this.goalState(active),input=await this.latestInput(active);if(input?.status!=='done')return null;
+    if(active.meta.thread.workspace&&!goal?.confirmation)return null;
     const question=await currentQuestion(active.harness,active.root.id,input.id,goal);
     if(question){if(question.credential||question.browserSignIn)return null;return {...question,source:'question',text:redactCredentials(question.text),options:question.options.map(redactCredentials),...(question.detail?{detail:redactCredentials(question.detail)}:{})};}
     if(goal?.phase!=='clarifying'||goal.confirmation||!goal.brief?.questions.length)return null;
@@ -1596,7 +1612,8 @@ export class LocalRuntime {
       const source=await this.metadata(sourceId);await this.assertThreadInput(source,caller.input);
       if(!source.chatThreadQuestions||(await Workspace.open(source.workspace,{create:false})).root!==source.workspace)throw new TaskConflictError('Work questions are unavailable in this original chat.');
       const meta=await this.metadata(id);
-      if(meta.remotePolicy||meta.consultation||meta.room||meta.workspace!==source.workspace||meta.thread?.sourceTaskId!==sourceId||!meta.thread.reportBack||!meta.thread.reportQuestions)throw new TaskConflictError('This original work question was not dispatched by this chat.');
+      if(meta.remotePolicy||meta.consultation||meta.room||meta.workspace!==source.workspace&&!this.crossThreadRelated(source,meta)||meta.thread?.sourceTaskId!==sourceId||!meta.thread.reportBack||!meta.thread.reportQuestions)throw new TaskConflictError('This original work question was not dispatched by this chat.');
+      if(meta.workspace!==source.workspace)await this.checkCrossThreadWorkspaces(source,meta);
       const active=await this.open(meta,false),sender=this.active.get(sourceId)!,input=await sender.storage.submission(caller.input,ctx),entry=input?.entry===undefined?undefined:(await sender.storage.entry(sender.root.id,input.entry,ctx))?.entry;
       const reply=UserEntry.is(entry)?entry.model?.find(message=>message.role==='user'):undefined;if(!reply)throw new TaskConflictError('The original new owner reply is unavailable.');
       if(answer){
@@ -2023,7 +2040,7 @@ export class LocalRuntime {
     if (this.closing) throw new Error("Runtime is shutting down");
     let active = this.active.get(meta.id);
     if (!active) {
-      const pinnedWorkspace = !!meta.consultation || !!meta.collaborationProject || meta.room?.some(member => member.workspace !== undefined);
+      const pinnedWorkspace = !!meta.thread?.workspace || !!meta.consultation || !!meta.collaborationProject || meta.room?.some(member => member.workspace !== undefined);
       const workspace = await Workspace.open(meta.workspace, { create: !pinnedWorkspace });
       if (pinnedWorkspace && workspace.root !== meta.workspace) {
         throw new AssistantPeerError(409, 'The original coordinator workspace changed.');
@@ -2198,7 +2215,7 @@ export class LocalRuntime {
           close: async (id, revision, caller) => ({ id, thread: await this.editThread(id, { revision, archived: true }, { ...caller, sourceTaskId: meta.id }) }),
           post: (request, caller) => this.postToThread(meta.id, request, caller),
           ...(meta.chatThreadQuestions?{questions:(id:string,caller:ThreadInvocation,answer?:{questionId:string;text:string})=>this.threadQuestions(meta.id,id,caller,answer)}:{}),
-        },meta.chatAssistantThreads===true)] : []),
+        },meta.chatAssistantThreads===true,meta.chatThreadProjects===true)] : []),
         ...(memoryUse ? [memoryUse] : []),
         ...(imagePolicy ? [imagePolicy] : []),
         ...(policy ? [policy] : []), ...(rolePolicy ? [rolePolicy] : []),...(resultPages?[resultPages]:[]),...(!remote && this.config.web !== false ? [webExtension(workspace)] : [])];
@@ -2730,9 +2747,10 @@ export class LocalRuntime {
   private async deliverThreadReport(report: ThreadReport) {
     const sourceMeta = await this.metadata(report.sourceTaskId);
     const childMeta = await this.metadata(report.taskId);
-    if (sourceMeta.remotePolicy || childMeta.remotePolicy || sourceMeta.workspace !== childMeta.workspace) {
+    if (sourceMeta.remotePolicy || childMeta.remotePolicy || sourceMeta.workspace !== childMeta.workspace&&!this.crossThreadRelated(sourceMeta,childMeta)) {
       throw new TaskConflictError('The original local thread report scope changed.');
     }
+    if(sourceMeta.workspace!==childMeta.workspace)await this.checkCrossThreadWorkspaces(sourceMeta,childMeta);
     let room: Active | undefined;
     if (report.kind === 'room') {
       if (!isRoom(childMeta) || report.reportId !== childMeta.id + ':' + report.turnId+(report.question?':question:'+report.question.id:report.approval?':approval:'+report.approval.id:'')) throw new RoomError(409, 'The original team report identity changed.');
