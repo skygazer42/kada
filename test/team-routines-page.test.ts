@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createServer } from 'node:net';
+import { mkdir,readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fauxAssistantMessage,fauxToolCall } from '@earendil-works/pi-ai';
+import { createClient } from '../src/client.js';
+import { serve } from '../src/server.js';
+import { fakeRoutineClock,scriptedFixture,until } from './helpers.js';
+
+const start=Date.UTC(2026,10,28,11,59),budget={maxEstimatedCostUsd:1,maxDurationMs:30_000,maxTotalTokens:10000};
+test('scoped team page schedules original workflows and manages actual occurrences without replacing their execution',async t=>{
+  const diagnostics:unknown[]=[],clock=fakeRoutineClock(start),f=await scriptedFixture(context=>{
+    const input=JSON.parse(String(context.messages.findLast(message=>message.role==='user')?.content));
+    const results=context.messages.slice(context.messages.findLastIndex(message=>message.role==='user')).filter(message=>message.role==='toolResult');
+    diagnostics.push(...results);for(const result of results)assert(!result.isError,JSON.stringify(result));
+    if(input.workflow)assert.equal(input.workflow.input.record,42);
+    return results.some(result=>result.toolName==='write')?fauxAssistantMessage('Original scheduled result 42.'):
+      fauxAssistantMessage(fauxToolCall('write',{path:'scheduled-page.txt',content:'Original scheduled result 42.'}),{stopReason:'toolUse'});
+  });
+  const socket=createServer();await new Promise<void>(resolve=>socket.listen(0,'127.0.0.1',resolve));const port=(socket.address() as {port:number}).port;await new Promise<void>(resolve=>socket.close(()=>resolve()));
+  const settings={...f.settings,port},server=await serve(settings,{models:f.models,routineClock:clock}),runtime=server.runtime,base='http://127.0.0.1:'+port;
+  t.after(async()=>{await server.close();await f.close();});
+  const a=await runtime.assistants.create({workspace:f.workspace,name:'Reviewer',instructions:'Review.',tools:[]}),b=await runtime.assistants.create({workspace:f.workspace,name:'Writer',instructions:'Write.',tools:['write']});
+  const room=await runtime.createRoom({workspace:f.workspace,title:'Scheduled team',members:[a,b].map(({id,revision})=>({id,revision,workspace:f.workspace}))});
+  const link=await createClient(settings).request<{url:string}>('/v1/assistant-rooms/browser-link','POST',{workspace:f.workspace});
+  const exchange=await fetch(base+'/assistant-teams/session',{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:JSON.stringify({ticket:new URL(link.url).hash.slice(1)})});
+  const {token}=await exchange.json() as {token:string};
+  const request=(path:string,method='GET',body?:unknown)=>fetch(base+'/assistant-teams'+path,{method,headers:{Authorization:'Bearer '+token,Origin:base,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
+  const path='/teams/'+room.id+'/routines';
+  assert.equal((await request(path)).status,200);
+  assert.deepEqual(await (await request(path)).json(),[]);
+  const definition={requestId:'save-scheduled-flow',id:'review',revision:0,room_revision:1,title:'Original scheduled review',context:true,maxVisits:2,steps:[
+    {type:'approval',title:'Review record',prompt:'Approve {{input.record}}?',timeoutMinutes:1,onApprove:1,onReject:null},
+    {memberId:b.id,title:'Write',instructions:'Write {{input.record}}.',next:null}]};
+  const savedFlow=await request('/teams/'+room.id+'/workflows','POST',definition);assert.equal(savedFlow.status,201,await savedFlow.text());
+  const input={requestId:'scheduled-flow',roomRevision:1,memberId:a.id,objective:'Review original record.',workflow:{id:'review',revision:1},input:{record:42},schedule:{kind:'daily',time:'12:00',timeZone:'UTC'},budget};
+  const response=await request(path,'POST',input);assert.equal(response.status,201,await response.clone().text());const rule=await response.json();assert.equal(rule.room.id,room.id);assert.equal(rule.workflow.input.record,42);
+  assert.equal((await (await request(path,'POST',input)).json()).id,rule.id);
+  assert.equal((await runtime.routines.list()).length,1);
+  await until(async()=>clock.waitingAt(start+60000),Boolean);clock.advanceTo(start+60000);
+  const approval=(await until(()=>runtime.roomWorkflowApprovals(room.id),rows=>rows.length===1))[0]!;
+  const cancel={revision:rule.revision,requestId:'cancel-after-admission'};
+  assert.equal((await request(path+'/'+rule.id+'/cancel','POST',cancel)).status,200);
+  assert.equal((await request(path+'/'+rule.id+'/cancel','POST',cancel)).status,200);
+  await runtime.decideRoomWorkflow(room.id,approval.turnId,approval.id,'approve',approval.digest);
+  const finished=await until(()=>runtime.roomDetails(room.id),view=>view.active===null);
+  assert(finished.messages.some(message=>message.text==='Original scheduled result 42.'),JSON.stringify(diagnostics));
+  assert.equal(await readFile(join(f.workspace,'scheduled-page.txt'),'utf8'),'Original scheduled result 42.');
+  const detail=await (await request(path+'/'+rule.id)).json();assert.equal(detail.routine.status,'cancelled');assert(detail.history.some((row:{room?:{id:string};roomStatus?:string})=>row.room?.id===room.id&&row.roomStatus==='answered'));
+
+  const memberInput={...input,requestId:'member-rule',memberId:b.id,workflow:null,input:undefined};
+  const member=await (await request(path,'POST',memberInput)).json();assert(member.id);
+  const pause=await (await request(path+'/'+member.id+'/pause','POST',{revision:1,requestId:'pause-member'})).json();assert.equal(pause.status,'paused');
+  const edited=await request(path+'/'+member.id,'PATCH',{...memberInput,requestId:'edit-member',revision:pause.revision,objective:'Updated original member objective.'});assert.equal(edited.status,200);
+  const updated=await edited.json();assert.equal(updated.status,'paused');
+  assert.equal((await request(path+'/'+member.id,'PATCH',{...memberInput,requestId:'stale-member',revision:1})).status,409);
+  const resumed=await (await request(path+'/'+member.id+'/resume','POST',{revision:updated.revision,requestId:'resume-member'})).json();assert.equal(resumed.status,'scheduled');
+  const run={revision:resumed.revision,requestId:'run-member'};
+  const first=await request(path+'/'+member.id+'/run','POST',run);assert.equal(first.status,200);const receipt=await first.json();
+  assert.equal((await (await request(path+'/'+member.id+'/run','POST',run)).json()).id,receipt.id);
+  await until(()=>runtime.routines.history(member.id,true),rows=>rows.some(row=>row.roomStatus==='answered'));
+  assert.equal((await runtime.roomDetails(room.id)).messages.filter(message=>message.role==='user').length,2);
+  assert.equal((await request(path,'POST',{...memberInput,requestId:'unknown',workspace:f.workspace})).status,400);
+  assert.equal((await request(path,'POST',{...memberInput,requestId:'stale-team',roomRevision:99})).status,409);
+  assert.equal((await request(path+'/'+member.id,'PATCH',{...memberInput,requestId:'null-schedule',revision:resumed.revision,schedule:null})).status,400);
+  const foreign=join(f.directory,'foreign');await mkdir(foreign);
+  const c=await runtime.assistants.create({workspace:foreign,name:'Foreign',instructions:'Read.',tools:[]}),d=await runtime.assistants.create({workspace:foreign,name:'Other',instructions:'Read.',tools:[]});
+  const other=await runtime.createRoom({workspace:foreign,title:'Foreign team',members:[c,d].map(({id,revision})=>({id,revision}))});
+  assert.equal((await request('/teams/'+other.id+'/routines')).status,404);
+  const mixed=await runtime.createRoom({workspace:f.workspace,title:'Mixed team',members:[{id:b.id,revision:b.revision},{id:c.id,revision:c.revision,workspace:foreign}]});
+  assert.equal((await request('/teams/'+mixed.id+'/routines','POST',{...memberInput,requestId:'missing-scope'})).status,409);
+  const mixedRule=await (await request('/teams/'+mixed.id+'/routines','POST',{...memberInput,requestId:'full-scope',scope:[{id:b.id,revision:b.revision,workspace:f.workspace},{id:c.id,revision:c.revision,workspace:foreign}]})).json();assert(mixedRule.id);
+  assert.equal((await request(path+'/'+mixedRule.id+'/cancel','POST',{revision:1,requestId:'wrong-team'})).status,404);
+  const guarded=await runtime.routines.create({action:'room',objective:'Keep event configuration.',workspace:f.workspace,room:{id:room.id,revision:1,memberId:b.id},schedule:{kind:'event'},event:{source:'local',type:'record',equals:{ready:true}},budget,missedPolicy:'skip',budgetPolicy:'skip'});
+  const preserved=await request(path+'/'+guarded.id,'PATCH',{requestId:'keep-trigger',revision:1,roomRevision:1,memberId:b.id,objective:'Edited event objective.',budget});assert.equal(preserved.status,200);const value=await preserved.json();
+  assert.deepEqual(value.schedule,guarded.schedule);assert.deepEqual(value.event,guarded.event);assert.equal(value.missedPolicy,'skip');assert.equal(value.budgetPolicy,'skip');
+  const gated=await runtime.routines.create({action:'room',objective:'Keep recurring guards.',workspace:f.workspace,room:{id:room.id,revision:1,memberId:b.id},schedule:input.schedule as {kind:'daily';time:string;timeZone:string},budget,activity:{withinMinutes:60,minIntervalMinutes:1},accountBackoff:true,precheck:{command:[process.execPath,'-e',"process.stdout.write('baseline')"]}});
+  const gatedEdit=await request(path+'/'+gated.id,'PATCH',{requestId:'keep-guards',revision:1,roomRevision:1,memberId:b.id,objective:'Updated recurring guards.',budget});assert.equal(gatedEdit.status,200);const gates=await gatedEdit.json();
+  assert.deepEqual(gates.activity,gated.activity);assert.equal(gates.accountBackoff,true);assert.deepEqual(gates.precheck,gated.precheck);
+});

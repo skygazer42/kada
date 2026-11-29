@@ -5,6 +5,7 @@ import { RoomError } from './assistant-rooms.js';
 import { Workspace } from './workspace.js';
 import { createLocalBrowserSessions } from './local-browser-sessions.js';
 import { assistantTeamsPage } from './assistant-teams-page.js';
+import { controlTeamRoutine,saveTeamRoutine,teamRoutine,teamRoutines } from './team-routines.js';
 
 const prefix='/assistant-teams';
 export function createAssistantTeamsAccess(runtime:LocalRuntime,origin:string,readBody:(req:IncomingMessage)=>Promise<Record<string,unknown>>) {
@@ -49,6 +50,15 @@ export function createAssistantTeamsAccess(runtime:LocalRuntime,origin:string,re
       return send(200,await runtime.updateRoom(id!,input,{workspace,requestId}));
     }
     if(action==='work'&&req.method==='POST')return send(200,await runtime.browserRoomWork(workspace,id!,await readBody(req)));
+    if(action==='routines'&&req.method==='GET')return send(200,await teamRoutines(runtime,workspace,id!));
+    if(action==='routines'&&req.method==='POST')return send(201,await saveTeamRoutine(runtime,workspace,id!,await readBody(req)));
+    const routine=/^routines\/([A-Za-z0-9_-]{1,120})(?:\/(pause|resume|cancel|run))?$/.exec(action??'');
+    if(routine) {
+      const routineId=routine[1]!,control=routine[2];
+      if(!control&&req.method==='GET')return send(200,{routine:await teamRoutine(runtime,workspace,id!,routineId),history:await runtime.routines.history(routineId,true)});
+      if(!control&&req.method==='PATCH')return send(200,await saveTeamRoutine(runtime,workspace,id!,await readBody(req),routineId));
+      if(control&&req.method==='POST')return send(200,await controlTeamRoutine(runtime,workspace,id!,routineId,control,await readBody(req)));
+    }
     if(action==='workflows'&&req.method==='POST') {
       const input=await readBody(req),saved=await runtime.saveBrowserRoomWorkflow(workspace,id!,input);
       return send(input.revision===0?201:200,saved);

@@ -102,7 +102,7 @@ function remapWorkflowNodes(order){
   });
 }
 async function beginWorkflow(id){
-  if(editing||workflowEditing)throw new Error('先保存或取消当前编辑。');
+  if(editing||workflowEditing||routineEditing)throw new Error('先保存或取消当前编辑。');
   const definition=id?await request(roomPath()+'/workflows/'+encodeURIComponent(id)):{id:'flow-'+crypto.randomUUID().slice(0,8),revision:0,title:'',maxVisits:8,steps:[{memberId:current.members[0].id,title:'成员步骤',instructions:''}]};
   workflowEditing={...structuredClone(definition),roomRevision:current.revision};workflowPending=undefined;wfNode=0;
   el('wf-heading').textContent=id?'编辑原流程':'新建流程';el('wf-version').textContent='标识 '+definition.id+' · 流程修订 '+definition.revision+' · 当前团队修订 '+current.revision+(id&&definition.roomRevision!==current.revision?'。团队已变化，请核对全部节点成员。':'');

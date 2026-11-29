@@ -1,0 +1,30 @@
+{
+  "date": "2026-11-28",
+  "scope": "Synthetic local daemon, scripted Pi provider, real Chromium via named agent-browser sessions",
+  "reference": "elie222/rakazo@e64d73292179",
+  "http": [
+    "Scoped project session creates and replays an original workflow routine; actual Pi timer reaches owner approval",
+    "Cancelling future schedule permits the admitted original turn to write one actual file and expose answered history",
+    "Member pause, edit while paused, stale revision rejection, resume, Run now and receipt replay",
+    "Foreign team and cross-team rule access rejected; full cross-project scope required",
+    "Original event, schedule, activity, account backoff, precheck and policy settings retained on edits"
+  ],
+  "browser": [
+    "Create a daily original workflow routine with JSON record 42 and explicit full project scope",
+    "Pause, edit to weekly Asia/Shanghai, retain pause state, resume, Run now, cancel and approve the admitted original turn",
+    "Original file scheduled-result.txt contains record 42; bound attachment and actual answered occurrence visible",
+    "Concurrent edit returns revision conflict; manual refresh preserves unsaved form text",
+    "Run now refresh fault reproduced duplicate before fix; after fix both clicks retain the same accepted receipt and history contains one answered occurrence",
+    "Failed team read leaves original selection and visible detail together",
+    "Changed team revision shows disabled original target; saving refuses until explicitly selecting current target",
+    "Cron, 60 minute interval and future single routine saved and reread; single rule has no pause action",
+    "390px page and document scrollWidth both 390 for list/history and edit form; desktop and narrow screenshots inspected"
+  ],
+  "review": "Independent read-only source review found three concrete issues; focused re-review found those resolved. No tests or browser were run by reviewer.",
+  "structuredReview": "autoreview stopped before engine invocation because TruffleHog was unavailable",
+  "limits": [
+    "First manual workflow used a one minute budget and expired while human-style review was delayed; later explicit 30 minute budget completed",
+    "Only synthetic local data and accounts; no real provider quality, full suite, multi-host or native mobile claims",
+    "Native time/datetime controls were set through browser DOM for CLI input compatibility"
+  ]
+}
