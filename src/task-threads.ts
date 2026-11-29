@@ -7,6 +7,9 @@ import type { ModelRef } from './config.js';
 import type { ThreadPostRequest } from './thread-posts.js';
 import { thinkingLevels } from './config.js';
 import type { RoomQuestionView,RoomActionNotice } from './assistant-rooms.js';
+import type { AssistantRef } from './assistants.js';
+import type { TaskBudget } from './preparation.js';
+import { budget } from './chat-routines.js';
 
 export type ThreadOrigin = { sourceTaskId: string; title: string; openedBy: 'owner' | 'assistant'; reportBack?: true; modelSelection?: ModelRef };
 export type TaskThread = Partial<ThreadOrigin> & { revision: number; archivedAt?: number };
@@ -50,13 +53,13 @@ async function threadInput(api: ToolExecutionApi, context: Context): Promise<Sub
 }
 
 export function threadTools(models: Models, current: ModelRef, actions: {
-  open: (input: { title: string; message: string; reportBack?: boolean; modelSelection?: ModelRef; thinkingLevel?: ModelThinkingLevel }, originalInput: SubmissionId) => Promise<unknown>;
+  open: (input: { title: string; message: string; reportBack?: boolean; modelSelection?: ModelRef; thinkingLevel?: ModelThinkingLevel;assistant?:AssistantRef;budget?:TaskBudget }, originalInput: SubmissionId) => Promise<unknown>;
   reporting: () => Promise<boolean>;
   list: (offset: number) => Promise<unknown>;
   rename: (input: { title: string; revision: number }, caller: ThreadInvocation) => Promise<unknown>;
   close: (id: string, revision: number, caller: ThreadInvocation) => Promise<unknown>;
   post: (request: ThreadPostRequest, caller: ThreadInvocation) => Promise<unknown>;
-}) {
+},namedAssistants=false) {
   const output = (value: unknown) => ({ output: [{ type: 'text' as const, text: JSON.stringify(value) }] });
   const revision = Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER });
   const title = Type.String({ minLength: 1, maxLength: 80 });
@@ -103,13 +106,14 @@ export function threadTools(models: Models, current: ModelRef, actions: {
     replay: 'safe', executionMode: 'sequential',
     execute: async (args, api, context) => output(await actions.post(args, { input: await threadInput(api, context), toolTaskId: api.taskId })),
   }), defineTool({
-    name: 'start_thread', description: 'Open a separate local task only when the person asks to start a different thread. Pass its title and the requested work. For an explicitly requested model, copy its model_selection from list_models. The new task prepares a brief and waits for the owner to confirm execution. Set report_back only when the person requests the verified result in this original chat. Report the new ID and finish this turn. One thread may be opened per person input.',
+    name: 'start_thread', description: (namedAssistants?'Open a separate local task when the person requests a new thread or asks a saved assistant to perform concrete work. Read assistants_list/assistant_read for the exact same-project assistant ID/revision; when selecting assistant, include an explicit total budget and omit model_selection. The target uses its own fixed role/model/Skills. ':'Open a separate local task only when the person asks to start a different thread. ')+'Pass its title and the complete requested work. For an explicitly requested model, copy its model_selection from list_models. The new task prepares a brief and waits for the owner to attach to its original ID and confirm execution. Set report_back only when the person requests the verified result in this original chat. Report the new ID and finish this turn. One thread may be opened per person input.',
     parameters: Type.Object({ title, message: Type.String({ minLength: 1, maxLength: 32_000 }),
+      ...(namedAssistants?{assistant:Type.Optional(Type.Object({id:Type.String({pattern:'^[a-f0-9-]{36}$'}),revision:Type.Integer({minimum:1})},{additionalProperties:false})),budget:Type.Optional(budget)}:{}),
       model_selection: Type.Optional(Type.Object({ provider: Type.String({ minLength: 1 }), modelId: Type.String({ minLength: 1 }) }, { additionalProperties: false })),
-      thinking_level: Type.Optional(Type.Union(thinkingLevels.map(value => Type.Literal(value)), { description: 'Explicit thinking level for the new task. Otherwise inherit the original selection; the chosen model must support it. Use off only if the user requested disabling it.' })),
+      thinking_level: Type.Optional(Type.Union(thinkingLevels.map(value => Type.Literal(value)), { description: 'Explicit thinking level for the new task. '+(namedAssistants?'Otherwise use the selected assistant default, or inherit the original selection when no assistant is selected; ':'Otherwise inherit the original selection; ')+'the chosen model must support it. Use off only if the user requested disabling it.' })),
       report_back: Type.Optional(Type.Boolean()) }, { additionalProperties: false }),
     replay: 'safe', executionMode: 'sequential',
     execute: async (args, api, context) => output(await actions.open({ title: args.title, message: args.message,
-      reportBack: args.report_back, modelSelection: args.model_selection, thinkingLevel: args.thinking_level }, await threadInput(api, context))),
+      reportBack: args.report_back, modelSelection: args.model_selection, thinkingLevel: args.thinking_level,...(namedAssistants?{assistant:args.assistant as AssistantRef|undefined,budget:args.budget as TaskBudget|undefined}:{}) }, await threadInput(api, context))),
   })] });
 }

@@ -1,0 +1,34 @@
+{
+  "date": "2026-11-29",
+  "reference": "milind-soni/OpenMausBot@3aec210054cd: server/drivers/agents-catalog.ts:174 coordinate_bots work/consult, server/index.ts:13545 mode and :13575 target original work thread/enqueue, server/runtime-coordinator.ts:263 original source/mode/deduplication",
+  "environment": "Installed Pi 1.4.0; original start_thread/LocalRuntime.create, original role pin, preparation/host confirmation, native read/write/task_submit and ThreadReports; actual selected different faux provider/model reasoning high; original ChatSession attach; SQLite close/reopen",
+  "before": "Actual ordinary-chat start_thread tool schema rejected assistant and budget as false/additional properties. Initial fixture masked the tool error by asserting inside the provider and timing out; preserving the original error produced the expected direct failing assertion before implementation.",
+  "core": [
+    "Ordinary owner chat calls original start_thread with same-project assistant ID/revision, complete requested work, explicit total proposed budget and report_back; source remains ordinary chat without Goal",
+    "Selected assistant runs its own different provider/model with actual reasoning high and pinned original instructions; source-private input is not copied as target user input; target bash absent under original role policy",
+    "Independent task carries explicit $0.75/45000 ms/30000 token settings, distinct from source defaults; original brief is awaiting_confirmation and no output file exists until host confirms",
+    "After original confirmation, target native read consumes original material, native write creates exact file once, task_submit verifies original Goal and source receives one original report; automatic report cannot open another task",
+    "Actual ChatSession attaches to the original target and shows selected assistant identity",
+    "Directory role instructions/tools edit and SQLite close/reopen preserve original role revision; identical owner request returns same original task, changed same identity rejects, new stale role rejects, final repeated request does not repeat original file effect",
+    "Backend refuses foreign project/stale assistant, missing budget, model override with selected assistant, and historical source without chatAssistantThreads; no extra work is created"
+  ],
+  "verification": {
+    "coreCommand": "npx tsx --test test/assistant-threads.test.ts",
+    "corePassed": 3,
+    "relatedCommand": "npx tsx --test --test-concurrency=1 test/assistant-threads.test.ts test/local-threads.test.ts test/thread-models.test.ts test/thinking-entry.test.ts test/thread-reports.test.ts test/assistant-policy.test.ts test/chat-consultations.test.ts",
+    "combinationPassed": 29,
+    "combinationIncludesCore": true,
+    "failed": 0,
+    "skipped": 0,
+    "build": "npm run build passed",
+    "recovery": "New named-work recovery uses close/reopen and replay. Existing SIGKILL cases in the related set separately cover original assistant-opened creation and report saved/admitted boundaries. No new process-kill claim.",
+    "notesAndCommitChecks": "Original Note tree/format: 20 active notes passed, 0 archived seals. git diff --check passed. npm run check:commit scanned 799 candidates without private/generated paths, recognized credentials or conflict markers."
+  },
+  "review": "Fresh reviewer and one plain followup both reported missing task payload; no code was read and no independent verdict exists. Author reviewed actual conditional tool schema, backend create boundary, explicit-target versus old inheritance, creation hash/replay ordering, native preparation/confirmation/role limits, verified report and terminal consumers. Structured autoreview stopped before engine because TruffleHog is not installed.",
+  "limits": [
+    "Same-project single assistant work only; source owner must attach to target and confirm original brief before execution",
+    "No standing work-history reuse, cross-project direct work or named-work question relay to source; existing explicit team/peer paths remain available",
+    "Preparation may propose revised requirements/budget for the owner to confirm; initial budget is not automatic permission to bypass confirmation",
+    "No new browser/UI feature, full-suite rerun, live provider/account acceptance or real quality/cost comparison"
+  ]
+}

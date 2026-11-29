@@ -136,6 +136,7 @@ export interface TaskMeta {
   chatWorkItems?: { project: string };
   chatAssistants?: { project: string };
   chatConsultations?:true;
+  chatAssistantThreads?:true;
   consultation?:true;
   chatSkills?: { project: string };
   modelProposals?: true;
@@ -769,6 +770,7 @@ export class LocalRuntime {
       }
       const assistant = options.assistant === undefined ? undefined : assistantRef(options.assistant);
       if (assistant && (options.remote || workspace === undefined)) throw new AssistantError(400, 'Select an assistant only for a new local task with its existing project workspace.');
+      if(assistant&&thread&&!options.consultation&&(!source?.chatAssistantThreads||source.entrypoint!=='chat'||source.control!=='active'||source.thread?.archivedAt||!options.prepare||!options.budget||thread.modelSelection||(await Workspace.open(source.workspace,{create:false})).root!==source.workspace))throw new TaskConflictError('Selecting an assistant for independent work requires its original local chat capability, preparation and explicit budget, without a model override.');
       let collaboratorRefs: AssistantCollaboratorRef[] | undefined;
       if (options.collaborators !== undefined) {
         if (options.remote || options.workItem || options.routineOccurrenceId || workspace === undefined || this.config.maxSubagents < 1 ||
@@ -817,7 +819,7 @@ export class LocalRuntime {
       }
       const projectWorkspace = workspace === undefined || options.remote ? undefined : requestedWorkspace;
       const selectedModel = thread?.modelSelection;
-      const inherited = !options.consultation&&(thread?.openedBy === 'assistant' || selectedModel) ? source : undefined;
+      const inherited = !options.consultation&&!assistant&&(thread?.openedBy === 'assistant' || selectedModel) ? source : undefined;
       const role = assistant ? await this.assistants.select(requestedWorkspace, assistant) : inherited?.assistant;
       const projectModel = (!selectedModel && !role?.model) || collaboratorRefs
         ? await this.providers.selected(this.config.model, projectWorkspace) : undefined;
@@ -938,7 +940,7 @@ export class LocalRuntime {
         ...(calendar && calendarTools.length ? { calendarWrite:{fingerprint:calendar.fingerprint,tools:calendarTools} } : {}),
         ...(calendar && calendarAvailable ? {calendarAvailability:calendar.fingerprint} : {}),
         ...(workItemProject ? { chatAssistants: { project: workItemProject }, modelProposals: true as const, mcpProposals: true as const } : {}),
-        ...(workItemProject?{chatConsultations:true as const}:{}),
+        ...(workItemProject?{chatConsultations:true as const,chatAssistantThreads:true as const}:{}),
         ...(workItemProject ? { chatSkills: { project: workItemProject } } : {}),
         ...(workItemProject ? { projectCatalog: true as const, threadTools: true as const } : {}),
         ...(localChat ? { historyRecall: true as const, projectTaskCatalog: true as const, chartDelivery: true as const,pageDelivery:true as const } : {}),
@@ -1208,18 +1210,22 @@ export class LocalRuntime {
   }
 
   async startThread(sourceTaskId: string, input: Record<string, unknown>, sourceInput?: SubmissionId) {
-    if (Object.keys(input).some(key => !['title', 'message', 'requestId', 'reportBack', 'modelSelection', 'thinkingLevel'].includes(key)) ||
+    if (Object.keys(input).some(key => !['title', 'message', 'requestId', 'reportBack', 'modelSelection', 'thinkingLevel','assistant','budget'].includes(key)) ||
       input.reportBack !== undefined && typeof input.reportBack !== 'boolean') throw new Error('Provide a thread title, message, request ID and optional reportBack or modelSelection.');
     const title = threadTitle(input.title);
     const modelSelection = modelRef(input.modelSelection, 'Thread model selection');
+    const assistant=input.assistant===undefined?undefined:assistantRef(input.assistant);
+    if(input.budget!==undefined&&!assistant||assistant&&(!input.budget||typeof input.budget!=='object'||modelSelection))throw new TaskConflictError('Select an assistant with an explicit budget and without a model override.');
+    const budget=assistant?budgetValues(input.budget as TaskBudget):undefined;
     if (typeof input.message !== 'string' || input.message.includes('\0')) throw new Error('Provide the first thread message.');
     const requestId = sourceInput === undefined ? input.requestId : String(sourceInput);
     if (typeof requestId !== 'string' || !/^[A-Za-z0-9_-]{1,120}$/.test(requestId)) throw new Error('Provide an original thread request ID.');
     const openedBy = sourceInput === undefined ? 'owner' : 'assistant';
     const task = await this.create(input.message, undefined, [], { id: threadTaskId(sourceTaskId, openedBy, requestId), prepare: true,
       thinkingLevel: parseThinkingLevel(input.thinkingLevel),
+      ...(assistant?{assistant,budget}:{}),
       openedThread: { sourceTaskId, title, openedBy, ...(input.reportBack ? { reportBack: true } : {}), ...(modelSelection ? { modelSelection } : {}) }, sourceInput });
-    return { id: task.id, thread: task.thread!, model: task.model, confirmationRequired: true };
+    return { id: task.id, thread: task.thread!, model: task.model,confirmationRequired:true,...(assistant?{assistant:{id:task.assistant!.id,revision:task.assistant!.revision,name:task.assistant!.name}}:{}) };
   }
 
   private async consultationSource(sourceId:string,caller:ConsultationCaller){
@@ -2108,7 +2114,7 @@ export class LocalRuntime {
           rename: async (args, caller) => ({ id: meta.id, thread: await this.editThread(meta.id, args, { ...caller, sourceTaskId: meta.id }) }),
           close: async (id, revision, caller) => ({ id, thread: await this.editThread(id, { revision, archived: true }, { ...caller, sourceTaskId: meta.id }) }),
           post: (request, caller) => this.postToThread(meta.id, request, caller),
-        })] : []),
+        },meta.chatAssistantThreads===true)] : []),
         ...(memoryUse ? [memoryUse] : []),
         ...(imagePolicy ? [imagePolicy] : []),
         ...(policy ? [policy] : []), ...(rolePolicy ? [rolePolicy] : []),...(resultPages?[resultPages]:[]),...(!remote && this.config.web !== false ? [webExtension(workspace)] : [])];
