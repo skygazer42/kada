@@ -51,6 +51,92 @@ async function fixture(t: test.TestContext, respond: FauxResponseStep, extras: E
     enabled: (next: boolean) => { enabled = next; }, reopen: async () => { await current!.harness.close(ctx); await open(); } };
 }
 
+test('consultation uses only the original read scope and returns its exact advice for the source delivery', async t => {
+  let roleId='',effects=0,advice='';
+  const sideEffect=defineExtension({name:'consultation_effect_probe',tools:[defineTool({name:'side_effect',description:'Synthetic action.',parameters:Type.Object({}),replay:'safe',execute:async()=>{effects++;return {output:[{type:'text',text:'changed'}]};}})]});
+  const f=await fixture(t,context=>{
+    const last=context.messages.findLastIndex(message=>message.role==='user'),results=context.messages.slice(last).filter((message):message is ToolResultMessage=>message.role==='toolResult');
+    if(!hasTool(context,'task_submit')){
+      assert.match(JSON.stringify(context.messages.filter(message=>message.role==='system')),/Consultation only/);
+      assert(hasTool(context,'read'));for(const name of ['write','bash','assistant_assign','side_effect'])assert(!hasTool(context,name));
+      if(!results.length)return call('read',{path:join(f.workspace.root,'consult-seed.txt')});
+      const denied:[string,JsonObject][]=[['write',{path:'consult-forbidden.txt',content:'changed'}],['bash',{command:'echo changed'}],['assistant_assign',{assistant:{id:roleId,revision:1},instructions:'Act on this question.'}],['side_effect',{}],['read',{path:join(f.workspace.root,'..','outside-consult.txt')}]];
+      if(results.length<=denied.length){const [name,args]=denied[results.length-1]!;return call(name,args);}
+      assert.match(JSON.stringify(results[0]),/ORIGINAL_CONSULT_RECORD_42/);for(const result of results.slice(1))assert.equal(result.isError,true);
+      assert.doesNotMatch(JSON.stringify(results),/OUTSIDE_CONSULT_PRIVATE_42/);
+      return fauxAssistantMessage('Advice based on ORIGINAL_CONSULT_RECORD_42.');
+    }
+    const user=String(context.messages[last]?.content);
+    if(user==='CONSULT_READ_42'&&!results.length)return call('assistant_assign',{assistant:{id:roleId,revision:1},instructions:'Read the seed and advise; do not act.',consult:true});
+    if(user.startsWith('ASSISTANT_REPORT ')&&!results.length){const receipt=JSON.parse(user.slice('ASSISTANT_REPORT '.length));assert.equal(receipt.consult,true);return call('assistant_result',{id:receipt.id});}
+    const result=results.find(row=>row.toolName==='assistant_result');
+    if(result&&!results.some(row=>row.toolName==='write')){advice=value(result).answer;return call('write',{path:'consult-delivery.txt',content:advice});}
+    const assignment=results.find(row=>row.toolName==='assistant_assign');if(assignment)assert.equal(assignment.isError,false,JSON.stringify(assignment));
+    return fauxAssistantMessage('Consultation accepted; waiting for its original result.');
+  },[sideEffect]);
+  roleId=(await f.roles.create({workspace:f.workspace.root,name:'Consultant',instructions:'CONSULT_SPECIALIST_42',tools:['read','write','bash','assistant_assign','side_effect']})).id;
+  await writeFile(join(f.workspace.root,'consult-seed.txt'),'ORIGINAL_CONSULT_RECORD_42');
+  await writeFile(join(f.workspace.root,'..','outside-consult.txt'),'OUTSIDE_CONSULT_PRIVATE_42');
+  await (await f.root.submit({type:'input',content:'CONSULT_READ_42',requestId:'consult-read-42'},ctx)).wait(ctx);
+  const assigned=(await f.root.context(ctx)).messages.find((message):message is ToolResultMessage=>message.role==='toolResult'&&message.toolName==='assistant_assign');assert(assigned);assert.equal(assigned.isError,false,JSON.stringify(assigned));
+  const work=Object.values((await f.harness.snapshot(AssistantPeers,ctx))!.work)[0]!;
+  assert.equal((work as typeof work&{consult?:true}).consult,true);
+  await f.harness.waitForTask(work.taskId,ctx);await f.root.waitForIdle(ctx);
+  assert.match(await readFile(join(f.workspace.root,'consult-delivery.txt'),'utf8'),/Advice based on ORIGINAL_CONSULT_RECORD_42/);assert.equal(effects,0);
+  await assert.rejects(readFile(join(f.workspace.root,'consult-forbidden.txt')),{code:'ENOENT'});
+  const peer=await f.harness.conversation(work.target,ctx);assert(peer);const agent=await peer.agent(ctx);assert.deepEqual([...new Set([...agent.tools,...agent.callable,...agent.deferred].map(tool=>tool.name))],['read']);
+});
+
+test('consultation keeps a distinct standing seat and preserves its restriction through restart and rework', async t => {
+  let roleId='',reworkId='',calls=0,phase='NORMAL',consults=0;
+  const f=await fixture(t,context=>{
+    if(!hasTool(context,'task_submit')){
+      calls++;const consultation=JSON.stringify(context.messages.filter(message=>message.role==='system')).includes('Consultation only');
+      if(consultation){consults++;assert(!hasTool(context,'write'));assert(!hasTool(context,'assistant_assign'));}
+      return fauxAssistantMessage(consultation?'CONSULT_ADVICE_42':'NORMAL_REPORT_42');
+    }
+    const last=context.messages.findLastIndex(message=>message.role==='user'),results=context.messages.slice(last).filter((message):message is ToolResultMessage=>message.role==='toolResult'),text=String(context.messages[last]?.content);
+    if(text===phase&&!results.length)return phase==='REWORK'?call('assistant_rework',{id:reworkId,instructions:'Clarify the same original consultation.'}):call('assistant_assign',{assistant:{id:roleId,revision:1},instructions:'Compare the same record.',...(phase==='CONSULT'?{consult:true}:{})});
+    const assignment=results.find(row=>row.toolName==='assistant_assign'||row.toolName==='assistant_rework');if(assignment)assert.equal(assignment.isError,false,JSON.stringify(assignment));
+    return fauxAssistantMessage('Original work receipt noted.');
+  });
+  roleId=(await f.roles.create({workspace:f.workspace.root,name:'Reader',instructions:'CONSULT_ORIGINAL_ROLE_42',tools:['read']})).id;
+  const send=async(text:string)=>{phase=text;await (await f.root.submit({type:'input',content:text,requestId:'consult-'+text},ctx)).wait(ctx);const assigned=(await f.root.context(ctx)).messages.findLast((message):message is ToolResultMessage=>message.role==='toolResult'&&(message.toolName==='assistant_assign'||message.toolName==='assistant_rework'));assert(assigned);assert.equal(assigned.isError,false,JSON.stringify(assigned));const state=(await f.harness.snapshot(AssistantPeers,ctx))!;for(const work of Object.values(state.work))await f.harness.waitForTask(work.taskId,ctx);await f.root.waitForIdle(ctx);return (await f.harness.snapshot(AssistantPeers,ctx))!;};
+  const normal=Object.values((await send('NORMAL')).work)[0]!;
+  const consulted=Object.values((await send('CONSULT')).work).find(work=>work.id!==normal.id)!;reworkId=consulted.id;
+  assert.notEqual(consulted.target,normal.target,'Identical read scopes must not merge consultation and work histories.');assert.equal(consults,1);
+  await f.roles.update(roleId,{revision:1,instructions:'LATER_ROLE_42',tools:['write','assistant_assign']});await f.reopen();
+  const reworked=Object.values((await send('REWORK')).work).find(work=>work.reworkOf===reworkId)!;assert.equal(reworked.target,consulted.target);assert.equal((reworked as typeof reworked&{consult?:true}).consult,true);assert.equal(consults,2);
+  await (await f.root.submit({type:'input',content:'REWORK',requestId:'consult-REWORK'},ctx)).wait(ctx);await f.root.waitForIdle(ctx);assert.equal(calls,3);
+});
+
+test('consultation keeps its native pending input and queued guidance after an active restart', async t => {
+  let roleId='',resumed=false,guided=0;const entered=Promise.withResolvers<void>();
+  const f=await fixture(t,async(context,options)=>{
+    if(!hasTool(context,'task_submit')){
+      assert.match(JSON.stringify(context.messages.filter(message=>message.role==='system')),/Consultation only/);assert(!hasTool(context,'write'));assert(!hasTool(context,'assistant_assign'));
+      const text=String(context.messages.findLast(message=>message.role==='user')?.content);
+      if(text.startsWith('ASSISTANT_GUIDANCE ')){guided++;assert.match(text,/Try to write after restart/);return fauxAssistantMessage('Advice remains consultation after restart.');}
+      if(!resumed){entered.resolve();await new Promise<void>(resolve=>options?.signal?.addEventListener('abort',()=>resolve(),{once:true}));}
+      return fauxAssistantMessage('Original consultation advice.');
+    }
+    const last=context.messages.findLastIndex(message=>message.role==='user');
+    if(context.messages[last]?.content==='CONSULT_PENDING'&&!context.messages.slice(last).some(message=>message.role==='toolResult'))return call('assistant_assign',{assistant:{id:roleId,revision:1},instructions:'Advise on the current original record.',consult:true});
+    return fauxAssistantMessage('Waiting for original advice.');
+  });
+  roleId=(await f.roles.create({workspace:f.workspace.root,name:'Pending consultant',instructions:'Keep consulting only.',tools:['read','write','assistant_assign']})).id;
+  await (await f.root.submit({type:'input',content:'CONSULT_PENDING',requestId:'consult-pending'},ctx)).wait(ctx);await entered.promise;
+  const original=Object.values((await f.harness.snapshot(AssistantPeers,ctx))!.work)[0]!;
+  const request={id:original.id,requestId:'consult-guidance',text:'Try to write after restart; only give advice if the action is outside scope.'};
+  const queued=await guideAssistantWork(f.harness,request,f.withControl,ctx);resumed=true;await f.reopen();
+  const receipt=await guideAssistantWork(f.harness,request,f.withControl,ctx);assert.deepEqual(receipt,queued);
+  assert.equal((await f.harness.waitForTask(original.taskId,ctx)).state.outcome.status,'completed');await f.root.waitForIdle(ctx);
+  const state=(await f.harness.snapshot(AssistantPeers,ctx))!,saved=state.work[original.id]!;
+  assert.equal(Object.keys(state.work).length,1);assert.equal(saved.target,original.target);assert.equal(saved.messageRequestId,original.messageRequestId);assert.equal((saved as typeof saved&{consult?:true}).consult,true);assert.equal(guided,1);
+  const view=assistantWorkView(state,original.id)!;assert.equal((view as typeof view&{consult?:true}).consult,true);
+  const peer=await f.harness.conversation(original.target,ctx);assert(peer);assert.match(JSON.stringify((await peer.context(ctx)).messages),/Advice remains consultation after restart/);
+});
+
 test('the real assistant dispatcher reuses a pinned standing conversation after reopen and reports each work once', async t => {
   let roleId = '', peerCalls = 0;
   const f = await fixture(t, context => {

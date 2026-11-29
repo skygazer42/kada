@@ -1,0 +1,34 @@
+{
+  "date": "2026-11-29",
+  "reference": "milind-soni/OpenMausBot@3aec210054cd: coordinate_bots consult in server/drivers/agents-catalog.ts, actual mode selection in server/index.ts, RuntimeCoordinator.handoff and runtime/envelope.ts composeEnvelope",
+  "environment": "Pi 1.4.0 native tools/configure, original durable assistant work/seat/memo/Delivery and reports, SQLite close/reopen, scripted provider with native read/write/task_submit, original LocalRuntime preparation and confirmation",
+  "before": "The actual assistant_assign schema rejected consult as an additional property, and original claim reused the normal standing seat for consult with the same read scope. Tests were corrected to report the real schema failure rather than time out waiting for nonexistent work; both product failures were observed before implementing the option.",
+  "core": [
+    "Original task preparation and explicit confirmation precede consultation; selected role with no read has no callable actions, returns advice once, original coordinator reads assistant_result and writes/verifies the actual delivery file within its total budget",
+    "A role with read/write/bash/assignment/synthetic action scope receives only read for consultation; native read finds original material, well-formed write/bash/nested assignment/action calls fail and synthetic action count stays zero; outside-workspace read fails without exposing private fixture bytes",
+    "Original result returns with consult=true through ASSISTANT_REPORT and assistant_result, then source writes the exact advice to its actual delivery file",
+    "Original normal read-only work and consultation use distinct standing seats even with identical role/tools; explicit cross-mode conversation reuse and conflicting replay reject",
+    "After role instructions/tools change and SQLite close/reopen, rework retains original consultation seat/work linkage and read-only scope; replay does not invoke another model",
+    "Closing/reopening during a live consultation preserves one original work/input and queued original guidance; guidance runs once, keeps consultation tool restrictions and returns the corresponding final advice",
+    "Backend claim rejects nonboolean consultation and action-bearing consultation intent even when the role and source otherwise authorize those actions"
+  ],
+  "verification": {
+    "coreCommand": "npx tsx --test --test-name-pattern=consultation test/assistant-peer-entry.test.ts test/assistant-peers.test.ts test/assistant-peer-state.test.ts",
+    "corePassed": 5,
+    "relatedCommand": "npx tsx --test --test-concurrency=1 test/assistant-peers.test.ts test/assistant-peer-state.test.ts test/assistant-peer-entry.test.ts test/assistant-peer-project.test.ts test/assistant-peer-lifecycle.test.ts test/assistant-peer-recovery.test.ts test/member-apps.test.ts test/member-approvals.test.ts",
+    "passed": 82,
+    "failed": 0,
+    "skipped": 0,
+    "build": "npm run build passed",
+    "notes": "Original Note tree, format and archived seals passed: 20 active notes, zero archived",
+    "commitScan": "781 candidates checked without recognized credentials, private/generated paths or conflict markers; git diff --check passed",
+    "recovery": "New consultation recovery is close/reopen during active input and after completion, not a dedicated process-kill case. Existing SIGKILL tests in the related set separately verify original peer receipt/effect/report/copy/stop and member uncertain-action paths."
+  },
+  "review": "Fresh reviewer and one plain-text followup both reported gateway-omitted payloads; no code was read and no independent conclusion exists. Author reviewed original normal hash compatibility, claim/seat/work identity, actual configured/callable tool intersection, source and role scope, workspace path validation, native delivery and report projection, rework and memo recovery. Structured autoreview via py -3 stopped before its engine due to missing TruffleHog.",
+  "limits": [
+    "Consultation is currently within the original confirmed Goal, not ordinary no-Goal chat or a team workflow node",
+    "Only original native file read and knowledge-based advice; no application data tools, browser, commands, writes, further delegation or assistant_ask",
+    "Original role and tools are trusted; tool restriction is not OS/process isolation and does not prove model advice quality",
+    "No full-suite rerun, browser UI change, real account acceptance, or real model quality/cost comparison"
+  ]
+}

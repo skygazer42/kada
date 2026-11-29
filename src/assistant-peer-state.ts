@@ -9,7 +9,7 @@ export type AssistantPeerEpoch = { revision: number; epoch: number };
 type PeerPin = Omit<AssistantCollaboratorPin, 'model'> & { model: { provider: string; modelId: string } };
 export type AssistantSeat = {
   root: ConversationId; source: ConversationId; conversationId: ConversationId; anchor: TaskId; key: string; kind: 'standing' | 'new';
-  pin: PeerPin; tools: string[]; createdAt: number;
+  pin: PeerPin; tools: string[]; consult?:true; createdAt: number;
 };
 export type AssistantWorkResult = { status: 'done'; submission: SubmissionId; answer: EntryId } | { status: 'unanswered'; submission: SubmissionId; reason: string };
 export type AssistantWorkQuestion = { id: string; text: string; options?: string[]; detail?: string; createdAt: number;
@@ -19,7 +19,7 @@ export type AssistantWorkInput = { requestId: string; kind: 'answer' | 'guidance
 export type AssistantRetirement = 'revised' | 'paused' | 'cancelled' | 'budget_limited' | 'source_waiting' | 'source_finished';
 export type AssistantWork = {
   id: string; fingerprint: string; root: ConversationId; source: ConversationId; target: ConversationId; taskId: TaskId;
-  originTaskId?: string;
+  originTaskId?: string;consult?:true;
   origin: AssistantPeerEpoch; parentId?: string; reworkOf?: string; lineage: string[]; depth: number; assistant: AssistantRef; brief: string; files: AssistantWorkFile[];
   inputRequests: string[]; messageRequestId: string; reportRequestId: string; createdAt: number;
   outputs?: AssistantWorkFile[]; outputRequests?: Record<string, AssistantWorkFile[]>;
@@ -38,7 +38,7 @@ export type AssistantAdmission = {
 };
 export type AssistantWorkIntent = {
   requestId: string; assistant: AssistantCollaboratorPin; instructions: string; tools: string[]; files: AssistantWorkFile[];
-  mode: 'standing' | 'new' | ConversationId; reworkOf?: string;
+  mode: 'standing' | 'new' | ConversationId; reworkOf?: string;consult?:boolean;
 };
 type NativeWork = { conversation: ConversationRecord; anchor: TaskId; taskId: TaskId };
 export class AssistantPeerError extends Error { constructor(readonly status: 400 | 404 | 409, message: string) { super(message); } }
@@ -52,9 +52,9 @@ function validate(intent: AssistantWorkIntent) {
   const modeValid = intent.mode === 'standing' || intent.mode === 'new' || typeof intent.mode === 'number' && Number.isSafeInteger(intent.mode) && intent.mode > 0;
   if (typeof intent.requestId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9:_-]{0,119}$/.test(intent.requestId) ||
     typeof intent.instructions !== 'string' || !intent.instructions.trim() || intent.instructions.length > 32_000 || intent.instructions.includes('\0') ||
-    !modeValid || intent.reworkOf !== undefined && (typeof intent.reworkOf !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9:_-]{0,119}$/.test(intent.reworkOf)) ||
+    !modeValid || intent.consult!==undefined&&typeof intent.consult!=='boolean' || intent.reworkOf !== undefined && (typeof intent.reworkOf !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9:_-]{0,119}$/.test(intent.reworkOf)) ||
     !Array.isArray(intent.tools) || new Set(intent.tools).size !== intent.tools.length || intent.tools.some(tool => typeof tool !== 'string' ||
-      !intent.assistant.tools.includes(tool)&&!(tool==='tool_search'&&intent.assistant.apps?.discovery==='deferred')) ||
+      !intent.assistant.tools.includes(tool)&&!(tool==='tool_search'&&intent.assistant.apps?.discovery==='deferred')||intent.consult&&tool!=='read') ||
     !Array.isArray(intent.files) || intent.files.length > 5 || intent.files.some(file => !isAbsolute(file.path) || file.sourcePath !== undefined && !isAbsolute(file.sourcePath) ||
       !Number.isSafeInteger(file.bytes) || file.bytes < 0 || file.bytes > 5 * 1024 * 1024 || !/^[a-f0-9]{64}$/.test(file.sha256))) {
     throw new AssistantPeerError(400, 'Provide an original assistant request, explicit tool intersection and up to five bounded file snapshots.');
@@ -67,7 +67,7 @@ export async function claimAssistantWork(tx: Tx, authority: AssistantAdmission, 
   validate(intent);
   const tools = [...intent.tools].sort(), origin = { revision: authority.goal.revision, epoch: authority.goal.epoch };
   const fingerprint = digest([authority.root, authority.source, authority.project, origin, authority.parentId, intent.assistant, tools, intent.instructions, intent.mode, intent.files,
-    ...(intent.reworkOf ? ['rework', intent.reworkOf] : [])]);
+    ...(intent.reworkOf ? ['rework', intent.reworkOf] : []),...(intent.consult?['consult']:[])]);
   const state = await tx.doc(AssistantPeers), old = ownWork(state, intent.requestId);
   if (old) {
     if (old.fingerprint !== fingerprint) throw new AssistantPeerError(409, 'This assistant request already has different content.');
@@ -85,7 +85,7 @@ export async function claimAssistantWork(tx: Tx, authority: AssistantAdmission, 
   if (intent.reworkOf) {
     const original = ownWork(state, intent.reworkOf), seat = original && state.seats[String(original.target)];
     if (!original || original.root !== authority.root || original.source !== authority.source || !seat) throw new AssistantPeerError(404, 'Original assistant work not found in this source.');
-    if (!original.result || original.stop || intent.mode !== original.target || digest(intent.assistant) !== digest(seat.pin) || digest(tools) !== digest(seat.tools)) {
+    if (!original.result || original.stop || intent.mode !== original.target || !!intent.consult!==!!original.consult || digest(intent.assistant) !== digest(seat.pin) || digest(tools) !== digest(seat.tools)) {
       throw new AssistantPeerError(409, 'Rework requires a settled original work and its exact conversation, role and tool scope.');
     }
   }
@@ -109,7 +109,7 @@ export async function claimAssistantWork(tx: Tx, authority: AssistantAdmission, 
   if (state.stopped[stopKey(authority.root, intent.assistant.id)]) throw new AssistantPeerError(409, 'The user stopped this assistant in the original source task.');
   const all = Object.values(state.work).filter(work => work.root === authority.root);
   if (all.length >= authority.maxWorks) throw new AssistantPeerError(409, 'The original Goal assistant work limit has been reached.');
-  const key = digest([authority.root, authority.source, intent.assistant, tools]);
+  const key = digest([authority.root, authority.source, intent.assistant, tools,...(intent.consult?['consult']:[])]);
   const seat = typeof intent.mode === 'number' ? state.seats[String(intent.mode)] : intent.mode === 'standing' ? Object.values(state.seats).find(item => item.key === key && item.kind === 'standing') : undefined;
   if (typeof intent.mode === 'number' && (!seat || seat.key !== key)) throw new AssistantPeerError(409, 'Select a compatible original assistant conversation.');
   const active = all.filter(work => !work.result && !work.stop?.confirmed);
@@ -130,10 +130,10 @@ export async function claimAssistantWork(tx: Tx, authority: AssistantAdmission, 
   if (!seat && Object.hasOwn(state.seats, String(target.id))) throw new AssistantPeerError(409, 'A new assistant seat cannot overwrite an existing conversation.');
   if (target.owner?.taskId !== native.anchor) throw new AssistantPeerError(409, 'Native assistant ownership was not committed with its work.');
   if (!seat) state.seats[String(target.id)] = { root: authority.root, source: authority.source, conversationId: target.id,
-    anchor: native.anchor, key, kind: intent.mode === 'new' ? 'new' : 'standing', pin: copy(intent.assistant), tools, createdAt: authority.now };
+    anchor: native.anchor, key, kind: intent.mode === 'new' ? 'new' : 'standing', pin: copy(intent.assistant), tools,...(intent.consult?{consult:true as const}:{}), createdAt: authority.now };
   const id = intent.requestId, messageRequestId = 'assistant-work:' + id, reportRequestId = 'assistant-report:' + id;
   const work: AssistantWork = { id, fingerprint, root: authority.root, source: authority.source, target: target.id, taskId: native.taskId,
-    ...(authority.originTaskId ? { originTaskId: authority.originTaskId } : {}),
+    ...(authority.originTaskId ? { originTaskId: authority.originTaskId } : {}),...(intent.consult?{consult:true as const}:{}),
     origin, ...(parent ? { parentId: parent.id } : {}), ...(intent.reworkOf ? { reworkOf: intent.reworkOf } : {}), lineage: [...ancestors, intent.assistant.id], depth, assistant: { id: intent.assistant.id, revision: intent.assistant.revision },
     brief: intent.instructions, files: copy(intent.files), inputRequests: [messageRequestId], messageRequestId, reportRequestId, createdAt: authority.now };
   state.work[id] = work;
@@ -194,7 +194,7 @@ export function assistantWorkView(state: AssistantPeerState | undefined, id: str
   const seat = state!.seats[String(work.target)];
   if (!seat) throw new AssistantPeerError(409, 'The original assistant conversation record is missing.');
   return { id: work.id, source: work.source, conversationId: work.target, conversationKind: seat.kind, nativeTaskId: work.taskId, origin: copy(work.origin), parentId: work.parentId ?? null, reworkOf: work.reworkOf ?? null, depth: work.depth,
-    assistant: { ...work.assistant, name: seat.pin.name, ...(seat.pin.workspace ? { workspace: seat.pin.workspace } : {}) },
+    assistant: { ...work.assistant, name: seat.pin.name, ...(seat.pin.workspace ? { workspace: seat.pin.workspace } : {}) },...(work.consult?{consult:true as const}:{}),
     brief: work.brief.slice(0, 1000), truncated: work.brief.length > 1000,
     files: copy(work.files), outputs: copy(work.outputs ?? []), questions: Object.values(work.questions ?? {}).map(question => ({ id: question.id, text: question.text, createdAt: question.createdAt,
       options: question.options ? [...question.options] : null, detail: question.detail ?? null,

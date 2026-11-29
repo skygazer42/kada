@@ -13,6 +13,32 @@ import { hasTool, scriptedFixture, until } from './helpers.js';
 
 const call = (name: string, args: Parameters<typeof fauxToolCall>[1]) => fauxAssistantMessage(fauxToolCall(name, args), { stopReason: 'toolUse' });
 
+test('a confirmed original task receives tool-free consultation and verifies its real delivery without delegating execution', async t => {
+  let selected={id:'',revision:1},consultations=0;
+  const f=await scriptedFixture(context=>{
+    const last=context.messages.findLastIndex(message=>message.role==='user'),text=String(context.messages[last]?.content),round=context.messages.slice(last),result=(name:string)=>round.find((message):message is ToolResultMessage=>message.role==='toolResult'&&message.toolName===name);
+    if(JSON.stringify(context.messages.filter(message=>message.role==='system')).includes('CONSULT_WITHOUT_READ_42')){
+      consultations++;for(const name of ['read','write','bash','assistant_assign','tool_search'])assert(!hasTool(context,name));
+      assert.match(JSON.stringify(context.messages),/Consultation only/);return fauxAssistantMessage('Advice: compare the original report before changing the record.');
+    }
+    if(hasTool(context,'task_prepare'))return call('task_prepare',{outcome:'向选定助手咨询后交付建议',deliverables:['咨询建议文本'],inputs:[],scope:['先咨询，不交给助手执行'],assumptions:[],questions:[],criteria:[{text:'原建议保存为交付文件',method:'inspect'}]});
+    if(text.startsWith('ASSISTANT_REPORT ')){
+      const receipt=JSON.parse(text.slice('ASSISTANT_REPORT '.length));assert.equal(receipt.consult,true);
+      if(!result('assistant_result'))return call('assistant_result',{id:receipt.id});
+      const advice=JSON.parse(result('assistant_result')!.content.filter(part=>part.type==='text').map(part=>part.text).join('')).answer;
+      if(!result('write'))return call('write',{path:'consultation-advice.txt',content:advice});
+      return call('task_submit',{summary:'已收回选定助手的咨询建议。',artifacts:['consultation-advice.txt'],criteria:[{id:1,status:'passed',evidence:'The original assistant_result advice is in consultation-advice.txt.'}]});
+    }
+    if(!result('assistant_assign'))return call('assistant_assign',{assistant:selected,instructions:'Advise using the question only; do not execute any changes.',consult:true});
+    assert.equal(result('assistant_assign')!.isError,false);return fauxAssistantMessage('等待原助手咨询答复。');
+  },{maxDurationMs:60000});t.after(()=>f.close());
+  const role=await f.runtime.assistants.create({workspace:f.workspace,name:'Advice only',instructions:'CONSULT_WITHOUT_READ_42',tools:['write','bash','assistant_assign']});selected={id:role.id,revision:role.revision};
+  const task=await f.runtime.create('先向选定助手咨询，收到答复后把建议保存为文件。',f.workspace,[],{prepare:true,collaborators:[selected]});
+  const prepared=await until(()=>f.runtime.status(task.id),row=>row.status==='awaiting_confirmation');assert.equal(consultations,0);await f.runtime.confirm(task.id,prepared.goal!.brief!.revision,prepared.briefDigest!);
+  const done=await until(()=>f.runtime.status(task.id),row=>row.status==='completed');assert.equal(consultations,1);assert.equal((done.assistantWork[0] as typeof done.assistantWork[0]&{consult?:true}).consult,true);
+  assert.match(await readFile(join(f.workspace,'consultation-advice.txt'),'utf8'),/Advice: compare the original report/);assert(done.budget.totalTokens>0);
+});
+
 test('confirmed local task exposes only the selected assistant and the terminal answers its original pending work after daemon recovery', { timeout: 40_000 }, async t => {
   let permitted: { id: string; revision: number }, unexpected: { id: string; revision: number }, peerTurns = 0;
   const f = await scriptedFixture(context => {

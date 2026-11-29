@@ -71,6 +71,19 @@ test('failed native allocation rolls back peer business identity and ownership i
   assert.equal((await f.harness.snapshot(AssistantPeers, ctx))?.work.rollback, undefined);
 });
 
+test('consultation claims reject action tools and cannot reuse normal seats even with the same read scope', async t => {
+  const f=await fixture(t),normal=await f.claim(f.intent('normal-read'));
+  const consult={...f.intent('consult-read'),consult:true};
+  const saved=await f.claim(consult);assert.notEqual(saved.target,normal.target);assert.equal((saved as typeof saved&{consult?:true}).consult,true);
+  await assert.rejects(f.claim({...consult,requestId:'mixed-normal',mode:normal.target}),{status:409});
+  await assert.rejects(f.claim({...f.intent('mixed-consult'),mode:saved.target}),{status:409});
+  const writer={...f.intent('bad-consult'),consult:true,assistant:{...pin('writer'),tools:['read','write']},tools:['read','write']};
+  await assert.rejects(f.claim(writer),{status:400});
+  await assert.rejects(f.claim({...f.intent('bad-value'),consult:'yes'} as unknown as AssistantWorkIntent),{status:400});
+  await assert.rejects(f.claim({...consult,consult:undefined}),{status:409});
+  assert.deepEqual(await f.claim(consult),saved);
+});
+
 test('peer admission rejects inactive, expired, unconfirmed and foreign sources without native allocation', async t => {
   const f = await fixture(t);
   const noCreate = async () => assert.fail('Refused work must not allocate a native task.');
