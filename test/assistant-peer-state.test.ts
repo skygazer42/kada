@@ -42,6 +42,13 @@ async function fixture(t: test.TestContext, goalTools = false) {
   return { harness, root, authority, create, intent, claim, provider, registry };
 }
 
+test('consultation information questions require fresh capability and the original receiver/source tools without changing cached receipts',async t=>{
+  const f=await fixture(t),receiver={...pin('question-advisor'),tools:['read','assistant_ask','assistant_guide']},auth={...f.authority(),maxPeers:4,tools:['read','assistant_ask','assistant_guide'],consultationQuestions:true},input:AssistantWorkIntent={...f.intent('ask-original',receiver),consult:true,tools:['read','assistant_ask']};
+  await assert.rejects(f.claim(input,{...auth,consultationQuestions:false}),{status:409});
+  await assert.rejects(f.claim({...input,assistant:{...receiver,tools:['read']}},auth),{status:400});await assert.rejects(f.claim(input,{...auth,tools:['read']}),{status:400});await assert.rejects(f.claim({...input,tools:['assistant_guide']},auth),{status:400});assert.equal(Object.keys((await f.harness.snapshot(AssistantPeers,ctx))?.work??{}).length,0);
+  const old=await f.claim({...input,requestId:'file-only',tools:['read']},auth),accepted=await f.claim(input,auth);assert.notEqual(old.target,accepted.target);assert.deepEqual(await f.claim(input,{...auth,enabled:false,consultationQuestions:false}),accepted);
+});
+
 test('application consultation claim requires original capability and readonly authority while preserving mode identity and replay',async t=>{
   const f=await fixture(t),lookup='mcp_data_lookup_123',mutate='mcp_data_mutate_123';
   const receiver={...pin('app-reader'),tools:['read',lookup,mutate],apps:{workspace:process.cwd(),project:process.cwd(),mcp:[{id:'data',revision:'original',tools:['lookup']}]}};

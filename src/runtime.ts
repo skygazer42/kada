@@ -98,6 +98,7 @@ export interface TaskMeta {
   assistant?: AssistantPin;
   collaborators?: AssistantCollaboratorPin[];
   assistantConsultationApplications?:true;
+  assistantConsultationQuestions?:true;
   collaborationProject?: string;
   room?: AssistantCollaboratorPin[];
   roomQuestions?:true;
@@ -925,7 +926,7 @@ export class LocalRuntime {
       const meta: TaskMeta = { id, objective, workspace: files.root, model, creationHash,
         ...(thread ? { thread: { ...thread, revision: 1 } } : {}),
         ...(collaborators ? { collaborators } : {}),
-        ...(collaborators&&localChat?{assistantConsultationApplications:true as const}:{}),
+        ...(collaborators&&localChat?{assistantConsultationApplications:true as const,assistantConsultationQuestions:true as const}:{}),
         ...(collaborationProject ? { collaborationProject } : {}),
         ...(room ? { room } : {}),
         ...(room?{roomQuestions:true as const}:{}),
@@ -2568,6 +2569,7 @@ export class LocalRuntime {
           withControl: action => this.peerControl(this.active.get(meta.id)!)(action),
           appsFor: name => participantApps.get(name),
           consultationApplications:meta.assistantConsultationApplications===true,
+          consultationQuestions:meta.assistantConsultationQuestions===true,
           browsers: {
             select: pin => {
               const computer = this.computerFor(pin.profile);

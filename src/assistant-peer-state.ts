@@ -34,7 +34,7 @@ export type AssistantAdmission = {
   root: ConversationId; source: ConversationId; project: string; parentId?: string; sourceRole?: AssistantRef; tools: string[];
   collaborators?: readonly AssistantCollaboratorPin[];
   originTaskId?: string;
-  consultationApplications?:boolean;consultationTools?:readonly string[];
+  consultationApplications?:boolean;consultationQuestions?:boolean;consultationTools?:readonly string[];
   enabled: boolean; requiresConfirmation: boolean; now: number; deadlineAt: number; maxPeers: number; maxWorks: number; maxDepth: number;
   goal: AssistantPeerEpoch & { initialized: boolean; phase: string; confirmation?: unknown };
 };
@@ -56,7 +56,7 @@ function validate(intent: AssistantWorkIntent,consultationTools:readonly string[
     typeof intent.instructions !== 'string' || !intent.instructions.trim() || intent.instructions.length > 32_000 || intent.instructions.includes('\0') ||
     !modeValid || intent.consult!==undefined&&typeof intent.consult!=='boolean'||intent.applications!==undefined&&typeof intent.applications!=='boolean'||intent.applications&&(!intent.consult||intent.assistant.apps?.approvalMcp?.length||intent.assistant.apps?.gmailWrites?.length||intent.assistant.apps?.calendarWrites?.length) || intent.reworkOf !== undefined && (typeof intent.reworkOf !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9:_-]{0,119}$/.test(intent.reworkOf)) ||
     !Array.isArray(intent.tools) || new Set(intent.tools).size !== intent.tools.length || intent.tools.some(tool => typeof tool !== 'string' ||
-      !intent.assistant.tools.includes(tool)&&!(tool==='tool_search'&&intent.assistant.apps?.discovery==='deferred')&&!(tool===toolResultReader&&intent.assistant.apps)||intent.consult&&tool!=='read'&&(!intent.applications||!consultationTools.includes(tool))) ||
+      !intent.assistant.tools.includes(tool)&&!(tool==='tool_search'&&intent.assistant.apps?.discovery==='deferred')&&!(tool===toolResultReader&&intent.assistant.apps)||intent.consult&&tool!=='read'&&tool!=='assistant_ask'&&(!intent.applications||!consultationTools.includes(tool))) ||
     !Array.isArray(intent.files) || intent.files.length > 5 || intent.files.some(file => !isAbsolute(file.path) || file.sourcePath !== undefined && !isAbsolute(file.sourcePath) ||
       !Number.isSafeInteger(file.bytes) || file.bytes < 0 || file.bytes > 5 * 1024 * 1024 || !/^[a-f0-9]{64}$/.test(file.sha256))) {
     throw new AssistantPeerError(400, 'Provide an original assistant request, explicit tool intersection and up to five bounded file snapshots.');
@@ -76,6 +76,7 @@ export async function claimAssistantWork(tx: Tx, authority: AssistantAdmission, 
     return copy(old);
   }
   if(intent.applications&&!authority.consultationApplications)throw new AssistantPeerError(409,'Application consultation is unavailable in this original Goal.');
+  if(intent.consult&&tools.includes('assistant_ask')&&!authority.consultationQuestions)throw new AssistantPeerError(409,'Consultation questions are unavailable in this original Goal.');
   if (!authority.enabled || !authority.goal.initialized || authority.goal.phase !== 'working' || authority.requiresConfirmation && !authority.goal.confirmation ||
     authority.now >= authority.deadlineAt || authority.maxPeers < 1) throw new AssistantPeerError(409, 'Assistant work requires the original active execution goal and budget.');
   if (intent.assistant.workspace) {

@@ -38,7 +38,11 @@ thinkingLevel 使用 Pi 的原生字段及真实模型支持集合。助手保�
 
 Pi 工具选择与角色名单取交集，固定 ToolTask.beforeTool 允许表检查每次实际调用，afterTool 在提交 addTools 前过滤越界名称。后台分工保留角色扩展，并对显式 tools/modelTools 同时取交集；主任务、同步/后台子任务和嵌套调用共享同一原快照。重启、压缩和目录编辑不替换该快照。
 
-已确认目标中的 `assistant_assign` 可明确设 consult=true 向选定助手咨询。默认及历史 Goal 只保留原已授权 read，没有 read 时从问题和已有知识给建议。新本机 Goal 的 assistantConsultationApplications 快照才开放 applications=true，且必须与 consult=true 同用，只面向原已选协作者和原项目。原完整 MemberAppPin 经共用 readOnlyAppPin 去除写入和审批字段，再与父角色范围取交集；运行时从原角色快照注册同一只读视图，恢复不读后来目录配置。应用执行继续复查当前许可、原运行 ToolTask、Goal epoch 和总预算；不传写入批准入口。原 intent、AssistantWork/seat、Delivery 和公开回执固定应用模式，claim 再用可信只读工具表核对，不能只隐藏 schema。命令、浏览器、写文件及再次派活不提供，文件继续原 workspace/Skill 检查。原 read 工具和宿主仍属信任边界，不是 OS 隔离。[Goal 应用咨询合同及固定源码](../../../../docs/superpowers/specs/2026-11-29-goal-consultation-apps-design.md)
+已确认目标中的 `assistant_assign` 可明确设 consult=true 向选定助手咨询。默认资料来源只保留原已授权 read，没有 read 时从问题和已有知识给建议。新本机 Goal 的 assistantConsultationApplications 快照才开放 applications=true，且必须与 consult=true 同用，只面向原已选协作者和原项目。原完整 MemberAppPin 经共用 readOnlyAppPin 去除写入和审批字段，再与父角色范围取交集；运行时从原角色快照注册同一只读视图，恢复不读后来目录配置。应用执行继续复查当前许可、原运行 ToolTask、Goal epoch 和总预算；不传写入批准入口。原 intent、AssistantWork/seat、Delivery 和公开回执固定应用模式，claim 再用可信只读工具表核对，不能只隐藏 schema。命令、浏览器、写文件及再次派活不提供，文件继续原 workspace/Skill 检查。原 read 工具和宿主仍属信任边界，不是 OS 隔离。[Goal 应用咨询合同及固定源码](../../../../docs/superpowers/specs/2026-11-29-goal-consultation-apps-design.md)
+
+新 Goal 的 assistantConsultationQuestions 只开放原接收者和父来源已选 assistant_ask 交集，文件与显式应用咨询均可澄清资料；旧 Goal、未选该工具的角色及来源不扩权。原 QuestionNotice、AssistantWork.questions 和 assistantInputTask 已保存确切 work/native input/notice/回答身份，直接复用。来源可用 assistant_answer 补已有信息，owner 用原 HTTP/终端问题入口回答，均不授动作权限或补总预算。原未答问题阻止终态捕获，多次澄清后仍是一份原工作回执；实际 hard tools 继续禁止写入、命令、派工、回答其他工作、请求凭据或浏览器。
+
+咨询 claim 的 assistant_ask capability 在原精确回执重放后核对，新受理还必须通过原角色/父工具范围。没有新 seat/work 属性或 hash 字段，实际有效 tools 已区分新旧范围；返工继续原工具列表。角色目录修改、恢复及指导不增加后来能力，应用撤权后的查询继续由原服务拒绝。[Goal 咨询提问及固定执行源码](../../../../docs/superpowers/specs/2026-11-29-goal-consultation-questions-design.md)
 
 咨询在原 standing key 和工作 fingerprint 中增加专属域，即使工具同为 read 也不能与普通工作复用会话；显式应用模式再单独隔离历史，只有实际 true 才扩摘要，旧普通工作和文件咨询哈希保持。返工继承原工作 consult、applications 与 pin，不开放更换资料来源的参数；原指导和重启不改变工具。报告沿原 ASSISTANT_REPORT/assistant_result 回收，为主任务提供建议证据，不能作为应用批准。原目标预算、归属、停止、并发和深度限制继续生效，不为咨询另建 Runtime 任务或补预算。[原咨询契约](../../../../docs/superpowers/specs/2026-11-29-assistant-consultation-design.md)
 
@@ -94,6 +98,8 @@ root dispatchOutbox 明确返回原输入是否已排空。后续普通消息先
 
 ## Alternatives considered
 
+直接为每个咨询注入问题工具能让所有角色提问，却绕过既有角色/父来源工具名单。保留原 assistant_ask 交集并给新 Goal 一个 capability，能复用完整问题生命周期而不改变旧任务。另加 work/seat 提问模式字段方便标示，但有效 tools 已参与原兼容 key，重复记录会增加返工与恢复的一致性负担。
+
 为每次澄清另开咨询最容易复用旧完成收集，但会重置问题身份和预算、丢失实际读取的上下文；直接把 owner 回答当新连续问题又会覆盖原待答。新增请求映射文档可常数时间查询，却复制 Questions 已保存的 native input 归属。沿原回答链回溯并在原报告事务排除提问回合，保留一个问题的身份及总预算；代价是长咨询历史需要额外读取，尚未作大历史量性能结论。
 
 直接复制成员的全部应用扩展最少接线，却会把需逐次审批的动作也交给咨询；保留原只读 pin 和当前许可复查，不传执行批准入口。先按父工具过滤再识别应用看似减少工作量，但真实反例中开放了接收者本已排除的原始邮箱工具；原角色先分类，再取父范围，确保收窄不增权。另建咨询查询服务/缓存会重复现成项目和结果归属，故复用 MemberApplications 和原分页。
@@ -148,7 +154,9 @@ OpenMausBot 在活动回合或用户接管期间拒绝就地换 profile；Kada �
 
 普通聊天现在可把独立工作交给指定助手，用户查看原方案并明确确认后执行，核验结果可自动回原聊天；原聊天可用 /plans 与 /confirm target 完成这次确认，仍保留单次明确授权，不等同参考项目的即时 standing 派工。3 项核心与线程/角色/推理/报告/咨询组合共 29 项通过，无跳过；构建通过。实际不同 provider/high 推理、目标独立预算、确认前无写入、原生读取/文件交付/核验报告和终端接回均已验证，角色修改/close-reopen/回执重放保留单次效果。集中 reviewer 与一次补发均未收到任务正文，未读代码；作者核对原入口和执行路径。结构化 autoreview 缺 TruffleHog 未启动，没有独立审查结论。新派活的信息问题及原聊天确认由[会话服务决定](2026-11-23-personal-assistant-services.md)负责；跨项目直接派工、standing 及真实模型和账号收益未验证。[工作线程验收](../../../../docs/experiments/2026-11-29-assistant-work-threads.json)
 
-用户可在原确认目标内先向指定助手咨询，再决定如何执行，原建议可核对并纳入交付；这种 peer 咨询消耗主任务额度。普通聊天另以明确总预算启动独立咨询，不引入新的动作审批语义。咨询/普通历史隔离会增加一个原 Pi 会话，换取指导及后续任务不混用执行权限。新 Goal 可在原已选跨项目协作者范围内显式读取原应用；新普通聊天咨询可用原问题链澄清资料。历史 Goal、任意未选角色及 Goal 内咨询主动提问仍留差距。
+用户可在原确认目标内先向指定助手咨询，再决定如何执行，原建议可核对并纳入交付；这种 peer 咨询消耗主任务额度。普通聊天另以明确总预算启动独立咨询，不引入新的动作审批语义。咨询/普通历史隔离会增加一个原 Pi 会话，换取指导及后续任务不混用执行权限。新 Goal 可在原已选跨项目协作者范围内显式读取原应用，并在原工具交集允许时澄清问题；新普通聊天咨询沿自己的原问题链接回。历史 Goal、任意未选角色及真实模型收益仍留差距。
+
+Goal 咨询提问三项核心与 claim、原同事协作、HTTP/终端、跨项目、生命周期/强杀恢复及应用咨询组合共 81 项通过，构建通过。实际 HTTP 创建/确认，来源回答第一项，终端展示/回答第二项，跨项目真实读取及写入/命令/私有来源路径拒绝后父任务文件交付；显式应用一次原查询后 close/reopen、目录编辑、回答重放及撤权拒绝；历史 Goal 不获得提问工具均已验证。主任务确认后的总预算和截止不变，无新工作或审批。初次 HTTP 夹具误传入口未接受的 budget 字段，改用现有主机 token 配置；生产创建接口未改。claim 用例覆盖新能力、角色/来源交集、禁用动作和旧回执重放。[事实及限制](../../../../docs/experiments/2026-11-29-goal-consultation-questions.json)
 
 普通聊天咨询澄清四项核心及受影响的咨询、线程问题/报告/确认/审批、跨项目和原问题强杀组合共 47 项通过，构建通过。实际两次提问/文件读取/原请求最终建议、待答查询和覆盖拒绝、来源报告不能代答、跨项目 close/reopen 与目录编辑、丢失回答回执重放、旧能力及过期拒绝均已验证。原总预算/截止不变，无 Goal 或文件写入。初次续问断言误按数组位置读到旧建议，改为按原 requestId 选报告；另发现过期回答只拒绝但未结束，现沿原 limit 记录 budget_limited 并回传。尚无真实模型质量或新专属强杀结论。[本轮验收](../../../../docs/experiments/2026-11-29-consultation-questions.json)
 

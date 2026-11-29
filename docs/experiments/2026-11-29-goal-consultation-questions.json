@@ -1,0 +1,40 @@
+{
+  "date": "2026-11-29",
+  "reference": "OpenMausBot@3aec210054cd agents-catalog.ts:174 coordinate_bots answers, runtime-coordinator.ts:665 actual needs_input, runtime/runtime.ts:636 parked answer/resume, runtime/envelope.ts:187 original question provenance. Original Pi 1.4.0 configure tools, native task ownership, submit requestId deduplication and recovery reused.",
+  "environment": "Original Pi sessions and native tools, real local HTTP server/ChatSession, actual source and other-project files, and one real local stdio MCP process with a scripted provider. No paid model or external app account request.",
+  "redAndCorrections": [
+    "Before implementation, both new Goal flows reached needs_attention after forced assistant_ask was unavailable, rather than preserving a waiting consultation. The new claim capability assertion also failed because the original validator had no consultation-question contract; historical refusal passed",
+    "After the original capability and tool-intersection wiring, 26/27 focused tests passed; actual HTTP/source/terminal questions and final file delivery succeeded, but the HTTP fixture expected a maxTotalTokens field from a budget body the existing task-create route does not accept",
+    "The HTTP fixture now uses the supported host maxTotalTokens configuration and removes the unsupported request field. Total budget and unchanged deadline assertions remain. Production task-create API and budget enforcement were not changed; final core 3/3 and affected 81/81 pass"
+  ],
+  "implemented": [
+    "Fresh local collaborative Goal metadata pins assistantConsultationQuestions. Only the original receiver/source assistant_ask intersection is added to consult=true; no question tool is injected for unselected roles or old Goals",
+    "Trusted claim independently checks consultation-question capability for new work after exact saved receipt replay. Original receiver and parent tools still bound the request. No new work/seat field, hash component, task engine, question document or budget ledger",
+    "Original QuestionNotice, AssistantWork.questions, assistant_answer, owner question routes, ChatSession and assistantInputTask retain the same work/native input/notice identities. Pending questions prevent terminal capture; multiple answers still return one original consultation result",
+    "Hard tools continue to refuse writes, commands, private source paths, further delegation, unrelated answering/guidance, credentials and browser execution. Original Goal epoch, total budget, stop, project and current application-permission checks remain",
+    "Role catalog changes and restart do not replace the original pin. Information answer replay returns its original input receipt without another query or grant; expired/revoked sources do not become approved actions"
+  ],
+  "verification": {
+    "coreCommand": "npx tsx --test --test-concurrency=1 test/goal-consultation-questions.test.ts",
+    "corePassed": 3,
+    "command": "npx tsx --test --test-concurrency=1 test/goal-consultation-questions.test.ts test/assistant-peer-state.test.ts test/assistant-peers.test.ts test/assistant-peer-entry.test.ts test/assistant-peer-project.test.ts test/assistant-peer-lifecycle.test.ts test/assistant-peer-recovery.test.ts test/goal-consultation-apps.test.ts",
+    "passed": 81,
+    "failed": 0,
+    "skipped": 0,
+    "exitCode": 0,
+    "build": "npm run build exit 0 after final production code changes",
+    "checks": "20 active Note tree/format and 0 archived seals passed; git diff --check passed and 882 candidate files passed the original private/generated-path, credential and conflict scan",
+    "actualEffects": "Original HTTP task creation and revision/digest confirmation precede consultation. Source answers the first record question using assistant_answer; original terminal displays the second column question and answers through the existing owner endpoint. Target reads TARGET_QUESTION_73 from its other-project file, forced write/bash/private-source calls reject, and parent writes ADVICE TARGET_QUESTION_73 gross into its real file. There is one original work, two answered questions, no approvals or forbidden file, unchanged total Goal budget/deadline, and repeating the terminal reply adds no peer turn. App case: one logged lookup returns APP_QUESTION_54 before its question, then role edit and close/reopen preserve the exact question; duplicate owner input returns one receipt, the newly approval-required lookup rejects without another RPC, and the original saved advice reaches the parent file. Legacy case: new metadata flag removed before reopen/confirm; forced assistant_ask rejects and no question is created",
+    "claimBoundaries": "Capability disabled, absent receiver tool, absent source tool and assistant_guide reject before allocation; accepted read-only and question scopes retain separate native seats; exact original receipt replays even with new admission disabled",
+    "recoveryScope": "New consultation-specific case is close/reopen. Existing peer assignment/effect SIGKILL scenarios run in the affected suite; no new consultation-specific process-kill claim",
+    "privateArtifacts": [".harness/goal-consultation-questions-red.log", ".harness/goal-consultation-questions-core.log", ".harness/goal-consultation-questions-regression.log", ".harness/goal-consultation-questions-build.log"],
+    "cleanup": "All core helpers close temporary runtime/server/MCP resources. No E:/kada changes."
+  },
+  "review": "Author checked hard tool intersection, trusted fresh claim and saved receipt order, absence of new identity fields, exact rework tools and old metadata behavior, original question/input/capture/report paths and unchanged lifecycle/budget code. No independent review success claim; known reviewer payload transport failures and missing scanner were not retried.",
+  "limits": [
+    "Fresh local Goals and originally selected collaborators/tools only; old Goal and arbitrary-role question access is not granted",
+    "No full suite, real model/app-account quality, cost/completion-rate comparison or new consultation-specific process-kill case. Current provider balance remains unknown; no retired-endpoint or model probe was repeated",
+    "Host task-create HTTP API still does not accept a budget body; this increment uses its existing preparation/configuration contract",
+    "Whole reference-capability parity remains active"
+  ]
+}
