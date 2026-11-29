@@ -1,0 +1,40 @@
+{
+  "date": "2026-11-29",
+  "reference": "milind-soni/OpenMausBot@3aec210054cd server/drivers/agents-catalog.ts:174 coordinate_bots thread/consult; server/index.ts:13564 workThreadFor; server/runtime-coordinator.ts:263 standing ownership and deduplication",
+  "environment": "Installed Pi 1.4.0, native submit/requestId/entry/UsageDoc/history and existing chatBudget/ThreadReports. Scripted provider, original native file read/write boundary, actual terminal report consumer and SQLite close/reopen.",
+  "before": "Actual assistant_consult rejected thread_id as an additional schema property.",
+  "core": [
+    "Same original readonly assistant thread retains the first advice and original read bytes for its second question without rereading changed material; source and consultation remain without a Goal",
+    "Later catalogue instruction/tool edits do not replace the original role revision or readonly tools; actual write fails and produces no file",
+    "Two original source reports and terminal notices have separate identities, and result query selects the current question rather than old advice",
+    "Same original callback returns the exact receipt; changed question under that identity rejects; lost response and runtime close/reopen preserve one execution and one report per question",
+    "Second explicit one-token grant executes once then reports budget_limited; a third fresh explicit grant continues the same history successfully",
+    "Running, paused, cancelled, other-source and historical boolean-source attempts reject without starting another consultation"
+  ],
+  "fixesDuringImplementation": [
+    "Chord draft map initialization now uses separate assignment and proxy-key update; nullish assignment returned a plain object and initially lost the first report",
+    "Fixture completion observes original admission counters and result, because automatic source reports can legitimately become latest after the owner turn completes"
+  ],
+  "verification": {
+    "coreCommand": "npx tsx --test test/continuing-consultations.test.ts",
+    "corePassed": 3,
+    "relatedCommand": "npx tsx --test --test-concurrency=1 test/continuing-consultations.test.ts test/chat-consultations.test.ts test/assistant-policy.test.ts test/thread-reports.test.ts test/chat.test.ts",
+    "combinationPassed": 31,
+    "combinationIncludesCore": true,
+    "failed": 0,
+    "skipped": 0,
+    "exitCode": 0,
+    "build": "npm run build passed",
+    "notesAndCommitChecks": "Note tree and format: 20 active notes passed, 0 archived seals. git diff --check passed; npm run check:commit scanned 834 candidates without private/generated paths, recognized credentials or conflict markers.",
+    "recovery": "New cases use close/reopen and lost receipts. Existing related report-saved/report-admitted SIGKILL cases passed; no new continued-input-specific process-kill claim."
+  },
+  "review": "Author checked source admission, original role/model/read-only pin, native input payload hash, per-question budget and durable report keys/acknowledgements. Independent reviewer payload transport and TruffleHog remain unavailable; no repeated failing setup and no independent clean claim.",
+  "limits": [
+    "Same-project readonly consultation reuse only; confirmed execution standing, cross-project/application-data consultation and consultation-owned questions remain outside this feature",
+    "New sources/targets opt in at creation; historical single-question contracts do not automatically gain authority",
+    "A new explicit grant applies only to a new idle question; query/replay/pause-resume do not refill it. Busy work is rejected rather than queued",
+    "Advice is redacted and capped at 8000 characters; full original answer remains in its Pi history and is not a verified candidate or artifact",
+    "Role/tool restrictions rely on the trusted host/native read boundary and are not an OS sandbox",
+    "No full-suite rerun, new consultation-specific process-kill, live model/account acceptance or quality/cost comparison; ongoing main-directory UI work untouched"
+  ]
+}

@@ -78,7 +78,7 @@ import { RoomError, advanceRoomQueue, answerRoomBrowser, createRoomBrowsers, int
   roomBrowserQuestions,roomQuestions,answerRoomQuestion,requestRoomTurnStop,settleRoomTurnStops, roomMessageInput, roomTranscript, sendRoomMessage, type RoomBrowserRequest, type RoomBrowserScope } from './assistant-rooms.js';
 import { VoiceNoteError, VoiceNotes, readVoiceClip, saveVoiceReply, siliconFlowVoiceSynthesizer, siliconFlowVoiceTranscriber,
   transcriptionText, validateVoiceClip, verifyVoiceReply, voiceNoteKey, type VoiceSynthesizer, type VoiceTranscriber } from './voice-notes.js';
-import { ThreadReports, selectThreadModel, threadReportRequestPrefix, threadTaskId, threadTitle, threadTools,
+import { ThreadReports, selectThreadModel, threadReportRequestPrefix,threadReportKey, threadTaskId, threadTitle, threadTools,
   type ReceivedThreadReport, type TaskThread, type ThreadInvocation, type ThreadOrigin, type ThreadReport,type ThreadQuestion } from './task-threads.js';
 import { ThreadPosts, postInformation, threadPostExtension, threadPostWakeId, threadPostWakePrefix,
   type ThreadPost, type ThreadPostRequest } from './thread-posts.js';
@@ -136,7 +136,8 @@ export interface TaskMeta {
   chatWorkflowPatterns?:true;
   chatWorkItems?: { project: string };
   chatAssistants?: { project: string };
-  chatConsultations?:true;
+  chatConsultations?:true|'threads';
+  consultationThreads?:true;
   chatAssistantThreads?:true;
   chatThreadQuestions?:true;
   chatThreadApprovals?:true;
@@ -923,6 +924,7 @@ export class LocalRuntime {
         ...(selection === undefined ? {} : {skillSelection:selection}), ...(selectedSkills ? {skillPins:selectedSkills} : {}),
         ...(options.remote ? {remotePolicy:'workspace' as const} : {}),
         ...(options.consultation?{consultation:true as const}:{}),
+        ...(options.consultation&&source?.chatConsultations==='threads'?{consultationThreads:true as const}:{}),
         ...(!options.remote?{toolResultPaging:true as const}:{}),
         ...(options.images?.length ? { initialImages: structuredClone(options.images) } : {}),
         ...(options.routineOccurrenceId ? {routineOccurrenceId:options.routineOccurrenceId} : {}),
@@ -956,7 +958,7 @@ export class LocalRuntime {
         ...(calendar && calendarTools.length ? { calendarWrite:{fingerprint:calendar.fingerprint,tools:calendarTools} } : {}),
         ...(calendar && calendarAvailable ? {calendarAvailability:calendar.fingerprint} : {}),
         ...(workItemProject ? { chatAssistants: { project: workItemProject }, modelProposals: true as const, mcpProposals: true as const } : {}),
-        ...(workItemProject?{chatConsultations:true as const,chatAssistantThreads:true as const,chatThreadQuestions:true as const,chatThreadApprovals:true as const,chatThreadProjects:true as const}:{}),
+        ...(workItemProject?{chatConsultations:'threads' as const,chatAssistantThreads:true as const,chatThreadQuestions:true as const,chatThreadApprovals:true as const,chatThreadProjects:true as const}:{}),
         ...(workItemProject ? { chatSkills: { project: workItemProject } } : {}),
         ...(workItemProject ? { projectCatalog: true as const, threadTools: true as const } : {}),
         ...(localChat ? { historyRecall: true as const, projectTaskCatalog: true as const, chartDelivery: true as const,pageDelivery:true as const } : {}),
@@ -1255,18 +1257,44 @@ export class LocalRuntime {
     return source;
   }
   async consultAssistant(sourceId:string,input:ConsultationRequest,caller:ConsultationCaller){
-    if(!input||Object.keys(input).some(key=>!['assistant','question','budget'].includes(key))||typeof input.question!=='string'||!input.question.trim()||input.question.includes('\0')||input.question.length>32000)throw new TaskConflictError('Provide the selected assistant, full consultation question and explicit budget.');
+    if(!input||Object.keys(input).some(key=>!['assistant','question','budget','thread_id'].includes(key))||typeof input.question!=='string'||!input.question.trim()||input.question.includes('\0')||input.question.length>32000)throw new TaskConflictError('Provide the selected assistant, full consultation question and explicit budget.');
     const assistant=assistantRef(input.assistant),budget=budgetValues(input.budget),source=await this.consultationSource(sourceId,caller);
+    if(input.thread_id!==undefined)return this.continueConsultation(sourceId,input,caller,assistant,budget);
     const id=threadTaskId(sourceId,'assistant','consult-'+caller.taskId),title=threadTitle('咨询 · '+input.question.replace(/\s+/g,' ').trim().slice(0,60));
     const task=await this.create(input.question,source.workspace,[],{id,chat:true,assistant,budget,consultation:true,
       openedThread:{sourceTaskId:sourceId,title,openedBy:'assistant',reportBack:true},sourceInput:caller.input,
       requireAdmission:async()=>{await this.consultationSource(sourceId,caller);}});
-    return {id:task.id,assistant:{id:task.assistant!.id,revision:task.assistant!.revision,name:task.assistant!.name},model:task.model,confirmationRequired:false,consultation:true};
+    return {id:task.id,assistant:{id:task.assistant!.id,revision:task.assistant!.revision,name:task.assistant!.name},model:task.model,confirmationRequired:false,consultation:true,request_id:'initial'};
+  }
+  private async continueConsultation(sourceId:string,input:ConsultationRequest,caller:ConsultationCaller,assistant:AssistantRef,budget:TaskBudget){
+    return this.changes.run(async()=>{
+      const source=await this.consultationSource(sourceId,caller);
+      if(source.chatConsultations!=='threads'||typeof input.thread_id!=='string'||!/^[a-f0-9-]{36}$/.test(input.thread_id))throw new TaskConflictError('Continuing consultation is unavailable in this original chat.');
+      const meta=await this.metadata(input.thread_id);
+      if(!meta.consultation||!meta.consultationThreads||meta.remotePolicy||meta.workspace!==source.workspace||meta.thread?.sourceTaskId!==sourceId||meta.assistant?.id!==assistant.id||meta.assistant.revision!==assistant.revision)throw new TaskConflictError('Continue only this source chat original assistant consultation and pinned revision.');
+      const active=await this.open(meta,false),requestId='consult-'+caller.taskId,hash=createHash('sha256').update(JSON.stringify([assistant,input.question,budget,input.thread_id])).digest('hex');
+      const receipt={id:meta.id,assistant:{id:meta.assistant.id,revision:meta.assistant.revision,name:meta.assistant.name},model:meta.model,confirmationRequired:false,consultation:true,request_id:requestId};
+      const accepted=await active.harness.commit(async tx=>{const prior=await tx.submissionByRequest(active.root.id,requestId);if(!prior)return false;
+        const entry=prior.entry===undefined?undefined:await tx.entry(prior.entry);
+        if(entry?.kind!=='local.consultation.request'||(entry.data as {hash?:string}|undefined)?.hash!==hash)throw new TaskConflictError('The original consultation request has different or unavailable parameters.');return true;},ctx);
+      if(accepted)return receipt;
+      if(meta.thread?.archivedAt||!['active','budget_limited'].includes(meta.control))throw new TaskConflictError('Continue only a settled active consultation; paused or cancelled work cannot take another question.');
+      const inspection=await active.harness.inspect(ctx);if(inspection.tasks.length||inspection.submissions.length)throw new TaskConflictError('The original consultation is still running; wait for its reply before another question.');
+      await this.queueThreadReport(active);
+      const used=taskUsage(await active.harness.usage(ctx)),tokens=budget.maxTotalTokens??this.config.maxTotalTokens;
+      const next={...active.meta,control:'active' as const,deadlineAt:Date.now()+budget.maxDurationMs,maxDurationMs:budget.maxDurationMs,maxEstimatedCostUsd:budget.maxEstimatedCostUsd,
+        chatBudget:{costLimit:used.estimatedCostUsd+budget.maxEstimatedCostUsd,tokenLimit:tokens===undefined?null:used.totalTokens+tokens}};
+      if(tokens===undefined)delete next.maxTotalTokens;else next.maxTotalTokens=tokens;
+      await atomicJson(this.metaFile(meta.id),next);active.meta=next;
+      await active.root.submit({type:'input',requestId,content:input.question,whenBusy:'reject',entry:{kind:'local.consultation.request',data:{hash}}},ctx);
+      active.enabled=true;active.harness.resume();return receipt;
+    });
   }
   async consultationResult(sourceId:string,id:string,caller:ConsultationCaller){
     return this.changes.run(async()=>{const source=await this.consultationSource(sourceId,caller),meta=await this.metadata(id);
       if(!meta.consultation||meta.remotePolicy||meta.workspace!==source.workspace||meta.thread?.sourceTaskId!==sourceId)throw new TaskConflictError('Consultation not found in this original source chat.');
-      const active=await this.open(meta,false);await this.queueThreadReport(active);const report=(await active.harness.snapshot(ThreadReports,ctx))?.outgoing;
+      const active=await this.open(meta,false);await this.queueThreadReport(active);const state=await active.harness.snapshot(ThreadReports,ctx),input=await this.latestInput(active);
+      const report=meta.consultationThreads&&input?.requestId?state?.consultations?.[input.requestId]?.report:state?.outgoing;
       return {id,status:report?.kind==='consultation'?report.status:(await this.taskState(active,meta)).status,summary:report?.summary??null,assistant:{id:meta.assistant!.id,revision:meta.assistant!.revision,name:meta.assistant!.name},model:meta.model};
     });
   }
@@ -2113,7 +2141,7 @@ export class LocalRuntime {
           costLimit: meta.chatBudget?.costLimit ?? meta.maxEstimatedCostUsd ?? 1 };
       } });
       const chatExtensions = [conversation, ...posts, ...(!remote && meta.chatReminders ? [reminderExtension(this.routines, meta.workspace, meta.id, this.options.routineClock?.now, meta.chatReminders === 'managed')] : []), ...(memory ? [memory] : []),...(recalled?[recalled]:[]),
-        ...(!remote&&meta.chatConsultations?[chatConsultationsExtension({start:(input,caller)=>this.consultAssistant(meta.id,input,caller),result:(id,caller)=>this.consultationResult(meta.id,id,caller)})]:[]),
+        ...(!remote&&meta.chatConsultations?[chatConsultationsExtension({start:(input,caller)=>this.consultAssistant(meta.id,input,caller),result:(id,caller)=>this.consultationResult(meta.id,id,caller)},meta.chatConsultations==='threads')]:[]),
         ...(!remote && meta.chatRoutines ? [chatRoutinesExtension(this.routines, meta.workspace, meta.id,
           input => this.assertThreadInput(this.active.get(meta.id)!.meta, input), this.options.routineClock?.now,
           async () => (await this.listRooms()).filter(room => room.workspace === meta.workspace), meta.chatRoutines === 'workflows',meta.chatTeamWorkflows==='context',
@@ -2702,6 +2730,7 @@ export class LocalRuntime {
   }
   private async queueThreadReport(active: Active) {
     if (!active.meta.thread?.reportBack) return;
+    const consultationRequest=active.meta.consultationThreads?(await this.latestInput(active))?.requestId??'initial':'initial';
     for(const action of await this.pendingThreadActions(active))if(!action.reported){
       const reportId=active.meta.id+':approval:'+action.id,name=active.meta.assistant?.name??active.meta.thread.title!;
       this.pendingThreadReports.set(reportId,{kind:'approval',reportId,taskId:active.meta.id,sourceTaskId:active.meta.thread.sourceTaskId!,title:active.meta.thread.title!,revision:1,completedAt:action.createdAt,summary:'An original independent work action needs one owner decision.',artifacts:[],model:active.meta.model,
@@ -2718,23 +2747,29 @@ export class LocalRuntime {
       }
     }
     if(active.meta.consultation)await active.harness.commit(async tx=>{
-      const reports=await tx.doc(ThreadReports);if(reports.outgoing)return;
-      const initial=await tx.submissionByRequest(active.root.id,'initial'),control=active.meta.control;
+      const reports=await tx.doc(ThreadReports);if(active.meta.consultationThreads?reports.consultations?.[consultationRequest]:reports.outgoing)return;
+      const initial=await tx.submissionByRequest(active.root.id,consultationRequest),control=active.meta.control;
       if(control==='paused'||control==='active'&&(!initial||!['done','unanswered'].includes(initial.status)))return;
       const entry=initial?.type==='input'&&initial.status==='done'?await tx.entry(AssistantEntry,initial.answer):undefined;
       const answer=entry?.conversationId===active.root.id?entry.model?.flatMap(message=>conversationAnswer(message)??[]).join('\n').trim():undefined;
       const used=taskUsage(await tx.doc(UsageDoc,active.root.id)),endedAt=entry?.byTaskId?(await tx.task(entry.byTaskId))?.endedAt:undefined;
-      const exhausted=used.estimatedCostUsd>=(active.meta.maxEstimatedCostUsd??1)||active.meta.maxTotalTokens!==undefined&&used.totalTokens>=active.meta.maxTotalTokens||endedAt!==undefined&&endedAt>=active.meta.deadlineAt;
+      const costLimit=active.meta.chatBudget?.costLimit??active.meta.maxEstimatedCostUsd??1,tokenLimit=active.meta.chatBudget?active.meta.chatBudget.tokenLimit:active.meta.maxTotalTokens??null;
+      const exhausted=used.estimatedCostUsd>=costLimit||tokenLimit!==null&&used.totalTokens>=tokenLimit||endedAt!==undefined&&endedAt>=active.meta.deadlineAt;
       const status=control==='cancelled'?'cancelled':control==='budget_limited'||exhausted?'budget_limited':initial?.status==='done'&&answer?'answered':'failed',role=active.meta.assistant!;
-      reports.outgoing={kind:'consultation',taskId:active.meta.id,sourceTaskId:active.meta.thread!.sourceTaskId!,title:active.meta.thread!.title!,revision:1,completedAt:Date.now(),status,
+      const report:Extract<ThreadReport,{kind:'consultation'}>={kind:'consultation',taskId:active.meta.id,sourceTaskId:active.meta.thread!.sourceTaskId!,title:active.meta.thread!.title!,revision:1,completedAt:Date.now(),status,
         summary:status==='answered'?redactCredentials(answer!).slice(0,8000):`The original consultation ended with status ${status}; no verified result is claimed.`,artifacts:[],model:active.meta.model,
-        assistant:{id:role.id,revision:role.revision,name:role.name},...(entry?{answerEntryId:entry.id}:{})};
+        assistant:{id:role.id,revision:role.revision,name:role.name},...(entry?{answerEntryId:entry.id}:{}),...(active.meta.consultationThreads?{requestId:consultationRequest,reportId:active.meta.id+':consultation:'+consultationRequest}:{})};
+      if(active.meta.consultationThreads){
+        if(!reports.consultations)reports.consultations={};
+        reports.consultations[consultationRequest]={report};
+      }else reports.outgoing=report;
     },ctx);
-    const report = (await active.harness.snapshot(ThreadReports, ctx))?.outgoing;
+    const state=await active.harness.snapshot(ThreadReports,ctx),report=active.meta.consultationThreads?state?.consultations?.[consultationRequest]?.report:state?.outgoing;
     if(report?.kind==='consultation'&&report.status==='budget_limited'&&active.meta.control==='active'){
       active.meta.control='budget_limited';await atomicJson(this.metaFile(active.meta.id),active.meta);
     }
-    if (report) this.pendingThreadReports.set(active.meta.id, plain(report));
+    if(active.meta.consultationThreads){for(const item of Object.values(state?.consultations??{}))if(!item.delivered)this.pendingThreadReports.set(threadReportKey(item.report),plain(item.report));}
+    else if (report) this.pendingThreadReports.set(active.meta.id, plain(report));
   }
   private async queueRoomReports(active: Active) {
     for (const work of await pendingRoomReports(active.harness, ctx)) {
@@ -2765,11 +2800,16 @@ export class LocalRuntime {
       (report.kind==='consultation')!==!!childMeta.consultation || report.kind==='consultation'&&(!sourceMeta.chatConsultations||report.assistant.id!==childMeta.assistant?.id||report.assistant.revision!==childMeta.assistant.revision)) {
       throw new TaskConflictError('The original local thread report scope changed.');
     }
-    const key = report.kind === 'room'||report.kind==='question'||report.kind==='approval' ? report.reportId : report.taskId;
-    const noticeHost=report.kind==='question'||report.kind==='approval'?await this.open(childMeta,false):undefined;
+    const key = threadReportKey(report);
+    const noticeHost=report.kind==='question'||report.kind==='approval'||report.kind==='consultation'&&report.requestId?await this.open(childMeta,false):undefined;
     const acknowledge = async () => { if (report.kind === 'room') await acknowledgeRoomReport(room!.harness, report.turnId, sourceMeta.id, ctx,report.question?{kind:'question',id:report.question.id}:report.approval?{kind:'approval',id:report.approval.id}:undefined);
       if(report.kind==='question')await noticeHost!.harness.commit(async tx=>{const reports=await tx.doc(ThreadReports);if(reports.outgoingQuestion?.reportId===key)reports.outgoingQuestion.delivered=true;},ctx);
-      if(report.kind==='approval')await noticeHost!.harness.commit(async tx=>{const action=(await tx.doc(ApprovalDoc)).requests[report.approval.id];if(action&&!action.member&&action.digest===report.approval.digest)action.reported=true;},ctx);return true; };
+      if(report.kind==='approval')await noticeHost!.harness.commit(async tx=>{const action=(await tx.doc(ApprovalDoc)).requests[report.approval.id];if(action&&!action.member&&action.digest===report.approval.digest)action.reported=true;},ctx);
+      if(report.kind==='consultation'&&report.requestId)await noticeHost!.harness.commit(async tx=>{const item=(await tx.doc(ThreadReports)).consultations?.[report.requestId!];if(item&&item.report.reportId===report.reportId)item.delivered=true;},ctx);return true; };
+    if(report.kind==='consultation'&&report.requestId){
+      const saved=(await noticeHost!.harness.snapshot(ThreadReports,ctx))?.consultations?.[report.requestId]?.report;
+      if(!childMeta.consultationThreads||report.reportId!==childMeta.id+':consultation:'+report.requestId||saved?.reportId!==report.reportId)throw new TaskConflictError('The original consultation question report changed.');
+    }
     if(report.kind==='question'&&(!sourceMeta.chatThreadQuestions||!childMeta.thread?.reportQuestions||report.reportId!==childMeta.id+':question:'+report.question.id||(await this.workQuestion(noticeHost!))?.id!==report.question.id))return acknowledge();
     if(report.kind==='approval'&&(!sourceMeta.chatThreadApprovals||!childMeta.thread?.reportApprovals||report.reportId!==childMeta.id+':approval:'+report.approval.id||!(await this.pendingThreadActions(noticeHost!)).some(action=>action.id===report.approval.id&&action.digest===report.approval.digest)))return acknowledge();
     const source = await this.open(sourceMeta, false), requestId = threadReportRequestPrefix + key;

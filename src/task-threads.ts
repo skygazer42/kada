@@ -16,12 +16,13 @@ export type ThreadOrigin = { sourceTaskId: string; title: string; openedBy: 'own
 export type TaskThread = Partial<ThreadOrigin> & { revision: number; archivedAt?: number };
 type ReportFields = { taskId: string; sourceTaskId: string; title: string; revision: number; completedAt: number; summary: string; artifacts: string[]; model?: Pick<ModelRef, 'provider' | 'modelId'> };
 export type ThreadQuestion=Pick<UserQuestion,'id'|'text'|'options'|'detail'|'createdAt'>&{source:'question'|'brief'};
-export type ThreadReport = ReportFields & ({ kind?: 'task'; candidateId: string } | {kind:'approval';reportId:string;approval:RoomActionNotice} | {kind:'question';reportId:string;question:ThreadQuestion} | {kind:'consultation';status:'answered'|'failed'|'cancelled'|'budget_limited';assistant:{id:string;revision:number;name:string};answerEntryId?:number} | { kind: 'room'; reportId: string; turnId: string; status: string;question?:RoomQuestionView;approval?:RoomActionNotice });
+export type ThreadReport = ReportFields & ({ kind?: 'task'; candidateId: string } | {kind:'approval';reportId:string;approval:RoomActionNotice} | {kind:'question';reportId:string;question:ThreadQuestion} | {kind:'consultation';reportId?:string;requestId?:string;status:'answered'|'failed'|'cancelled'|'budget_limited';assistant:{id:string;revision:number;name:string};answerEntryId?:number} | { kind: 'room'; reportId: string; turnId: string; status: string;question?:RoomQuestionView;approval?:RoomActionNotice });
 export type ReceivedThreadReport = ThreadReport & { mode: 'resumed' | 'recorded' };
-export const ThreadReports = defineDoc<{ outgoing?: ThreadReport;outgoingQuestion?:Extract<ThreadReport,{kind:'question'}>&{delivered?:true}; received: Record<string, ReceivedThreadReport> }>({
+export const ThreadReports = defineDoc<{ outgoing?: ThreadReport;outgoingQuestion?:Extract<ThreadReport,{kind:'question'}>&{delivered?:true};consultations?:Record<string,{report:Extract<ThreadReport,{kind:'consultation'}>;delivered?:true}>; received: Record<string, ReceivedThreadReport> }>({
   scope: 'session', kind: 'local.thread_reports', version: 1, initial: () => ({ received: {} }), checkpointWhen: () => true,
 });
 export const threadReportRequestPrefix = 'thread-report:';
+export function threadReportKey(report:ThreadReport){return 'reportId' in report&&report.reportId?report.reportId:report.taskId;}
 
 export function threadTitle(input: unknown): string {
   if (typeof input !== 'string' || /[\p{Cc}\u2028\u2029]/u.test(input) || !input.trim() || input.trim().length > 80) {

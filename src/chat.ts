@@ -12,6 +12,7 @@ import { assistantText, briefText, progressText, usageText, verificationText } f
 import type { AssistantCollaboratorRef, AssistantRef } from './assistants.js';
 import { isConfirmation } from "./preparation.js";
 import { conversationAnswer as answer } from "./conversation.js";
+import { threadReportKey } from './task-threads.js';
 import type { ModelThinkingLevel } from '@earendil-works/pi-ai';
 
 type Message = TaskStatus["messages"][number];
@@ -443,7 +444,7 @@ export class ChatSession {
       }
     }
     for (const report of status.threadReports ?? []) {
-      const key = `thread-report:${report.kind === 'room'||report.kind==='question'||report.kind==='approval' ? report.reportId : report.taskId}`;
+      const key = 'thread-report:'+threadReportKey(report);
       if (this.printed.has(key)) continue;
       this.printed.add(key);
       const model = report.model ? ` · ${report.model.provider}/${report.model.modelId}` : '';

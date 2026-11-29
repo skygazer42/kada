@@ -24,9 +24,13 @@ Pi 工具选择与角色名单取交集，固定 ToolTask.beforeTool 允许表�
 
 咨询在原 standing key 和工作 fingerprint 中增加专属域，即使工具同为 read 也不能与普通工作复用会话；省略/false 保持旧普通工作哈希和回执。返工继承原工作 consult 与 pin，原指导和重启不改变工具；报告沿原 ASSISTANT_REPORT/assistant_result 回收，为主任务提供建议证据，不能作为应用批准。原目标预算、归属、停止、并发和深度限制继续生效。[固定执行源码及咨询契约](../../../../docs/superpowers/specs/2026-11-29-assistant-consultation-design.md)
 
-新普通本机聊天的 chatConsultations 快照提供 assistant_consult/result，无需先建 Goal 或团队。原 owner 输入和同项目助手 ID/修订受理后，以原 Pi tool taskId 派生独立线程并固定完整问题、角色、模型、推理级别、Skills 和显式预算；目标工具仅保留来源与角色的 read 交集，初始、阶段重配和恢复只安装咨询扩展。原线程不接受新增消息或执行，不继承普通 chat 的管理工具；新问题使用新咨询。旧 source/远程/成员/自动报告不能发起。
+新普通本机聊天的 chatConsultations 快照提供 assistant_consult/result，无需先建 Goal 或团队。原 owner 输入和同项目助手 ID/修订受理后，以原 Pi tool taskId 派生独立线程并固定完整问题、角色、模型、推理级别、Skills 和显式预算；目标工具仅保留来源与角色的 read 交集，初始、阶段重配和恢复只安装咨询扩展。咨询不执行，也不继承普通 chat 的管理工具。旧 source/远程/成员/自动报告不能发起。
 
-原 ThreadReports 使用 consultation 变体，保存原答案条目与建议摘要，不生成 candidate 或验收产物。原预算耗尽和取消保留真实状态，收尾沿原 Pi UsageDoc 与生成任务结束时刻判断，晚收集不把合法答复改成超时；暂停恢复不重置总额或截止。原 outgoing/received/input 回执防止重放重复，源待答只记录，忙碌时等待。咨询结束不授权源执行，原终端标明“助手咨询回传”。[普通聊天咨询合同与固定执行源码](../../../../docs/superpowers/specs/2026-11-29-chat-consultations-design.md)
+新 source 使用 chatConsultations='threads'，初次目标固定 consultationThreads；assistant_consult 可带原 thread_id、原助手 ID/修订和本次明确预算，向已空闲的同一只读 Pi 历史继续提问。旧 boolean source/旧目标保持单次合同。受理重新核对原 owner 输入、来源、canonical workspace 和角色 pin，当前目录修改不替换原模型、指令或工具。忙碌、暂停、取消及归档拒绝新问题；新问题显式给预算才可从先前额度停止继续，原 resume 不补额度。
+
+每次新请求沿原 Pi taskId 派生 requestId，在原 native input entry 保存参数摘要；原 Pi 只按 requestId/type 去重，故内容冲突必须由受理边界拒绝。重放原回执先于新状态检查。复用前保存前一问题结果，chatBudget 使用原累计用量加本次 grant 的绝对额度和本次截止，不引入另一份预算账本。ThreadReports.consultations 按原 requestId 保存逐次结果和投递确认，threadReportKey 供原运行时与终端共用；先前未送结果不会被覆盖，查询只返回最新问题。此处只复用只读咨询，普通已确认执行任务的 standing 生命周期另议。[持续咨询合同及固定源码](../../../../docs/superpowers/specs/2026-11-29-continuing-consultations-design.md)
+
+原 ThreadReports 使用 consultation 变体，保存原答案条目与建议摘要，不生成 candidate 或验收产物。原预算耗尽和取消保留真实状态，收尾沿原 Pi UsageDoc 与生成任务结束时刻判断，晚收集不把合法答复改成超时；暂停恢复不重置总额或截止。旧单次 outgoing、新逐问题 consultations 和原 received/input 回执防止重放重复，源待答只记录，忙碌时等待。咨询结束不授权源执行，原终端标明“助手咨询回传”。[普通聊天咨询合同与固定执行源码](../../../../docs/superpowers/specs/2026-11-29-chat-consultations-design.md)
 
 本机浏览器的助手设置链接绑定规范化项目路径，配置读取和写入沿原目录。保存使用当前修订和原请求回执，角色由原会话启动入口使用。页面生成的新会话命令同时引用助手修订和工作区。 [项目助手设置验收](../../../../docs/superpowers/plans/2026-11-26-project-assistants-page.md)
 
@@ -68,6 +72,8 @@ root dispatchOutbox 明确返回原输入是否已排空。后续普通消息先
 
 ## Alternatives considered
 
+每问新建咨询可以完全沿用旧单次接口，但无法保留助手此前实际读到的材料；复制建议到新会话又失去原 Pi 历史。允许任意时刻 followUp 最接近普通聊天，却混合两个问题的预算与报告。沿空闲原会话提交、原 input 参数摘要和逐问题回执，保留历史且不并发混账。新建独立预算文档可以精确分账，但现有 chatBudget 已能表示累计用量加本次明确 grant。
+
 只在原问题前加“只给建议”最少代码，也最接近参考项目的消息表达，但不能约束已有写工具。仅改 modelTools 能减少可见工具，却保留嵌套动作能力。复用原工具交集、claim、seat 和 configure.tools，可以在执行边界区分咨询。把所有标注 readOnly 的应用工具都纳入更方便查询，但当前产品没有统一的无动作契约，因此咨询仅保留现成 read；应用数据咨询另按实际需求扩展。
 
 要求先确认一个执行 Goal 可以复用已有 peer 咨询，但会把普通建议变成执行授权，原聊天也无法直接接回；原独立线程/ThreadReports 已有身份和回传，因此以 consultation 内部模式复用。另建咨询调度器可以单独管理生命周期，但重复 Pi 和现有线程职责。恢复沿普通 chat 重新发放预算最省改动，却超出这次总咨询额度；保留原截止与累计额度。仅在实时 supervisor 查预算会遗漏重启前已完成的超额答复，按收集时刻判断又误伤合法完成，故在原报告事务读真实累计用量及生成结束时刻。
@@ -93,6 +99,8 @@ OpenMausBot 在活动回合或用户接管期间拒绝就地换 profile；Kada �
 只依赖Pi工具回执能少存一次操作结果，但无法跨过文件已提交、工具尚未回执的崩溃窗口；用名称查重又会丢失原修订结果并与后来改名冲突，因此原子存储历史回执。回执不按数量裁剪，以免旧Pi任务恢复丢失身份；文件增长和后续清理须测量后设计。完整指令一次读回保留16,000字符上限，工具原生输出设256KiB，避免多字节内容和50条元数据被默认50KiB切成无效JSON；若模型上下文不足应显式说明，不能缩短后覆盖。
 
 ## Consequences
+
+持续咨询 3 项核心、含核心的 31 项相关组合通过，均无跳过；原只读历史、目录修改后 pin、实际写入拒绝、逐次回传、丢响应/close-reopen、参数冲突及新 grant 生效有原生 Pi 回归。构建通过。新问题的过程强杀、真实模型/账号、独立审查与质量/成本收益未验；已有报告强杀回归不能替代新功能专属强杀。每问题保留报告会随咨询次数增长，仍在原会话文档内，不引入清理或队列服务。[本次证据与范围](../../../../docs/experiments/2026-11-29-continuing-consultations.json)
 
 普通聊天现在可把独立工作交给指定助手，用户查看原方案并明确确认后执行，核验结果可自动回原聊天；原聊天可用 /plans 与 /confirm target 完成这次确认，仍保留单次明确授权，不等同参考项目的即时 standing 派工。3 项核心与线程/角色/推理/报告/咨询组合共 29 项通过，无跳过；构建通过。实际不同 provider/high 推理、目标独立预算、确认前无写入、原生读取/文件交付/核验报告和终端接回均已验证，角色修改/close-reopen/回执重放保留单次效果。集中 reviewer 与一次补发均未收到任务正文，未读代码；作者核对原入口和执行路径。结构化 autoreview 缺 TruffleHog 未启动，没有独立审查结论。新派活的信息问题及原聊天确认由[会话服务决定](2026-11-23-personal-assistant-services.md)负责；跨项目直接派工、standing 及真实模型和账号收益未验证。[工作线程验收](../../../../docs/experiments/2026-11-29-assistant-work-threads.json)
 
