@@ -1,3 +1,5 @@
+import { kadaWebTheme } from './web-theme.js';
+
 export const remotePage = String.raw`<!doctype html>
 <html lang="en">
 <head>
@@ -6,29 +8,21 @@ export const remotePage = String.raw`<!doctype html>
   <title>Kada</title>
   <link rel="manifest" href="/remote/manifest.webmanifest">
   <style>
-    :root { color-scheme: light; font-family: Inter, system-ui, sans-serif; color: #221c30; background: #f8f6fc; --line: #ded8e9; --muted: #65596f; --accent: #593ba3; }
-    * { box-sizing: border-box; }
-    body { margin: 0; }
-    button, textarea, select, input { font: inherit; }
-    button, select, input, textarea { border: 1px solid var(--line); border-radius: 10px; }
-    button { min-height: 44px; padding: .55rem .85rem; background: #fff; color: inherit; cursor: pointer; }
-    button:disabled { opacity: .55; cursor: wait; }
-    button.primary { background: var(--accent); border-color: var(--accent); color: white; font-weight: 650; }
-    :focus-visible { outline: 3px solid #8865ce; outline-offset: 2px; }
-    [hidden] { display: none !important; }
-    main { width: min(100% - 2rem, 46rem); margin: auto; }
-    header { display: flex; align-items: center; justify-content: space-between; padding: 1rem 0; gap: 1rem; }
-    h1 { font-size: 1.45rem; margin: 0; }
+    ${kadaWebTheme}
+    main { --window-width: 46rem; min-height: calc(100dvh - 2 * var(--window-gutter)); }
+    button { min-height: 44px; padding: .55rem .85rem; }
+    button:disabled { cursor: wait; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
     h2 { margin: 0 0 .55rem; font-size: 1.1rem; }
     h3 { margin: 0 0 .3rem; font-size: 1rem; }
     p { margin: 0; }
     section, article { margin-bottom: .75rem; }
-    .panel { border: 1px solid var(--line); padding: 1rem; background: #fff; border-radius: 14px; }
+    .panel { border: 1px solid var(--line); padding: 1rem; background: var(--surface); border-radius: var(--panel-radius); }
     .controls { display: flex; align-items: end; gap: .5rem; margin-bottom: .75rem; }
     .child-actions { flex-wrap: wrap; }
     #conversation-field { flex: 1; min-width: 0; }
     label { display: block; font-size: .92rem; font-weight: 650; }
-    select, input:not([type=file]), textarea { display: block; margin-top: .3rem; width: 100%; min-height: 44px; padding: .66rem .75rem; background: #fff; color: inherit; }
+    select, input:not([type=file], [type=checkbox], [type=radio]), textarea { display: block; margin-top: .3rem; width: 100%; min-height: 44px; padding: .66rem .75rem; }
     #status, #connection, #voice-status { color: var(--muted); font-size: .9rem; }
     #status { min-height: 1.4rem; margin: .25rem 0 .5rem; overflow-wrap: anywhere; }
     #connection { text-align: right; overflow-wrap: anywhere; }
@@ -37,21 +31,21 @@ export const remotePage = String.raw`<!doctype html>
     #signout { padding-inline: .7rem; }
     #computers summary { cursor: pointer; overflow-wrap: anywhere; }
     #computer-links { display: flex; flex-wrap: wrap; gap: .5rem 1rem; list-style: none; padding: 0; margin: .5rem 0 0; }
-    #computer-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); overflow-wrap: anywhere; }
+    #computer-links a { display: inline-flex; align-items: center; min-height: 44px; overflow-wrap: anywhere; }
     #messages { display: grid; gap: .6rem; }
     .message { margin: 0; padding: .75rem 1rem; border-radius: 12px; overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.5; }
-    .message-user { background: #ede6fb; margin-left: min(8vw, 3rem); }
+    .message-user { background: var(--tint); margin-left: min(8vw, 3rem); }
     .message-assistant { background: #fff; box-shadow: inset 0 0 0 1px var(--line); margin-right: min(8vw, 3rem); }
     .speaker { color: var(--muted); font-size: .78rem; font-weight: 700; }
     .reply-audio { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .45rem; }
     .reply-audio audio { width: min(100%, 21rem); }
     .reply-audio span:empty { display: none; }
     .message-attachments { display: grid; gap: .5rem; margin: .65rem 0 0; padding: 0; list-style: none; }
-    .message-attachments li { padding: .6rem; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+    .message-attachments li { padding: .6rem; background: #fff; border: 1px solid var(--line); border-radius: var(--control-radius); }
     .attachment-actions { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .35rem; }
     .attachment-preview img { display: block; max-width: 100%; max-height: 60vh; margin-top: .4rem; }
     .attachment-preview pre { max-height: 40vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-    .task { background: #e9f7f0; border-color: #cce6d7; overflow-wrap: anywhere; }
+    .task { background: var(--panel); overflow-wrap: anywhere; }
     .task p + p, .task button, .task h3 { margin-top: .55rem; }
     .task ol, .task ul { margin: .3rem 0 0; padding-left: 1.4rem; }
     .task li { margin-top: .3rem; }
@@ -60,7 +54,7 @@ export const remotePage = String.raw`<!doctype html>
     #child-questions label { margin-top: .55rem; }
     #pending-tasks, #work-item-list { display: grid; gap: .4rem; list-style: none; margin: 0; padding: 0; }
     #pending-tasks button, #work-item-list button { width: 100%; text-align: left; overflow-wrap: anywhere; }
-    #work-item-list button[aria-expanded=true] { border-color: var(--accent); }
+    #work-item-list button[aria-expanded=true] { border-color: var(--focus); background: var(--selected); }
     #work-item-detail { margin-top: .8rem; overflow-wrap: anywhere; }
     #work-item-detail li + li { margin-top: .45rem; }
     #work-item-detail p { white-space: pre-wrap; }
@@ -75,21 +69,20 @@ export const remotePage = String.raw`<!doctype html>
     textarea { min-height: 6rem; line-height: 1.4; resize: vertical; }
     .compose-actions { display: flex; align-items: center; gap: .5rem; margin-top: .7rem; flex-wrap: wrap; }
     #voice-status:not(:empty) { margin-top: .5rem; }
-    #file-label { display: flex; align-items: center; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; padding: .7rem .8rem; cursor: pointer; }
+    #file-label { display: flex; align-items: center; min-height: 44px; border: 1px solid var(--line); border-radius: var(--control-radius); padding: .7rem .8rem; cursor: pointer; }
     .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    #file-label:focus-within { outline: 3px solid #8865ce; outline-offset: 2px; }
+    #file-label:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
     #file-names { flex: 1; min-width: 5rem; color: var(--muted); font-size: .87rem; overflow-wrap: anywhere; }
     @media (max-width: 420px) {
-      main { width: calc(100% - 1rem); }
       .panel { padding: .8rem; }
-      select, input:not([type=file]), textarea { font-size: 1rem; }
     }
   </style>
   <script src="/remote/app.js" defer></script>
 </head>
-<body>
-  <main>
-    <header><h1>Kada</h1><p id="connection" hidden></p><button type="button" id="signout" hidden>Sign out</button></header>
+<body class="kada-desktop kada-controls">
+  <main class="kada-window">
+    <header class="kada-titlebar"><h1>Kada</h1><p id="connection" hidden></p><button type="button" id="signout" hidden>Sign out</button></header>
+    <div class="kada-content">
     <p id="status" role="status" aria-live="polite"></p>
     <section class="panel" id="pair" hidden>
       <h2>Pair this device</h2>
@@ -167,6 +160,7 @@ export const remotePage = String.raw`<!doctype html>
         </div>
         <p id="voice-status" role="status"></p>
       </form>
+    </div>
     </div>
   </main>
 </body>

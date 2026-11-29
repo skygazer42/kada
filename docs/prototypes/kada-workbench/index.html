@@ -1,0 +1,644 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kada 工作台 · 交互原型</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #282337;
+      --muted: #656077;
+      --paper: #ffffff;
+      --rail: #f5f2f9;
+      --panel: #faf8fc;
+      --line: #e7e0ef;
+      --accent: #7040bf;
+      --accent-dark: #55289f;
+      --selected: #ece3f7;
+      --wait-ink: #834914;
+      --wait-bg: #fff0d9;
+      --done-ink: #27624b;
+      --done-bg: #e5f4ec;
+      font: 15px/1.55 Inter, "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    button, textarea { font: inherit; }
+    button, a { -webkit-tap-highlight-color: transparent; }
+    button { cursor: pointer; border: 0; background: none; color: inherit; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    a { color: var(--accent-dark); text-underline-offset: .18em; }
+    h1, h2, h3, p { margin: 0; }
+    [hidden] { display: none !important; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    #announcement { position: fixed; inset: 0 auto auto 0; }
+    .app { display: grid; grid-template-columns: 224px minmax(0, 1fr) 304px; height: 100dvh; min-height: 0; }
+    .app:not([data-view="chat"]) { grid-template-columns: 224px minmax(0, 1fr); }
+    .sidebar, .inspector {
+      position: relative; inset: auto; width: 100%; max-width: none; max-height: none;
+      min-height: 0; height: 100%; margin: 0; padding: 0; border: 0; color: var(--ink); overflow: auto;
+    }
+    .sidebar[open] { display: flex; flex-direction: column; gap: 19px; padding: 24px 14px 14px; background: var(--rail); border-right: 1px solid var(--line); }
+    .brand { display: flex; align-items: center; gap: 10px; padding: 2px 10px 4px; font-size: 23px; font-weight: 750; letter-spacing: -.045em; }
+    .brand img { width: 33px; height: 33px; }
+    .workspace { display: flex; align-items: center; gap: 9px; padding: 0 10px; font-size: 13px; font-weight: 620; }
+    .workspace-icon { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: #e6d9f4; color: var(--accent-dark); font-family: Inter, system-ui, sans-serif; font-size: 12px; }
+    .button, .primary, .new-chat, .send, .file-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 8px 14px; border-radius: 9px; font-weight: 650; text-decoration: none; }
+    .new-chat { width: 100%; margin-top: 12px; border: 1px solid #d9c7ed; color: var(--accent-dark); background: #fcfaff; }
+    .new-chat:hover, .button:hover { background: var(--selected); }
+    .primary, .send { color: var(--paper); background: var(--accent); }
+    .primary:hover, .send:hover { background: var(--accent-dark); }
+    .button { color: var(--accent-dark); border: 1px solid var(--line); background: var(--paper); }
+    .sidebar nav, .recent-list { display: grid; gap: 3px; }
+    .nav-link, .thread-link {
+      position: relative; display: flex; gap: 9px; align-items: center; width: 100%; min-height: 42px;
+      padding: 8px 10px; border-radius: 8px; font-size: 14px; text-align: left;
+    }
+    .nav-link:hover, .thread-link:hover { background: #eee8f5; }
+    .nav-link[aria-current], .thread-link[aria-current] { background: var(--selected); color: #48277d; font-weight: 680; }
+    .nav-count { margin-left: auto; color: var(--accent-dark); font-variant-numeric: tabular-nums; }
+    .recents { padding-top: 13px; border-top: 1px solid var(--line); }
+    .eyebrow { color: var(--muted); font-size: 13px; font-weight: 650; }
+    .recents h2 { padding: 0 10px 8px; }
+    .thread-link { justify-content: space-between; font-size: 13px; }
+    .thread-link .label { overflow: hidden; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
+    .indicator { width: 7px; height: 7px; border-radius: 50%; background: #ba7929; flex: none; }
+    .sidebar-bottom { margin-top: auto; padding: 10px; color: var(--muted); font-size: 13px; }
+    main { min-width: 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+    .topbar { min-height: 78px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 27px; border-bottom: 1px solid var(--line); }
+    .topbar h1 { font-size: 23px; letter-spacing: -.035em; line-height: 1.28; overflow-wrap: anywhere; }
+    .topbar .eyebrow { margin-bottom: 4px; }
+    .mobile-nav, .detail-toggle { display: none; }
+    .conversation { min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+    .feed { overflow: auto; padding: 28px 26px 20px; }
+    .thread-content, .composer, .utility-content { width: min(100%, 688px); margin-inline: auto; }
+    .thread-content { display: grid; gap: 20px; }
+    .message { display: flex; align-items: flex-start; gap: 10px; }
+    .message.user { justify-content: flex-end; }
+    .message .avatar { flex: none; width: 31px; height: 31px; border-radius: 8px; background: var(--rail); padding: 3px; }
+    .message .bubble { max-width: min(92%, 580px); padding: 11px 14px; border-radius: 12px; background: #f6f4f8; overflow-wrap: anywhere; white-space: pre-wrap; }
+    .message.user .bubble { background: var(--selected); border-bottom-right-radius: 4px; }
+    .task-card { margin-left: 41px; padding: 20px; border: 1px solid #e2d5f0; border-radius: 14px; background: #fbf9fd; }
+    .card-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 14px; }
+    .card-header h2 { font-size: 18px; letter-spacing: -.02em; }
+    .card-header .badge { display: inline-flex; }
+    .badge { width: fit-content; min-height: 26px; padding: 3px 8px; border-radius: 7px; background: var(--selected); color: var(--accent-dark); font-size: 12px; font-weight: 680; }
+    .badge.ready, .badge.question { color: var(--wait-ink); background: var(--wait-bg); }
+    .badge.delivered { color: var(--done-ink); background: var(--done-bg); }
+    .proposal { list-style: none; margin: 0; padding: 0; }
+    .proposal li { display: flex; align-items: baseline; gap: 10px; min-height: 40px; padding: 8px 0; border-top: 1px solid var(--line); }
+    .proposal li::before { content: "○"; color: var(--accent); font-size: 14px; }
+    .note { margin: 5px 0 12px; color: var(--muted); overflow-wrap: anywhere; }
+    .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; margin-top: 16px; }
+    .secondary { min-height: 40px; border-radius: 8px; padding: 8px 12px; color: var(--accent-dark); font-weight: 650; }
+    .secondary:hover { background: var(--selected); }
+    .composer-area { padding: 8px 26px 20px; }
+    .composer { border: 1px solid #d9cde8; border-radius: 14px; padding: 11px; background: var(--paper); box-shadow: 0 3px 12px #35234f0b; }
+    .composer:focus-within { border-color: var(--accent); }
+    .composer textarea { display: block; width: 100%; min-height: 45px; max-height: 120px; resize: vertical; padding: 4px 5px; border: 0; color: var(--ink); background: none; font-size: 16px; }
+    .composer textarea:focus-visible { outline-offset: 0; }
+    .composer-tools { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
+    .file-button { color: var(--muted); padding-inline: 7px; }
+    .file-button:hover { color: var(--accent-dark); }
+    .composer-tools .eyebrow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .send { min-width: 74px; margin-left: auto; }
+    .empty { display: grid; justify-items: center; text-align: center; gap: 12px; padding: clamp(28px, 11vh, 100px) 12px 0; }
+    .empty img { width: 68px; height: 68px; }
+    .empty h2 { font-size: 26px; letter-spacing: -.03em; }
+    .empty p { max-width: 380px; color: var(--muted); }
+    .inspector[open] { padding: 23px 20px 20px; border-left: 1px solid var(--line); background: var(--panel); }
+    .inspector-header { display: flex; align-items: center; justify-content: space-between; min-height: 32px; margin-bottom: 16px; }
+    .inspector h2 { font-size: 17px; letter-spacing: -.02em; }
+    .inspector .section { padding-block: 17px; border-bottom: 1px solid var(--line); }
+    .inspector h3 { margin-bottom: 10px; font-size: 13px; color: var(--muted); }
+    .facts { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 9px 5px; margin: 15px 0 0; font-size: 14px; }
+    .facts dt { color: var(--muted); }
+    .facts dd { margin: 0; font-weight: 620; overflow-wrap: anywhere; }
+    #detail-budget { font-variant-numeric: tabular-nums; }
+    .timeline { position: relative; list-style: none; padding: 0; margin: 0; font-size: 14px; }
+    .timeline li { display: flex; align-items: center; gap: 9px; min-height: 34px; color: var(--muted); }
+    .timeline li::before { content: ""; width: 11px; height: 11px; border: 1px solid #a69bb6; border-radius: 50%; background: var(--panel); flex: none; }
+    .timeline li[aria-current] { color: var(--accent-dark); font-weight: 690; }
+    .timeline li[aria-current]::before { border: 3px solid var(--accent); }
+    .timeline li.done { color: var(--done-ink); }
+    .timeline li.done::before { border-color: #428367; background: #428367; }
+    .criteria { display: grid; gap: 7px; margin: 0; padding-left: 1.15em; font-size: 14px; }
+    .inspection-file { margin-top: 9px; }
+    .detail-empty { color: var(--muted); font-size: 14px; }
+    .utility { min-height: 0; overflow: auto; padding: 26px; }
+    .utility-content { width: min(100%, 850px); }
+    .queue { display: grid; gap: 2px; }
+    .queue-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; min-height: 68px; padding: 12px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+    .queue-item:hover { background: var(--rail); }
+    .queue-item .badge { flex-shrink: 0; }
+    .queue-item small { display: block; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+    .settings-item { padding: 15px 5px; border-bottom: 1px solid var(--line); }
+    .settings-item summary { min-height: 32px; cursor: pointer; font-weight: 650; }
+    .settings-item p { margin: 7px 0; color: var(--muted); }
+    .preview-dialog { max-width: min(650px, calc(100vw - 28px)); width: 650px; max-height: calc(100dvh - 30px); color: var(--ink); padding: 22px; border: 1px solid var(--line); border-radius: 14px; }
+    dialog::backdrop { background: #28233763; }
+    .preview-dialog header { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 12px; }
+    .preview-dialog h2 { font-size: 20px; overflow-wrap: anywhere; }
+    .preview-dialog p { color: var(--muted); margin-bottom: 12px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; text-align: left; white-space: nowrap; }
+    th, td { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); }
+    .close { display: grid; place-items: center; min-width: 40px; min-height: 40px; border-radius: 8px; font-size: 22px; }
+    .close:hover { background: var(--selected); }
+    .drawer-close { display: none; }
+    @media (max-width: 1199px) {
+      .app, .app:not([data-view="chat"]) { grid-template-columns: 208px minmax(0, 1fr); }
+      .detail-toggle:not([hidden]) { display: inline-flex; flex: none; font-size: 13px; }
+      .inspector:modal { position: fixed; inset: 0 0 0 auto; width: min(340px, 90vw); border-radius: 16px 0 0 16px; }
+      .inspector:modal .drawer-close { display: grid; }
+    }
+    @media (max-width: 720px) {
+      .app, .app:not([data-view="chat"]) { grid-template-columns: minmax(0, 1fr); }
+      .sidebar:modal { position: fixed; inset: 0 auto 0 0; width: min(288px, 90vw); border-radius: 0 16px 16px 0; }
+      .sidebar:modal .drawer-close { display: grid; margin-left: auto; }
+      .mobile-nav { display: inline-flex; flex: none; padding-inline: 10px; font-size: 13px; }
+      .topbar { min-height: 66px; justify-content: flex-start; gap: 10px; padding: 10px 12px; }
+      .topbar > div { min-width: 0; flex: 1; }
+      .topbar h1 { font-size: 18px; }
+      .topbar .eyebrow { margin-bottom: 0; }
+      .feed, .utility { padding: 16px 13px; }
+      .thread-content { gap: 15px; }
+      .composer-area { padding: 4px 13px 12px; }
+      .task-card { margin-left: 0; padding: 15px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app" class="app" data-view="chat">
+    <dialog id="sidebar" class="sidebar" aria-label="工作台导航" open>
+      <div class="brand">
+        <img src="../../brand/kada-icon.svg" alt="">
+        <span>Kada</span>
+        <button class="close drawer-close" type="button" data-action="close-nav" aria-label="关闭导航">×</button>
+      </div>
+      <div>
+        <div class="workspace"><span class="workspace-icon" aria-hidden="true">K</span>个人工作区</div>
+        <button class="new-chat" type="button" data-action="new"><span aria-hidden="true">＋</span>新对话</button>
+      </div>
+      <nav aria-label="主导航">
+        <button class="nav-link" type="button" data-view="chat" aria-current="page">会话</button>
+        <button class="nav-link" type="button" data-view="work">工作项</button>
+        <button class="nav-link" type="button" data-view="inbox">收件箱 <span id="inbox-count" class="nav-count"></span></button>
+        <button class="nav-link" type="button" data-view="settings">项目设置</button>
+      </nav>
+      <section class="recents" aria-labelledby="recent-heading">
+        <h2 class="eyebrow" id="recent-heading">最近会话</h2>
+        <div class="recent-list" id="recents"></div>
+      </section>
+      <div class="sidebar-bottom">交互原型 · 演示数据</div>
+    </dialog>
+
+    <main>
+      <header class="topbar">
+        <button class="button mobile-nav" type="button" data-action="navigation">导航</button>
+        <div>
+          <p id="context" class="eyebrow">采购资料</p>
+          <h1 id="heading" tabindex="-1">整理供应商报价</h1>
+        </div>
+        <button id="detail-toggle" class="button detail-toggle" type="button" data-action="details">任务详情</button>
+      </header>
+      <section class="conversation" id="conversation" aria-label="会话">
+        <div class="feed" id="feed"><div class="thread-content" id="thread-content"></div></div>
+        <div class="composer-area">
+          <form id="composer" class="composer">
+            <label class="sr-only" for="message">消息</label>
+            <textarea id="message" rows="1" placeholder="补充要求…"></textarea>
+            <div class="composer-tools">
+              <input id="attachments" type="file" multiple hidden>
+              <button class="file-button" type="button" data-action="attach"><span aria-hidden="true">＋</span>资料</button>
+              <span class="eyebrow" id="attachment-names" aria-live="polite"></span>
+              <button class="send" type="submit">发送 <span aria-hidden="true">↗</span></button>
+            </div>
+          </form>
+        </div>
+      </section>
+      <section class="utility" id="utility" hidden><div class="utility-content" id="utility-content"></div></section>
+    </main>
+
+    <dialog id="inspector" class="inspector" aria-labelledby="detail-heading" open>
+      <div class="inspector-header">
+        <h2 id="detail-heading">任务详情</h2>
+        <button class="close drawer-close" type="button" data-action="close-detail" aria-label="关闭详情">×</button>
+      </div>
+      <p id="detail-empty" class="detail-empty" hidden>交付型任务的方案、验收与文件会显示在这里。</p>
+      <div id="detail-body">
+        <section class="section">
+          <div class="badge" id="detail-status"></div>
+          <dl class="facts">
+            <dt>预算上限</dt><dd id="detail-budget"></dd>
+            <dt>时限</dt><dd id="detail-deadline"></dd>
+            <dt>工作区</dt><dd id="detail-workspace"></dd>
+            <dt>输入</dt><dd id="detail-input"></dd>
+          </dl>
+        </section>
+        <section class="section">
+          <h3>任务阶段</h3>
+          <ol class="timeline" id="timeline"></ol>
+        </section>
+        <section class="section">
+          <h3>验收标准</h3>
+          <ul class="criteria" id="criteria"></ul>
+        </section>
+        <section class="section inspection-file" id="inspection-file" hidden>
+          <h3>已验收的交付</h3>
+          <button class="button" type="button" data-action="preview">预览文件</button>
+        </section>
+      </div>
+    </dialog>
+  </div>
+
+  <dialog id="file-preview" class="preview-dialog" aria-labelledby="file-title">
+    <header><h2 id="file-title"></h2><button class="close" type="button" data-action="close-preview" aria-label="关闭预览">×</button></header>
+    <p id="file-summary"></p>
+    <div class="table-wrap"><table id="file-table"><thead></thead><tbody></tbody></table></div>
+    <div class="actions"><a id="download" class="primary">下载 CSV</a></div>
+  </dialog>
+  <div id="announcement" class="sr-only" role="status"></div>
+
+  <template id="empty-template">
+    <div class="empty">
+      <img src="../../brand/kada-icon.svg" alt="">
+      <h2>今天，想做成什么？</h2>
+      <p>可以问一个问题，也可以交代一项要验收的工作。</p>
+    </div>
+  </template>
+  <template id="card-template">
+    <section class="task-card">
+      <div class="card-header"><h2 tabindex="-1"></h2><span class="badge"></span></div>
+      <div class="card-content"></div>
+      <div class="actions"></div>
+    </section>
+  </template>
+
+  <script>
+    const byId = id => document.getElementById(id);
+    const app = byId('app');
+    const sidebar = byId('sidebar');
+    const inspector = byId('inspector');
+    const input = byId('message');
+    const attachments = byId('attachments');
+    const announcements = byId('announcement');
+    const desktopDetail = matchMedia('(min-width: 1200px)');
+    const desktopNav = matchMedia('(min-width: 721px)');
+    const brand = '../../brand/kada-icon.svg';
+    const statusText = {
+      ready: '待你确认', question: '等待答复', running: '执行中',
+      checking: '验收中', delivered: '已交付'
+    };
+    const views = { work: '工作项', inbox: '收件箱', settings: '项目设置' };
+    const threads = new Map([
+      ['quotes', {
+        title: '整理供应商报价', project: '采购资料', state: 'ready',
+        messages: [
+          ['user', '把资料夹里的三份报价整理成对比表。'],
+          ['kada', '我会统一币种和单位，标出缺失条款，并附上原文出处。']
+        ],
+        budget: 'US$0.25', deadline: '20 分钟', inputLabel: '3 份报价',
+        steps: ['提取报价和交期', '核对税费与币种', '生成带原文出处的对比表'],
+        criteria: ['金额、币种和交期可回查', '缺失条款逐条标记'],
+        file: {
+          name: '报价对比.csv', summary: '三份报价已核对币种、金额、交期和原文出处。',
+          rows: [
+            ['供应商', '单价', '交期', '付款条款', '出处'],
+            ['供应商 A', '¥1,250', '14 天', '预付 30%', '报价 A · 第 2 页'],
+            ['供应商 B', '¥1,180', '21 天', '缺失', '报价 B · 第 1 页'],
+            ['供应商 C', '¥1,310', '10 天', '交付后 30 天', '报价 C · 第 2 页']
+          ]
+        }
+      }],
+      ['meeting', {
+        title: '准备周会材料', project: '团队协作', state: 'question',
+        messages: [['user', '把团队进展整理成周会要点。']],
+        question: '这份周会材料要汇总哪一周的进展？',
+        budget: 'US$0.18', deadline: '15 分钟', inputLabel: '团队周报',
+        steps: ['选取对应周报', '整理已完成事项与风险', '汇总成周会清单'],
+        criteria: ['每项对应原周报', '风险有负责人与下一步'],
+        file: {
+          name: '周会要点.csv', summary: '周会清单已按所选周报核对。',
+          rows: [['事项', '状态', '出处'], ['整理客户反馈', '已完成', '团队周报']]
+        }
+      }],
+      ['archive', {
+        title: '归档项目文档', project: '项目资料', state: 'delivered',
+        messages: [['user', '整理项目文档索引，保留原文件位置。']],
+        budget: 'US$0.12', deadline: '10 分钟', inputLabel: '项目文档',
+        criteria: ['文件名和路径已核对', '索引可下载'],
+        file: {
+          name: '项目文档索引.csv', summary: '原文件的位置已逐条核对。',
+          rows: [['文件', '原目录'], ['需求记录.md', '文档/需求'], ['会议纪要.md', '文档/会议']]
+        }
+      }]
+    ]);
+    let selected = 'quotes';
+    let draftNumber = 0;
+
+    function element(tag, text = '', className = '') {
+      const node = document.createElement(tag);
+      node.textContent = text;
+      node.className = className;
+      return node;
+    }
+
+    function action(text, id, className) {
+      const button = element('button', text, className);
+      button.type = 'button';
+      button.dataset.action = id;
+      return button;
+    }
+
+    function messageRow([who, text]) {
+      const row = element('div', '', 'message ' + who);
+      if (who === 'kada') {
+        const avatar = element('img', '', 'avatar');
+        avatar.src = brand;
+        avatar.alt = 'Kada';
+        row.append(avatar);
+      } else {
+        row.append(element('span', '你', 'sr-only'));
+      }
+      row.append(element('p', text, 'bubble'));
+      return row;
+    }
+
+    function syncPanels() {
+      if (desktopNav.matches && sidebar.matches(':modal')) sidebar.close();
+      if (desktopNav.matches && !sidebar.open) sidebar.show();
+      if (!desktopNav.matches && sidebar.open && !sidebar.matches(':modal')) sidebar.close();
+      const showInspector = desktopDetail.matches && app.dataset.view === 'chat';
+      if (showInspector && inspector.matches(':modal')) inspector.close();
+      if (showInspector && !inspector.open) inspector.show();
+      if (!showInspector && inspector.open && !inspector.matches(':modal')) inspector.close();
+    }
+
+    function showView(view) {
+      sidebar.matches(':modal') && sidebar.close();
+      inspector.matches(':modal') && inspector.close();
+      app.dataset.view = view;
+      render();
+      byId('heading').focus();
+    }
+
+    function renderNav() {
+      const pending = Array.from(threads.values()).filter(thread => ['ready', 'question'].includes(thread.state)).length;
+      byId('inbox-count').textContent = pending || '';
+      sidebar.querySelectorAll('nav [data-view]').forEach(button => {
+        if (button.dataset.view === app.dataset.view) button.setAttribute('aria-current', 'page');
+        else button.removeAttribute('aria-current');
+      });
+      const recents = byId('recents');
+      recents.replaceChildren();
+      for (const [id, thread] of threads) {
+        const button = element('button', '', 'thread-link');
+        button.type = 'button';
+        button.dataset.thread = id;
+        button.append(element('span', thread.title, 'label'));
+        if (['ready', 'question'].includes(thread.state)) {
+          const indicator = element('span', statusText[thread.state], 'sr-only');
+          button.append(indicator, element('span', '', 'indicator'));
+        }
+        if (id === selected && app.dataset.view === 'chat') button.setAttribute('aria-current', 'true');
+        recents.append(button);
+      }
+    }
+
+    function renderCard(thread) {
+      const card = byId('card-template').content.firstElementChild.cloneNode(true);
+      const content = card.querySelector('.card-content');
+      const actions = card.querySelector('.actions');
+      const badge = card.querySelector('.badge');
+      const title = card.querySelector('h2');
+      title.textContent = {
+        ready: '执行方案', question: 'Kada 需要你的答复', running: '正在处理',
+        checking: '正在核对产物', delivered: thread.file?.name
+      }[thread.state];
+      badge.textContent = statusText[thread.state];
+      badge.classList.add(thread.state);
+      if (thread.state === 'ready') {
+        const steps = element('ul', '', 'proposal');
+        for (const step of thread.steps) steps.append(element('li', step));
+        content.append(steps);
+        if (thread.note) content.append(element('p', '补充要求 · ' + thread.note, 'note'));
+        actions.append(action('确认并开始', 'confirm', 'primary'), action('调整方案', 'adjust', 'secondary'));
+      } else if (thread.state === 'question') {
+        content.append(element('p', thread.question));
+        actions.append(action('本周', 'answer-current', 'primary'), action('上周', 'answer-previous', 'button'));
+      } else if (thread.state === 'delivered') {
+        content.append(element('p', thread.file.summary));
+        actions.append(action('打开交付', 'preview', 'primary'));
+      } else {
+        content.append(element('p', thread.state === 'running'
+          ? thread.steps[0] + '，随后生成文件。'
+          : '核对文件内容、出处与原方案中的验收标准。'));
+        actions.hidden = true;
+      }
+      return card;
+    }
+
+    function renderInspector(thread) {
+      const isTask = Boolean(statusText[thread.state]);
+      byId('detail-body').hidden = !isTask;
+      byId('detail-empty').hidden = isTask;
+      if (!isTask) return;
+      const status = byId('detail-status');
+      status.textContent = statusText[thread.state];
+      status.className = 'badge ' + thread.state;
+      byId('detail-budget').textContent = thread.budget;
+      byId('detail-deadline').textContent = thread.deadline;
+      byId('detail-workspace').textContent = thread.project;
+      byId('detail-input').textContent = thread.inputLabel;
+      const phase = { question: 0, ready: 0, running: 1, checking: 2, delivered: 3 }[thread.state];
+      byId('timeline').replaceChildren(...['方案确认', '执行', '验收与交付'].map((label, index) => {
+        const step = element('li', label, index < phase ? 'done' : '');
+        if (index === phase) step.setAttribute('aria-current', 'step');
+        return step;
+      }));
+      byId('criteria').replaceChildren(...thread.criteria.map(line => element('li', line)));
+      byId('inspection-file').hidden = thread.state !== 'delivered';
+    }
+
+    function renderUtility(view) {
+      const root = byId('utility-content');
+      root.replaceChildren();
+      if (view === 'settings') {
+        for (const [label, description] of [
+          ['模型', '选择工作区默认模型，查看连接与模型检查结果。'],
+          ['助手与团队', '编辑有名字的助手，选择参与协作的成员。'],
+          ['MCP 工具', '管理已连接的工具和本项目允许使用的工具。'],
+          ['例行任务', '查看已保存的规则、运行记录和待处理项。']
+        ]) {
+          const item = element('details', '', 'settings-item');
+          item.append(element('summary', label), element('p', description));
+          root.append(item);
+        }
+        return;
+      }
+      const rows = element('div', '', 'queue');
+      for (const [id, thread] of threads) {
+        const visible = view === 'work' ? statusText[thread.state] : ['ready', 'question', 'delivered'].includes(thread.state);
+        if (!visible) continue;
+        const button = element('button', '', 'queue-item');
+        button.type = 'button';
+        button.dataset.thread = id;
+        const label = element('span', thread.title);
+        label.append(element('small', thread.project));
+        button.append(label, element('span', statusText[thread.state], 'badge ' + thread.state));
+        rows.append(button);
+      }
+      root.append(rows);
+    }
+
+    function render() {
+      const view = app.dataset.view;
+      const thread = threads.get(selected);
+      const isChat = view === 'chat';
+      byId('heading').textContent = isChat ? thread.title : views[view];
+      byId('context').textContent = isChat ? thread.project : '个人工作区';
+      byId('conversation').hidden = !isChat;
+      byId('utility').hidden = isChat;
+      byId('detail-toggle').hidden = !isChat || !statusText[thread.state];
+      renderNav();
+      syncPanels();
+      if (!isChat) {
+        renderUtility(view);
+        return;
+      }
+      const content = byId('thread-content');
+      content.replaceChildren(...thread.messages.map(messageRow));
+      if (thread.state === 'draft') content.append(byId('empty-template').content.cloneNode(true));
+      else if (statusText[thread.state]) content.append(renderCard(thread));
+      input.placeholder = thread.state === 'ready' ? '补充要求…' : '给 Kada 发消息…';
+      renderInspector(thread);
+    }
+
+    function openThread(id) {
+      selected = id;
+      attachments.value = '';
+      byId('attachment-names').textContent = '';
+      input.value = threads.get(id).draft ?? '';
+      byId('feed').scrollTop = 0;
+      showView('chat');
+    }
+
+    function submitMessage(event) {
+      event.preventDefault();
+      const message = input.value.trim();
+      const files = Array.from(attachments.files, file => file.name);
+      if (!message && !files.length) return input.focus();
+      const thread = threads.get(selected);
+      const text = [message, ...files].filter(Boolean).join('\n');
+      thread.messages.push(['user', text]);
+      if (thread.state === 'draft') {
+        thread.title = (message || files[0]).slice(0, 28);
+        thread.state = 'chat';
+        thread.messages.push(['kada', '消息已加入这条示例会话。打开「整理供应商报价」可以体验任务执行与交付。']);
+      } else if (thread.state === 'ready') {
+        thread.note = text;
+      }
+      input.value = '';
+      thread.draft = '';
+      attachments.value = '';
+      byId('attachment-names').textContent = '';
+      render();
+      byId('feed').scrollTop = byId('feed').scrollHeight;
+      input.focus();
+    }
+
+    function simulateTask() {
+      const thread = threads.get(selected);
+      if (thread.state !== 'ready') return;
+      const id = selected;
+      // shortcut: timed demo stages, replace with the original task snapshot when connecting the workbench.
+      function update(state) {
+        const hadCardFocus = document.activeElement?.closest('.task-card');
+        thread.state = state;
+        render();
+        if (selected === id && app.dataset.view === 'chat') {
+          announcements.textContent = statusText[state];
+          if (hadCardFocus) document.querySelector('.task-card h2')?.focus();
+        }
+      }
+      update('running');
+      setTimeout(() => update('checking'), 1800);
+      setTimeout(() => update('delivered'), 3900);
+    }
+
+    function previewFile() {
+      const file = threads.get(selected).file;
+      if (!file) return;
+      byId('file-title').textContent = file.name;
+      byId('file-summary').textContent = file.summary;
+      const table = byId('file-table');
+      const [columns, ...rows] = file.rows;
+      const heading = element('tr');
+      for (const column of columns) {
+        const cell = element('th', column);
+        cell.scope = 'col';
+        heading.append(cell);
+      }
+      table.tHead.replaceChildren(heading);
+      table.tBodies[0].replaceChildren(...rows.map(values => {
+        const row = element('tr');
+        for (const value of values) row.append(element('td', value));
+        return row;
+      }));
+      const csv = file.rows.map(row => row.map(value => '"' + value.replaceAll('"', '""') + '"').join(',')).join('\r\n');
+      const download = byId('download');
+      download.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent('\uFEFF' + csv);
+      download.download = file.name;
+      byId('file-preview').showModal();
+    }
+
+    function answerQuestion(week) {
+      const thread = threads.get(selected);
+      thread.messages.push(['user', week], ['kada', '收到。我会按' + week + '的团队周报准备材料。']);
+      thread.inputLabel = week + '团队周报';
+      thread.state = 'ready';
+      render();
+      document.querySelector('.task-card h2')?.focus();
+    }
+
+    document.addEventListener('click', event => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      if (button.dataset.view) return showView(button.dataset.view);
+      if (button.dataset.thread) return openThread(button.dataset.thread);
+      switch (button.dataset.action) {
+        case 'new': {
+          const id = 'draft-' + ++draftNumber;
+          threads.set(id, { title: '新对话', project: '个人工作区', state: 'draft', messages: [] });
+          openThread(id);
+          input.focus();
+          break;
+        }
+        case 'attach': attachments.click(); break;
+        case 'confirm': simulateTask(); break;
+        case 'adjust': input.placeholder = '输入要调整的内容…'; input.focus(); break;
+        case 'answer-current': answerQuestion('本周'); break;
+        case 'answer-previous': answerQuestion('上周'); break;
+        case 'navigation': sidebar.showModal(); break;
+        case 'details': inspector.showModal(); break;
+        case 'close-nav': sidebar.close(); break;
+        case 'close-detail': inspector.close(); break;
+        case 'preview': previewFile(); break;
+        case 'close-preview': byId('file-preview').close(); break;
+      }
+    });
+    byId('composer').addEventListener('submit', submitMessage);
+    input.addEventListener('input', () => { threads.get(selected).draft = input.value; });
+    attachments.addEventListener('change', () => {
+      byId('attachment-names').textContent = Array.from(attachments.files, file => file.name).join('、');
+    });
+    desktopNav.addEventListener('change', syncPanels);
+    desktopDetail.addEventListener('change', syncPanels);
+    render();
+  </script>
+</body>
+</html>

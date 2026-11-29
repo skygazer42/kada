@@ -1,8 +1,23 @@
 export const workflowEditorStyle=String.raw`
-.wf-layout{display:grid;grid-template-columns:minmax(180px,1fr) minmax(220px,1fr);gap:18px}.wf-layout>div{min-width:0}#wf-graph{width:100%;max-height:650px;border:1px solid #dce3da;border-radius:8px;background:#f8faf6}#wf-graph g[role=button]{cursor:pointer}#wf-graph g:focus{outline:none}#wf-graph g:focus rect{stroke-width:3}#wf-graph text{font:13px "Segoe UI","Microsoft YaHei",sans-serif;fill:#172727}#wf-graph .wf-edge{font-size:11px;fill:#486156}#wf-node-editor{border:1px solid #dce3da;border-radius:8px;padding:14px}#wf-node-editor textarea{min-height:7rem}#wf-routing{margin-top:14px}#wf-node-actions{margin-top:0}@media(max-width:680px){.wf-layout{grid-template-columns:1fr}#wf-graph{max-height:430px}}
+.wf-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 1fr); gap: 16px; }
+.wf-layout > div { min-width: 0; }
+#wf-graph { width: 100%; max-height: 650px; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--panel); }
+#wf-graph g[role=button] { cursor: pointer; }
+#wf-graph g:focus { outline: none; }
+#wf-graph g:focus-visible rect { stroke: var(--focus); stroke-width: 3; }
+#wf-graph text { font: 13px var(--ui-font); fill: var(--ink); }
+#wf-graph .wf-edge { font-size: 11px; fill: var(--muted); }
+#wf-node-editor { border: 1px solid var(--line); border-radius: var(--control-radius); padding: 14px; }
+#wf-node-editor textarea { min-height: 7rem; }
+#wf-routing { margin-top: 14px; }
+#wf-node-actions { margin-top: 0; }
+@media (max-width: 800px) {
+  .wf-layout { grid-template-columns: minmax(0, 1fr); }
+  #wf-graph { max-height: 430px; }
+}
 `;
 export const workflowEditorMarkup=String.raw`
-<section id="workflow-editor" hidden><h2 id="wf-heading">新建流程</h2><p id="wf-version" class="muted"></p>
+<section id="workflow-editor" class="kada-panel" hidden><h2 id="wf-heading">新建流程</h2><p id="wf-version" class="muted"></p>
 <form id="workflow-form"><fieldset id="wf-fields">
 <label for="wf-title">流程名称</label><input id="wf-title" required maxlength="80">
 <div class="row"><label for="wf-limit">总节点访问上限（可选，1–64）<input id="wf-limit" type="number" min="1" max="64" step="1"></label></div>
@@ -74,17 +89,17 @@ function drawWorkflowGraph(){
   if(!workflowEditing)return;
   const svg=el('wf-graph'),steps=workflowEditing.steps,ns='http://www.w3.org/2000/svg';svg.replaceChildren();svg.setAttribute('viewBox','0 0 440 '+(steps.length*100+65));
   const shape=(tag,attributes,text)=>{const item=document.createElementNS(ns,tag);for(const [key,value] of Object.entries(attributes))item.setAttribute(key,String(value));if(text!==undefined)item.textContent=text;return item;};
-  const defs=shape('defs',{}),marker=shape('marker',{id:'wf-arrow',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:6,markerHeight:6,orient:'auto-start-reverse'});marker.append(shape('path',{d:'M0 0 L10 5 L0 10 z',fill:'#486156'}));defs.append(marker);svg.append(defs);
+  const defs=shape('defs',{}),marker=shape('marker',{id:'wf-arrow',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:6,markerHeight:6,orient:'auto-start-reverse'});marker.append(shape('path',{d:'M0 0 L10 5 L0 10 z',fill:'var(--muted)'}));defs.append(marker);svg.append(defs);
   svg.append(shape('text',{x:25,y:19},'入口：第 1 步'));
   steps.forEach((step,index)=>{
     const y=index*100+35,center=y+28;
     const routes=step.type==='approval'?[['批准',step.onApprove],['拒绝',step.onReject]]:step.when?[['符合',step.when.onTrue],['不符',step.when.onFalse]]:[['继续',step.next===undefined?(index+1<steps.length?index+1:null):step.next]];
     routes.forEach(([label,target],port)=>{
-      if(typeof target==='number'&&target>=0&&target<steps.length){const destination=target*100+63,side=330+port*55;svg.append(shape('path',{d:'M285 '+(center+port*7)+' C'+side+' '+(center+port*7)+','+side+' '+destination+',285 '+destination,fill:'none',stroke:port?'#9a6334':'#486156','stroke-width':1.5,'marker-end':'url(#wf-arrow)'}),shape('text',{x:294+port*48,y:center-8+port*20,class:'wf-edge'},label+' → '+(target+1)));}
+      if(typeof target==='number'&&target>=0&&target<steps.length){const destination=target*100+63,side=330+port*55;svg.append(shape('path',{d:'M285 '+(center+port*7)+' C'+side+' '+(center+port*7)+','+side+' '+destination+',285 '+destination,fill:'none',stroke:port?'var(--warning)':'var(--muted)','stroke-width':1.5,'marker-end':'url(#wf-arrow)'}),shape('text',{x:294+port*48,y:center-8+port*20,class:'wf-edge'},label+' → '+(target+1)));}
       else svg.append(shape('text',{x:293,y:center-7+port*19,class:'wf-edge'},label+'：'+(target===null?'结束':'目标失效')));
     });
     const group=shape('g',{role:'button',tabindex:0,'aria-label':'第 '+(index+1)+' 步 '+step.title});
-    group.append(shape('rect',{x:25,y,width:260,height:58,rx:8,fill:index===wfNode?'#e6f1eb':'#ffffff',stroke:index===wfNode?'#146857':'#a9bcb4'}),
+    group.append(shape('rect',{x:25,y,width:260,height:58,rx:8,fill:index===wfNode?'var(--selected)':'var(--surface)',stroke:index===wfNode?'var(--focus)':'var(--control-line)'}),
       shape('text',{x:38,y:y+23},(index+1)+'. '+(step.title.length>17?step.title.slice(0,17)+'…':step.title)),
       shape('text',{x:38,y:y+45},step.type==='approval'?'人工决定':(step.when?'条件 · ':'')+(current.members.find(member=>member.id===step.memberId)?.name||'原成员已不可用')));
     const select=()=>{wfNode=index;renderWorkflowNode();drawWorkflowGraph();el('wf-node-title').focus();};group.addEventListener('click',select);group.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();select();}});svg.append(group);

@@ -63,6 +63,7 @@ try {
     console.log("\n手机共享会话（本机授权）\n  remote share-thread|unshare-thread 会话ID 账户ID 设备ID\n  remote share-thread-replies|unshare-thread-replies 会话ID 账户ID 设备ID\n  remote share-thread-controls|unshare-thread-controls 会话ID 账户ID 设备ID");
     console.log('  remote thread-accounts 会话ID\n  remote grant-thread-account 会话ID 账户ID viewer|participant [files] [controls]\n  remote revoke-thread-account 会话ID 账户ID');
     console.log('work-items edit 的 JSON 可带 revision、title/objective、status（open/parked/done）、archived（布尔值）、priority（low/normal/high/urgent）、dueDate（YYYY-MM-DD）或 dueAt（带 UTC 偏移的 ISO 时刻）及 timeZone（IANA）。截止用 null 清空，切换种类须清空旧字段。保存、完成或设截止不启动/取消原运行，也不创建提醒。');
+    console.log('workbench --workspace 路径　获取本机桌面工作台链接。');
     console.log('work-items board-link --workspace 路径获取本机浏览器看板链接，--manage-sharing 打开账户授权管理。board 查看 JSON，edit-board 编辑.json 使用原看板版本。');
     console.log('\n应用 API 凭据（仅本机 owner）\n  credentials list --workspace 路径\n  credentials remove 名称 修订 --workspace 路径\n在 chat 中按原问题用 /credential 问题ID 无回显输入，或 /decline-credential 问题ID 拒绝；不要在聊天或命令参数中填写值。');
     console.log('\n命名助手（仅本机 owner，npm run harness -- …）\n  assistants list --workspace 路径\n  assistants add 定义.json | assistants show ID | assistants edit ID 修改.json\n  chat --assistant ID@修订 [--workspace 路径]\n  run "目标" --assistant ID@修订 [--workspace 路径]\n角色工具名单仅收窄原权限；新工作选明确版本，接回已有任务保留原角色。');
@@ -161,6 +162,13 @@ try {
         await session.handle("/memory used");
       } else await session.handle("/memory " + [id ?? "list", ...rest].join(" "), memoryAssistantId);
     }
+  } else if (command === 'workbench') {
+    if (id) throw new Error('Use workbench --workspace PATH.');
+    const { ensureDaemon } = await import('./daemon.js');
+    await ensureDaemon(config, args.values.config);
+    if (!await client.healthy('workbench-approvals')) throw new Error('请重启到支持工作台动作审批的后台版本。');
+    const workspace = resolve(args.values.workspace ?? process.cwd());
+    console.log(JSON.stringify(await request('/v1/workbench/link', 'POST', { workspace }), null, 2));
   } else if (command === "models") {
     const models = cloudModels().getModels(id);
     console.log(models.map(m => `${m.provider}/${m.id}`).join("\n"));

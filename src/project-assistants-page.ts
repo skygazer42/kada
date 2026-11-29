@@ -1,3 +1,5 @@
+import { kadaWebTheme } from './web-theme.js';
+
 export const projectAssistantsPage = String.raw`<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -5,31 +7,24 @@ export const projectAssistantsPage = String.raw`<!doctype html>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>项目助手 · Kada</title>
   <style>
-    :root { color:#172727; background:#f6f7f3; font-family:Inter,"Segoe UI","Microsoft YaHei",sans-serif; }
-    * { box-sizing:border-box; }
-    body { margin:0; padding:clamp(16px,5vw,44px); }
-    main { max-width:760px; margin:auto; }
-    h1 { margin:0; font-size:clamp(1.45rem,4vw,2rem); }
-    #project,#status { color:#3e5951; overflow-wrap:anywhere; }
-    section { background:#fff; border:1px solid #dce3da; border-radius:10px; padding:clamp(14px,4vw,22px); }
+    ${kadaWebTheme}
+    main { --window-width: 760px; }
     label { display:block; font-weight:650; }
-    input:not([type=checkbox]), select, textarea, button { font:inherit; color:inherit; }
-    input:not([type=checkbox]),select,textarea { display:block; width:100%; margin:5px 0 12px; padding:8px; border:1px solid #a9bcb4; border-radius:6px; background:#fff; }
+    input:not([type=checkbox]), select, textarea { display:block; width:100%; margin:5px 0 12px; }
     textarea { min-height:4rem; resize:vertical; }
     #instructions { min-height:8rem; }
+    #editor { margin-top:16px; }
     fieldset { margin:0; padding:0; border:0; min-inline-size:0; }
     .actions { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 12px; }
-    button { border:1px solid #bacbc2; border-radius:6px; background:#fff; color:#175749; padding:7px 11px; cursor:pointer; }
-    button.primary { color:white; background:#146857; border-color:#146857; font-weight:650; }
-    button:disabled { opacity:.55; cursor:default; }
-    :focus-visible { outline:2px solid #146857; outline-offset:3px; }
-    #status.error { color:#a32b28; }
+    #status { color:var(--muted); overflow-wrap:anywhere; }
+    #status:empty { margin:0; }
+    #status.error { color:var(--error); }
   </style>
 </head>
-<body>
-<main>
-  <h1>项目助手</h1>
-  <p id="project"></p>
+<body class="kada-desktop kada-controls">
+<main class="kada-window kada-sheet">
+  <header class="kada-titlebar"><h1>项目助手</h1><p id="project"></p></header>
+  <div class="kada-content">
   <section id="settings" hidden>
     <label for="roles">助手</label>
     <select id="roles"></select>
@@ -61,6 +56,7 @@ export const projectAssistantsPage = String.raw`<!doctype html>
     </div>
   </section>
   <p id="status" role="status" aria-live="polite"></p>
+  </div>
 </main>
 <script nonce="__ASSISTANTS_NONCE__">
 const field = id => document.getElementById(id);

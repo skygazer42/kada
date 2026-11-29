@@ -1,3 +1,5 @@
+import { kadaWebTheme } from './web-theme.js';
+
 export const projectModelPage = String.raw`<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -5,30 +7,21 @@ export const projectModelPage = String.raw`<!doctype html>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>项目模型 · Kada</title>
   <style>
-    :root { font-family: Inter, "Segoe UI", "Microsoft YaHei", sans-serif; color: #162426; background: #f6f7f3; }
-    * { box-sizing: border-box; }
-    body { margin: 0; padding: clamp(16px, 5vw, 44px); }
-    main { max-width: 720px; margin: auto; }
-    h1 { margin: 0 0 8px; font-size: clamp(1.45rem, 4vw, 2rem); }
-    #project { color: #4f625b; overflow-wrap: anywhere; margin: 0 0 22px; }
-    section { background: #fff; border: 1px solid #dce3da; padding: clamp(14px, 4vw, 22px); border-radius: 10px; }
+    ${kadaWebTheme}
+    main { --window-width: 720px; }
     #selected { margin: 0 0 16px; overflow-wrap: anywhere; }
     label { display: block; margin-bottom: 6px; font-weight: 650; }
-    select, button { font: inherit; }
-    select { display: block; width: 100%; color: inherit; background: #fff; border: 1px solid #a9bcb4; border-radius: 6px; padding: 8px; }
+    select { display: block; width: 100%; }
     .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-    button { color: #21443c; background: #fff; border: 1px solid #bacbc2; border-radius: 6px; padding: 8px 12px; cursor: pointer; }
-    button.primary { background: #146857; border-color: #146857; color: white; font-weight: 650; }
-    button:disabled { opacity: .55; cursor: default; }
-    button:focus-visible, select:focus-visible { outline: 2px solid #146857; outline-offset: 3px; }
-    #status { min-height: 1.35em; color: #3e5951; }
-    #status.error { color: #a32b28; }
+    #status { color: var(--muted); overflow-wrap: anywhere; }
+    #status:empty { margin: 0; }
+    #status.error { color: var(--error); }
   </style>
 </head>
-<body>
-<main>
-  <h1>项目模型</h1>
-  <p id="project"></p>
+<body class="kada-desktop kada-controls">
+<main class="kada-window kada-sheet">
+  <header class="kada-titlebar"><h1>项目模型</h1><p id="project"></p></header>
+  <div class="kada-content">
   <section id="settings" aria-label="模型设置" hidden>
     <p id="selected"></p>
     <label for="model">模型</label>
@@ -40,6 +33,7 @@ export const projectModelPage = String.raw`<!doctype html>
     </div>
   </section>
   <p id="status" role="status" aria-live="polite"></p>
+  </div>
 </main>
 <script nonce="__MODEL_NONCE__">
 const field = id => document.getElementById(id);

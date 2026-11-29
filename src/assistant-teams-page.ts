@@ -1,19 +1,66 @@
 import { workflowEditorMarkup,workflowEditorScript,workflowEditorStyle } from './team-workflow-editor.js';
 import { teamRoutinesMarkup,teamRoutinesScript } from './team-routines-page.js';
 import { teamQuestionScript } from './team-question-page.js';
+import { kadaWebTheme } from './web-theme.js';
 
 export const assistantTeamsPage=String.raw`<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>项目团队 · Kada</title>
 <style>
-:root{color:#172727;background:#f6f7f3;font-family:Inter,"Segoe UI","Microsoft YaHei",sans-serif}*{box-sizing:border-box}body{margin:0;padding:clamp(16px,4vw,40px)}main{max-width:1040px;margin:auto}h1{font-size:clamp(1.5rem,4vw,2rem);margin:0}h2{font-size:1.15rem;margin:0 0 12px}h3{font-size:1rem;margin:0 0 8px}p{line-height:1.55}button,input,select,textarea{font:inherit;color:inherit}button{padding:8px 12px;border:1px solid #bacbc2;border-radius:6px;background:#fff;color:#175749;cursor:pointer}button.primary{background:#146857;border-color:#146857;color:#fff;font-weight:650}button:disabled{opacity:.55;cursor:default}:focus-visible{outline:2px solid #146857;outline-offset:3px}input:not([type=checkbox]),select,textarea{width:100%;display:block;padding:9px;border:1px solid #a9bcb4;border-radius:6px;background:#fff;margin:6px 0 14px}textarea{min-height:5rem;resize:vertical}label{font-weight:650}fieldset{border:0;padding:0;margin:0;min-inline-size:0}.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:16px 0}.layout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:20px}section,aside{background:#fff;border:1px solid #dce3da;border-radius:10px;padding:20px;min-width:0}aside{align-self:start}#teams{list-style:none;padding:0;margin:0}#teams button{display:block;width:100%;text-align:left;margin:0 0 8px;overflow-wrap:anywhere}#teams button[aria-current=true]{background:#e6f1eb;border-color:#146857}.muted,#workspace{color:#486156;overflow-wrap:anywhere;font-size:.9rem}.actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.members{padding-left:20px;overflow-wrap:anywhere}.choice{display:flex;gap:9px;align-items:start;font-weight:400;padding:8px 0;border-bottom:1px solid #edf0eb}.choice input{margin-top:5px}.choice span{overflow-wrap:anywhere}.choice small{display:block;color:#486156}.row{display:flex;flex-wrap:wrap;gap:12px}.row>label{flex:1 1 160px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.5;margin:8px 0}article{border-top:1px solid #dce3da;padding:14px 0}.card{background:#f6f9f5;border:1px solid #dce3da;border-radius:8px;padding:14px;margin:12px 0}#status{min-height:1.5em;overflow-wrap:anywhere}#status.error{color:#a32b28}#history{margin-top:20px}details{margin:12px 0}summary{cursor:pointer;color:#175749}.badge{color:#146857}a{color:#175749}[hidden]{display:none!important}@media(max-width:680px){.layout{grid-template-columns:1fr}section,aside{padding:16px}#teams{display:flex;gap:8px;overflow-x:auto}#teams li{min-width:160px}#teams button{height:100%}}
+${kadaWebTheme}
+main { --window-width: 1100px; }
+.kada-titlebar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; }
+.kada-titlebar > div:first-child { flex: 1 1 240px; min-width: 0; }
+.intro-copy { margin: 0 0 14px; }
+h2 { font-size: 1.15rem; margin: 0 0 12px; }
+h3 { font-size: 1rem; margin: 0 0 8px; }
+input:not([type=checkbox]), select, textarea { width: 100%; display: block; margin: 6px 0 14px; }
+textarea { min-height: 5rem; resize: vertical; }
+label { font-weight: 650; }
+fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
+.toolbar, .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.actions { margin: 10px 0; }
+.layout { display: grid; grid-template-columns: clamp(160px, 20vw, 220px) minmax(0, 1fr); gap: var(--content-gutter); }
+.layout > div { min-width: 0; }
+.team-list { align-self: start; padding: 8px; background: var(--sidebar); }
+#teams { list-style: none; padding: 0; margin: 0; }
+#teams button { display: block; width: 100%; text-align: left; border-color: transparent; background: transparent; overflow-wrap: anywhere; }
+#teams button:hover:not(:disabled) { background: var(--hover); }
+#teams button[aria-current=true] { background: var(--selected); font-weight: 650; }
+#empty { margin: 6px; }
+.muted { color: var(--muted); overflow-wrap: anywhere; font-size: 13px; }
+.members { padding-left: 20px; overflow-wrap: anywhere; }
+.choice { display: flex; gap: 9px; align-items: start; font-weight: 400; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.choice input { margin-top: 5px; }
+.choice span { overflow-wrap: anywhere; }
+.choice small { display: block; color: var(--muted); }
+.row { display: flex; flex-wrap: wrap; gap: 12px; }
+.row > label { flex: 1 1 160px; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 8px 0; }
+article { border-top: 1px solid var(--line); padding: 14px 0; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--panel-radius); padding: 14px; margin: 12px 0; }
+#status { min-height: 1.5em; overflow-wrap: anywhere; }
+#status.error { color: var(--error); }
+#history { margin-top: 20px; }
+details { margin: 12px 0; }
+summary, .badge { color: var(--link); }
+@media (max-width: 680px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  #teams { display: flex; gap: 8px; overflow-x: auto; }
+  #teams li { min-width: 130px; }
+  #teams button { height: 100%; }
+}
 ${workflowEditorStyle}
-</style></head><body><main>
-<h1>项目团队</h1><p id="workspace"></p><p class="muted">成员沿各自项目、工具与预算工作。配置团队后，可点名派活或运行已保存流程。</p>
+</style></head><body class="kada-desktop kada-controls"><main class="kada-window">
+<header class="kada-titlebar">
+<div><h1>项目团队</h1><p id="workspace"></p></div>
 <div class="toolbar"><button id="refresh" type="button">刷新团队</button><button id="create" type="button" class="primary">新建团队</button></div>
-<div class="layout"><aside aria-label="团队列表"><ul id="teams"></ul><p id="empty" class="muted" hidden>此项目还没有团队。</p></aside><div>
-<section id="editor" hidden><h2 id="editor-title">新建团队</h2><form id="team-form"><fieldset id="team-fields"><label for="title">团队名称</label><input id="title" required maxlength="80"><p class="muted">选择 2–8 位成员。已选的原修订会保留；选择新修订才替换原配置。</p><div id="members"></div><div class="actions"><button id="save" class="primary" type="submit">保存团队</button><button id="cancel-edit" type="button">取消</button></div></fieldset></form></section>
+</header>
+<div class="kada-content">
+<p class="muted intro-copy">成员沿各自项目、工具与预算工作。配置团队后，可点名派活或运行已保存流程。</p>
+<div class="layout"><aside class="kada-panel team-list" aria-label="团队列表"><ul id="teams"></ul><p id="empty" class="muted" hidden>此项目还没有团队。</p></aside><div>
+<section id="editor" class="kada-panel" hidden><h2 id="editor-title">新建团队</h2><form id="team-form"><fieldset id="team-fields"><label for="title">团队名称</label><input id="title" required maxlength="80"><p class="muted">选择 2–8 位成员。已选的原修订会保留；选择新修订才替换原配置。</p><div id="members"></div><div class="actions"><button id="save" class="primary" type="submit">保存团队</button><button id="cancel-edit" type="button">取消</button></div></fieldset></form></section>
 ${workflowEditorMarkup}
-<section id="detail" hidden><h2 id="team-name"></h2><p id="team-state" class="muted"></p><ul id="current-members" class="members"></ul><button id="edit" type="button">修改团队</button>
+<section id="detail" class="kada-panel" hidden><h2 id="team-name"></h2><p id="team-state" class="muted"></p><ul id="current-members" class="members"></ul><button id="edit" type="button">修改团队</button>
 <details id="workflow-panel"><summary>创建或编辑流程图</summary><label for="workflow-list">保存的流程</label><select id="workflow-list"></select><div class="actions"><button id="new-workflow" type="button">新建流程</button><button id="edit-workflow" type="button">编辑所选流程</button></div></details>
 ${teamRoutinesMarkup}
 <div id="decisions"></div>
@@ -27,7 +74,7 @@ ${teamRoutinesMarkup}
 <div class="actions"><button id="run" class="primary" type="submit">开始本次工作</button><button id="new-work" type="button" hidden>新一轮工作</button></div></fieldset></form><p id="receipt" class="muted" role="status"></p></details>
 <div id="history"><h3>原群组记录</h3><div id="messages"></div><button id="older" type="button" hidden>加载更早记录</button></div></section>
 <p id="intro" class="muted">选择一个团队，或创建新团队。</p>
-</div></div><p id="status" role="status" aria-live="polite"></p>
+</div></div><p id="status" role="status" aria-live="polite"></p></div>
 </main><script nonce="__TEAMS_NONCE__">
 const el=id=>document.getElementById(id),key='kada-assistant-teams-session';
 let token,state,current,editing,pending,workPending,selectedId='',busy=false,refreshing=false,viewVersion=0,decisionSignature='',historyRows=[],runRows=new Map(),cursor;

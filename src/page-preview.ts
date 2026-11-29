@@ -3,6 +3,7 @@ import type { IncomingMessage,ServerResponse } from 'node:http';
 import { defineExtension,section } from '@earendil-works/pi-durable';
 import { ArtifactError,artifactTarget } from './artifacts.js';
 import type { TaskStatus } from './client.js';
+import { kadaWebTheme } from './web-theme.js';
 import { Workspace } from './workspace.js';
 
 export const pageArtifactExtension=()=>defineExtension({name:'local_page_delivery',sections:[section('page_delivery',()=>
@@ -12,6 +13,30 @@ const lifetimeMs=10*60_000;
 const escapeHtml=(value:string)=>value.replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]!));
 const pageCsp="sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'";
 const guard=`<script>for(const name of ['RTCPeerConnection','webkitRTCPeerConnection'])Object.defineProperty(globalThis,name,{value:undefined,writable:false,configurable:false});document.addEventListener('click',event=>{const link=event.target instanceof Element?event.target.closest('a[href]'):null;if(link){event.preventDefault();const href=link.getAttribute('href')||'';if(href.startsWith('#'))location.hash=href;}},true);document.addEventListener('submit',event=>event.preventDefault(),true);</script>`;
+
+function previewShell(name: string, token: string) {
+  const title = escapeHtml(name);
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${title} · Kada</title>
+  <style>
+    ${kadaWebTheme}
+    main { display: grid; grid-template-rows: auto minmax(240px, 1fr); min-height: 320px;
+      height: calc(100dvh - 2 * var(--window-gutter)); overflow: hidden; }
+    iframe { display: block; width: 100%; height: 100%; border: 0; background: white; }
+  </style>
+</head>
+<body class="kada-desktop">
+  <main class="kada-window">
+    <header class="kada-titlebar"><h1>${title}</h1><p>已验收的页面快照 · 此预览链接 10 分钟内有效</p></header>
+    <iframe title="交付页面" sandbox="allow-scripts" referrerpolicy="no-referrer" src="/page-preview/${token}/document"></iframe>
+  </main>
+</body>
+</html>`;
+}
 
 export function createPagePreviews(origin:string) {
   const host=new URL(origin).host,snapshots=new Map<string,{name:string;source:string;expiresAt:number}>();
@@ -35,8 +60,8 @@ export function createPagePreviews(origin:string) {
     response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-DNS-Prefetch-Control':'off',
       'Permissions-Policy':'camera=(), microphone=(), geolocation=(), display-capture=(), clipboard-read=(), clipboard-write=(), payment=(), usb=(), serial=()',
       'Content-Security-Policy':document?pageCsp:"default-src 'none'; style-src 'unsafe-inline'; frame-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'"});
-    response.end(document?'<!doctype html><meta charset="utf-8">'+guard+snapshot.source:
-      '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+escapeHtml(snapshot.name)+' · Kada</title><style>*{box-sizing:border-box}body{margin:0;background:#f5f7f4;color:#182a2a;font:14px "Segoe UI","Microsoft YaHei",sans-serif}header{padding:10px 16px;overflow-wrap:anywhere}h1{font-size:16px;margin:0 0 4px}p{margin:0}iframe{display:block;border:0;background:white;width:100%;height:calc(100dvh - 75px);min-height:240px}</style><header><h1>'+escapeHtml(snapshot.name)+'</h1><p>已验收的页面快照 · 此预览链接 10 分钟内有效</p></header><iframe title="交付页面" sandbox="allow-scripts" referrerpolicy="no-referrer" src="/page-preview/'+match[1]+'/document"></iframe></html>');return true;
+    response.end(document ? '<!doctype html><meta charset="utf-8">' + guard + snapshot.source : previewShell(snapshot.name, match[1]!));
+    return true;
   }
   return {issue,handle};
 }

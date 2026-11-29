@@ -1,3 +1,5 @@
+import { kadaWebTheme } from './web-theme.js';
+
 export const workboardPage = String.raw`<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -5,64 +7,58 @@ export const workboardPage = String.raw`<!doctype html>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kada 工作看板</title>
   <style>
-    :root { font-family: Inter, "Segoe UI", "Microsoft YaHei", sans-serif; color: #162426; background: #f6f7f3; }
-    * { box-sizing: border-box; }
-    body { margin: 0; }
-    button, input, select, textarea { font: inherit; }
-    button { cursor: pointer; }
-    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid #146857; outline-offset: 2px; }
-    button:disabled { opacity: .45; cursor: default; }
-    header { padding: 26px clamp(16px, 4vw, 48px) 19px; border-bottom: 1px solid #dce3da; background: #fcfcfa; display: flex; gap: 18px; align-items: end; justify-content: space-between; }
-    h1 { margin: 0 0 6px; font-size: clamp(1.65rem, 3vw, 2.05rem); letter-spacing: -.035em; }
-    #project { margin: 0; color: #52615b; overflow-wrap: anywhere; font-size: .875rem; }
+    ${kadaWebTheme}
+    .board-window { min-height: calc(100dvh - 2 * var(--window-gutter)); }
+    header { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; justify-content: space-between; }
+    header > div:first-child { flex: 1 1 130px; min-width: 0; }
     #toolbar, .actions { display: flex; flex-wrap: wrap; gap: 8px; }
-    #toolbar[hidden] { display: none; }
-    .action { min-height: 38px; padding: 7px 13px; border: 1px solid #c9d4ca; color: #233732; background: #fff; border-radius: 7px; white-space: nowrap; }
-    .primary { color: #fff; background: #145d4b; border-color: #145d4b; font-weight: 600; }
-    .quiet { border-color: transparent; background: transparent; padding: 5px 8px; }
-    .action:hover:not(:disabled) { filter: brightness(.95); }
-    #status { margin: 13px clamp(16px, 4vw, 48px) 0; min-height: 1.35em; color: #52615b; font-size: .875rem; }
-    #status.error { color: #a32b28; }
-    #board { display: flex; align-items: flex-start; gap: 14px; overflow-x: auto; padding: 12px clamp(16px, 4vw, 48px) 26px; }
+    .action { white-space: nowrap; }
+    button.quiet { border-color: transparent; background: transparent; }
+    #status, #calendar-status { margin: 12px var(--content-gutter) 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+    #status:empty, #calendar-status:empty { display: none; }
+    #status.error { color: var(--error); }
+    #board { display: flex; align-items: flex-start; gap: 12px; overflow-x: auto; padding: var(--content-gutter); }
     #board.deadlines { display: block; max-width: 960px; }
-    #deadline-controls { margin: 10px clamp(16px, 4vw, 48px) 0; align-items: center; }
-    #deadline-controls[hidden] { display: none; }
+    #deadline-controls { margin: 12px var(--content-gutter) 0; align-items: center; }
     #deadline-controls h2 { min-width: 7em; }
-    #deadlines[aria-pressed="true"] { border-color: #146857; color: #145d4b; background: #eaf0e9; }
+    #deadlines[aria-pressed="true"] { border-color: var(--control-line); background: var(--selected); }
     .day { margin: 0 0 18px; }
     .day h2 { margin: 0 0 8px; }
     .day .cards { min-height: 0; padding: 0; }
-    .column { min-width: min(290px, 84vw); max-width: 340px; flex: 1 0 290px; border-radius: 11px; background: #eaf0e9; border: 1px solid #dce4da; }
-    .column.over { border-color: #146857; background: #dbeadf; }
+    .column { min-width: 194px; flex: 1 0 194px; border-radius: var(--panel-radius); background: var(--panel); border: 1px solid var(--line); }
+    .column.over { border-color: var(--focus); background: var(--tint); }
     .column-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 12px 8px; }
     h2 { font-size: 1.03rem; margin: 0; overflow-wrap: anywhere; }
-    .count { color: #52615b; font-size: .84rem; font-weight: 500; margin-left: 8px; }
+    .count { color: var(--muted); font-size: 13px; font-weight: 500; margin-left: 7px; font-variant-numeric: tabular-nums; }
     .cards { margin: 0; list-style: none; padding: 0 10px 12px; min-height: 74px; display: grid; gap: 8px; }
-    .card { display: grid; gap: 8px; text-align: left; width: 100%; padding: 13px; border-radius: 8px; border: 1px solid #dce3da; color: #162426; background: #fff; }
-    .card:hover { border-color: #89a494; }
+    .card { display: grid; gap: 6px; text-align: left; width: 100%; padding: 11px; }
     .card-title { font-weight: 650; overflow-wrap: anywhere; }
-    .meta { color: #53615b; font-size: .82rem; overflow-wrap: anywhere; }
-    .empty { color: #52615b; padding: 10px; font-size: .85rem; }
-    dialog { border: 1px solid #ced7ce; border-radius: 13px; padding: 22px; width: min(540px, calc(100vw - 28px)); color: #162426; background: #fff; }
-    dialog::backdrop { background: #13292370; }
+    .meta, .empty { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+    .empty { padding: 10px 3px; }
+    dialog { padding: 18px; width: min(540px, calc(100vw - 28px)); }
     .dialog-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
     .dialog-head h2 { font-size: 1.18rem; }
     form { display: grid; gap: 11px; margin: 0; }
     label { display: grid; gap: 5px; font-size: .88rem; font-weight: 550; }
-    input, select, textarea { min-width: 0; width: 100%; padding: 8px 9px; border: 1px solid #bccac0; border-radius: 6px; color: #162426; background: #fff; }
+    input, select, textarea { width: 100%; }
     textarea { min-height: 100px; resize: vertical; }
-    .edit-block { border-top: 1px solid #dde4db; padding-top: 12px; margin-top: 15px; }
+    .edit-block { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 15px; }
     .sharing summary { cursor: pointer; font-weight: 600; }
     .sharing label.permission { display: flex; align-items: center; gap: 8px; }
     .sharing input[type="checkbox"] { width: auto; }
     .sharing-accounts { padding: 0; list-style: none; }
     .sharing-accounts li + li { margin-top: 8px; }
-    .dialog-error { color: #a32b28; min-height: 1.1em; font-size: .86rem; margin: 7px 0 0; }
-    @media (max-width: 620px) { header { display: grid; align-items: start; } .column { flex-basis: min(290px, 84vw); } }
+    .dialog-error { color: var(--error); min-height: 1.1em; font-size: 13px; margin: 7px 0 0; }
+    @media (max-width: 680px) {
+      .board-window { min-height: 100dvh; }
+      #board:not(.deadlines) { display: grid; grid-template-columns: minmax(0, 1fr); overflow: visible; }
+      .column { min-width: 0; }
+    }
   </style>
 </head>
-<body>
-  <header>
+<body class="kada-desktop kada-controls">
+  <div class="kada-window board-window">
+  <header class="kada-titlebar">
     <div><h1>工作看板</h1><p id="project"></p></div>
     <div id="toolbar" hidden>
       <button id="add-item" class="action primary" type="button">新建工作项</button>
@@ -80,6 +76,7 @@ export const workboardPage = String.raw`<!doctype html>
   </div>
   <p id="calendar-status" role="status" aria-live="polite" hidden></p>
   <main id="board" aria-label="项目工作项"></main>
+  </div>
   <dialog id="editor" aria-labelledby="editor-title">
     <div class="dialog-head"><h2 id="editor-title"></h2><button id="close-editor" class="action quiet" type="button">关闭</button></div>
     <div id="editor-content"></div>
@@ -124,7 +121,9 @@ export const workboardPage = String.raw`<!doctype html>
   }
   async function refresh() {
     board = await request('board');
-    get('project').textContent = board.project;
+    const project = get('project');
+    project.textContent = board.project.split(/[\\/]/).filter(Boolean).at(-1) || board.project;
+    project.title = board.project;
     get('toolbar').hidden = false;
     render();
   }

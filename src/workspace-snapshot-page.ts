@@ -1,3 +1,5 @@
+import { kadaWebTheme } from './web-theme.js';
+
 export const workspaceSnapshotPage = String.raw`<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -5,33 +7,25 @@ export const workspaceSnapshotPage = String.raw`<!doctype html>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>工作区快照 · Kada</title>
   <style>
-    :root { font-family:Inter,"Segoe UI","Microsoft YaHei",sans-serif; color:#172727; background:#f6f7f3; }
-    * { box-sizing:border-box; }
-    body { margin:0; padding:clamp(16px,5vw,44px); }
-    main { max-width:760px; margin:auto; }
-    h1 { margin:0 0 8px; font-size:clamp(1.45rem,4vw,2rem); }
-    #workspace { color:#4f625b; overflow-wrap:anywhere; margin:0 0 22px; }
-    section { padding:clamp(14px,4vw,22px); background:#fff; border:1px solid #dce3da; border-radius:10px; margin:0 0 12px; }
+    ${kadaWebTheme}
+    main { --window-width: 760px; }
     form > label { display:block; margin-bottom:6px; font-weight:650; }
-    input { width:100%; font:inherit; padding:8px; border:1px solid #a9bcb4; border-radius:6px; }
-    button { padding:7px 11px; font:inherit; border:1px solid #bacbc2; border-radius:6px; background:#fff; color:#175749; cursor:pointer; }
+    input { width:100%; }
     form button, #restore { margin-top:8px; }
-    button.primary { background:#146857; border-color:#146857; color:white; font-weight:650; }
-    button:disabled { opacity:.55; cursor:default; }
-    button:focus-visible, input:focus-visible { outline:2px solid #146857; outline-offset:3px; }
     h2 { margin:15px 0 6px; font-size:1.05rem; }
+    #preview-title { margin-top:0; }
     ul { margin:4px 0 0; padding:0; list-style:none; }
-    li { border-top:1px solid #e2e9e3; padding:9px 0; overflow-wrap:anywhere; }
+    li { border-top:1px solid var(--line); padding:9px 0; overflow-wrap:anywhere; }
     #snapshots li { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:7px; }
-    .metadata { display:block; color:#4f625b; font-size:.875rem; }
-    #status { min-height:1.35em; color:#3e5951; }
-    #status.error { color:#a32b28; }
+    .metadata { display:block; color:var(--muted); font-size:13px; }
+    #status { min-height:1.35em; color:var(--muted); }
+    #status.error { color:var(--error); }
   </style>
 </head>
-<body>
-<main>
-  <h1>工作区快照</h1>
-  <p id="workspace"></p>
+<body class="kada-desktop kada-controls">
+<main class="kada-window kada-sheet">
+  <header class="kada-titlebar"><h1>工作区快照</h1><p id="workspace"></p></header>
+  <div class="kada-content">
   <section id="settings" aria-label="工作区快照管理" hidden>
     <form id="create">
       <label for="label">快照名称</label>
@@ -47,6 +41,7 @@ export const workspaceSnapshotPage = String.raw`<!doctype html>
     <button class="primary" id="restore" type="button">确认恢复</button>
   </section>
   <p id="status" role="status" aria-live="polite"></p>
+  </div>
 </main>
 <script nonce="__SNAPSHOT_NONCE__">
 const field = id => document.getElementById(id);

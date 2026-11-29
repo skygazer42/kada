@@ -1,0 +1,32 @@
+{
+  "date": "2026-11-29",
+  "reference": "milind-soni/OpenMausBot@3aec210054cd src/components/ApprovalCard.tsx:450; Anil-matcha/suparagent@f2ae9d0f5cc4 backend/app/services/composio_bridge.py:358; original Kada Pi 1.4.0 approval and scoped browser sessions",
+  "integration": "Stable explicit source snapshot from E:/kada at 0899b3a three-way applied to isolated latest core 9e900dd. Main files, index and branch untouched. Source snapshot hashes kept in local .harness/workbench-snapshot-manifest.json. Later source directory project field and its assertion synchronized. Current user design target retained; ongoing newer full-site/board design implementation is not claimed finished.",
+  "behavior": [
+    "New local workbench reuses original chat/preparation/confirmation/question/progress/verified delivery and scoped project settings links",
+    "Current task and its same-workspace source-forwarded original root application actions display native parameters, identity, expiry and status; explicit per-action allow/deny calls existing approval service",
+    "Member actions are excluded; invalid session, stale digest, wrong source, a real pending other-workspace action and conflicting decision reject; accepted duplicate action creates exactly one original effect",
+    "Only the clicked action is busy; selected task/version guards prevent old result from replacing a new task; existing protected question controls remain",
+    "CLI requires workbench-approvals capability; older same-version desktop-workbench-only backend rejects before link issuance"
+  ],
+  "verification": {
+    "combinedCommand": "npx tsx --test --test-concurrency=1 test/workbench-approvals.test.ts test/workbench.test.ts test/thread-action-approvals.test.ts test/source-thread-confirmation.test.ts",
+    "combinedPassed": 10,
+    "combinedScope": "Before final old-backend compatibility case and directory field assertion were added",
+    "finalCommand": "npx tsx --test test/workbench-approvals.test.ts test/workbench.test.ts",
+    "finalPassed": 4,
+    "failed": 0,
+    "skipped": 0,
+    "build": "npm run build passed",
+    "browser": "Installed agent-browser, own isolated named session, local synthetic MCP and scripted model only. Actual plan click -> no app effect while pending -> Allow once click -> completed task/verified file. Effect exactly browser-approved-once newline, one completed approval, Goal revision 1. 390x780 reported overflow false. Browser and synthetic server closed after proof.",
+    "browserArtifacts": "Local .harness/workbench-approval-complete.png, workbench-approval-mobile.png and workbench-approval-browser-proof.json",
+    "checks": "Latest build and staged/unstaged diff checks passed; 20 active Note tree/format and 0 archived seals passed; 826 commit candidates scanned without private/generated paths, recognized credentials or conflict markers."
+  },
+  "review": "Author reviewed source snapshot compatibility, workspace-session route and digest scope, no member/other-project authority, UI action identity/version/busy/error behavior and original executor reuse. Existing fresh-review payload transport remains broken and TruffleHog executable remains absent; did not repeat known failing setup or claim independent review.",
+  "limits": [
+    "Synthetic model/local MCP only, no live account or real model quality/cost result",
+    "This is the implemented functional workbench baseline; later user-requested full-site design and grouped-board work continues separately",
+    "No main worktree integration/restart while another chat edits it; tested files live in the isolated worktree and Fork commit",
+    "No full-suite rerun or physical phone/browser credential acceptance"
+  ]
+}

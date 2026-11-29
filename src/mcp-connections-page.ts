@@ -1,3 +1,5 @@
+import { kadaWebTheme } from './web-theme.js';
+
 export const mcpConnectionsPage = String.raw`<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -5,32 +7,24 @@ export const mcpConnectionsPage = String.raw`<!doctype html>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MCP 连接 · Kada</title>
   <style>
-    :root { color:#172727; background:#f6f7f3; font-family:Inter,"Segoe UI","Microsoft YaHei",sans-serif; }
-    * { box-sizing:border-box; }
-    body { margin:0; padding:clamp(16px,5vw,44px); }
-    main { max-width:820px; margin:auto; }
-    h1 { margin:0 0 16px; font-size:clamp(1.45rem,4vw,2rem); }
-    section { background:#fff; border:1px solid #dce3da; border-radius:10px; padding:clamp(14px,4vw,22px); }
-    section + section { margin-top:12px; }
+    ${kadaWebTheme}
+    main { --window-width: 820px; }
     h2 { margin:0 0 8px; font-size:1.05rem; }
     label, legend { font-weight:650; }
-    select, textarea { width:100%; min-inline-size:0; margin-top:6px; padding:8px; font:inherit; border:1px solid #a9bcb4; border-radius:6px; background:#fff; color:inherit; }
+    select, textarea { display:block; width:100%; margin-top:6px; }
     textarea { min-height:7rem; resize:vertical; }
-    button { padding:7px 11px; border:1px solid #bacbc2; border-radius:6px; background:#fff; color:#175749; font:inherit; cursor:pointer; }
-    button.primary { background:#146857; color:#fff; border-color:#146857; font-weight:650; }
-    button:disabled { opacity:.55; cursor:default; }
-    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline:2px solid #146857; outline-offset:3px; }
     .actions { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
-    fieldset { margin:12px 0 0; border:1px solid #dce3da; border-radius:6px; min-inline-size:0; }
+    fieldset { margin:12px 0 0; border:1px solid var(--line); border-radius:var(--control-radius); min-inline-size:0; }
     fieldset label { display:block; margin:6px 0; overflow-wrap:anywhere; font-weight:400; }
-    #connection-status, #status { color:#3e5951; overflow-wrap:anywhere; }
-    #status.error { color:#a32b28; }
-    a { color:#146857; }
+    #connection-status, #status { color:var(--muted); overflow-wrap:anywhere; }
+    #status:empty { margin:0; }
+    #status.error { color:var(--error); }
   </style>
 </head>
-<body>
-<main>
-  <h1>MCP 连接</h1>
+<body class="kada-desktop kada-controls">
+<main class="kada-window kada-sheet">
+  <header class="kada-titlebar"><h1>MCP 连接</h1></header>
+  <div class="kada-content">
   <section id="register" aria-label="保存连接定义" hidden>
     <form id="definition-form">
       <label for="definition">连接定义 JSON</label>
@@ -47,6 +41,7 @@ export const mcpConnectionsPage = String.raw`<!doctype html>
   </section>
   <p id="status" role="status" aria-live="polite"></p>
   <a id="authorization" target="_blank" rel="noopener noreferrer" hidden>继续 OAuth 登录</a>
+  </div>
 </main>
 <script nonce="__MCP_CONNECTIONS_NONCE__">
 const field = id => document.getElementById(id);

@@ -547,10 +547,11 @@ export class LocalRuntime {
     }));
     return values.filter((meta): meta is TaskMeta => meta !== undefined && (includeRooms || !meta.room)).sort((a, b) => b.createdAt - a.createdAt);
   }
-  async list(filter = 'all') {
+  async list(filter = 'all', workspace?: string) {
     if (!['all','running','pending','delivered','archived'].includes(filter)) throw new Error('Task filter must be all, running, pending, delivered or archived.');
     const result = [];
     for (const meta of await this.metadataList()) {
+      if (workspace !== undefined && (meta.workspace !== workspace || meta.remotePolicy)) continue;
       if ((filter === 'archived') !== Boolean(meta.thread?.archivedAt)) continue;
       const status = await this.status(meta.id);
       const handoff = taskHandoff(status);
@@ -558,10 +559,15 @@ export class LocalRuntime {
     }
     return result.sort((a,b) => Number(b.group === 'pending') - Number(a.group === 'pending') || b.createdAt-a.createdAt);
   }
-  async notifications() {
+  async notifications(workspace?: string) {
     const derived = [];
-    for (const meta of await this.metadataList(true)) derived.push(...taskNotifications(await this.status(meta.id)));
-    return this.inbox.list(derived);
+    const tasks = await this.metadataList(workspace === undefined);
+    const scoped = workspace === undefined ? tasks : tasks.filter(meta => meta.workspace === workspace && !meta.remotePolicy);
+    for (const meta of scoped) derived.push(...taskNotifications(await this.status(meta.id)));
+    const notifications = await this.inbox.list(derived);
+    if (workspace === undefined) return notifications;
+    const ids = new Set(scoped.map(meta => meta.id));
+    return notifications.filter(notification => notification.taskId !== undefined && ids.has(notification.taskId));
   }
   async readNotification(id:string) { return this.inbox.mark([id],await this.notifications()); }
   async readTaskNotifications(id:string) {

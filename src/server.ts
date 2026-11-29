@@ -26,6 +26,7 @@ import { watchGithubIssues } from "./github-routine-events.js";
 import { githubWebhook } from './github-webhook.js';
 import { eventWebhook } from './event-webhook.js';
 import { createWorkboardAccess } from './workboard-access.js';
+import { createWorkbenchAccess } from './workbench-access.js';
 import { createProjectModelAccess } from './project-model-access.js';
 import { createProjectMcpAccess } from './project-mcp-access.js';
 import { createProjectAssistantsAccess } from './project-assistants-access.js';
@@ -57,6 +58,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
   const devices = new RemoteDevices(config.dataDir);
   let remote: ReturnType<typeof createRemoteHandler>;
   let workboard: ReturnType<typeof createWorkboardAccess>;
+  let workbench: ReturnType<typeof createWorkbenchAccess>;
   let projectModels: ReturnType<typeof createProjectModelAccess>;
   let projectMcp: ReturnType<typeof createProjectMcpAccess>;
   let projectAssistants: ReturnType<typeof createProjectAssistantsAccess>;
@@ -89,12 +91,13 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       const url = new URL(req.url ?? "/", `http://127.0.0.1:${config.port}`);
       if (chartPreviews.handle(req, res, url)) return;
       if(pagePreviews.handle(req,res,url))return;
-      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops'] });
+      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops'] });
       const eventHook=await eventWebhook(req,url.pathname,config.eventWebhooks??[],runtime.routines);
       if(eventHook)return send(eventHook.status,eventHook.data);
       const hook = await githubWebhook(req, url.pathname, config.githubWebhooks ?? [], runtime.routines);
       if (hook) return send(hook.status, hook.data);
       if (await remote(req,res)) return;
+      if (await workbench.handle(req, res, url)) return;
       if (await workboard.handle(req, res, url)) return;
       if (await projectModels.handle(req, res, url)) return;
       if (await projectMcp.handle(req, res, url)) return;
@@ -113,6 +116,10 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       const expected = Buffer.from(token);
       if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) return send(401, { error: "Unauthorized" });
       if (req.headers.origin && req.headers.origin !== `http://127.0.0.1:${config.port}`) return send(403, { error: "Cross-origin requests are not allowed" });
+      if (url.pathname === '/v1/workbench/link' && req.method === 'POST') {
+        if (req.headers.host !== `127.0.0.1:${config.port}`) return send(403, { error: 'Use the local workbench address.' });
+        return send(201, await workbench.link((await body(req)).workspace));
+      }
       if (url.pathname === '/v1/computer/profiles' && req.method === 'GET') return send(200, runtime.computerProfiles());
       const computerProfile = url.searchParams.get('profile') ?? undefined;
       if (url.pathname === '/v1/computer' && req.method === 'GET') return send(200, runtime.computerStatus(computerProfile));
@@ -721,6 +728,10 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       workspace => runtime!.skillCatalog(workspace), () => runtime!.computerProfiles().map(({ name, connected }) => ({ name, connected })),
       workspace => runtime!.providers.selected(config.model, workspace));
     assistantTeams=createAssistantTeamsAccess(runtime,`http://127.0.0.1:${config.port}`,body);
+    workbench = createWorkbenchAccess(runtime, `http://127.0.0.1:${config.port}`, body, {
+      workboard: workboard.link, model: projectModels.link, assistants: projectAssistants.link,
+      teams: assistantTeams.link, mcp: projectMcp.link,
+    }, pagePreviews.issue);
     remote = createRemoteHandler(runtime,{directory:join(config.dataDir,'remote'),origin:config.remoteOrigin ?? `http://127.0.0.1:${config.port}`,
       computers:config.remoteComputers,devices:()=>devices.credentials(),sharedDevices:devices,push:config.remotePush && Boolean(config.remoteOrigin)});
     await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(config.port, "127.0.0.1", resolve); });

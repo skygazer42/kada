@@ -53,7 +53,10 @@ DEEPSEEK_API_KEY=replace_with_your_own_key
 ```sh
 npm run chat                 # 终端；自动启动或连接本地后台
 npm run pet                  # 可选：macOS 原生 Kada，首次按需编译
+npm run harness -- workbench --workspace .   # 本机桌面 Web 工作台，打开输出的链接
 ```
+
+桌面工作台沿用同一工作区的本机会话。直接聊天，在原会话确认执行方案、处理待答并查看已验收交付。点击交付文件可打开浮动快览。
 
 在其他目录使用时指定项目路径，或在项目目录运行 `npm run chat -- --workspace /absolute/path/to/work-copy`。
 

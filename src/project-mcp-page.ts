@@ -1,3 +1,5 @@
+import { kadaWebTheme } from './web-theme.js';
+
 export const projectMcpPage = String.raw`<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -5,44 +7,34 @@ export const projectMcpPage = String.raw`<!doctype html>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>项目 MCP 工具 · Kada</title>
   <style>
-    :root { font-family: Inter, "Segoe UI", "Microsoft YaHei", sans-serif; color:#172727; background:#f6f7f3; }
-    * { box-sizing:border-box; }
-    body { margin:0; padding:clamp(16px,5vw,44px); }
-    main { max-width:720px; margin:auto; }
-    h1 { margin:0 0 8px; font-size:clamp(1.45rem,4vw,2rem); }
-    #project { color:#4f625b; overflow-wrap:anywhere; margin:0 0 22px; }
-    section { padding:clamp(14px,4vw,22px); background:#fff; border:1px solid #dce3da; border-radius:10px; }
-    section + section { margin-top:16px; }
+    ${kadaWebTheme}
+    main { --window-width: 720px; }
     label { display:flex; align-items:baseline; gap:6px; overflow-wrap:anywhere; }
-    fieldset { margin:14px 0 10px; border:1px solid #dce3da; border-radius:6px; min-inline-size:0; }
+    fieldset { margin:14px 0 10px; border:1px solid var(--line); border-radius:var(--control-radius); min-inline-size:0; }
     fieldset label { margin:7px 0; }
     legend { font-weight:650; overflow-wrap:anywhere; }
-    button { padding:8px 12px; margin-top:12px; font:inherit; font-weight:650; border:1px solid #146857; border-radius:6px; background:#146857; color:#fff; cursor:pointer; }
-    button:disabled { opacity:.55; cursor:default; }
-    button:focus-visible, input:focus-visible { outline:2px solid #146857; outline-offset:3px; }
-    #status { min-height:1.35em; color:#3d5d51; }
-    #status.error { color:#a32b28; }
+    #status, .binding-status { color:var(--muted); overflow-wrap:anywhere; }
+    #status:empty { margin:0; }
+    #status.error, .binding-status.error { color:var(--error); }
     h2 { margin:0 0 10px; font-size:1.22rem; }
-    details { padding:10px 0; border-top:1px solid #dce3da; }
-    summary { cursor:pointer; overflow-wrap:anywhere; }
+    details { padding:10px 0; border-top:1px solid var(--line); }
+    summary { overflow-wrap:anywhere; }
     .binding-label { display:grid; margin:10px 0; }
-    .binding-label[hidden] { display:none; }
-    .binding-label input, .binding-label select { min-width:0; width:100%; padding:8px; font:inherit; border:1px solid #a5b5ab; border-radius:6px; }
+    .binding-label input, .binding-label select { width:100%; }
     .binding-action { display:flex; gap:10px; flex-wrap:wrap; }
-    .secondary { background:#fff; color:#146857; }
-    .binding-status { margin:8px 0 0; color:#3d5d51; }
-    .binding-status.error { color:#a32b28; }
+    .binding-status { margin:8px 0 0; }
+    #save, .binding-action { margin-top:12px; }
   </style>
 </head>
-<body>
-<main>
-  <h1>项目 MCP 工具</h1>
-  <p id="project"></p>
+<body class="kada-desktop kada-controls">
+<main class="kada-window kada-sheet">
+  <header class="kada-titlebar"><h1>项目 MCP 工具</h1><p id="project"></p></header>
+  <div class="kada-content">
   <section id="settings" aria-label="项目工具范围" hidden>
     <p id="scope"></p>
     <label><input type="checkbox" id="inherit">继承已启用工具</label>
     <div id="connections"></div>
-    <button id="save" type="button">保存工具范围</button>
+    <button id="save" class="primary" type="button">保存工具范围</button>
   </section>
   <section id="app-bindings" aria-labelledby="app-bindings-title" hidden>
     <h2 id="app-bindings-title">应用连接</h2>
@@ -54,7 +46,7 @@ export const projectMcpPage = String.raw`<!doctype html>
         <label class="binding-label">邮箱地址<input name="email" type="email" maxlength="320" required></label>
         <label><input name="allowAssistant" type="checkbox">允许助手访问 Gmail</label>
         <div class="binding-action">
-          <button type="submit">保存 Gmail</button>
+          <button type="submit" class="primary">保存 Gmail</button>
           <button type="button" class="secondary" name="clear">解除 Gmail 绑定</button>
         </div>
         <p class="binding-status" role="status"></p>
@@ -71,7 +63,7 @@ export const projectMcpPage = String.raw`<!doctype html>
         <label class="binding-label">IANA 时区<input name="timeZone" placeholder="Asia/Shanghai" maxlength="128" required></label>
         <label><input name="allowAssistant" type="checkbox">允许助手访问 Google 日历</label>
         <div class="binding-action">
-          <button type="submit">保存 Google 日历</button>
+          <button type="submit" class="primary">保存 Google 日历</button>
           <button type="button" class="secondary" name="clear">解除日历绑定</button>
         </div>
         <p class="binding-status" role="status"></p>
@@ -79,6 +71,7 @@ export const projectMcpPage = String.raw`<!doctype html>
     </details>
   </section>
   <p id="status" role="status" aria-live="polite"></p>
+  </div>
 </main>
 <script nonce="__MCP_NONCE__">
 const field = id => document.getElementById(id);
