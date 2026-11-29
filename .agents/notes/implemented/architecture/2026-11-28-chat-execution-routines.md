@@ -22,7 +22,11 @@ Status: implemented
 
 新的 `chatRoutineEvents: true` 快照增加事件条件、纯事件/cron/间隔日程及原发生项查询；旧 chatRoutines 会话保留原 schema。事件条件仍由原 LocalRoutines 验证匹配，省略保留、null 显式移除；纯事件清除条件必须改成定时，新的单次规则不混合事件。routines_info 只为当前聊天的原规则显示 Owner API 路径和 GitHub 入口配置/凭据可用状态，不透露凭据和环境变量名。它不创建来源、修改 daemon 配置或宣称外部已连通。[Rakazo 实际创建/编辑和元数据参考](../../../../docs/superpowers/specs/2026-11-28-chat-routine-events-design.md)
 
-已受理的安全事件身份沿原 RoomWorkAdmission/Turn 保存，成员阶段、交棒和浏览器回交读取同一份。只有原 source/type/eventId 与 GitHub Issue/PR 机器投影进入模型，任意 payload 仍只参与原匹配。context 流程通过 event 根访问身份，原 input 不被覆盖；人工提示解析原身份并绑定摘要。重启优先原回合，不能从后来事件或编辑重建身份。原应用权限及逐次审批不改变。[原流程决定](2026-11-28-team-workflow-steps.md)
+已受理的安全事件身份沿原 RoomWorkAdmission/Turn 保存，成员阶段、交棒和浏览器回交读取同一份。只有原 source/type/eventId、GitHub Issue/PR 机器投影和 Gmail 观察选中的 messageIds 进入模型，任意 payload 仍只参与原匹配。context 流程通过 event 根访问身份，原 input 不被覆盖；人工提示解析原身份并绑定摘要。重启优先原回合，不能从后来事件或编辑重建身份。原应用权限及逐次审批不改变。[原流程决定](2026-11-28-team-workflow-steps.md)
+
+新的 `chatRoutineWatch: true` 快照增加仅限 Gmail 的 precheck 配置和原项目邮箱来源目录；旧快照不增加观察参数。调用直接复用 LocalRoutines 的 Gmail baseline、逐消息去重和原发生项，不生成新订阅服务。独立运行继续只读原匹配邮件；团队事件只带 IDs，原成员应用 pin 仍决定能否读取。更新省略保留、null 明确移除；移除后的未来发生项成为无观察条件的定时任务，模型只能在原用户明确请求时执行该修改。
+
+从采样到受理之间可能换绑邮箱或撤销只读连接；requireRoutineAdmission 在原任务/群组事务前重新验证来源 fingerprint 与只读许可。失败保留原发生项及选中 IDs，不用当前邮箱解释旧 IDs，也不自动改来源重试。修改规则继续原修订重建基线。首次样本、重复样本和原回执恢复沿原系统；Run now 也不能强制处理基线存量。[源码参考和边界](../../../../docs/superpowers/specs/2026-11-28-chat-gmail-watch-design.md)
 
 ## Alternatives considered
 
@@ -36,7 +40,7 @@ Status: implemented
 
 用户可以在聊天安排实际工作并接回完成结果。初次保存只安排日程；Run now 需要单独请求。每次执行预算不是整个长期规则的累计费用上限，未来停止使用已有暂停/取消。执行失败仍沿已有例行历史、任务状态和收件箱处理，不伪造完成报告。
 
-新能力由新聊天的 `chatRoutines` 和增量 `chatRoutineEvents` 标记固定；旧会话不自动扩展工具许可。新聊天可配置原事件自动任务与完整原日程，读取实际历史；旧会话继续 once/daily/weekly。群组内部规则管理、通用应用事件订阅和自动外部来源配置仍待扩展。原助手或群组目标变更继续阻止新发生项，已经受理的工作保存原配置并优先重放原回执。
+新能力由新聊天的 `chatRoutines`、增量 `chatRoutineEvents` 与 `chatRoutineWatch` 标记固定；旧会话不自动扩展工具许可。新聊天可配置原事件自动任务、完整原日程和项目新邮件观察，读取实际历史；旧会话继续保存原能力。群组内部规则管理、日历执行观察、通用应用事件订阅和自动外部来源配置仍待扩展。原助手或群组目标变更继续阻止新发生项，已经受理的工作保存原配置并优先重放原回执。
 
 ## Testing
 
@@ -45,3 +49,7 @@ Status: implemented
 群组增量另有四项聚焦测试，包括实际 SIGKILL 跨群组更名后的单次原效果恢复；相关群组、聊天、Run now、HTTP 及账户降频 43 项回归通过。[群组契约与验收范围](../../../../docs/superpowers/specs/2026-11-28-room-routines-design.md)。
 
 事件增量三项实际 Pi 聊天/签名 HTTP 场景与受影响聊天、群组、上下文、工作流、事件和验签回归共 34 项通过，无跳过。验证原命名助手回传、原 PR 流程模板/false 条件/人工/实际文件、close/reopen 后原身份与摘要、第二条 PR 隔离、更新清除、旧快照及报告/跨聊天拒绝。独立只读源码复核未发现本功能阻断问题，未执行工具或服务。构建、提交扫描和 Note 校验通过；结构化 autoreview 缺少 TruffleHog，未运行模型评审。没有新事件强杀专测、全量、真实账号或模型质量验收，既有共享路径的强杀回归与新 close/reopen 证据分别陈述。[实际记录](../../../../docs/experiments/2026-11-28-chat-routine-events.json)
+
+Gmail 观察增量三项实际 Pi/只读 MCP 场景及受影响的例行、成员应用与流程回归共 23 项通过，无跳过。旧 schema 先因缺少 precheck 失败；去掉受理前校验时换绑来源用例实际错误 started，恢复后明确 failed 且无新任务。命名助手拒绝读取存量 ID、读取新匹配并回传真实文件，基线/重启去重、更新保留/移除及报告/旧快照边界均通过；团队流程在读取前人工等待，重启后按原 IDs/原输入读取并写文件。新场景的重启是 close/reopen，原共享路径强杀另有回归；没有全量或真实邮箱/模型质量验收。
+
+Gmail 独立只读源码复核未发现本次核心流程的阻断问题，未执行工具或服务；不代替实际并发或账号验收。构建、提交扫描与 Note 校验通过，结构化 autoreview 仍因缺少 TruffleHog 未进入模型评审。

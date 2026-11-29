@@ -28,7 +28,7 @@ export type RoutineBudget = {
 export type RoutineRoomTarget = { id: string; revision: number; memberId: string };
 export type RoutineRoomRun = RoutineRoomTarget & { turnId: string };
 export type RoutineWorkflowTarget = { id: string; revision: number; scope?: AssistantCollaboratorRef[];input?:JsonObject };
-export type EventIdentity = { source: string; type: string; eventId: string; issue?: GithubIssue; pullRequest?: GithubPullRequest };
+export type EventIdentity = { source: string; type: string; eventId: string; issue?: GithubIssue; pullRequest?: GithubPullRequest;gmail?:{messageIds:string[]} };
 type EventData = Record<string, string | number | boolean | null>;
 type RoutineEvent = { source: string; type: string; equals: EventData };
 

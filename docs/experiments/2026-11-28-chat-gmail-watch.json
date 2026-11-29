@@ -1,0 +1,24 @@
+{
+  "date": "2026-11-28",
+  "references": ["elie222/rakazo@e64d73292179", "DuskBotAI/duskbot@18df35a445e3"],
+  "environment": "Original Pi host with scripted provider, real stdio MCP adapter and synthetic mailbox pages",
+  "observed": [
+    "Old chat schema rejected precheck before implementation",
+    "Chat creates a fixed named assistant Gmail query watch and reports the actual bound mailbox without MCP transport or credential details",
+    "First sample registers baseline without starting a task; next new match starts one original task",
+    "Task refuses old001 before reaching provider and reads only new042, writes invoice-watch.txt and reports the actual result to the original chat",
+    "Restart and repeated samples create no second task or effect",
+    "Chat edits retain the check when omitted, remove it with null, and historical chat snapshots reject the new field",
+    "Original workflow receives Gmail message IDs in event context without replacing its fixed input; original approval waits before reading, restores digest on reopen and delivers mail-workflow.txt",
+    "Missing mailbox, raw command parameters and single-run Gmail watch are rejected",
+    "Changing mailbox after sampling but before admission reproduced an erroneous started receipt without the guard; with the guard it records failed, retains original matched IDs and creates no task"
+  ],
+  "verification": "23 core and affected checks passed with no skips; original shared queue/workflow SIGKILL cases included. TypeScript build and commit scan passed.",
+  "review": "Independent read-only review found no blockers in the core flow; reviewer did not run tools, services or tests. Source replacement timing was proven separately with the synthetic MCP scenario.",
+  "limits": [
+    "New Gmail identity recovery was tested by close/reopen, not a new SIGKILL fixture",
+    "Mailbox content and provider were synthetic; no real Gmail account, outbound email, new UI or real-model language-quality claims",
+    "Calendar execution watches and generic application subscriptions remain separate work",
+    "Structured autoreview could not invoke its engine because TruffleHog was unavailable"
+  ]
+}

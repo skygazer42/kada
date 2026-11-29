@@ -116,6 +116,7 @@ export interface TaskMeta {
   chatReminders?: true | 'managed';
   chatRoutines?: true|'workflows';
   chatRoutineEvents?:true;
+  chatRoutineWatch?:true;
   chatTeams?: true|'projects';
   chatTeamEdits?:true;
   chatTeamWorkflows?:true|'routes'|'approvals'|'context';
@@ -359,6 +360,10 @@ export class LocalRuntime {
       const requireRoutineAdmission = async () => {
         if (occurrence.reportTo) await this.requireRoutineReportTarget(occurrence.workspace!, occurrence.reportTo);
         if (occurrence.originChat) await this.requireRoutineReportTarget(occurrence.workspace!, occurrence.originChat);
+        if(occurrence.gmail) {
+          const binding=await this.gmail.watchMailbox(occurrence.workspace!,true);
+          if(binding.fingerprint!==occurrence.gmail.fingerprint)throw new Error('The authorized project mailbox changed.');
+        }
         if (occurrence.calendarSource) {
           const binding = await this.calendars.watchCalendar(occurrence.workspace!);
           if (binding.fingerprint !== occurrence.calendarSource.fingerprint) throw new Error('The authorized project calendar changed.');
@@ -876,7 +881,7 @@ export class LocalRuntime {
         ...(this.config.discovery === true && !this.options.legacyResources && localChat ? { discovery: true, userMemory: true as const, memoryTracking: true as const } : {}),
         ...(!room && (options.prepare || options.chat) ? { preparation: true } : {}),
         ...(options.chat ? { entrypoint: "chat" as const } : {}),
-        ...(options.chat && localChat ? { chatReminders: 'managed' as const, chatRoutines: 'workflows' as const,chatRoutineEvents:true as const, chatTeams: 'projects' as const,chatTeamEdits:true as const,chatTeamWorkflows:'context' as const } : {}),
+        ...(options.chat && localChat ? { chatReminders: 'managed' as const, chatRoutines: 'workflows' as const,chatRoutineEvents:true as const,chatRoutineWatch:true as const, chatTeams: 'projects' as const,chatTeamEdits:true as const,chatTeamWorkflows:'context' as const } : {}),
         ...(workItemProject ? { chatWorkItems: { project: workItemProject } } : {}),
         ...(options.chat && gmail ? { chatGmail:gmail.fingerprint } : {}),
         ...(gmail && gmailTools.length ? { gmailWrite:{fingerprint:gmail.fingerprint,tools:gmailTools} } : {}),
@@ -1221,10 +1226,11 @@ export class LocalRuntime {
         const workflow = occurrence.workflow ? await this.requireRoutineWorkflow(occurrence.workspace!, run, occurrence.workflow, occurrence.originChat) : undefined;
         if(!workflow)await this.requireRoutineRoom(occurrence.workspace!,run);
         const blocked = await this.budgetReason(active);
+        const event=occurrence.event??(occurrence.gmail?{source:'gmail',type:'messages.matched',eventId:occurrence.id,gmail:{messageIds:[...occurrence.gmail.messageIds]}}:undefined);
         await sendRoomMessage(active.root, { id: run.id, workspace: active.workspace, ...this.roomExecution(meta) },
           roomMessageInput({ memberId: run.memberId, message: occurrence.objective, requestId: run.turnId, roomRevision: run.revision }), blocked, ctx, true,
           { occurrenceId: occurrence.id, budget: occurrence.budget!, requireAdmission, ...(workflow ? { workflow } : {}),
-            ...(occurrence.event?{event:occurrence.event}:{}),...(occurrence.workflow?.input===undefined?{}:{workflowInput:occurrence.workflow.input}) });
+            ...(event?{event}:{}),...(occurrence.workflow?.input===undefined?{}:{workflowInput:occurrence.workflow.input}) });
       }
       if (meta.control === 'active') { active.enabled = true; active.harness.resume(); }
       const turn = original ?? await readRoomTurn(active.harness, run.turnId, ctx);
@@ -1847,7 +1853,8 @@ export class LocalRuntime {
           meta.chatRoutineEvents?rule=>{const grant=this.config.githubWebhooks?.find(entry=>entry.routineId===rule.id);return {
             ownerApi:{method:'POST',path:'/v1/routines/'+encodeURIComponent(rule.id)+'/events',requiresOwnerAuthentication:true},
             githubWebhook:{configured:!!grant,credentialsAvailable:!!grant&&!!process.env[grant.secretEnv]},
-            githubFeed:{configured:!!this.config.githubIssuePolling?.includes(rule.id)}};}:undefined)] : []),
+            githubFeed:{configured:!!this.config.githubIssuePolling?.includes(rule.id)}};}:undefined,
+          meta.chatRoutineWatch?async()=>{const {source}=await this.gmail.source(meta.workspace);return {gmail:source?{configured:true,id:source.id,revision:source.revision,email:source.email}:{configured:false}};}:undefined)] : []),
         ...(!remote && meta.chatTeams ? [chatTeamsExtension({
           list: async (offset, caller) => {
             const source = await this.chatTeamSource(meta.id, caller), items = (await this.listRooms()).filter(room => room.workspace===source.workspace&&(source.chatTeams==='projects'||sameTeamWorkspace(room,source.workspace)))
