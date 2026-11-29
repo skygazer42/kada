@@ -21,6 +21,7 @@ import { ApprovalDoc,type ApprovalMember } from './approvals.js';
 import { isWorkflowApproval,workflowEntryMember,workflowRoute,type TeamWorkflow,type WorkflowRoute,type WorkflowDecision } from './team-workflows.js';
 import { renderWorkflowTemplate,workflowObjectInput,WorkflowContextError,type WorkflowContext,type WorkflowInput } from './workflow-context.js';
 import { ChoiceFields,questionChoices } from './questions.js';
+import { toolResultReader } from './tool-results.js';
 
 export class RoomError extends Error {
   constructor(readonly status: 400 | 404 | 409, message: string) { super(message); }
@@ -587,20 +588,21 @@ const RoomAsk=defineTool({name:'room_ask',description:'Ask the owner one materia
 
 export function authorizeRoomApplication(api: ToolExecutionApi, context: Context, name: string, extension: string) {
   return api.commit(async tx => {
-    const member=await roomApplicationApproval(tx,api.conversationId,api.taskId,api.now());
+    const member=await roomApplicationApproval(tx,api.conversationId,api.taskId,api.now(),name);
     if(member.application!==extension || member.modelTool!==name) {
       throw new RoomError(409, 'This application call is outside the original room member scope or budget.');
     }
   }, context);
 }
 
-export async function roomApplicationApproval(tx:Tx,conversationId:ConversationId,taskId:TaskId,now:number):Promise<Omit<ApprovalMember,'hostId'>> {
+export async function roomApplicationApproval(tx:Tx,conversationId:ConversationId,taskId:TaskId,now:number,sourceTool?:string):Promise<Omit<ApprovalMember,'hostId'>> {
   const {turn,key}=await currentStage(tx,conversationId,now),live=await tx.doc(LiveDoc,conversationId);
   const slot=[...(live.tools??[]),...(live.nestedTools??[])].find(tool=>tool.taskId===taskId&&tool.status==='running');
-  if(!slot || !turn.current.appExtension || !turn.current.appTools?.includes(slot.name) || !turn.limits ||
+  const name=sourceTool??slot?.name;
+  if(!slot || sourceTool!==undefined&&slot.name!==sourceTool&&slot.name!==toolResultReader || !name || !turn.current.appExtension || !turn.current.appTools?.includes(name) || !turn.current.appTools?.includes(slot.name) || !turn.limits ||
     !await canContinue(tx,Object.values((await tx.doc(RoomState)).seats),turn.limits))throw new RoomError(409,'The original room application stage or budget changed.');
   return {kind:'room',workId:key.slice('room:'.length),stage:turn.stage??0,conversationId,assistantId:turn.current.memberId,
-    assistantRevision:turn.current.revision,name:turn.current.name,application:turn.current.appExtension,modelTool:slot.name,deadlineAt:turn.deadlineAt!};
+    assistantRevision:turn.current.revision,name:turn.current.name,application:turn.current.appExtension,modelTool:name,deadlineAt:turn.deadlineAt!};
 }
 
 async function openRoomWorkspace(path?: string) {

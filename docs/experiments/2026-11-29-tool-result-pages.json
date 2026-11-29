@@ -1,0 +1,42 @@
+{
+  "date": "2026-11-29",
+  "reference": "milind-soni/OpenMausBot@3aec210054cd: ToolResults.save/read in server/tool-results.ts, actual tool_result_read invocation in server/drivers/agents-call.ts:276 and original Unicode/owner/TTL/eviction tests",
+  "environment": "Pi durable 1.4.0 ToolTask.afterTool before final boundContent, original runtime/task/room/peer and SQLite close/reopen, scripted provider, real synthetic MCP stdio server and native read/write/task_submit",
+  "before": "The cache module initially did not exist. After adding cache and extension, the real original task still failed because tool_result_read was absent from its native tools. Wiring new TaskMeta capability and original root/member extensions enabled the actual missing-tail delivery.",
+  "core": [
+    "Original MCP returns 65000 text characters plus emoji/tail marker; source tool called once, preview points to original snapshot, repeated reader pages reach tail and native Pi writes/verifies its actual file",
+    "Runtime closes/reopens and same original task requests the old ID: reader explicitly fails unavailable and source call log remains one; existing delivery file remains usable",
+    "Original room reader hands off, second member cannot read first member result ID, then queries once for its own snapshot and writes its tail file; exact source log has two calls for the two members",
+    "Fixed cross-project peer reads its own long application result and writes a file in its original project; source root cannot read peer overflow, but receives actual assistant_result evidence and writes the original summary file",
+    "Pages reconstruct valid Unicode across emoji boundaries, enforce offsets/EOF, redact before prefix, preserve known upstream/cache truncation, and expire without extending lifetime",
+    "Owner entries evict before neighbours, owner/global counts and UTF-8 byte limits hold, and clear removes remaining references",
+    "Original error isError survives preview; page identifies sourceIsError and truncated, and nested program structuredOutput remains the exact original schema value",
+    "Removing source tool from native enabled scope refuses cached reads; old TaskMeta keeps original Pi truncation and has no reader; stopped original member work refuses a later read without rerunning the source"
+  ],
+  "corrections": [
+    "Custom contract probe tools were installed for execution but not chat; the test explicitly configures those original installed probe tools in its conversation. Conversation.configure is used rather than passing Harness to transaction-only configure(tx)",
+    "Legacy test now performs original preparation/confirmation after removing metadata capability and verifies native truncation, rather than merely checking metadata",
+    "Focused source review found known upstream truncated diagnostics were lost from cache metadata. Added two assertions, observed false rather than true, propagated the original diagnostic and reran all eight core cases successfully",
+    "A leading unpaired low surrogate produced offset=-1. A direct assertion failed, the boundary now clamps to zero, and all eight core cases and build passed again"
+  ],
+  "verification": {
+    "coreCommand": "npx tsx --test test/tool-results.test.ts",
+    "corePassed": 8,
+    "relatedCommand": "npx tsx --test --test-concurrency=1 test/tool-results.test.ts test/member-tool-discovery.test.ts test/member-apps.test.ts test/member-approvals.test.ts test/assistant-peer-state.test.ts test/assistant-policy.test.ts test/assistant-peer-project.test.ts test/mcp-tools.test.ts",
+    "relatedPassed": 55,
+    "failed": 0,
+    "skipped": 0,
+    "incremental": "Eight core cases and npm run build passed after the upstream-truncation and Unicode offset corrections; the broader set had seven new cases before those corrections",
+    "notes": "Original Note tree, format and archive seal validators passed for 20 active notes and zero archived notes",
+    "commitScan": "790 candidates checked without recognized credentials, private/generated paths or conflict markers; git diff --check passed",
+    "recovery": "New feature recovery is actual runtime close/reopen and same-task old-ID rejection, not a dedicated process-kill case. Existing member approval SIGKILL in related checks is separate evidence"
+  },
+  "review": "Fresh reviewer and one plain-text followup reported gateway-omitted payloads; no files inspected and no independent verdict. Author inspected native hook ordering, scoped memo/cache ownership, source enabled tools, member current work and room stage authorization, fixed role controls and peer intersections, original program output/error semantics and expiry/resource limits. Structured autoreview via py -3 stopped before its engine because TruffleHog was missing.",
+  "limits": [
+    "Only explicit original application text output: native Pi files/bash keep their own paging/spill path, images are not cached, nested program calls retain original results",
+    "Overflow is temporary and expires after an hour, eviction or runtime close/restart; known upstream or storage omissions remain truncated. No persistent body files or promise to recover unavailable bytes",
+    "Snapshot access follows original task/conversation and enabled source scope; it does not fetch current application data or automatically delete earlier obtained data after an external account permission change",
+    "Existing redactCredentials can omit a complete one-line JSON result containing credential-like fields; no new broad redaction policy",
+    "No browser UI change, full-suite rerun, real account acceptance, model quality/cost benefit or dedicated control-flow flag test"
+  ]
+}

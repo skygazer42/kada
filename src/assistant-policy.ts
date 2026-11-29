@@ -4,8 +4,9 @@ import { isPinnedSkillRead } from './skills.js';
 import { localEnvironment } from './execution.js';
 import { getOrThrow } from '@earendil-works/pi-durable/env';
 import { nativePath } from './remote-policy.js';
+import { toolResultReader } from './tool-results.js';
 
-const controls = new Set(['task_prepare', 'task_plan', 'task_checkpoint', 'task_status', 'task_submit', 'task_blocked', 'ask_user', 'delegation_ask']);
+const controls = new Set(['task_prepare', 'task_plan', 'task_checkpoint', 'task_status', 'task_submit', 'task_blocked', 'ask_user', 'delegation_ask',toolResultReader]);
 export const assistantPolicyName = 'local_named_assistant';
 function permits(pin: AssistantPin, name: string): boolean {
   if (name === 'task_verify') return pin.tools.includes('bash');

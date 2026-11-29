@@ -5,6 +5,7 @@ import { AgentDoc, configure, defineExtension, defineTask, defineTool, Generatio
 import type { Context } from '@earendil-works/chord/context';
 import { Assistants, type AssistantCollaboratorPin, type AssistantPin, type AssistantRef } from './assistants.js';
 import { assistantPolicyName } from './assistant-policy.js';
+import { toolResultReader } from './tool-results.js';
 import { assistantInputTask, assistantWorkAvailability, recordAssistantInput, sourceAssistantWork, type AssistantPeerControlRunner, type BeforeAssistantBrowserInput } from './assistant-peer-inputs.js';
 import { ChoiceFields, questionChoices } from './questions.js';
 import { prepareAssistantFiles, copyAssistantFiles, type AssistantFile } from './assistant-files.js';
@@ -365,6 +366,7 @@ export function assistantPeersExtension(options: Options): Extension {
         const eligible = new Set([...offered, ...(browser?.tools ?? []), ...(apps?.tools ?? [])].map(tool => tool.name));
         const effective = pin.tools.filter(name => (!consult||name==='read')&&eligible.has(name) && (tools.some(tool => tool.name === name) || appTools.has(name)) && (!sourcePin || sourcePin.tools.includes(name)));
         if(!consult&&pin.apps?.discovery==='deferred'&&appTools.has('tool_search')&&!effective.includes('tool_search'))effective.push('tool_search');
+        if(!consult&&appTools.has(toolResultReader)&&!effective.includes(toolResultReader))effective.push(toolResultReader);
         if (originalTools?.some(name => !effective.includes(name))) throw new AssistantPeerError(409, 'The original rework tool scope is no longer available from its source.');
         return { pin, mode, reworkOf: args.reworkOf ?? null, origin: { revision: goal.revision, epoch: goal.epoch }, parentId: parent?.id ?? null,
           sourceRole: sourcePin ? { id: sourcePin.id, revision: sourcePin.revision } : null, tools: originalTools ?? effective,...(consult?{consult:true as const}:{}) };

@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
-import { Harness, LiveDoc, UserEntry, AssistantEntry, UsageDoc, ROOT_CONVERSATION_ID, configure, createRegistry, createSession, defineExtension, type Conversation, type ConversationRecord, type Cursor, type EntryId, type EntryRecord, type Extension, type GenerationHooks, type HookApi, type JsonObject, type SubmissionId, type SubmissionRecord, type TaskId, type Tx } from "@earendil-works/pi-durable";
+import { Harness, LiveDoc, UserEntry, AssistantEntry, UsageDoc, ROOT_CONVERSATION_ID, configure, createRegistry, createSession, defineExtension, type Conversation, type ConversationRecord, type Cursor, type EntryId, type EntryRecord, type Extension, type GenerationHooks, type HookApi, type JsonObject, type SubmissionId, type SubmissionRecord, type TaskId, type ToolExecutionApi, type Tx } from "@earendil-works/pi-durable";
 import { estimateContextTokens } from "@earendil-works/pi-ai/utils/estimate";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { createToolSearchExtension } from '@earendil-works/pi-durable/tool-search';
@@ -17,6 +17,7 @@ import { acceptanceChecks, checkArtifacts, failedCheckFeedback, type AcceptanceC
 import { GoalDoc, Reviews, changeGoal, goalExtension, plain, readGoal, remoteProgressKind, remoteProgressLabel, reviewExtension, type GoalChange, type GoalState } from "./goal.js";
 import { localEnvironment, localExecution, taskCompaction } from "./execution.js";
 import { taskUsage } from "./budget.js";
+import { ToolResults,toolResultsExtension,toolResultReader } from './tool-results.js';
 import { needsWeb, WebUse, webExtension } from "./web.js";
 import { assistantBrowserOwner, roomBrowserOwner, type ComputerBridge } from "./computer.js";
 import { briefDigest, budgetValues, preparationExtension, type Confirmation, type TaskBudget } from "./preparation.js";
@@ -126,6 +127,7 @@ export interface TaskMeta {
   chatTeams?: true|'projects';
   chatTeamEdits?:true;
   chatTeamQuestions?:true;
+  toolResultPaging?:true;
   chatTeamStops?:true;
   chatTeamApprovals?:true;
   chatTeamWorkflows?:true|'routes'|'approvals'|'context';
@@ -313,6 +315,7 @@ export class LocalRuntime {
     version: string; result: Awaited<ReturnType<LocalRuntime['readTaskHandoff']>>;
   }>();
   private pendingThreadReports = new Map<string, ThreadReport>();
+  private toolResults=new ToolResults();
   private changes = new SerialQueue();
   private computerCommands = new SerialQueue();
   private browserHolds = new Map<string | undefined, BrowserHold>();
@@ -894,6 +897,7 @@ export class LocalRuntime {
         ...(this.config.deferOptionalTools && localChat && !role ? { optionalToolDiscovery:true as const } : {}),
         ...(selection === undefined ? {} : {skillSelection:selection}), ...(selectedSkills ? {skillPins:selectedSkills} : {}),
         ...(options.remote ? {remotePolicy:'workspace' as const} : {}),
+        ...(!options.remote?{toolResultPaging:true as const}:{}),
         ...(options.images?.length ? { initialImages: structuredClone(options.images) } : {}),
         ...(options.routineOccurrenceId ? {routineOccurrenceId:options.routineOccurrenceId} : {}),
         ...(options.routineIssue ? { routineIssue: structuredClone(options.routineIssue) } : {}),
@@ -1905,6 +1909,7 @@ export class LocalRuntime {
       }
       const registry = createRegistry();
       const remote=meta.remotePolicy==='workspace';
+      const resultPages=!remote&&meta.toolResultPaging?toolResultsExtension(this.toolResults,meta.id):undefined;
       const posts = remote ? [] : [threadPostExtension(() => this.currentRootInput(this.active.get(meta.id)!))];
       const policy=remote ? remoteFilePolicy(workspace) : undefined;
       const rolePolicy = meta.assistant ? assistantPolicy(meta.assistant) : undefined;
@@ -2073,7 +2078,7 @@ export class LocalRuntime {
         })] : []),
         ...(memoryUse ? [memoryUse] : []),
         ...(imagePolicy ? [imagePolicy] : []),
-        ...(policy ? [policy] : []), ...(rolePolicy ? [rolePolicy] : []),...(!remote && this.config.web !== false ? [webExtension(workspace)] : [])];
+        ...(policy ? [policy] : []), ...(rolePolicy ? [rolePolicy] : []),...(resultPages?[resultPages]:[]),...(!remote && this.config.web !== false ? [webExtension(workspace)] : [])];
       const verification = verificationExtension(workspace, nativeSkills);
       const methods = meta.learning && !nativeSkills ? await (this.methodStore ??= MethodStore.open(this.config.dataDir)) : undefined;
       const skills = meta.learning && nativeSkills ? await (this.skillStore ??= SkillStore.open(this.config.dataDir)) : undefined;
@@ -2088,6 +2093,7 @@ export class LocalRuntime {
       const extra = (remote ? [] : this.options.extensions ?? []).filter(e => !(meta.schemaVersion === 3 &&
         (this.options.computer || meta.browserProfile) && e.name === "local_computer"));
       if (rolePolicy) extra.push(rolePolicy);
+      if(resultPages)extra.push(resultPages);
       const memberApprovals=this.memberApprovalHooks(meta.id);
       const approvals = !remote && meta.schemaVersion === 3
         ? approvalExtension(this.mcp,{calendar:this.calendars,gmail:this.gmail},memberApprovals).extension : undefined;
@@ -2140,7 +2146,7 @@ export class LocalRuntime {
       const installMemberApps = async (members: readonly AssistantCollaboratorPin[]) => { for (const member of members) if (member.apps) {
         const name = memberAppKey(member.apps, member.tools);
         if (participantApps.has(name)) continue;
-        const extension = await this.memberApps.extension(member.apps, member.tools, async (api, context, tool) => {
+        const authorize=async (api:ToolExecutionApi,context:typeof ctx,tool:string) => {
           const active = this.active.get(meta.id);
           if (active?.meta.control !== 'active') throw new RoomError(409, 'The original member host is not active.');
           if (meta.room) return authorizeRoomApplication(api, context, tool, name);
@@ -2153,8 +2159,11 @@ export class LocalRuntime {
               throw new AssistantPeerError(409, 'This application call is outside the original collaborator scope or budget.');
             }
           }, context));
-        },(pin,tool,args,api,context,target)=>requestMemberApproval(pin,tool,args,api,context,
+        };
+        const applications = await this.memberApps.extension(member.apps, member.tools, authorize,(pin,tool,args,api,context,target)=>requestMemberApproval(pin,tool,args,api,context,
           tx=>this.captureMemberAction(meta.id,tx,api.conversationId,api.taskId),target),meta.id);
+        const pages=meta.toolResultPaging?toolResultsExtension(this.toolResults,meta.id,authorize):undefined;
+        const extension=pages?defineExtension({...applications,tools:[...(applications.tools??[]),...pages.tools!],hooks:pages.hooks}):applications;
         participantApps.set(name, extension); registry.install(extension);
       } };
       await installMemberApps([...(meta.room ?? []), ...(meta.collaborators ?? [])]);
@@ -4033,5 +4042,6 @@ export class LocalRuntime {
     await this.routines.close();
     await this.mcp.close();
     await this.changes.run(async () => { await Promise.all([...this.active.keys()].map(id => this.closeTask(id))); });
+    this.toolResults.clear();
   }
 }

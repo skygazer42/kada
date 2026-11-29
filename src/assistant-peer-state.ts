@@ -3,6 +3,7 @@ import { isAbsolute } from 'node:path';
 import { AssistantEntry, defineDoc, InboxDoc, LiveDoc, type ConversationId, type ConversationRecord, type EntryId, type SubmissionId, type TaskId, type Tx } from '@earendil-works/pi-durable';
 import type { AssistantCollaboratorPin, AssistantRef } from './assistants.js';
 import type { FileSnapshot } from './workspace.js';
+import { toolResultReader } from './tool-results.js';
 export type AssistantWorkFile = FileSnapshot & { sourcePath?: string };
 
 export type AssistantPeerEpoch = { revision: number; epoch: number };
@@ -54,7 +55,7 @@ function validate(intent: AssistantWorkIntent) {
     typeof intent.instructions !== 'string' || !intent.instructions.trim() || intent.instructions.length > 32_000 || intent.instructions.includes('\0') ||
     !modeValid || intent.consult!==undefined&&typeof intent.consult!=='boolean' || intent.reworkOf !== undefined && (typeof intent.reworkOf !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9:_-]{0,119}$/.test(intent.reworkOf)) ||
     !Array.isArray(intent.tools) || new Set(intent.tools).size !== intent.tools.length || intent.tools.some(tool => typeof tool !== 'string' ||
-      !intent.assistant.tools.includes(tool)&&!(tool==='tool_search'&&intent.assistant.apps?.discovery==='deferred')||intent.consult&&tool!=='read') ||
+      !intent.assistant.tools.includes(tool)&&!(tool==='tool_search'&&intent.assistant.apps?.discovery==='deferred')&&!(tool===toolResultReader&&intent.assistant.apps)||intent.consult&&tool!=='read') ||
     !Array.isArray(intent.files) || intent.files.length > 5 || intent.files.some(file => !isAbsolute(file.path) || file.sourcePath !== undefined && !isAbsolute(file.sourcePath) ||
       !Number.isSafeInteger(file.bytes) || file.bytes < 0 || file.bytes > 5 * 1024 * 1024 || !/^[a-f0-9]{64}$/.test(file.sha256))) {
     throw new AssistantPeerError(400, 'Provide an original assistant request, explicit tool intersection and up to five bounded file snapshots.');
@@ -99,7 +100,7 @@ export async function claimAssistantWork(tx: Tx, authority: AssistantAdmission, 
   if (authority.source !== authority.root) {
     const sourceSeat = state.seats[String(authority.source)];
     if (!sourceSeat || sourceSeat.root !== authority.root) throw new AssistantPeerError(409, 'The original source assistant conversation is missing.');
-    if (tools.some(tool => !sourceSeat.tools.includes(tool)&&!(tool==='tool_search'&&intent.assistant.apps?.discovery==='deferred'))) throw new AssistantPeerError(400, 'The target exceeds its fixed source assistant scope.');
+    if (tools.some(tool => !sourceSeat.tools.includes(tool)&&!(tool==='tool_search'&&intent.assistant.apps?.discovery==='deferred')&&!(tool===toolResultReader&&intent.assistant.apps))) throw new AssistantPeerError(400, 'The target exceeds its fixed source assistant scope.');
   }
   if (authority.source === authority.root && authority.parentId) throw new AssistantPeerError(409, 'The root conversation cannot claim another assistant’s source work.');
   const ancestors = parent?.lineage ?? (authority.sourceRole ? [authority.sourceRole.id] : []);
