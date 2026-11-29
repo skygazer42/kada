@@ -428,7 +428,8 @@ export class ChatSession {
       if (this.printed.has(key)) continue;
       this.printed.add(key);
       const model = report.model ? ` · ${report.model.provider}/${report.model.modelId}` : '';
-      this.info(report.kind === 'room' ? `团队工作回传 · ${report.title} · ${report.status}\n${report.summary}\n群组 ${report.taskId}`
+      this.info(report.kind === 'room' ? report.question?`团队问题回传 · ${report.title} · ${report.question.name}\n${report.question.text}\n${report.question.options.join(' / ')}${report.question.detail?'\n'+report.question.detail:''}\n请在原聊天答复；信息答复不批准应用动作。`
+        :`团队工作回传 · ${report.title} · ${report.status}\n${report.summary}\n群组 ${report.taskId}`
         : `独立工作回传 · ${report.title}${model}\n${report.summary}\n/attach ${report.taskId}`);
     }
     for (const message of status.goal ? [] : status.messages) {

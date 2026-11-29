@@ -1,0 +1,33 @@
+{
+  "date": "2026-11-29",
+  "reference": "elie222/rakazo@e64d73292179",
+  "environment": "Original Pi 1.4.0 host with scripted provider, actual local file work, original ChatSession polling and original runtime recovery",
+  "core": [
+    "Before implementation, the original chat did not receive a pending member question and its question tools were unavailable",
+    "Original team_send work asks for information, survives close/reopen, returns one original question notice and refuses an automated team_answer through the existing text-only report hook",
+    "A later owner input reads and answers the same original question; the member hands off the original work and writes relayed-question-result.txt with exactly Original selected value 42.",
+    "A saved context workflow follows the same original question and final-result path while retaining its fixed input object",
+    "ChatSession.poll renders the original question/options once and the separate final result once",
+    "A different chat in the same project cannot read or answer this source work; historical chat schemas do not gain the new tools",
+    "An actually queued question is held before delivery, answered through the local Owner API, then passed through the original delivery function; it is acknowledged without a stale source notice or question report, while the final report returns separately",
+    "The still-running dispatch input originally read a later question successfully; after the temporal correction it cannot read or directly answer it. A later native owner input can answer, and identical original answer receipts replay with only one saved decision"
+  ],
+  "review": "Independent read-only source review found the initial dispatch could answer a later question. Reproduced and corrected using the original native owner input timestamp and the original question timestamp. Focused reviewer accepted the correction and found no other concrete blockers. Reviewer did not run runtime tests.",
+  "verification": {
+    "command": "npx tsx --test --test-concurrency=1 test/chat-team-question-relay.test.ts test/chat-teams.test.ts test/thread-reports.test.ts test/room-member-questions.test.ts test/workflow-routines.test.ts",
+    "passed": 19,
+    "failed": 0,
+    "skipped": 0,
+    "build": "npm run build passed",
+    "notes": "Original note tree, format and archived seals passed",
+    "commitScan": "755 commit candidates checked with no recognized credentials, private/generated paths or conflict markers"
+  },
+  "limits": [
+    "New question recovery uses actual close/reopen and held report delivery; no new feature-specific SIGKILL case. The affected suite separately includes the existing independent-report and workflow-routine SIGKILL cases",
+    "The initial temporal correction used the wrong Storage.entry projection and rejected valid owner replies; the native conversation-scoped wrapper projection was corrected before the final six focused and nineteen affected checks passed",
+    "Native Pi input placement timestamps enforce input order; explicit answer intent remains in the original owner input and tool instructions, not a second semantic classifier",
+    "No new browser UI, real model answer-quality comparison, real application account write, native mobile or macOS acceptance",
+    "Structured autoreview stopped before invoking its engine because TruffleHog was unavailable; independent source review and focused runtime checks remain separate evidence",
+    "The complete reference-project parity goal remains active, including cross-host/cloud, application push subscriptions and native-device acceptance"
+  ]
+}
