@@ -94,6 +94,7 @@ export interface TaskMeta {
   collaborationProject?: string;
   room?: AssistantCollaboratorPin[];
   roomRevision?: number;
+  roomEditReceipts?:Record<string,{fingerprint:string;result:ReturnType<typeof roomSummary>}>;
   chartDelivery?: true;
   objective: string;
   workspace: string;
@@ -115,6 +116,7 @@ export interface TaskMeta {
   chatReminders?: true | 'managed';
   chatRoutines?: true|'workflows';
   chatTeams?: true|'projects';
+  chatTeamEdits?:true;
   chatTeamWorkflows?:true|'routes'|'approvals'|'context';
   chatWorkItems?: { project: string };
   chatAssistants?: { project: string };
@@ -187,7 +189,7 @@ function stagedOptionalTools(extensions: Extension[]) {
   return extensions.flatMap(extension => extension.tools ?? []).filter(tool => optionalHostTool(tool.name));
 }
 
-function publicTaskMeta({ threadEditReceipts: _receipts, room: _room, roomRevision: _roomRevision, chatGmail: _chatGmail, gmailWrite: _gmailWrite, gmailFiles: _gmailFiles,
+function publicTaskMeta({ threadEditReceipts: _receipts, roomEditReceipts:_roomEdits, room: _room, roomRevision: _roomRevision, chatGmail: _chatGmail, gmailWrite: _gmailWrite, gmailFiles: _gmailFiles,
   browserDriver: _browserDriver, browserSession: _browserSession,
   routineGmail: _routineGmail, chatCalendar: _chatCalendar, calendarWrite: _calendarWrite, calendarAvailability: _calendarAvailability, ...meta }: TaskMeta) { return meta; }
 
@@ -873,7 +875,7 @@ export class LocalRuntime {
         ...(this.config.discovery === true && !this.options.legacyResources && localChat ? { discovery: true, userMemory: true as const, memoryTracking: true as const } : {}),
         ...(!room && (options.prepare || options.chat) ? { preparation: true } : {}),
         ...(options.chat ? { entrypoint: "chat" as const } : {}),
-        ...(options.chat && localChat ? { chatReminders: 'managed' as const, chatRoutines: 'workflows' as const, chatTeams: 'projects' as const,chatTeamWorkflows:'context' as const } : {}),
+        ...(options.chat && localChat ? { chatReminders: 'managed' as const, chatRoutines: 'workflows' as const, chatTeams: 'projects' as const,chatTeamEdits:true as const,chatTeamWorkflows:'context' as const } : {}),
         ...(workItemProject ? { chatWorkItems: { project: workItemProject } } : {}),
         ...(options.chat && gmail ? { chatGmail:gmail.fingerprint } : {}),
         ...(gmail && gmailTools.length ? { gmailWrite:{fingerprint:gmail.fingerprint,tools:gmailTools} } : {}),
@@ -918,31 +920,53 @@ export class LocalRuntime {
     return roomSummary({ ...meta, room: meta.room! });
   }
 
-  async updateRoom(id: string, { revision, title, members }: Record<string, unknown>) {
+  async updateRoom(id: string, { revision, title, members }: Record<string, unknown>,caller?:TeamInvocation&{sourceTaskId:string}) {
     if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 1) throw new RoomError(400, 'Provide the displayed room revision.');
     const name = title === undefined ? undefined : threadTitle(title);
-    const refs = members === undefined ? undefined : roomMemberRefs(members);
+    const requestedRefs = members === undefined ? undefined : roomMemberRefs(members);
     return this.changes.run(async () => {
       const meta = await this.metadata(id);
       if (!isRoom(meta)) throw new RoomError(404, 'Assistant room not found.');
+      let refs=requestedRefs,key:string|undefined,fingerprint:string|undefined;
+      if(caller) {
+        const {source}=await this.chatTeamTarget(caller.sourceTaskId,id,caller);
+        if(!source.chatTeamEdits)throw new RoomError(409,'Team editing is unavailable in this original chat.');
+        if(name===undefined&&refs===undefined)throw new RoomError(400,'Provide a team title or the complete desired members.');
+        key=source.id+':'+caller.taskId;fingerprint=createHash('sha256').update(JSON.stringify([id,revision,name,requestedRefs])).digest('hex');
+        const receipt=meta.roomEditReceipts?.[key];
+        if(receipt){if(receipt.fingerprint!==fingerprint)throw new RoomError(409,'This team edit request already has different content.');return receipt.result;}
+        if(refs)refs=await Promise.all(refs.map(async ref=>{
+          const workspace=ref.workspace??source.workspace;
+          const retained=meta.room.find(pin=>pin.id===ref.id&&pin.revision===ref.revision&&(pin.workspace??meta.workspace)===workspace);
+          if(retained)return {id:ref.id,revision:ref.revision,...(retained.workspace===undefined?{}:{workspace:retained.workspace})};
+          if(workspace!==source.workspace) {
+            const role=await this.assistants.get(ref.id);
+            if(source.chatTeams!=='projects'||role.project!==workspace)throw new RoomError(409,'Choose the exact registered member project workspace from team_directory.');
+          }
+          return {...ref,workspace};
+        }));
+      }
       if (revision !== (meta.roomRevision ?? 1)) throw new RoomError(409, 'The room changed. Read its current revision before editing.');
       const fallback = refs ? await this.providers.selected(this.config.model, meta.workspace) : undefined;
       const room = refs ? await Promise.all(refs.map(ref =>
         meta.room.find(pin => pin.id === ref.id && pin.revision === ref.revision && pin.workspace === ref.workspace) ??
         this.pinParticipant(meta.workspace, ref, fallback, this.directory(id)))) : meta.room;
       const objective = name ?? meta.objective;
-      if (objective === meta.objective && room.length === meta.room.length && room.every((pin, index) => pin === meta.room[index])) return roomSummary(meta);
-      const active = await this.open(meta, false);
-      await active.installMemberApps(room);
-      const turn = await pendingRoomTurn(active.harness, ctx);
+      const changed=objective!==meta.objective||room.length!==meta.room.length||room.some((pin,index)=>pin!==meta.room[index]);
+      if(!changed&&!caller)return roomSummary(meta);
+      const active=changed?await this.open(meta,false):this.active.get(id);
+      if(changed)await active!.installMemberApps(room);
+      if(caller)await this.chatTeamSource(caller.sourceTaskId,caller);
+      const turn = changed?await pendingRoomTurn(active!.harness, ctx):undefined;
       if (turn && [turn, ...turn.candidates].some(member => !room.some(pin => pin.id === member.memberId && pin.revision === member.revision &&
         pin.workspace === member.workspace))) {
-        await this.abortAll(active);
+        await this.abortAll(active!);
       }
-      const updated = { ...meta, objective, room, roomRevision: revision + 1 };
+      const updated = { ...meta, objective, room, roomRevision: revision + Number(changed) },result=roomSummary(updated);
+      if(key&&fingerprint)updated.roomEditReceipts={...meta.roomEditReceipts,[key]:{fingerprint,result}};
       await atomicJson(this.metaFile(id), updated);
-      active.meta = updated;
-      return roomSummary(updated);
+      if(active)active.meta=updated;
+      return result;
     });
   }
 
@@ -1743,9 +1767,10 @@ export class LocalRuntime {
             return {projects:[...new Set(page.map(role=>role.workspace))].map(workspace=>({workspace,assistants:page.filter(role=>role.workspace===workspace)})),nextOffset:offset+50<assistants.length?offset+50:null};
           },
           create: (input, caller) => this.createChatTeam(meta.id, input, caller),
+          update:(input,caller)=>{const {team_id,...patch}=input;return this.updateRoom(team_id,patch,{...caller,sourceTaskId:meta.id});},
           send: (input, caller) => this.sendChatTeam(meta.id, input, caller),
           result: (id, requestId, caller) => this.chatTeamResult(meta.id, id, requestId, caller),
-        },meta.chatTeams==='projects')] : []),
+        },meta.chatTeams==='projects',meta.chatTeamEdits===true)] : []),
         ...(!remote&&meta.chatTeamWorkflows?[teamWorkflowExtension({
           list:async(id,workflowId,caller)=>{
             const {active}=await this.workflowTarget(meta.id,id,caller);
@@ -2428,6 +2453,7 @@ export class LocalRuntime {
       if (turn && Date.now() < turn.deadlineAt && !limited && !await this.budgetReason(active)) return;
       if (turn) await this.abortAll(active);
       active.enabled = await advanceRoomQueue(active.root, this.roomExecution(active.meta), ctx);
+      await this.queueRoomReports(active);
       if (active.enabled) active.harness.resume();
       return;
     }
