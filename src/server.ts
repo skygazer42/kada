@@ -91,7 +91,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       const url = new URL(req.url ?? "/", `http://127.0.0.1:${config.port}`);
       if (chartPreviews.handle(req, res, url)) return;
       if(pagePreviews.handle(req,res,url))return;
-      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops'] });
+      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops'] });
       const eventHook=await eventWebhook(req,url.pathname,config.eventWebhooks??[],runtime.routines);
       if(eventHook)return send(eventHook.status,eventHook.data);
       const hook = await githubWebhook(req, url.pathname, config.githubWebhooks ?? [], runtime.routines);
@@ -382,10 +382,10 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       if (notification && req.method === 'POST') return send(200,await runtime.readNotification(notification[1]!));
       const taskNotification = /^\/v1\/tasks\/([a-f0-9-]{36})\/notifications\/read$/.exec(url.pathname);
       if (taskNotification && req.method === 'POST') return send(200,await runtime.readTaskNotifications(taskNotification[1]!));
-      const workQueueRoute=/^\/v1\/tasks\/([a-f0-9-]{36})\/work-queue(?:\/(work-\d+)\/(cancel|retry))?$/.exec(url.pathname);
+      const workQueueRoute=/^\/v1\/tasks\/([a-f0-9-]{36})\/work-queue(?:\/(work-\d+)\/(cancel|retry|edit|up|down))?$/.exec(url.pathname);
       if(workQueueRoute){
         if(!workQueueRoute[2]&&req.method==='GET')return send(200,await runtime.ownerWorkQueue(workQueueRoute[1]!,Number(url.searchParams.get('offset')??0)));
-        if(workQueueRoute[2]&&req.method==='POST')return send(200,await runtime.decideOwnerWorkQueue(workQueueRoute[1]!,workQueueRoute[2],workQueueRoute[3] as 'cancel'|'retry',await body(req)));
+        if(workQueueRoute[2]&&req.method==='POST')return send(200,await runtime.decideOwnerWorkQueue(workQueueRoute[1]!,workQueueRoute[2],workQueueRoute[3] as Parameters<LocalRuntime['decideOwnerWorkQueue']>[2],await body(req)));
         return send(405,{error:'Method not allowed'});
       }
       const artifacts = /^\/v1\/tasks\/([a-f0-9-]{36})\/artifacts(?:\/(\d+)\/(open|chart|page))?$/.exec(url.pathname);

@@ -11,7 +11,7 @@ import type { LocalRuntime, TaskMeta } from './runtime.js';
 import { taskView } from './task-view.js';
 import { workbenchPage } from './workbench-page.js';
 import { Workspace } from './workspace.js';
-import { workQueuePage } from './task-threads.js';
+import { workQueuePage,type WorkQueueAction } from './task-threads.js';
 
 const prefix = '/workbench';
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
@@ -99,7 +99,7 @@ export function createWorkbenchAccess(runtime: LocalRuntime, origin: string,
       return send(200, await links[destination]!(project));
     }
 
-    const route = /^\/workbench\/threads\/([a-f0-9-]{36})(?:\/(messages|confirm|read|pause|resume|cancel|queue\/work-\d+\/(?:cancel|retry)|approvals\/(?:[a-f0-9-]{36}:)?\d+\/(?:allow|deny)|files\/(\d+)\/(preview|open)))?$/.exec(path);
+    const route = /^\/workbench\/threads\/([a-f0-9-]{36})(?:\/(messages|confirm|read|pause|resume|cancel|queue\/work-\d+\/(?:cancel|retry|edit|up|down)|approvals\/(?:[a-f0-9-]{36}:)?\d+\/(?:allow|deny)|files\/(\d+)\/(preview|open)))?$/.exec(path);
     if (!route || !uuid.test(route[1]!)) return send(404, { error: '当前工作台没有该入口。' });
     const [, id, action, index, fileAction] = route;
     const meta = await findTask(id!);
@@ -129,10 +129,11 @@ export function createWorkbenchAccess(runtime: LocalRuntime, origin: string,
     }
     if (req.method !== 'POST' || !action) return send(405, { error: '当前请求不支持该操作。' });
     const input = await readBody(req);
-    const queue=/^queue\/(work-\d+)\/(cancel|retry)$/.exec(action);
+    const queue=/^queue\/(work-\d+)\/(cancel|retry|edit|up|down)$/.exec(action);
     if(queue){
-      if(Object.keys(input).some(key=>!['requestId','stateVersion'].includes(key))||typeof input.requestId!=='string'||!requestPattern.test(input.requestId)||typeof input.stateVersion!=='string'||!/^[a-f0-9]{64}$/.test(input.stateVersion))return send(400,{error:'请核对当前待办及状态版本。'});
-      return send(200,await runtime.decideOwnerWorkQueue(meta.id,queue[1]!,queue[2] as 'cancel'|'retry',input,project));
+      const fields=['requestId','stateVersion',...(queue[2]==='edit'?['message','budget']:queue[2]==='up'||queue[2]==='down'?['orderVersion']:[])];
+      if(Object.keys(input).some(key=>!fields.includes(key))||typeof input.requestId!=='string'||!requestPattern.test(input.requestId)||typeof input.stateVersion!=='string'||!/^[a-f0-9]{64}$/.test(input.stateVersion))return send(400,{error:'请核对当前待办及状态版本。'});
+      return send(200,await runtime.decideOwnerWorkQueue(meta.id,queue[1]!,queue[2] as WorkQueueAction,input,project));
     }
     const approval=/^approvals\/((?:[a-f0-9-]{36}:)?\d+)\/(allow|deny)$/.exec(action);
     if(approval){

@@ -1,0 +1,47 @@
+{
+  "date": "2026-11-29",
+  "reference": "milind-soni/OpenMausBot@3aec210054cd src/components/ComposerQueuedMessages.tsx:149 onEdit(queueId); server/store.ts:1957 reorderGroups persists before changing the live list; server/store-reorder-groups.test.ts:14 preserves order on failed save. Fixed sources read and cached; list persistence is adapted, not an upstream manual queue API.",
+  "environment": "Pi 1.4.0 original ThreadReports workQueue/queueOperations, Goal and native input entries. Scripted provider with actual native tools, HTTP, daemon restart, local file writes and own agent-browser Chromium on synthetic localhost only.",
+  "before": [
+    "Original owner pending-edit POST returned 404 before routes and mutations were added",
+    "Real browser moved C up, down, then up again: third click reused the first successful request ID and returned its cached receipt without moving C. Fixed by releasing the client request ID only after a confirmed successful POST; unknown responses retain it for replay"
+  ],
+  "core": [
+    "Edit the same blocked B with complete revised requirements and budget, preserving work ID, original admission hash/source/aliases, original error and attempt version; edit does not retry or prepare B",
+    "Exact edit replay returns its original receipt; changed payload under the same request ID rejects. Replaying original admission after edit cannot restore old requirements",
+    "Move C before blocked B using item stateVersion and complete orderVersion. A version from before B's edit rejects, exact accepted move replay does not swap again",
+    "Actual daemon restart retains effective order and revised definition. C prepares and delivers first; B remains blocked until explicit retry, then its new brief uses the revised budget and delivers b_revised.txt once without writing old b.txt",
+    "Started work rejects edit. Original native chat tools read current snapshots and perform edit/up without confirming the current work or spending a pending budget",
+    "Twenty-two-job pagination retains cancellation behavior; after cancellation, move the remaining second-page job across the 20-item boundary and verify both pages reflect the actual adjacent swap without execution"
+  ],
+  "verification": {
+    "regressionCommand": "npx tsx --test --test-concurrency=1 test/workbench-queue.test.ts test/assistant-work-queue.test.ts test/workbench.test.ts test/workbench-approvals.test.ts test/source-thread-confirmation.test.ts test/work-delivery-history.test.ts",
+    "regression": { "passed": 17, "failed": 0, "skipped": 0, "exitCode": 0 },
+    "finalCoreCommand": "npx tsx --test --test-concurrency=1 test/workbench-queue.test.ts",
+    "finalCore": { "passed": 4, "failed": 0, "skipped": 0, "exitCode": 0, "includes": "Final added cross-page movement assertions" },
+    "build": "npm run build exit 0; embedded remote/workbench scripts parsed with node:vm Script",
+    "notesAndCommitChecks": "20 active notes passed tree/format, 0 archived seals; git diff --check passed. npm run check:commit checked 857 candidates without private/generated paths, recognized credentials or conflict markers.",
+    "browser": "Actual clicks verified up/down/up, cancel an edited draft then reopen original contents, save revised B requirements and US$0.5/90000ms/80000 tokens, host-confirm first/C/revised-B separately and preview b_new.txt. Modal and final page at 390x780 have document width 390 without horizontal overflow; screenshots visually inspected.",
+    "browserArtifacts": [
+      ".harness/work-queue-edit-modal-mobile.png",
+      ".harness/work-queue-edit-delivery-mobile.png",
+      ".harness/work-queue-edit-complete-mobile.png",
+      ".harness/work-queue-edit-browser-proof.json"
+    ],
+    "browserFinalProof": {
+      "status": "completed",
+      "phase": "completed",
+      "jobs": ["待办C completed", "待办B_修订 completed"],
+      "writes": ["初始工作", "待办C", "待办B_修订"],
+      "revisedBudget": { "maxEstimatedCostUsd": 0.5, "maxDurationMs": 90000, "maxTotalTokens": 80000 },
+      "bytes": "待办B_修订"
+    },
+    "cleanup": "Both own browser instances closed; q on each tty fixture gracefully closed runtime/server and temporary data, handles completed exit 0"
+  },
+  "review": "Author traced every queue mutation caller, shared transaction/replay ordering, unchanged admission identity, complete versus page-local order, budget activation, native source authority versus scoped owner API, per-item busy states, modal drafts and confirmed versus unknown response IDs. No independent review success claimed; prior reviewer payload transport and missing TruffleHog are unresolved, with no repeated failing setup.",
+  "limits": [
+    "Original local owner/workbench and newly snapshotted source chat only. No paired-phone queue mutation controls or independent stop of the current started assignment",
+    "Real model workflow remains unverified: existing two SiliconFlow runs returned 402/code 30001 account balance insufficient before dispatch; no additional live requests while quota is unchanged",
+    "No full-suite rerun, physical phone, new process-kill scenarios or model-quality/cost comparison. Ongoing main-directory UI work untouched"
+  ]
+}

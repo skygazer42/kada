@@ -104,7 +104,8 @@ export const workbenchPage = String.raw`<!doctype html>
       border-radius: 9px; background: white; font: 13px/1.65 "IBM Plex Mono", "Cascadia Mono", monospace; }
     .preview-content p { padding: 6px; color: var(--muted); }
     .modal label { display: block; margin: 4px 0; }
-    .modal input { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: white; }
+    .modal input, .modal textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: white; }
+    .modal textarea { min-height: 140px; resize: vertical; }
     .settings { display: grid; gap: 3px; }
     .settings button { justify-content: flex-start; }
     .inbox { overflow: auto; padding: 25px; }
@@ -207,6 +208,18 @@ export const workbenchPage = String.raw`<!doctype html>
       <div class="actions"><button type="submit" class="primary">确定</button><button type="button" class="subtle" id="reference-cancel">取消</button></div>
     </form>
   </dialog>
+  <dialog class="modal" id="queue-edit-dialog" aria-labelledby="queue-edit-title">
+    <form id="queue-edit-form">
+      <div class="dialog-bar"><h2 id="queue-edit-title">编辑待办</h2></div>
+      <label for="queue-edit-message">完整要求</label><textarea id="queue-edit-message" required maxlength="32000" rows="5"></textarea>
+      <label for="queue-edit-cost">费用估算上限（US$）</label><input id="queue-edit-cost" type="number" min="0" step="any" required>
+      <label for="queue-edit-duration">时限（秒）</label><input id="queue-edit-duration" type="number" min="0.001" step="0.001" required>
+      <label for="queue-edit-tokens">Token 上限（留空不限制）</label><input id="queue-edit-tokens" type="number" min="1" step="1">
+      <p class="status-text">沿用原助手与项目，执行仍需确认新方案。</p>
+      <p id="queue-edit-error" class="status-text" role="alert" hidden></p>
+      <div class="actions"><button id="queue-edit-save" type="submit" class="primary">保存待办</button><button id="queue-edit-cancel" type="button" class="subtle">取消修改</button></div>
+    </form>
+  </dialog>
   <script nonce="__WORKBENCH_NONCE__">
     const route = '/workbench';
     const key = 'kada.workbench';
@@ -239,6 +252,7 @@ export const workbenchPage = String.raw`<!doctype html>
     let queueOffset = 0;
     let queueLoading = false;
     let queueError = '';
+    let queueEdit;
     let loading = false;
     let selectionVersion = 0;
     let taskReadVersion = 0;
@@ -415,10 +429,12 @@ export const workbenchPage = String.raw`<!doctype html>
       for(const work of queue.items){
         const card=element('section','','brief'),busy=decidingQueue.has(task.id+':'+work.id);
         card.setAttribute('aria-busy',String(busy));card.append(element('h3',work.message.slice(0,120)),element('p',busy?'正在处理决定…':labels[work.status]||work.status,'status-text'));
-        const limits=['US$'+work.budget.maxEstimatedCostUsd+' 上限',work.budget.maxDurationMs/60000+' 分钟'];if(work.budget.maxTotalTokens!==undefined)limits.push(work.budget.maxTotalTokens+' token');card.append(element('p','排入时预算：'+limits.join(' · '),'status-text'));
+        const limits=['US$'+work.budget.maxEstimatedCostUsd+' 上限',work.budget.maxDurationMs/60000+' 分钟'];if(work.budget.maxTotalTokens!==undefined)limits.push(work.budget.maxTotalTokens+' token');card.append(element('p','请求预算：'+limits.join(' · '),'status-text'));
         const detail=element('details');detail.append(element('summary','完整要求'),element('pre',work.message,'status-text'));card.append(detail);
         if(work.error)card.append(element('p',work.error,'status-text'));
         const actions=element('div','','actions');
+        if(work.canEdit){const edit=button('编辑待办',()=>openQueueEditor(task.id,work));edit.disabled=busy||refreshing;edit.setAttribute('aria-label','编辑待办 '+work.message.slice(0,60));actions.append(edit);}
+        for(const [action,label,allowed] of [['up','上移',work.canMoveUp],['down','下移',work.canMoveDown]])if(allowed){const move=button(label,()=>decideQueue(task.id,work,action,queue.orderVersion));move.disabled=busy||refreshing;move.setAttribute('aria-label',label+' '+work.message.slice(0,60));actions.append(move);}
         for(const [action,label,allowed] of [['cancel','取消待办',work.canCancel],['retry','重试准备',work.canRetry]])if(allowed){const control=button(label,()=>decideQueue(task.id,work,action));control.disabled=busy||refreshing;control.setAttribute('aria-label',label+' '+work.message.slice(0,60));actions.append(control);}
         card.append(actions);section.append(card);
       }
@@ -434,13 +450,25 @@ export const workbenchPage = String.raw`<!doctype html>
       catch(failure){if(id===selected&&version===selectionVersion){queueOffset=previous;queueError=failure.message;}}
       finally{if(id===selected&&version===selectionVersion){queueLoading=false;renderChat();}}
     }
-    async function decideQueue(id,work,action){
+    async function decideQueue(id,work,action,orderVersion){
       const key=id+':'+work.id,version=selectionVersion,offset=queueOffset;if(decidingQueue.has(key))return;let accepted=false;
-      const intent=key+':'+work.stateVersion+':'+action;if(!queueRequests.has(intent))queueRequests.set(intent,crypto.randomUUID());
+      const intent=key+':'+work.stateVersion+':'+action+':'+(orderVersion||'');if(!queueRequests.has(intent))queueRequests.set(intent,crypto.randomUUID());
       decidingQueue.add(key);queueError='';renderChat();
-      try{await api(taskPath(id)+'/queue/'+work.id+'/'+action,{requestId:queueRequests.get(intent),stateVersion:work.stateVersion});accepted=true;await refreshTask(id,version);}
+      try{await api(taskPath(id)+'/queue/'+work.id+'/'+action,{requestId:queueRequests.get(intent),stateVersion:work.stateVersion,...(orderVersion?{orderVersion}:{})});accepted=true;queueRequests.delete(intent);await refreshTask(id,version);}
       catch(failure){if(id===selected&&version===selectionVersion){if(accepted)queueError='决定已提交，队列读取失败：'+failure.message;else if(offset===queueOffset)queueError=failure.message;if(!accepted)try{await refreshTask(id,version);}catch(refreshFailure){if(id===selected&&version===selectionVersion)queueError=failure.message+'；队列读取失败：'+refreshFailure.message;}}}
       finally{decidingQueue.delete(key);if(id===selected&&version===selectionVersion)renderChat();}
+    }
+    function openQueueEditor(id,work){
+      queueEdit={id,work,selection:selectionVersion,saving:false};byId('queue-edit-message').value=work.message;byId('queue-edit-cost').value=work.budget.maxEstimatedCostUsd;byId('queue-edit-duration').value=work.budget.maxDurationMs/1000;byId('queue-edit-tokens').value=work.budget.maxTotalTokens??'';byId('queue-edit-error').hidden=true;byId('queue-edit-save').disabled=false;byId('queue-edit-cancel').disabled=false;byId('queue-edit-dialog').showModal();
+    }
+    async function saveQueueEditor(event){
+      event.preventDefault();const record=queueEdit;if(!record||record.saving)return;const form=byId('queue-edit-form'),failure=byId('queue-edit-error');failure.hidden=true;
+      const budget={maxEstimatedCostUsd:Number(byId('queue-edit-cost').value),maxDurationMs:Math.round(Number(byId('queue-edit-duration').value)*1000),...(byId('queue-edit-tokens').value===''?{}:{maxTotalTokens:Number(byId('queue-edit-tokens').value)})};
+      if(!byId('queue-edit-message').value.trim()||!Number.isFinite(budget.maxEstimatedCostUsd)||budget.maxEstimatedCostUsd<=0){failure.textContent='请输入完整要求和大于 0 的费用估算上限。';failure.hidden=false;return;}
+      const payload={stateVersion:record.work.stateVersion,message:byId('queue-edit-message').value,budget},fingerprint=JSON.stringify(payload);if(record.request?.fingerprint!==fingerprint)record.request={fingerprint,id:crypto.randomUUID()};record.saving=true;byId('queue-edit-save').disabled=true;byId('queue-edit-cancel').disabled=true;form.setAttribute('aria-busy','true');let saved=false;
+      try{await api(taskPath(record.id)+'/queue/'+record.work.id+'/edit',{...payload,requestId:record.request.id});saved=true;if(queueEdit===record)byId('queue-edit-dialog').close();await refreshTask(record.id,record.selection);}
+      catch(error){if(!saved&&queueEdit===record){failure.textContent=error.message;failure.hidden=false;}else if(saved&&record.id===selected&&record.selection===selectionVersion){queueError='待办已保存，队列读取失败：'+error.message;renderChat();}}
+      finally{record.saving=false;form.setAttribute('aria-busy','false');if(queueEdit===record){byId('queue-edit-save').disabled=false;byId('queue-edit-cancel').disabled=false;}}
     }
     function renderState(task) {
       const state = element('section', '', 'inline-state' + (task.delivery ? ' delivery' : ''));
@@ -711,6 +739,10 @@ export const workbenchPage = String.raw`<!doctype html>
     });
     byId('reference-form').addEventListener('submit', () => setReference(byId('reference-path').value.trim()));
     byId('reference-cancel').addEventListener('click', () => byId('reference-dialog').close());
+    byId('queue-edit-form').addEventListener('submit',saveQueueEditor);
+    byId('queue-edit-cancel').addEventListener('click',()=>byId('queue-edit-dialog').close());
+    byId('queue-edit-dialog').addEventListener('cancel',event=>{if(queueEdit?.saving)event.preventDefault();});
+    byId('queue-edit-dialog').addEventListener('close',()=>{if(!byId('queue-edit-dialog').open)queueEdit=undefined;});
     byId('compose').addEventListener('submit', send);
     field.addEventListener('keydown', event => {
       if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); byId('compose').requestSubmit(); }
@@ -718,7 +750,7 @@ export const workbenchPage = String.raw`<!doctype html>
     byId('close-quicklook').addEventListener('click', closePreview);
     document.addEventListener('keydown', event => {
       if (event.key === 'Escape' && quicklook.open && !quicklook.matches(':modal') &&
-          !byId('settings-dialog').open && !byId('reference-dialog').open) closePreview();
+          !byId('settings-dialog').open && !byId('reference-dialog').open && !byId('queue-edit-dialog').open) closePreview();
     });
     quicklook.addEventListener('close', () => {
       if (quicklook.open) return;
