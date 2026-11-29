@@ -74,6 +74,7 @@ try {
     console.log('  rooms file 群组ID 消息ID 附件编号');
     console.log('  rooms browser-requests 群组ID\n  rooms sign-in|signed-in|decline-sign-in 群组ID 回合ID 问题ID');
     console.log('  rooms workflow-approvals 群组ID\n  rooms approve-workflow|reject-workflow 群组ID 回合ID 决策ID SHA256 [备注]');
+    console.log('  rooms questions 群组ID\n  rooms answer-question 群组ID 回合ID 问题ID "信息答复" 请求ID');
     console.log('  rooms browser --workspace 路径　打开本机项目团队管理与派活。');
     console.log('\n本机语音\n  voice transcribe 会话ID 工作区内WAV [请求ID]\n  voice show 会话ID 请求ID\n  voice send 会话ID 请求ID\n  voice render 会话ID [请求ID]\n  voice play 会话ID 请求ID');
     console.log('files chart 任务ID 编号　为已验收的 .chart.json 生成本机预览。');
@@ -213,6 +214,8 @@ try {
         result = await request(path + '/' + segment(roomOrTitle) + '/turns/' + segment(memberId) + '/questions/' + segment(message) + '/browser-sign-in', 'POST',
           { action: action === 'sign-in' ? 'takeover' : action === 'signed-in' ? 'continue' : 'decline' });
       }
+      else if(action==='questions'&&roomOrTitle&&rest.length===1){if(!await client.healthy('room-questions'))throw new Error('请重启到支持团队成员问答的后台版本。');result=await request(path+'/'+segment(roomOrTitle)+'/questions');}
+      else if(action==='answer-question'&&rest.length===5){if(!await client.healthy('room-questions'))throw new Error('请重启到支持团队成员问答的后台版本。');result=await request(path+'/'+segment(roomOrTitle)+'/turns/'+segment(memberId)+'/questions/'+segment(message)+'/answer','POST',{requestId:rest[4],text:requestId});}
       else if (action === 'add' && roomOrTitle && rest.length >= 3) {
         result = await request(path, 'POST', { workspace, title: roomOrTitle, members: rest.slice(1).map(parseScopedAssistant) });
       } else if (action === 'show' && roomOrTitle && rest.length <= 2) {
@@ -234,7 +237,7 @@ try {
         result = await request(path + '/' + segment(roomOrTitle) + '/accounts/' + segment(memberId), 'DELETE');
       } else if (/^(?:un)?share(?:-replies|-files)?$/.test(action) && rest.length === 3) {
         result = await request(path + '/' + segment(roomOrTitle) + '/' + action, 'POST', { accountId: memberId, deviceId: message });
-      } else throw new Error('Use rooms list, add, show, edit, send, file, share or unshare. See help for arguments.');
+      } else throw new Error('Use rooms list, add, show, edit, send, questions, answer-question, file, share or unshare. See help for arguments.');
     }
     else if (command === 'voice') {
       if (!await client.healthy('voice-notes')) throw new Error('请重启到支持录音转写的后台版本。');

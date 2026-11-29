@@ -72,7 +72,7 @@ import { assistantPeersExtension, restoreAssistantStopBoundaries, settleAssistan
 import { answerAssistantWork, answerAssistantBrowserWork, assistantWorkAvailability, guideAssistantWork, sourceAssistantWork, type AssistantInputRequest, type AssistantPeerControlRunner } from './assistant-peer-inputs.js';
 import { RoomError, advanceRoomQueue, answerRoomBrowser, createRoomBrowsers, interruptRoomQueue, originalRoomBrowserRequest, pendingRoomTurn, readRoomAttachment,
   readRoomTurn, roomTurnBudgetExceeded, settleRoomRoutineBudgets, pendingRoomReports, acknowledgeRoomReport, authorizeRoomApplication, roomApplicationApproval,roomWorkflowApprovals,decideRoomWorkflow,
-  roomBrowserQuestions, roomMessageInput, roomTranscript, sendRoomMessage, type RoomBrowserRequest, type RoomBrowserScope } from './assistant-rooms.js';
+  roomBrowserQuestions,roomQuestions,answerRoomQuestion, roomMessageInput, roomTranscript, sendRoomMessage, type RoomBrowserRequest, type RoomBrowserScope } from './assistant-rooms.js';
 import { VoiceNoteError, VoiceNotes, readVoiceClip, saveVoiceReply, siliconFlowVoiceSynthesizer, siliconFlowVoiceTranscriber,
   transcriptionText, validateVoiceClip, verifyVoiceReply, voiceNoteKey, type VoiceSynthesizer, type VoiceTranscriber } from './voice-notes.js';
 import { ThreadReports, selectThreadModel, threadReportRequestPrefix, threadTaskId, threadTitle, threadTools,
@@ -95,6 +95,7 @@ export interface TaskMeta {
   collaborators?: AssistantCollaboratorPin[];
   collaborationProject?: string;
   room?: AssistantCollaboratorPin[];
+  roomQuestions?:true;
   roomRevision?: number;
   roomEditReceipts?:Record<string,{fingerprint:string;result:ReturnType<typeof roomSummary>}>;
   chartDelivery?: true;
@@ -196,7 +197,7 @@ function stagedOptionalTools(extensions: Extension[]) {
   return extensions.flatMap(extension => extension.tools ?? []).filter(tool => optionalHostTool(tool.name));
 }
 
-function publicTaskMeta({ threadEditReceipts: _receipts, roomEditReceipts:_roomEdits, room: _room, roomRevision: _roomRevision, chatGmail: _chatGmail, gmailWrite: _gmailWrite, gmailFiles: _gmailFiles,
+function publicTaskMeta({ threadEditReceipts: _receipts, roomEditReceipts:_roomEdits, room: _room, roomQuestions:_roomQuestionCapability, roomRevision: _roomRevision, chatGmail: _chatGmail, gmailWrite: _gmailWrite, gmailFiles: _gmailFiles,
   browserDriver: _browserDriver, browserSession: _browserSession,
   routineGmail: _routineGmail,routineCalendar:_routineCalendar,routineToolWatch:_routineToolWatch, chatCalendar: _chatCalendar, calendarWrite: _calendarWrite, calendarAvailability: _calendarAvailability, ...meta }: TaskMeta) { return meta; }
 
@@ -867,6 +868,7 @@ export class LocalRuntime {
         ...(collaborators ? { collaborators } : {}),
         ...(collaborationProject ? { collaborationProject } : {}),
         ...(room ? { room } : {}),
+        ...(room?{roomQuestions:true as const}:{}),
         ...(this.config.workspaceSnapshots && localChat ? { snapshotBeforeTurn: true as const } : {}),
         ...(role ? { assistant: { id: role.id, revision: role.revision, project: role.project, name: role.name, description: role.description,
           instructions: role.instructions, tools: [...role.tools], model: { ...model }, ...(role.memoryScope ? { memoryScope: role.memoryScope } : {}),
@@ -1092,7 +1094,7 @@ export class LocalRuntime {
       const meta = await this.metadata(id);
       if (!isRoom(meta)) throw new RoomError(404, 'Assistant room not found.');
       const active = await this.open(meta, false);
-      return { ...roomSummary(meta), ...await roomTranscript(active.root, before, ctx), workflowApprovals:await roomWorkflowApprovals(active.root,ctx) };
+      return { ...roomSummary(meta), ...await roomTranscript(active.root, before, ctx), workflowApprovals:await roomWorkflowApprovals(active.root,ctx),questions:await roomQuestions(active.root,ctx) };
     });
   }
 
@@ -1106,6 +1108,9 @@ export class LocalRuntime {
       return roomWorkflowApprovals((await this.open(meta,false)).root,ctx);
     });
   }
+
+  async roomQuestions(id:string){return this.changes.run(async()=>{const meta=await this.metadata(id);if(!isRoom(meta)||meta.remotePolicy)throw new RoomError(404,'Original local room not found.');return roomQuestions((await this.open(meta,false)).root,ctx);});}
+  async answerRoomQuestion(id:string,turnId:string,questionId:string,requestId:string,text:string){return this.changes.run(async()=>{const meta=await this.metadata(id);if(!isRoom(meta)||meta.remotePolicy)throw new RoomError(404,'Original local room not found.');const active=await this.open(meta,false),result=await answerRoomQuestion(active.root,turnId,questionId,requestId,text,()=>meta.control==='active',ctx);if(meta.control==='active'){active.enabled=true;active.harness.resume();}return result;});}
 
   async decideRoomWorkflow(id:string,turnId:string,approvalId:string,decision:WorkflowDecision,digest:string,notes?:string) {
     return this.changes.run(async()=>{
@@ -1126,6 +1131,7 @@ export class LocalRuntime {
 
   private roomExecution(meta: TaskMeta & { room: AssistantCollaboratorPin[] }) {
     return { members: meta.room, title: meta.objective, durationMs: meta.maxDurationMs ?? this.config.maxDurationMs,
+      ...(meta.roomQuestions?{questions:true as const}:{}),
       ...this.active.get(meta.id)?.roomBrowsers,
       limits: { tokenLimit: meta.chatBudget?.tokenLimit ?? meta.maxTotalTokens ?? null,
         costLimit: meta.chatBudget?.costLimit ?? meta.maxEstimatedCostUsd ?? 1 } };
@@ -2887,7 +2893,7 @@ export class LocalRuntime {
       work.origin.revision === goal.revision && work.origin.epoch === goal.epoch && !work.stop && !work.result &&
       Object.values(work.questions ?? {}).some(question => !question.answer));
     const waitingMemberAction=Object.values((await active.harness.snapshot(ApprovalDoc,ctx))?.requests??{}).some(request=>request.member&&request.status==='pending'&&Date.now()<request.expiresAt);
-    const waitingWorkflow=meta.room&&(await roomWorkflowApprovals(active.harness,ctx)).length>0;
+    const waitingWorkflow=meta.room&&((await roomWorkflowApprovals(active.harness,ctx)).length>0||(await roomQuestions(active.harness,ctx)).length>0);
     const status = meta.control !== "active" ? meta.control : waitingMemberAction||waitingWorkflow ? 'waiting_user' : waitingAssistant ? 'waiting_assistant' : goal ?
       goal.phase === "working" ? busy ? "running" : "pending" : ["clarifying", "awaiting_confirmation"].includes(goal.phase) && busy ? "running" : goal.phase === "submitted" ? "verifying" : goal.phase :
       busy ? "running" : userQuestion ? "waiting_user" : submission?.status === "done" ? "answered" : submission?.status === "unanswered" ? "failed" : "pending";
@@ -2989,6 +2995,7 @@ export class LocalRuntime {
         remoteControls, remoteControlVersion: remotelyControlled ? this.remoteControlVersion(meta, status, submission?.id, goal) : null,
         activeTools, interruptibleChildTools, delegations, approvals, userQuestion, assistantWork, threadReports, threadPosts,
         ...(meta.room&&!meta.remotePolicy&&view!=='shared-thread'?{workflowApprovals:await roomWorkflowApprovals(active.root,ctx)}:{}),
+        ...(meta.room&&!meta.remotePolicy&&view!=='shared-thread'?{roomQuestions:await roomQuestions(active.root,ctx)}:{}),
         ...(meta.automaticHistory?{recalledHistory:recallDisclosure((await active.harness.snapshot(HistoryRecallDoc,ctx))?.current)}:{}),
         briefDigest: goal?.brief ? briefDigest(goal.brief) : null,
         activeWorkerCount: new Set(inspection.tasks.map(t => t.record.conversationId).filter(id => workerIds.has(id))).size,

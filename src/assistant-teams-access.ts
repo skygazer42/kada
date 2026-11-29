@@ -46,7 +46,7 @@ export function createAssistantTeamsAccess(runtime:LocalRuntime,origin:string,re
       const before=url.searchParams.get('before'),room=await runtime.roomDetails(id!,before===null?undefined:Number(before)),status=await runtime.status(id!);
       const runs=await runtime.roomWorkResults(id!,room.messages.filter(message=>message.role==='user').map(message=>message.requestId));
       const browserRequests=await runtime.roomBrowserQuestions(id!);
-      return send(200,{...room,workflows:await runtime.roomWorkflows(id!),status:room.active?status.status==='waiting_user'||browserRequests.length?'waiting_user':'running':runs.at(-1)?.status??'idle',runs,
+      return send(200,{...room,workflows:await runtime.roomWorkflows(id!),status:room.active?status.status==='waiting_user'||browserRequests.length||room.questions.length?'waiting_user':'running':runs.at(-1)?.status??'idle',runs,
         actionApprovals:status.approvals.filter(approval=>approval.member),browserRequests});
     }
     if(!action&&req.method==='PATCH') {
@@ -55,6 +55,8 @@ export function createAssistantTeamsAccess(runtime:LocalRuntime,origin:string,re
       return send(200,await runtime.updateRoom(id!,input,{workspace,requestId}));
     }
     if(action==='work'&&req.method==='POST')return send(200,await runtime.browserRoomWork(workspace,id!,await readBody(req)));
+    const question=/^questions\/([A-Za-z0-9_-]{1,120})\/(\d+)$/.exec(action??'');
+    if(question&&req.method==='POST'){const input=await readBody(req);if(Object.keys(input).some(key=>!['requestId','text'].includes(key))||typeof input.requestId!=='string'||typeof input.text!=='string')throw new RoomError(400,'Provide the original question request ID and information answer.');return send(200,await runtime.answerRoomQuestion(id!,question[1]!,question[2]!,input.requestId,input.text));}
     if(action==='routines'&&req.method==='GET')return send(200,await teamRoutines(runtime,workspace,id!));
     if(action==='routines'&&req.method==='POST')return send(201,await saveTeamRoutine(runtime,workspace,id!,await readBody(req)));
     const routine=/^routines\/([A-Za-z0-9_-]{1,120})(?:\/(pause|resume|cancel|run))?$/.exec(action??'');

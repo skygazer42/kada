@@ -1,0 +1,31 @@
+{
+  "date": "2026-11-29",
+  "reference": "elie222/rakazo@e64d73292179",
+  "environment": "Original Pi host with scripted provider, real local files, synthetic stdio application and Chromium via named agent-browser sessions",
+  "review": "Independent read-only source review found no core blockers and did not judge full browser-reload persistence. Author subsequently added question-keyed sessionStorage and verified actual reload, text/retry recovery and successful cleanup. Reviewer did not run tools/tests/browser.",
+  "core": [
+    "New roomQuestions runtime API was absent before implementation",
+    "Saved workflow member asks two separate original questions without advancing its stage/visit, survives close/reopen and delivers questioned-result.txt using the original answers",
+    "Original owner page answers once and preserves queued work; identical answer replays, changed answer and mixed approval input refuse",
+    "Cancelled work, expired original deadline, historical rooms and paired-origin work keep their original authority and do not receive new question control",
+    "Information answer causes a pending original application approval with no effect; only the separate allow decision dispatches the original action",
+    "Original status and inbox show a member information wait"
+  ],
+  "browserAndCli": [
+    "Original room CLI questions and answer-question call authenticated Owner API and return the original member result",
+    "Team page displays original member/options/detail and preserves text through refresh",
+    "Option selection resumes the same member and presents its second information question",
+    "Injected send failure leaves free-text answer intact; refresh keeps it and retry uses the identical request ID",
+    "Final native file contains original record 42 and the entered custom text format; original attachment appears in the room",
+    "Actual browser reload after a failed send preserves original question text and pending request ID, new questions start with independent empty drafts, successful answers clear the original session draft entries",
+    "390px innerWidth equals document scrollWidth; desktop and narrow screenshots inspected",
+    "First free-text browser attempt selected CSV due to an overly broad test selector; it was not counted as success, and exact send-button replay proved the custom answer"
+  ],
+  "verification": "Three new core cases and affected original room, handoff, browser, sharing, workflow approval and member action checks: 44 passed, no skips. TypeScript build and commit scan passed.",
+  "limits": [
+    "New question recovery uses close/reopen; original shared pipeline SIGKILL cases remain separate",
+    "Initial CLI demo wait expired under the original 30-second room limit while other checks ran; recreated synthetic demo with an explicit longer limit, keeping product deadlines unchanged",
+    "No real model question-quality, real application account or native mobile acceptance",
+    "Structured autoreview could not invoke its engine because TruffleHog was unavailable"
+  ]
+}

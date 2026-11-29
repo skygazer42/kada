@@ -1,5 +1,6 @@
 import { workflowEditorMarkup,workflowEditorScript,workflowEditorStyle } from './team-workflow-editor.js';
 import { teamRoutinesMarkup,teamRoutinesScript } from './team-routines-page.js';
+import { teamQuestionScript } from './team-question-page.js';
 
 export const assistantTeamsPage=String.raw`<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>项目团队 · Kada</title>
@@ -44,10 +45,11 @@ function renderTargets(reset=false){const previous=reset?'':el('target').value;e
 function renderScope(){const id=el('target').value.slice(9),flow=el('target').value.startsWith('workflow:')?current.workflows.find(item=>item.id===id):undefined;el('structured').hidden=!flow?.context;const foreign=current.members.some(member=>(member.workspace||current.workspace)!==state.workspace);el('scope-label').hidden=!foreign;el('scope-confirm').required=foreign;el('work-scope').textContent=current.members.map(member=>member.name+' · '+(member.workspace||current.workspace)+' · 修订 '+member.revision).join('\n');el('work-scope').style.whiteSpace='pre-wrap';el('run').disabled=current.control!=='active'||!workPending&&el('target').selectedOptions[0]?.disabled;}
 function actionButton(parent,text,work){const button=node('button',text);button.type='button';button.addEventListener('click',()=>void perform(work));parent.append(button);}
 function renderDecisions(){
-  const signature=JSON.stringify([selectedId,current.workflowApprovals,current.actionApprovals,current.browserRequests]);
+  const signature=JSON.stringify([selectedId,current.questions,current.workflowApprovals,current.actionApprovals,current.browserRequests]);
   if(signature===decisionSignature)return;decisionSignature=signature;
   const previousNotes=new Map(Array.from(el('decisions').querySelectorAll('textarea[data-approval]')).map(field=>[field.dataset.approval,field]));
   const container=el('decisions');container.replaceChildren();
+  renderRoomQuestions(container);
   for(const approval of current.workflowApprovals){
     const card=node('div',undefined,'card');
     card.append(node('h3','流程决策 · '+approval.title),node('pre',approval.prompt),node('p','有效至 '+new Date(approval.expiresAt).toLocaleString(),'muted'));
@@ -104,6 +106,7 @@ el('older').addEventListener('click',()=>void perform(async()=>{const view=await
 async function open(){const ticket=location.hash.slice(1);if(ticket){history.replaceState(null,'',location.pathname);token=(await request('/session','POST',{ticket})).token;sessionStorage.setItem(key,token);}else token=sessionStorage.getItem(key);if(!token)throw new Error('请从 Kada 的 rooms browser 命令打开团队页面。');await refresh();if(state.teams.length)await loadTeam(true,state.teams[0].id);}
 ${workflowEditorScript}
 ${teamRoutinesScript}
+${teamQuestionScript}
 setInterval(async()=>{if(busy||refreshing||editing||workflowEditing||routineEditing||!token||document.hidden||!current||!current.active&&!current.routines.some(rule=>rule.status==='scheduled'))return;refreshing=true;try{await loadTeam();}catch(error){report(error.message,true);}finally{refreshing=false;}},2000);
 open().catch(error=>report(error.message,true));
 </script></body></html>`;
