@@ -17,6 +17,7 @@ import type { CalendarReminder, ProjectCalendars } from './project-calendars.js'
 import { assistantCollaboratorRef, assistantRef, type AssistantCollaboratorRef, type AssistantRef, type Assistants } from './assistants.js';
 import { normalizeRoutineHttp, sampleRoutineHttp, type RoutineHttpCheck, type RoutineHttpNetwork } from './routine-http.js';
 import { workflowObjectInput } from './workflow-context.js';
+import { normalizeRoutineFiles,sampleRoutineFiles,routineFilesChange,type RoutineFilesCheck,type RoutineFilesSample,type RoutineFilesChange } from './routine-files.js';
 
 export { nextRoutineTime, type RoutineSchedule } from "./routine-schedule.js";
 
@@ -28,7 +29,7 @@ export type RoutineBudget = {
 export type RoutineRoomTarget = { id: string; revision: number; memberId: string };
 export type RoutineRoomRun = RoutineRoomTarget & { turnId: string };
 export type RoutineWorkflowTarget = { id: string; revision: number; scope?: AssistantCollaboratorRef[];input?:JsonObject };
-export type EventIdentity = { source: string; type: string; eventId: string; issue?: GithubIssue; pullRequest?: GithubPullRequest;gmail?:{messageIds:string[]};calendar?:{events:Pick<CalendarReminder,'id'|'start'>[]} };
+export type EventIdentity = { source: string; type: string; eventId: string; issue?: GithubIssue; pullRequest?: GithubPullRequest;gmail?:{messageIds:string[]};calendar?:{events:Pick<CalendarReminder,'id'|'start'>[]};files?:RoutineFilesChange };
 type EventData = Record<string, string | number | boolean | null>;
 type RoutineEvent = { source: string; type: string; equals: EventData };
 
@@ -49,7 +50,7 @@ export type RoutineInput = {
   overlapPolicy?: "skip";
   notifyOnChange?: boolean;
   budget?: RoutineBudget;
-  precheck?: { command: string[] } | { mcp: McpPrecheck } | { gmail: { query: string } } | { calendar: { withinMinutes: number } } | { http: RoutineHttpCheck };
+  precheck?: { command: string[] } | { mcp: McpPrecheck } | { gmail: { query: string } } | { calendar: { withinMinutes: number } } | { http: RoutineHttpCheck } | {files:RoutineFilesCheck};
   activity?: { withinMinutes: number; minIntervalMinutes: number };
   accountBackoff?: true;
   event?: RoutineEvent;
@@ -61,7 +62,8 @@ type RoutineDefinition = Omit<RoutineInput, "id" | "acceptance" | "missedPolicy"
   budgetPolicy: NonNullable<RoutineInput["budgetPolicy"]>;
   notifyOnChange: boolean;
 };
-type HttpPending = { id: string; taskId?: string; room?: RoutineRoomRun; action: RoutineInput['action']; scheduledAt: string; sha256: string };
+// Keep the existing receipt field names on disk for HTTP and file change watches.
+type HttpPending = { id: string; taskId?: string; room?: RoutineRoomRun; action: RoutineInput['action']; scheduledAt: string; sha256: string;fileSnapshot?:RoutineFilesSample };
 
 export type RoutineOccurrence = Omit<RoutineDefinition, "schedule" | "missedPolicy" | "overlapPolicy" | "event" | "room"> & {
   id: string;
@@ -78,6 +80,8 @@ export type RoutineOccurrence = Omit<RoutineDefinition, "schedule" | "missedPoli
   calendarSource?: { fingerprint: string;id?:string };
   calendar?: CalendarReminder[];
   httpPending?: HttpPending[];
+  fileSnapshot?:RoutineFilesSample;
+  files?:RoutineFilesChange;
 };
 
 export type RoutineExecution =
@@ -105,6 +109,7 @@ type Receipt = Pick<RoutineOccurrence, "id" | "scheduledAt" | "trigger" | "event
   precheck?: PrecheckResult;
   gmail?: { messageIds: string[] };
   calendar?: CalendarReminder[];
+  files?:RoutineFilesChange;
   activity?: ActivityResult;
   startedAt?: number;
   accountCooldown?: AccountCooldown;
@@ -193,6 +198,7 @@ async function interruptManual(tx: Tx, conversationId: ConversationId, rule: Sto
     ...(precheck ? { precheck } : {}),
     ...(claim?.gmail ? { gmail: { messageIds: claim.gmail.messageIds } } : {}),
     ...(claim?.calendar ? { calendar: claim.calendar } : {}),
+    ...(claim?.files?{files:claim.files}:{}),
     detail: !claim ? "The rule changed before this run could begin."
       : admissionPossible ? "The run was interrupted during admission. Its task may already have started."
       : "The run was interrupted during precheck. The check may have had effects.",
@@ -201,17 +207,18 @@ async function interruptManual(tx: Tx, conversationId: ConversationId, rule: Sto
 
 async function interruptWatchClaim(tx: Tx, conversationId: ConversationId, rule: StoredRoutine, now: number) {
   const claim = rule.claim;
-  if (!claim?.gmail && !claim?.calendar && !(claim?.precheck && 'http' in claim.precheck)) return;
+  if (!claim?.gmail && !claim?.calendar && !(claim?.precheck && ('http' in claim.precheck||'files' in claim.precheck))) return;
   await recordOccurrence(tx, conversationId, rule, {
     id: claim.id, scheduledAt: claim.scheduledAt, status: 'interrupted',
     ...(claim.gmail ? { gmail: { messageIds: claim.gmail.messageIds } } : {}),
     ...(claim.calendar ? { calendar: claim.calendar } : {}),
+    ...(claim.files?{files:claim.files}:{}),
     ...(claim.precheckResult ? { precheck: claim.precheckResult } : {}),
     ...(claim.action !== 'notify' ? executionRef(claim) : {}),
     ...(claim.timing ? { timing: claim.timing } : {}),
     detail: claim.gmail ? 'The Gmail matches were saved before the rule was interrupted during delivery.'
       : claim.calendar ? 'The calendar events were saved before the rule was interrupted during delivery.'
-      : 'The HTTP check was interrupted. Inspect its original task or notification receipt.',
+      : 'The change check was interrupted. Inspect its original task or notification receipt.',
   }, now);
 }
 
@@ -269,6 +276,7 @@ type StoredRoutine = Routine & {
   lastAccountResult?: string;
   firstSlotAfterResume?: string;
   pendingHttp?: HttpPending[];
+  lastFilesSnapshot?:RoutineFilesSample;
 };
 
 export interface LocalRoutineOptions {
@@ -327,7 +335,7 @@ function snapshot<T>(value: T): T {
 
 function toRoutine({ timerId: _timer, claim: _claim, manual: _manual, lastPrecheckSha256: _baseline, lastPrecheckScheduledAt: _sample,
   gmailMailbox: _mailbox, gmailBaseline: _gmailBaseline, calendarSource: _calendar, lastStarted: _lastStarted, lastStartedAt: _lastStartedAt,
-  lastAccountResult: _accountResult, firstSlotAfterResume: _resumed, pendingHttp: _pendingHttp, ...routine }: StoredRoutine): Routine {
+  lastAccountResult: _accountResult, firstSlotAfterResume: _resumed, pendingHttp: _pendingHttp,lastFilesSnapshot:_files, ...routine }: StoredRoutine): Routine {
   const nextTiming=routine.nextRunAt ? routineTiming(routine.schedule,Date.parse(routine.nextRunAt)) : undefined;
   return { ...routine, notifyOnChange: routine.notifyOnChange ?? false,...(nextTiming ? {nextTiming} : {}) };
 }
@@ -443,7 +451,11 @@ function definition(input: RoutineInput): RoutineDefinition {
   if (precheck !== undefined) {
     if (!precheck || typeof precheck !== "object" || Array.isArray(precheck) || !input.workspace ||
       Object.keys(precheck).length !== 1) throw new RoutineError(400, "A precheck requires a workspace and exactly one check.");
-    if ('http' in precheck) {
+    if('files' in precheck) {
+      if(schedule.kind==='once'||schedule.kind==='event'||input.event!==undefined)throw new RoutineError(400,'A file watch requires a recurring project rule without external events.');
+      try{precheck={files:normalizeRoutineFiles(precheck.files)};}catch(error){throw new RoutineError(400,(error as Error).message);}
+      if(input.action!=='notify')overlapPolicy??='skip';
+    } else if ('http' in precheck) {
       if (schedule.kind === 'once' || schedule.kind === 'event' || input.event !== undefined) throw new RoutineError(400, 'An HTTP precheck requires a recurring project rule.');
       try { precheck = { http: normalizeRoutineHttp(precheck.http) }; }
       catch (error) { throw new RoutineError(400, (error as Error).message); }
@@ -565,10 +577,12 @@ function recordStarted(rule: StoredRoutine, receipt: Receipt): StoredRoutine {
   if (rule.overlapPolicy === "skip" && receipt.status === "started" && (receipt.taskId || receipt.room)) {
     saved.lastStarted = { occurrenceId: receipt.id, ...executionRef(receipt) };
   }
-  if ((receipt.status === "started" || receipt.status === 'notified' && rule.precheck && 'http' in rule.precheck) && receipt.precheck?.status === "changed" &&
+  if ((receipt.status === "started" || receipt.status === 'notified' && rule.precheck && ('http' in rule.precheck||'files' in rule.precheck)) && receipt.precheck?.status === "changed" &&
     (!rule.lastPrecheckScheduledAt || rule.lastPrecheckScheduledAt <= receipt.scheduledAt)) {
     saved.lastPrecheckSha256 = receipt.precheck.sha256;
     saved.lastPrecheckScheduledAt = receipt.scheduledAt;
+    const claim=receipt.trigger?rule.manual?.claim:rule.claim;
+    if(claim?.fileSnapshot)saved.lastFilesSnapshot=snapshot(claim.fileSnapshot);
   }
   return saved;
 }
@@ -590,19 +604,22 @@ function advance(rule: StoredRoutine, receipt: Receipt, now: number) {
 }
 
 async function samplePrecheck(due: RoutineOccurrence, precheck: NonNullable<RoutineInput["precheck"]>, ctx: typeof context,
-  options: LocalRoutineOptions, now: number): Promise<{ sha256: string; messageIds?: string[]; calendar?: CalendarReminder[]; httpApplied?: HttpPending[] } | { detail: string }> {
+  options: LocalRoutineOptions, now: number): Promise<{ sha256: string; messageIds?: string[]; calendar?: CalendarReminder[]; httpApplied?: HttpPending[];fileSnapshot?:RoutineFilesSample } | { detail: string }> {
   const workspace = due.workspace!;
   const signal = () => AbortSignal.any([AbortSignal.timeout(30_000), ...(ctx.abortSignal ? [ctx.abortSignal] : [])]);
-  if ('http' in precheck) {
+  if ('http' in precheck||'files' in precheck) {
     const applied: HttpPending[] = [];
     try {
       for (const pending of due.httpPending ?? []) {
-        if (!options.httpApplied) throw new Error('The original HTTP delivery receipt is unavailable.');
+        if (!options.httpApplied) throw new Error('The original change delivery receipt is unavailable.');
         if (await awaitWithContext(options.httpApplied(pending), ctx)) applied.push(pending);
       }
     }
-    catch { ctx.abortSignal?.throwIfAborted(); return { detail: 'Could not read the original HTTP delivery receipt.' }; }
-    try { return { ...await sampleRoutineHttp(precheck.http, signal(), options.http), ...(due.httpPending ? { httpApplied: applied } : {}) }; }
+    catch { ctx.abortSignal?.throwIfAborted(); return { detail: 'Could not read the original change delivery receipt.' }; }
+    try {
+      if('files' in precheck){const fileSnapshot=await sampleRoutineFiles(workspace,precheck.files,options.dataDir,signal());return {sha256:fileSnapshot.sha256,fileSnapshot,...(due.httpPending?{httpApplied:applied}:{})};}
+      return {...await sampleRoutineHttp(precheck.http,signal(),options.http),...(due.httpPending?{httpApplied:applied}:{})};
+    }
     catch (error) { ctx.abortSignal?.throwIfAborted(); return { detail: (error as Error).message }; }
   }
   if ("gmail" in precheck) {
@@ -842,6 +859,7 @@ function makeTimer(options: LocalRoutineOptions, openedAt: number) {
               for (const accepted of sample.httpApplied.toSorted((a, b) => a.scheduledAt.localeCompare(b.scheduledAt))) {
                 if (!rule.lastPrecheckScheduledAt || rule.lastPrecheckScheduledAt <= accepted.scheduledAt) {
                   rule.lastPrecheckSha256 = accepted.sha256; rule.lastPrecheckScheduledAt = accepted.scheduledAt;
+                  if(accepted.fileSnapshot)rule.lastFilesSnapshot=snapshot(accepted.fileSnapshot);
                 }
               }
               delete rule.pendingHttp;
@@ -864,18 +882,24 @@ function makeTimer(options: LocalRoutineOptions, openedAt: number) {
               const events = await observeCalendar(tx, rule, sample.calendar);
               precheck = { status: events.length ? "changed" : "unchanged", sha256: sample.sha256 };
               if (events.length) due.calendar = events;
-            } else if (due.precheck && 'http' in due.precheck && !rule.lastPrecheckSha256) {
+            } else if (due.precheck && ('http' in due.precheck||'files' in due.precheck) && !rule.lastPrecheckSha256) {
               precheck = { status: 'baseline', sha256: sample.sha256 };
               rule.lastPrecheckSha256 = sample.sha256;
               rule.lastPrecheckScheduledAt = scheduledAt;
+              if(sample.fileSnapshot)rule.lastFilesSnapshot=snapshot(sample.fileSnapshot);
             } else {
               const other = (manual ? rule.claim : rule.manual?.claim)?.precheckResult;
               const status = sample.sha256 === rule.lastPrecheckSha256 ? "unchanged"
                 : other?.status === "changed" && other.sha256 === sample.sha256 ? "pending" : "changed";
               precheck = { status, sha256: sample.sha256 };
+              if(sample.fileSnapshot&&due.precheck&&'files' in due.precheck&&status==='changed') {
+                if(!rule.lastFilesSnapshot)throw new RoutineError(409,'The original file baseline is unavailable. Re-save this watch.');
+                due.files=routineFilesChange(due.precheck.files,rule.lastFilesSnapshot,sample.fileSnapshot);
+              }
             }
+            if(!('detail' in sample)&&sample.fileSnapshot)due.fileSnapshot=sample.fileSnapshot;
             rules[key] = storeClaim(rule, { ...claim, precheckResult: precheck,
-              ...(due.gmail ? { gmail: due.gmail } : {}), ...(due.calendar ? { calendar: due.calendar } : {}) });
+              ...(due.gmail ? { gmail: due.gmail } : {}), ...(due.calendar ? { calendar: due.calendar } : {}),...(due.files?{files:due.files}:{}),...(due.fileSnapshot?{fileSnapshot:due.fileSnapshot}:{}) });
           }, ctx);
           if (!precheck || runtime.signal.aborted) return;
         } else if (due.precheck && !precheck) {
@@ -884,7 +908,7 @@ function makeTimer(options: LocalRoutineOptions, openedAt: number) {
         const timing=occurrence.timing ? {timing:occurrence.timing} : {};
         const evidence = { id, scheduledAt, ...timing, ...(due.room ? { room: due.room } : {}), ...(due.trigger ? { trigger: due.trigger } : {}),
           ...(due.event ? { event: due.event } : {}), ...(precheck ? { precheck } : {}), ...(activity ? { activity } : {}),
-          ...(due.gmail ? { gmail: { messageIds: due.gmail.messageIds } } : {}), ...(due.calendar ? { calendar: due.calendar } : {}) };
+          ...(due.gmail ? { gmail: { messageIds: due.gmail.messageIds } } : {}), ...(due.calendar ? { calendar: due.calendar } : {}),...(due.files?{files:due.files}:{}) };
         let receipt: Receipt;
         try {
           if (precheck && precheck.status !== "changed") {
@@ -972,6 +996,11 @@ export class LocalRoutines {
   private async validatePrecheck(details: RoutineDefinition): Promise<Pick<StoredRoutine, "gmailMailbox" | "calendarSource">> {
     const check = details.precheck;
     if (!check || "command" in check || 'http' in check) return {};
+    if('files' in check) {
+      try{await sampleRoutineFiles(details.workspace!,check.files,this.options.dataDir,AbortSignal.timeout(30000));}
+      catch(error){throw new RoutineError(400,(error as Error).message);}
+      return {};
+    }
     try {
       if ("gmail" in check) {
         if (!this.options.gmail) throw new Error("Gmail prechecks are unavailable.");
@@ -1321,8 +1350,8 @@ export class LocalRoutines {
         const next = endSchedule(rule, "paused");
         // A claimed task may have been admitted before the timer could record its result.
         const claim = rule.claim ?? rule.manual?.claim;
-        const pending = [rule.claim, rule.manual?.claim].flatMap(value => value?.precheck && 'http' in value.precheck && value.precheckResult?.status === 'changed'
-          ? [{ id: value.id, ...executionRef(value), action: value.action, scheduledAt: value.scheduledAt, sha256: value.precheckResult.sha256 }] : []);
+        const pending = [rule.claim, rule.manual?.claim].flatMap(value => value?.precheck && ('http' in value.precheck||'files' in value.precheck) && value.precheckResult?.status === 'changed'
+          ? [{ id: value.id, ...executionRef(value), action: value.action, scheduledAt: value.scheduledAt, sha256: value.precheckResult.sha256,...(value.fileSnapshot?{fileSnapshot:snapshot(value.fileSnapshot)}:{}) }] : []);
         if (pending.length) next.pendingHttp = [...new Map([...(rule.pendingHttp ?? []), ...pending].map(value => [value.id, value])).values()];
         if (rule.overlapPolicy === "skip" && claim) {
           next.lastStarted = { occurrenceId: claim.id, ...executionRef(claim) };

@@ -1,0 +1,33 @@
+{
+  "date": "2026-11-28",
+  "reference": "elie222/rakazo@e64d73292179",
+  "environment": "Original Pi host with scripted provider and actual local workspace files",
+  "review": "Independent read-only review found three in-scope resource issues; focused re-review found their corrections resolved. No tests or services run by reviewer. Final explicit-excluded-path validation ordering was author-reviewed and tested separately.",
+  "observed": [
+    "Original chat schema rejected the files precheck before implementation",
+    "First sample establishes a baseline with no model task; rewriting identical bytes remains unchanged",
+    "Same-length changed bytes survive host restart and create one original named-assistant read/write execution and original chat report",
+    "Admission failure retains the changed sample; the next check admits the same original file changes and later unchanged input stays quiet",
+    "Chat edit preserves omitted file settings, explicitly clears with null, and an old Calendar-only snapshot rejects file arguments",
+    "Original workflow keeps fixed input and file-change templates through owner approval, lost admission receipt, pause and restart",
+    "Resumed rule uses the original room receipt to reconcile its file baseline; one original team request and one actual file result remain",
+    "Missing selected paths, new directories/files, rename and deletion produce typed changes without body content",
+    "Actual Git and Kada data state are excluded; explicit internal paths, parent/absolute paths, wildcards, duplicate paths, a junction escape, oversized file and cancellation are refused",
+    "An injected disappearing child initially reproduced an erroneous missing-root sample; final sampler rejects it while selected-root absence remains a valid state",
+    "Notification baseline remains silent, changed input notifies once, repeated input is unchanged"
+  ],
+  "verification": "36 core and affected checks passed with no skips, including original shared pipeline SIGKILL tests. After the child-disappearance and concentrated-review resource fixes all three core file cases plus the original Workspace check passed again. TypeScript build and commit scan passed.",
+  "reviewCorrections": [
+    "The byte allowance now reaches the original streaming hash; an actual growing-root input first reproduced the missing rejection and then passed with enforced allowance",
+    "Limited inspection uses opendir iteration and sorts only bounded observed nodes; unlimited existing callers keep their original traversal",
+    "Parent/child selections are collapsed before inspection; an actual 40 MiB overlapping selection first failed against a false remaining budget and then passed",
+    "Explicit excluded targets are validated before covered paths collapse; selecting project root together with .git or actual dataDir first reproduced missing rejection and then refused as specified"
+  ],
+  "limits": [
+    "New file receipt recovery uses close/reopen and blocked admission; no new file-specific SIGKILL fixture",
+    "A directory scan is a bounded stable observation, not an operating-system transaction snapshot",
+    "No real-model quality, cloud computer or realtime filesystem-notification claim",
+    "Writing outputs inside watched inputs can cause subsequent real changes; input/output scope must be chosen deliberately",
+    "Structured autoreview stopped before engine invocation because TruffleHog was unavailable"
+  ]
+}

@@ -1,4 +1,4 @@
-import { lstat, mkdir, open, readdir, realpath, rename, unlink } from "node:fs/promises";
+import { lstat, mkdir, open, opendir,readdir, realpath, rename, unlink } from "node:fs/promises";
 import { constants } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
@@ -13,6 +13,7 @@ export const ReadEvidence = defineDoc<{ files: Record<string, string[]> }>({
 export type FileSnapshot = { path: string; bytes: number; sha256: string };
 export type DirectorySnapshot = FileSnapshot & { kind: "directory"; entries: number };
 export type PathSnapshot = FileSnapshot | DirectorySnapshot;
+type TreeInspection={exclude?:readonly string[];maxEntries?:number;maxBytes?:number;signal?:AbortSignal};
 /** A bounded text view is unavailable; the file can still be a valid binary artifact. */
 export class TextFileError extends Error {}
 
@@ -42,7 +43,8 @@ export class Workspace {
     }
     return target;
   }
-  private async snapshot(input: string, cwd: string | undefined, text: boolean, binaryLimit?: number): Promise<{ file: FileSnapshot; text?: string; data?: Buffer }> {
+  private async snapshot(input: string, cwd: string | undefined, text: boolean, binaryLimit?: number,options:Pick<TreeInspection,'signal'|'maxBytes'>={}): Promise<{ file: FileSnapshot; text?: string; data?: Buffer }> {
+    options.signal?.throwIfAborted();
     const absolute = await this.path(input, cwd);
     // NONBLOCK lets us reject a FIFO/device rather than hanging while opening it.
     const file = await open(absolute, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
@@ -50,18 +52,18 @@ export class Workspace {
       const before = await file.stat();
       if (!before.isFile()) throw new Error(`Not a regular workspace file: ${input}`);
       if (text && before.size > 1_048_576) throw new TextFileError("Text reads require a regular UTF-8 file of at most 1 MiB; file existence and artifact hashing have no text-size limit");
-      const limit = text ? 1_048_576 : binaryLimit;
-      if (binaryLimit !== undefined && before.size > binaryLimit) throw new Error(`Binary reads are limited to ${binaryLimit} bytes`);
+      const limit = text ? 1_048_576 : binaryLimit??options.maxBytes;
+      if (limit !== undefined && before.size > limit) throw new Error(`Binary reads are limited to ${limit} bytes`);
       const hash = createHash("sha256"), chunks: Buffer[] = [];
       let bytes = 0;
-      for await (const chunk of file.createReadStream({ autoClose: false })) {
+      for await (const chunk of file.createReadStream({ autoClose: false,...(options.signal?{signal:options.signal}:{}) })) {
         bytes += chunk.length;
         if (limit !== undefined && bytes > limit) {
           if (text) throw new TextFileError("Text reads are limited to 1 MiB");
           throw new Error(`Binary reads are limited to ${limit} bytes`);
         }
         hash.update(chunk);
-        if (limit !== undefined) chunks.push(chunk);
+        if (text||binaryLimit!==undefined) chunks.push(chunk);
       }
       const after = await file.stat();
       await this.path(input, cwd);
@@ -79,8 +81,8 @@ export class Workspace {
       catch { throw new TextFileError(`Text reads require valid UTF-8: ${input}`); }
     } finally { await file.close(); }
   }
-  async inspect(input: string, cwd?: string): Promise<FileSnapshot> {
-    return (await this.snapshot(input, cwd, false)).file;
+  async inspect(input: string, cwd?: string,options:Pick<TreeInspection,'signal'|'maxBytes'>={}): Promise<FileSnapshot> {
+    return (await this.snapshot(input, cwd, false,undefined,options)).file;
   }
   async readBinarySnapshot(input: string, maxBytes: number) {
     const { file, data } = await this.snapshot(input, undefined, false, maxBytes);
@@ -89,31 +91,49 @@ export class Workspace {
   /** A directory digest covers names, original file bytes and empty directories.
    * Links/special files are not followed. This observes a tree, not an OS transaction.
    */
-  async inspectTree(input: string, cwd?: string): Promise<{ root: PathSnapshot; files: FileSnapshot[]; directories: string[] }> {
+  async inspectTree(input: string, cwd?: string,options:TreeInspection={}): Promise<{ root: PathSnapshot; files: FileSnapshot[]; directories: string[] }> {
+    options.signal?.throwIfAborted();
     const absolute = await this.path(input, cwd);
-    if (!(await lstat(absolute)).isDirectory()) {
-      const file = await this.inspect(absolute);
+    const initial=await lstat(absolute);
+    const excluded=(path:string)=>options.exclude?.some(root=>{const rel=relative(root,path);return rel===''||!rel.startsWith(`..${sep}`)&&rel!=='..'&&!isAbsolute(rel);})??false;
+    if(excluded(absolute))throw new Error('The selected tree is excluded from inspection.');
+    if (!initial.isDirectory()) {
+      if(options.maxBytes!==undefined&&initial.size>options.maxBytes)throw new Error('The selected tree exceeds its byte limit.');
+      if(options.maxEntries!==undefined&&options.maxEntries<1)throw new Error('The selected tree exceeds its entry limit.');
+      const file = await this.inspect(absolute,undefined,options);
+      options.signal?.throwIfAborted();
       return { root: file, files: [file], directories: [] };
     }
     const scan = async () => {
       const nodes: { path: string; name: string; directory: boolean; stamp: string }[] = [];
+      let totalBytes=0;
       const walk = async (path: string) => {
+        options.signal?.throwIfAborted();
+        if(excluded(path))return;
         await this.path(path);
         const stat = await lstat(path);
         if (!stat.isFile() && !stat.isDirectory()) throw new Error(`Not a regular file or directory: ${path}`);
+        if(options.maxEntries!==undefined&&nodes.length>=options.maxEntries)throw new Error('The selected tree exceeds its entry limit.');
+        if(stat.isFile())totalBytes+=stat.size;
+        if(options.maxBytes!==undefined&&totalBytes>options.maxBytes)throw new Error('The selected tree exceeds its byte limit.');
         nodes.push({ path, name: relative(absolute, path).split(sep).join("/"), directory: stat.isDirectory(),
           stamp: JSON.stringify([stat.dev, stat.ino, stat.mode, stat.size, stat.mtimeMs, stat.ctimeMs]) });
-        if (stat.isDirectory()) for (const name of (await readdir(path)).sort()) await walk(resolve(path, name));
+        if (stat.isDirectory()) {
+          if(options.maxEntries!==undefined){for await(const entry of await opendir(path)){options.signal?.throwIfAborted();await walk(resolve(path,entry.name));}}
+          else for (const name of (await readdir(path)).sort()) await walk(resolve(path, name));
+        }
       };
       await walk(absolute);
-      return nodes;
+      return options.maxEntries===undefined?nodes:nodes.sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
     };
-    const before = await scan(), files: FileSnapshot[] = [];
+    const before = await scan(), files: FileSnapshot[] = [];let inspectedBytes=0;
     const members: unknown[] = [];
     for (const node of before) {
+      options.signal?.throwIfAborted();
       if (node.directory) members.push([node.name, "directory"]);
       else {
-        const file = await this.inspect(node.path);
+        const file = await this.inspect(node.path,undefined,{signal:options.signal,...(options.maxBytes===undefined?{}:{maxBytes:options.maxBytes-inspectedBytes})});
+        inspectedBytes+=file.bytes;
         files.push(file); members.push([node.name, "file", file.bytes, file.sha256]);
       }
     }
