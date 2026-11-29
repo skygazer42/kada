@@ -73,6 +73,7 @@ test('a paired device sees only granted original rooms and sends once under its 
   assert.equal(queued.status, 200);
   assert.equal((await queued.json()).status, 'queued');
   assert.deepEqual((await (await remote(path)).json()).messages.map((message: { status: string }) => message.status), ['running', 'queued']);
+  assert(!JSON.stringify(await (await remote(path)).json()).includes('controlVersion'),'Local work-control versions must not be projected into shared room history.');
   firstReply.resolve();
   const continued = await until(() => server.runtime.roomDetails(room.id), value => value.messages.length === 4);
   assert.equal(continued.messages[2]?.text, 'Original reply for ' + input.message);

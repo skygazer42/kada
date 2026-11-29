@@ -1,0 +1,47 @@
+{
+  "date": "2026-11-29",
+  "reference": "milind-soni/OpenMausBot@3aec210054cd: server/runtime/runtime.ts Runtime.cancel/cancelTree/settle and server/runtime-coordinator.ts cancelRoom; Kada reuses Pi durable 1.4.0 abortTask/waitForTask/Conversation.abort rather than copying that runtime",
+  "environment": "Original LocalRuntime/Turn/Deliver/queued and Pi SQLite, scripted provider with native tools, actual Owner HTTP and terminal CLI, synthetic MCP stdio action server, real Chromium through agent-browser named session team-work-stop-8436388c0480",
+  "before": "Original state lacked a controlVersion and original chat had no team_stop. Both actual core cases failed before implementation. Original room send/retry receipts were already stable; the first dynamic-version placement broke five existing receipt comparisons, so the final implementation exposes versions only through state reads.",
+  "core": [
+    "Stop one active original member work and one separately queued work; cancelled queued member has zero model calls, surviving sibling writes exact original file bytes and the stopped late reply is not published",
+    "Original source reads team_result and stops from a new owner input; another source, original dispatch input and automatic report cannot stop it; original source receives one interrupted report",
+    "Save the original stop fact before cleanup, close/reopen runtime and recover; no resumed model for stopped work, same request/work identity and next queued file delivered once",
+    "Stop independent workflow approval and original information question; late approval/answer rejects and another queued member remains usable",
+    "Actual Owner API refuses unauthenticated and extra-field requests, CLI rooms stop-work uses the real HTTP route, scoped page requires its original Origin and replays the same request",
+    "Stop an unapproved application write: zero file effects, stale action and late allow rejects; next original work completes",
+    "Stop while the original team is paused: cancellation completes but sibling remains queued until explicit original resume",
+    "Stop an in-flight approved action after its one file effect but before response: exact root-owned executor becomes terminal, approval remains uncertain, no second effect, sibling completes",
+    "Old source schema has no team_stop and backend refuses under a valid original live owner input; historical work remains untouched"
+  ],
+  "corrections": [
+    "Initial core file fixture omitted the explicit member workspace required by original room native file tools; the old scope correctly refused write. The fixture now selects the workspace and asserts tool results",
+    "Report-count assertion originally counted every model round; count only first notice round, without changing product report logic",
+    "Actual in-flight regression showed root-owned approved executor remained running when only member/Deliver were stopped. Cleanup now aborts/waits only ApprovalDoc executors belonging to that exact original work before confirming stop",
+    "Chat team delivery fixture used 5000 tokens but actual original work consumed 5259; unchanged primary checkout at 2e78f9d reproduced the same failure. Only this non-budget delivery fixture now uses explicit 10000 tokens, keeping dedicated product budget tests and behavior"
+  ],
+  "browser": [
+    "Original team page shows separate stop buttons at the waiting original work and queued sibling. Clicking the waiting work removes its question and shows interrupted; sibling answers and writes the expected original file",
+    "Second fixture simulates one failed fetch at the stop endpoint; retry sends identical version/requestId. Both final original statuses and expected file bytes confirmed",
+    "Desktop screenshot screenshot-1795948524923.png and 390px screenshot screenshot-1795949063621.png visually inspected; narrow scrollWidth equals innerWidth=390",
+    "Both task-local daemon fixtures shut down via their own control endpoint; sessions 28309 and 40580 exited 0. Named browser closed"
+  ],
+  "verification": {
+    "command": "npx tsx --test --test-concurrency=1 test/team-work-stop.test.ts test/assistant-rooms.test.ts test/assistant-room-members.test.ts test/assistant-room-handoff.test.ts test/workflow-approvals.test.ts test/room-member-questions.test.ts test/chat-teams.test.ts test/chat-team-question-relay.test.ts test/member-approvals.test.ts test/assistant-teams-page.test.ts",
+    "passed": 46,
+    "failed": 0,
+    "skipped": 0,
+    "sharedProjection": "After stripping local controlVersion/stop from shared remote room message projection, test/shared-assistant-rooms.test.ts passed 2/2; native send receipt remains unchanged",
+    "recovery": "New stop recovery is close/reopen after stop persisted, not a dedicated SIGKILL case. Existing group/handoff/queue/approval SIGKILL cases in related checks are separate evidence",
+    "build": "npm run build passed after the final product changes; final nine stop core cases passed again after strengthening the old-source live-input assertion",
+    "notes": "Original Note tree, format and archive seal validators passed: 20 active notes, zero archived",
+    "commitScan": "785 candidates checked without recognized credentials, private/generated paths or conflict markers; git diff --check passed"
+  },
+  "review": "One fresh reviewer and one plain-text followup reported gateway-omitted payload; no code reviewed and no independent verdict. Author inspected atomic stop-first intent, original native ownership including root approval executors, source/phase/tool/application/decision guards, original receipt compatibility, recovery-before-advance, paused semantics, browser retry/Origin/scope, and stripped local control fields at shared projection. Structured autoreview stopped before its engine because TruffleHog was unavailable.",
+  "limits": [
+    "Stop does not roll back existing files, messages or external effects; unknown in-flight effects remain uncertain and are never automatically retried",
+    "Stops are local owner or original source chat only; paired devices do not gain work-control authority",
+    "No full-suite rerun, real model decision-quality/cost measurement, real account cancellation or new dedicated stop SIGKILL test",
+    "Future routine occurrences remain scheduled; cancelling a routine or whole team uses its existing separate controls"
+  ]
+}

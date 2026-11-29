@@ -89,7 +89,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       const url = new URL(req.url ?? "/", `http://127.0.0.1:${config.port}`);
       if (chartPreviews.handle(req, res, url)) return;
       if(pagePreviews.handle(req,res,url))return;
-      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions'] });
+      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops'] });
       const eventHook=await eventWebhook(req,url.pathname,config.eventWebhooks??[],runtime.routines);
       if(eventHook)return send(eventHook.status,eventHook.data);
       const hook = await githubWebhook(req, url.pathname, config.githubWebhooks ?? [], runtime.routines);
@@ -424,6 +424,8 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         return send(405, { error: 'Method not allowed' });
       }
       if(url.pathname==='/v1/assistant-rooms/browser-link'&&req.method==='POST')return send(201,await assistantTeams.link((await body(req)).workspace));
+      const roomStop=/^\/v1\/assistant-rooms\/([a-f0-9-]{36})\/turns\/([A-Za-z0-9_-]{1,120})\/stop$/.exec(url.pathname);
+      if(roomStop)return req.method==='POST'?send(200,await runtime.stopRoomWork(roomStop[1]!,roomStop[2]!,await body(req))):send(405,{error:'Method not allowed'});
       const roomQuestions=/^\/v1\/assistant-rooms\/([a-f0-9-]{36})\/questions$/.exec(url.pathname);
       if(roomQuestions)return req.method==='GET'?send(200,await runtime.roomQuestions(roomQuestions[1]!)):send(405,{error:'Method not allowed'});
       const roomAnswer=/^\/v1\/assistant-rooms\/([a-f0-9-]{36})\/turns\/([A-Za-z0-9_-]{1,120})\/questions\/(\d+)\/answer$/.exec(url.pathname);

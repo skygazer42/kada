@@ -73,7 +73,7 @@ import { assistantPeersExtension, restoreAssistantStopBoundaries, settleAssistan
 import { answerAssistantWork, answerAssistantBrowserWork, assistantWorkAvailability, guideAssistantWork, sourceAssistantWork, type AssistantInputRequest, type AssistantPeerControlRunner } from './assistant-peer-inputs.js';
 import { RoomError, advanceRoomQueue, answerRoomBrowser, createRoomBrowsers, interruptRoomQueue, originalRoomBrowserRequest, pendingRoomTurn, readRoomAttachment,
   readRoomTurn, roomTurnBudgetExceeded, settleRoomRoutineBudgets, pendingRoomReports, acknowledgeRoomReport, authorizeRoomApplication, roomApplicationApproval,roomWorkflowApprovals,decideRoomWorkflow,
-  roomBrowserQuestions,roomQuestions,answerRoomQuestion, roomMessageInput, roomTranscript, sendRoomMessage, type RoomBrowserRequest, type RoomBrowserScope } from './assistant-rooms.js';
+  roomBrowserQuestions,roomQuestions,answerRoomQuestion,requestRoomTurnStop,settleRoomTurnStops, roomMessageInput, roomTranscript, sendRoomMessage, type RoomBrowserRequest, type RoomBrowserScope } from './assistant-rooms.js';
 import { VoiceNoteError, VoiceNotes, readVoiceClip, saveVoiceReply, siliconFlowVoiceSynthesizer, siliconFlowVoiceTranscriber,
   transcriptionText, validateVoiceClip, verifyVoiceReply, voiceNoteKey, type VoiceSynthesizer, type VoiceTranscriber } from './voice-notes.js';
 import { ThreadReports, selectThreadModel, threadReportRequestPrefix, threadTaskId, threadTitle, threadTools,
@@ -126,6 +126,7 @@ export interface TaskMeta {
   chatTeams?: true|'projects';
   chatTeamEdits?:true;
   chatTeamQuestions?:true;
+  chatTeamStops?:true;
   chatTeamApprovals?:true;
   chatTeamWorkflows?:true|'routes'|'approvals'|'context';
   chatWorkflowPatterns?:true;
@@ -916,7 +917,7 @@ export class LocalRuntime {
         ...(this.config.discovery === true && !this.options.legacyResources && localChat ? { discovery: true, userMemory: true as const, memoryTracking: true as const } : {}),
         ...(!room && (options.prepare || options.chat) ? { preparation: true } : {}),
         ...(options.chat ? { entrypoint: "chat" as const } : {}),
-        ...(options.chat && localChat ? { chatReminders: 'managed' as const, chatRoutines: 'workflows' as const,chatRoutineEvents:true as const,chatRoutineContinuity:true as const,chatRoutineWatch:'mcp' as const, chatTeams: 'projects' as const,chatTeamEdits:true as const,chatTeamQuestions:true as const,chatTeamApprovals:true as const,chatTeamWorkflows:'context' as const,chatWorkflowPatterns:true as const } : {}),
+        ...(options.chat && localChat ? { chatReminders: 'managed' as const, chatRoutines: 'workflows' as const,chatRoutineEvents:true as const,chatRoutineContinuity:true as const,chatRoutineWatch:'mcp' as const, chatTeams: 'projects' as const,chatTeamEdits:true as const,chatTeamQuestions:true as const,chatTeamStops:true as const,chatTeamApprovals:true as const,chatTeamWorkflows:'context' as const,chatWorkflowPatterns:true as const } : {}),
         ...(workItemProject ? { chatWorkItems: { project: workItemProject } } : {}),
         ...(options.chat && gmail ? { chatGmail:gmail.fingerprint } : {}),
         ...(gmail && gmailTools.length ? { gmailWrite:{fingerprint:gmail.fingerprint,tools:gmailTools} } : {}),
@@ -1037,7 +1038,7 @@ export class LocalRuntime {
       const active=await this.open(meta,false),results=[];
       for(const requestId of requestIds) {
         const turn=await readRoomTurn(active.harness,requestId,ctx);
-        if(turn)results.push({requestId,status:turn.status,summary:turn.summary,workflow:turn.workflow});
+        if(turn)results.push({requestId,status:turn.status,summary:turn.summary,workflow:turn.workflow,controlVersion:turn.controlVersion,...(turn.stop?{stop:turn.stop}:{})});
       }
       return results;
     });
@@ -1124,6 +1125,29 @@ export class LocalRuntime {
   }
 
   async roomQuestions(id:string){return this.changes.run(async()=>{const meta=await this.metadata(id);if(!isRoom(meta)||meta.remotePolicy)throw new RoomError(404,'Original local room not found.');return roomQuestions((await this.open(meta,false)).root,ctx);});}
+  async stopRoomWork(id:string,turnId:string,raw:Record<string,unknown>,caller?:(TeamInvocation&{sourceTaskId:string})|{workspace:string}) {
+    if(Object.keys(raw).some(key=>!['version','requestId'].includes(key))||typeof raw.version!=='string'||typeof raw.requestId!=='string')throw new RoomError(400,'Provide the original displayed work version and stop request ID.');
+    return this.changes.run(async()=>{
+      const meta=await this.metadata(id);if(!isRoom(meta)||meta.remotePolicy)throw new RoomError(404,'Original local team not found.');
+      if(caller&&'workspace' in caller&&(meta.workspace!==caller.workspace||(await Workspace.open(caller.workspace,{create:false})).root!==caller.workspace))throw new RoomError(404,'Team not found in the original project.');
+      const active=await this.open(meta,false),turn=await readRoomTurn(active.harness,turnId,ctx);
+      if(!turn)throw new RoomError(404,'The original team work was not found.');
+      if(caller&&'sourceTaskId' in caller){
+        const {source}=await this.chatTeamTarget(caller.sourceTaskId,id,caller);
+        if(!source.chatTeamStops)throw new RoomError(409,'Individual team work stops are unavailable in this original chat.');
+        if(turn.reportSourceTaskId!==source.id)throw new RoomError(404,'This work was not dispatched by this original chat.');
+        const original=this.active.get(source.id)!,input=await original.storage.submission(caller.input,ctx),entry=input?.entry===undefined?undefined:(await original.storage.entry(original.root.id,input.entry,ctx))?.entry;
+        const reply=UserEntry.is(entry)?entry.model?.find(message=>message.role==='user'):undefined;
+        if(!reply||!turn.stop&&reply.timestamp<=turn.admittedAt)throw new RoomError(409,'Stop this original work only from a new owner reply after it was dispatched.');
+      }
+      await requestRoomTurnStop(active.root,turnId,raw.version as string,raw.requestId as string,ctx);
+      await settleRoomTurnStops(active.harness,ctx);
+      await this.queueRoomReports(active);
+      if(meta.control==='active'){active.enabled=await advanceRoomQueue(active.root,this.roomExecution(meta),ctx);if(active.enabled)active.harness.resume();}
+      const saved=(await readRoomTurn(active.harness,turnId,ctx))!;
+      return {requestId:turnId,status:saved.status,summary:saved.summary,workflow:saved.workflow,controlVersion:saved.controlVersion,...(saved.stop?{stop:saved.stop}:{})};
+    });
+  }
   async answerRoomQuestion(id:string,turnId:string,questionId:string,requestId:string,text:string){return this.changes.run(async()=>{const meta=await this.metadata(id);if(!isRoom(meta)||meta.remotePolicy)throw new RoomError(404,'Original local room not found.');const active=await this.open(meta,false),result=await answerRoomQuestion(active.root,turnId,questionId,requestId,text,()=>meta.control==='active',ctx);if(meta.control==='active'){active.enabled=true;active.harness.resume();}return result;});}
 
   async decideRoomWorkflow(id:string,turnId:string,approvalId:string,decision:WorkflowDecision,digest:string,notes?:string) {
@@ -1427,7 +1451,7 @@ export class LocalRuntime {
       const turn = await readRoomTurn(active.harness, requestId, ctx);
       if (!turn) throw new RoomError(404, 'The original team request was not found.');
       return { teamId, title: target.objective, requestId: turn.requestId, memberId: turn.memberId, status: turn.status,
-        messageEntryId: turn.messageEntryId, answerEntryId: turn.answerEntryId, ...(turn.summary ? { summary: turn.summary } : {}),...(turn.workflow?{workflow:turn.workflow}:{}) };
+        messageEntryId: turn.messageEntryId, answerEntryId: turn.answerEntryId,controlVersion:turn.controlVersion,...(turn.stop?{stop:turn.stop}:{}), ...(turn.summary ? { summary: turn.summary } : {}),...(turn.workflow?{workflow:turn.workflow}:{}) };
     });
   }
 
@@ -1976,7 +2000,8 @@ export class LocalRuntime {
           result: (id, requestId, caller) => this.chatTeamResult(meta.id, id, requestId, caller),
           questions:(id,requestId,caller)=>this.chatTeamQuestions(meta.id,id,requestId,caller),
           answer:(input,caller)=>this.chatTeamQuestions(meta.id,input.team_id,input.request_id,caller,{questionId:input.question_id,text:input.text}),
-        },meta.chatTeams==='projects',meta.chatTeamEdits===true,meta.chatTeamQuestions===true)] : []),
+          stop:(input,caller)=>this.stopRoomWork(input.team_id,input.request_id,{version:input.version,requestId:'chat-stop-'+createHash('sha256').update(JSON.stringify([meta.id,caller.taskId])).digest('hex')},{...caller,sourceTaskId:meta.id}),
+        },meta.chatTeams==='projects',meta.chatTeamEdits===true,meta.chatTeamQuestions===true,meta.chatTeamStops===true)] : []),
         ...(!remote&&meta.chatTeamWorkflows?[teamWorkflowExtension({
           list:async(id,workflowId,caller)=>{
             const {active}=await this.workflowTarget(meta.id,id,caller);
@@ -2666,6 +2691,7 @@ export class LocalRuntime {
   private async supervise(active: Active): Promise<void> {
     if (active.meta.control !== "active") return;
     if (isRoom(active.meta)) {
+      await settleRoomTurnStops(active.harness,ctx);
       const turn = await pendingRoomTurn(active.harness, ctx);
       const limited = turn ? await roomTurnBudgetExceeded(active.harness, ctx) : undefined;
       await settleRoomRoutineBudgets(active.harness, id => this.routines.settleBudget(id), ctx);

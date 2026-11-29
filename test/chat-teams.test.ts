@@ -11,6 +11,7 @@ const value = (result: ToolResultMessage) => JSON.parse(result.content.filter(pa
 const budget = { maxEstimatedCostUsd: 1, maxDurationMs: 15_000, maxTotalTokens: 5000 };
 
 test('ordinary chat creates a named team, produces a real project file and receives distinct reports through restart', async t => {
+  const workBudget={...budget,maxTotalTokens:10000};
   let lead = '', writer = '', groupId = '', firstRequest = '', inspect = false, second = false, reports = 0, blockedReportActions = 0;
   const f = await scriptedFixture(context => {
     const last = context.messages.findLastIndex(message => message.role === 'user');
@@ -39,7 +40,7 @@ test('ordinary chat creates a named team, produces a real project file and recei
       return fauxAssistantMessage('Read the original team result.');
     }
     if (second) {
-      if (!results.length) return call('team_send', { team_id: groupId, revision: 1, member_id: writer, message: 'Write the same requested result again.', budget });
+      if (!results.length) return call('team_send', { team_id: groupId, revision: 1, member_id: writer, message: 'Write the same requested result again.', budget:workBudget });
       return fauxAssistantMessage('The second team job was accepted.');
     }
     if (!results.length) return call('assistants_list', {});
@@ -50,7 +51,7 @@ test('ordinary chat creates a named team, produces a real project file and recei
     }
     if (results.length === 3) {
       assert(value(results[2]!).teams.some((team: { id: string }) => team.id === groupId));
-      return call('team_send', { team_id: groupId, revision: 1, member_id: lead, message: 'Read source.txt and coordinate the requested file result.', budget });
+      return call('team_send', { team_id: groupId, revision: 1, member_id: lead, message: 'Read source.txt and coordinate the requested file result.', budget:workBudget });
     }
     firstRequest = value(results[3]!).requestId;
     return fauxAssistantMessage('The named team is working.');

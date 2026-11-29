@@ -796,7 +796,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
           return { id, title: redactCredentials(view.title), revision: view.revision, control: view.control,
             canSend: !!grant.replies && view.control === 'active',
             members: view.members.map(({ id, name, revision }) => ({ id, name: redactCredentials(name), revision })),
-            messages: view.messages.map(({ requestId: _request, originalAnswerId: _answer, text, name, toName, attachments, ...message }) =>
+            messages: view.messages.map(({ requestId: _request, originalAnswerId: _answer,controlVersion:_control,stop:_stop, text, name, toName, attachments, ...message }) =>
               ({ ...message, text: redactCredentials(text), name: redactCredentials(name), ...(toName === undefined ? {} : { toName: redactCredentials(toName) }),
                 ...(attachments ? { attachments: attachments.map(file => ({ ...file, name: redactCredentials(file.name),
                   ...(grant.files ? { href: `/remote/api/shared-rooms/${id}/attachments/${message.id}/${file.id}` } : {}) })) } : {}) })),

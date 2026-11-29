@@ -59,6 +59,7 @@ type WorkflowApproval={id:string;turnId:string;step:number;visit:number;title:st
   workflowId:string;workflowRevision:number;createdAt:number;expiresAt:number;digest:string;status:'pending'|'approved'|'rejected'|'expired'|'cancelled';decision?:HumanDecision&{at:number}};
 type DeliveryState={phase:'deliver';forwarded?:Forwarded}|{phase:'approval';step:number;stage:number;previousResult:string;previousResultTruncated?:true};
 type Turn = { current: Speaker; memberId: string; candidates: Speaker[]; messageEntryId: EntryId; fingerprint: string; deadlineAt?: number;
+  stop?:{requestId:string;version:string;at:number;confirmed:boolean};
   taskId?: TaskId; stage?: number; fileWorkId?: string; attachments?: AssistantFile[]; publications?: Record<string, Attachment>;
   handoff?: Handoff; outcome?: Outcome; answerEntryId?: EntryId; limits?: Limits;
   browserQuestions?: Record<string, RoomBrowserQuestion>; continuation?: string;questions?:Record<string,RoomQuestion>;questionContinuation?:string; startedAt?: number; finishedAt?: number;
@@ -165,6 +166,7 @@ async function publishReply(tx:Tx,turn:Turn,delivery:Delivery,forwarded:Forwarde
 
 async function settle(tx: Tx, delivery: Delivery, forwarded: Forwarded | undefined, root: ConversationId, now: number, interrupted: boolean,route?:WorkflowRoute) {
   const state=await tx.doc(RoomState),turn=state.turns[delivery.key]!;
+  if(turn.stop){await finishWorkflow(tx,delivery.key,now,'interrupted');return;}
   const reply=await publishReply(tx,turn,delivery,forwarded,root,now,route);
   if(reply!==undefined)turn.answerEntryId=reply;
   turn.outcome = turn.workflow?.limitReached?'unanswered':turn.answerEntryId !== undefined ? 'answered' : interrupted ? 'interrupted' : 'unanswered';
@@ -201,6 +203,7 @@ async function roomBudgetBlocked(tx: Tx, now: number, conversation?: Conversatio
 
 async function roomBudgetGuard(api: HookApi, context: Context) {
   const state = await api.snapshot(RoomState, context), turn = state?.active ? state.turns[state.active] : undefined;
+  if(turn?.stop&&turn.current.target===api.conversationId)return 'The owner stopped this original team work.';
   if (!turn || !(turn.budget ?? turn.routine?.budget) || turn.current.target !== api.conversationId || !turn.limits || turn.deadlineAt === undefined) return;
   let tokens = 0, cost = 0;
   for (const id of Object.values(state!.seats)) {
@@ -220,7 +223,7 @@ async function finishWorkflow(tx:Tx,key:string,now:number,outcome:Outcome) {
   if(pending?.status==='pending')pending.status='cancelled';
   if(turn.workflow)delete turn.workflow.pending;
   turn.outcome=outcome;turn.finishedAt=now;turn.candidates=[];delete turn.handoff;delete turn.continuation;delete turn.questionContinuation;
-  if(state.active===key)delete state.active;
+  if(state.active===key&&(!turn.stop||turn.stop.confirmed))delete state.active;
 }
 
 export function roomWorkflowApprovals(root:Pick<Harness,'commit'>,context:Context) {
@@ -241,7 +244,7 @@ export function decideRoomWorkflow(root:Conversation,turnId:string,id:string,dec
     if(approval.decision)return {id,turnId,decision,digest};
     // Cancelling a routine stops future admissions; this turn has already been admitted.
     const task=turn.taskId===undefined?undefined:await tx.task(turn.taskId);
-    if(!enabled()||state.active!==key||turn.outcome||flow.pending!==id||flow.currentStep!==approval.step||(turn.stage??0)!==approval.visit-1||approval.status!=='pending'||
+    if(!enabled()||state.active!==key||turn.outcome||turn.stop||flow.pending!==id||flow.currentStep!==approval.step||(turn.stage??0)!==approval.visit-1||approval.status!=='pending'||
       !task||task.state.status==='terminal'||Date.now()>=approval.expiresAt||!turn.limits||!await canContinue(tx,Object.values(state.seats),turn.limits)) {
       throw new RoomError(409,'The original workflow approval expired or its work stopped.');
     }
@@ -261,6 +264,7 @@ function roomDelivery(options?: RoomBrowserOptions) { return defineTask<Delivery
     if (!peer) throw new Error('The room member conversation is missing.');
     const expired = runtime.now() >= input.deadlineAt;
     const turnBefore = (await runtime.snapshot(RoomState, context))!.turns[input.key]!;
+    if(turnBefore.stop)return runtime.commit(()=>({status:'sleeping',until:runtime.now()+500,checkpoint:task.state.checkpoint}),context);
     const requestId = currentRequest(turnBefore, input.key, stage);
     if (!expired) {
       const continuation = turnBefore.continuation ? turnBefore.browserQuestions?.[turnBefore.continuation] : undefined;
@@ -302,6 +306,7 @@ function roomDelivery(options?: RoomBrowserOptions) { return defineTask<Delivery
     let release = false;
     await runtime.commit(async tx => {
       const state = await tx.doc(RoomState), turn = state.turns[input.key]!;
+      if(turn.stop)return {status:'sleeping',until:runtime.now()+500,checkpoint:task.state.checkpoint};
       await roomBudgetBlocked(tx, runtime.now());
       if (!expired && runtime.now() < input.deadlineAt && await canContinue(tx, Object.values(state.seats), input.limits)) {
         if (currentRequest(turn, input.key, stage) !== requestId) return { status: 'running', checkpoint: { phase: 'deliver', ...(forwarded ? { forwarded } : {}) } };
@@ -374,6 +379,7 @@ function roomDelivery(options?: RoomBrowserOptions) { return defineTask<Delivery
     const checkpoint=task.state.checkpoint,{input}=task;
     await runtime.commit(async tx=>{
       const state=await tx.doc(RoomState),turn=state.turns[input.key]!,flow=turn.workflow!,step=flow.definition.steps[checkpoint.step]!;
+      if(turn.stop)return {status:'sleeping',until:runtime.now()+500,checkpoint};
       if(!isWorkflowApproval(step))throw new RoomError(409,'The original workflow approval step changed.');
       await roomBudgetBlocked(tx,runtime.now());
       if(turn.outcome||runtime.now()>=input.deadlineAt||!await canContinue(tx,Object.values(state.seats),input.limits)) {
@@ -494,7 +500,7 @@ async function browserRequest(tx: Tx, turnId: string, questionId: string, now: n
   const state = await tx.doc(RoomState), key = 'room:' + turnId, turn = state.turns[key], question = turn?.browserQuestions?.[questionId];
   if (!turn || !question) throw new RoomError(404, 'Original room browser question not found.');
   const asking = await tx.submissionByRequest(question.target, question.askingRequest);
-  const active = state.active === key && !turn.outcome && (turn.stage ?? 0) === question.stage && turn.current.target === question.target &&
+  const active = state.active === key && !turn.outcome && !turn.stop && (turn.stage ?? 0) === question.stage && turn.current.target === question.target &&
     turn.deadlineAt !== undefined && now < turn.deadlineAt && !!turn.limits &&
     await turnStatus(tx, turn) === 'running' && await canContinue(tx, Object.values(state.seats), turn.limits) && asking?.status === 'done';
   return { question: plain(question), deadlineAt: turn.deadlineAt ?? 0, active };
@@ -533,7 +539,7 @@ export function answerRoomBrowser(root: Conversation, turnId: string, questionId
 async function currentStage(tx: Tx, conversation: ConversationId, now: number) {
   const state = await tx.doc(RoomState), key = state.active;
   const turn = key ? state.turns[key] : undefined;
-  if (!key || !turn || turn.current.target !== conversation || turn.deadlineAt === undefined || now >= turn.deadlineAt) {
+  if (!key || !turn || turn.stop || turn.outcome || turn.current.target !== conversation || turn.deadlineAt === undefined || now >= turn.deadlineAt) {
     throw new RoomError(409,'The original room stage is no longer active.');
   }
   const input = await tx.submissionByRequest(conversation, currentRequest(turn, key, turn.stage ?? 0)), live = await tx.doc(LiveDoc, conversation);
@@ -545,7 +551,7 @@ async function roomInformationQuestion(tx:Tx,turnId:string,id:string,now:number)
   const state=await tx.doc(RoomState),key='room:'+turnId,turn=state.turns[key],question=turn?.questions?.[id];
   if(!turn||!question)throw new RoomError(404,'The original room information question was not found.');
   const asking=await tx.submissionByRequest(question.target,question.askingRequest);
-  const active=state.active===key&&!turn.outcome&&turn.current.canAsk===true&&turn.current.target===question.target&&(turn.stage??0)===question.stage&&
+  const active=state.active===key&&!turn.outcome&&!turn.stop&&turn.current.canAsk===true&&turn.current.target===question.target&&(turn.stage??0)===question.stage&&
     turn.deadlineAt!==undefined&&now<turn.deadlineAt&&!!turn.limits&&await turnStatus(tx,turn)==='running'&&await canContinue(tx,Object.values(state.seats),turn.limits)&&asking?.status==='done';
   return {question,turn,active};
 }
@@ -799,11 +805,13 @@ export function createRoomBrowsers(input: Omit<RoomBrowserOptions, 'extensions'>
     browserFor: (pin: BrowserPin) => roomBrowserExtension(options, pin), appsFor: options.appsFor };
 }
 
+const roomControlVersion=(requestId:string,turn:Turn)=>createHash('sha256').update(JSON.stringify([requestId,turn.fingerprint,turn.taskId,turn.stage,turn.current.target,turn.outcome,turn.stop])).digest('hex');
 function receipt(requestId: string, turn: Turn, status: Outcome | 'failed' | 'running' | 'queued' | 'waiting_user') {
   return { requestId, memberId: turn.memberId, status, messageEntryId: turn.messageEntryId, answerEntryId: turn.answerEntryId ?? null };
 }
 
 async function turnStatus(tx: Tx, turn: Turn) {
+  if(turn.stop&&!turn.stop.confirmed)return 'running' as const;
   if (turn.outcome) return turn.outcome;
   if (turn.taskId === undefined) return 'queued' as const;
   const delivery = await tx.task(turn.taskId);
@@ -824,6 +832,33 @@ async function activeRoomTurn(tx: Tx) {
 
 export function pendingRoomTurn(harness: Harness, context: Context) { return harness.commit(activeRoomTurn, context); }
 
+export function requestRoomTurnStop(root:Conversation,turnId:string,version:string,requestId:string,context:Context) {
+  if(typeof turnId!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(turnId)||typeof version!=='string'||!/^[a-f0-9]{64}$/.test(version)||typeof requestId!=='string'||!/^[A-Za-z0-9:_-]{1,120}$/.test(requestId))throw new RoomError(400,'Provide the original team work, displayed version and stop request ID.');
+  return root.commit(async tx=>{
+    const state=await tx.doc(RoomState),key='room:'+turnId,turn=state.turns[key];
+    if(!turn)throw new RoomError(404,'The original team work was not found.');
+    if(turn.stop){if(turn.stop.version!==version||turn.stop.requestId!==requestId)throw new RoomError(409,'This original team work already has a different stop request.');return;}
+    const status=await turnStatus(tx,turn);
+    if(roomControlVersion(turnId,turn)!==version||!['running','queued'].includes(status))throw new RoomError(409,'The displayed team work changed or has already settled.');
+    if(Object.values(state.turns).some(other=>other.stop?.requestId===requestId))throw new RoomError(409,'This stop request belongs to another original team work.');
+    turn.stop={requestId,version,at:Date.now(),confirmed:turn.taskId===undefined};
+    const approval=turn.workflow?.pending?turn.workflow.approvals?.[turn.workflow.pending]:undefined;if(approval?.status==='pending')approval.status='cancelled';
+    if(turn.taskId===undefined){state.queued=state.queued?.filter(item=>item!==key);await finishWorkflow(tx,key,Date.now(),'interrupted');}
+  },context);
+}
+
+export async function settleRoomTurnStops(harness:Harness,context:Context) {
+  const pending=await harness.commit(async tx=>{const state=await tx.doc(RoomState),actions=await tx.doc(ApprovalDoc);return Object.entries(state.turns).filter(([,turn])=>turn.stop&&!turn.stop.confirmed).map(([key,turn])=>({key,taskId:turn.taskId,target:turn.current.target,
+    executors:Object.values(actions.requests).filter(request=>request.member?.kind==='room'&&request.member.workId===key.slice(5)).flatMap(request=>request.executor?[request.executor]:[])}));},context);
+  for(const item of pending){
+    for(const executor of item.executors){await harness.abortTask(executor,context);await harness.waitForTask(executor,context);}
+    if(item.taskId!==undefined){await harness.abortTask(item.taskId,context);await harness.waitForTask(item.taskId,context);}
+    const peer=await harness.conversation(item.target,context);if(!peer)throw new RoomError(409,'The stopped original member conversation is unavailable.');
+    await peer.abort(context,{background:true});
+    await harness.commit(async tx=>{const state=await tx.doc(RoomState),turn=state.turns[item.key]!;turn.stop!.confirmed=true;await finishWorkflow(tx,item.key,Date.now(),'interrupted');},context);
+  }
+}
+
 export function roomTurnBudgetExceeded(harness: Harness, context: Context) {
   return harness.commit(tx => roomBudgetBlocked(tx, Date.now()), context);
 }
@@ -842,6 +877,7 @@ export function readRoomTurn(harness: Harness, requestId: string, context: Conte
   return harness.commit(async tx => {
     const key = 'room:' + requestId, turn = (await tx.doc(RoomState)).turns[key];
     if (!turn) return;
+    const original=await tx.entry(RoomMessage,turn.messageEntryId);if(!original)throw new RoomError(409,'The original team work message is unavailable.');
     const actual=await turnStatus(tx,turn),pending=turn.workflow?.pending?turn.workflow.approvals?.[turn.workflow.pending]:undefined;
     const waiting=actual==='running'&&Object.values(turn.questions??{}).some(question=>!question.answer&&question.stage===(turn.stage??0))&&turn.deadlineAt!==undefined&&Date.now()<turn.deadlineAt;
     const status = turn.budgetExhausted || turn.routine?.exhausted ? 'budget_limited' as const : waiting||actual==='running'&&pending?.status==='pending'&&Date.now()<pending.expiresAt?'waiting_user' as const:actual;
@@ -855,7 +891,7 @@ export function readRoomTurn(harness: Harness, requestId: string, context: Conte
         if (code && message.errorMessage === submission.detail) modelRefusal = { code, at: message.timestamp, submissionId: submission.id };
       }
     }
-    return { ...receipt(requestId, turn, status === 'budget_limited' ? 'interrupted' : status), status,
+    return { ...receipt(requestId, turn, status === 'budget_limited' ? 'interrupted' : status), status,admittedAt:original.data.at,controlVersion:roomControlVersion(requestId,turn),...(turn.stop?{stop:plain(turn.stop)}:{}),
       ...(turn.startedAt ? { createdAt: turn.startedAt } : {}),...(turn.finishedAt?{completedAt:turn.finishedAt}:{}), ...(workflowStopDetail(turn)?{summary:workflowStopDetail(turn)}:answer ? { summary: answer.data.text } : {}),
       ...(modelRefusal ? { modelRefusal } : {}), ...(turn.routine ? { occurrenceId: turn.routine.occurrenceId } : {}),
       ...(turn.event?{event:plain(turn.event)}:{}),...(turn.previousRun?{previousRun:plain(turn.previousRun)}:{}),
@@ -913,6 +949,7 @@ async function interruptWaitingTurns(tx: Tx) {
 
 async function dispatchNextRoomTurn(tx: Tx, root: ConversationId, room: RoomExecution) {
   const state = await tx.doc(RoomState);
+  if(Object.values(state.turns).some(turn=>turn.stop&&!turn.stop.confirmed))return;
   if (await activeRoomTurn(tx)) return state.active;
   if (!state.queued?.length) return;
   if (!await canContinue(tx, Object.values(state.seats), room.limits)) {
@@ -1101,7 +1138,7 @@ export function roomTranscript(root: Conversation, before: number | undefined, c
     const state = await tx.doc(RoomState), messages = [];
     for (const { id, data } of page.slice(0, limit).filter(RoomMessage.is).reverse()) {
       const turn = data.role === 'user' ? state.turns[`room:${data.requestId}`] : undefined;
-      messages.push({ id, ...data, ...(turn ? { status: await turnStatus(tx, turn) } : {}) });
+      messages.push({ id, ...data, ...(turn ? { status: await turnStatus(tx, turn),controlVersion:roomControlVersion(data.requestId,turn),...(turn.stop?{stop:plain(turn.stop)}:{}) } : {}) });
     }
     return { messages, nextBefore: page.length > limit ? messages[0]?.id ?? null : null, active: await activeRoomTurn(tx) ?? null };
   }, context);

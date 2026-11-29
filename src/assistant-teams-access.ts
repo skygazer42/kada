@@ -55,6 +55,8 @@ export function createAssistantTeamsAccess(runtime:LocalRuntime,origin:string,re
       return send(200,await runtime.updateRoom(id!,input,{workspace,requestId}));
     }
     if(action==='work'&&req.method==='POST')return send(200,await runtime.browserRoomWork(workspace,id!,await readBody(req)));
+    const stop=/^work\/([A-Za-z0-9_-]{1,120})\/stop$/.exec(action??'');
+    if(stop&&req.method==='POST')return send(200,await runtime.stopRoomWork(id!,stop[1]!,await readBody(req),{workspace}));
     const question=/^questions\/([A-Za-z0-9_-]{1,120})\/(\d+)$/.exec(action??'');
     if(question&&req.method==='POST'){const input=await readBody(req);if(Object.keys(input).some(key=>!['requestId','text'].includes(key))||typeof input.requestId!=='string'||typeof input.text!=='string')throw new RoomError(400,'Provide the original question request ID and information answer.');return send(200,await runtime.answerRoomQuestion(id!,question[1]!,question[2]!,input.requestId,input.text));}
     if(action==='routines'&&req.method==='GET')return send(200,await teamRoutines(runtime,workspace,id!));
