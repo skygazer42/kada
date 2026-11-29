@@ -42,6 +42,16 @@ async function fixture(t: test.TestContext, goalTools = false) {
   return { harness, root, authority, create, intent, claim, provider, registry };
 }
 
+test('application consultation claim requires original capability and readonly authority while preserving mode identity and replay',async t=>{
+  const f=await fixture(t),lookup='mcp_data_lookup_123',mutate='mcp_data_mutate_123';
+  const receiver={...pin('app-reader'),tools:['read',lookup,mutate],apps:{workspace:process.cwd(),project:process.cwd(),mcp:[{id:'data',revision:'original',tools:['lookup']}]}};
+  const auth:AssistantAdmission={...f.authority(),maxPeers:4,tools:['read',lookup,mutate],consultationApplications:true,consultationTools:[lookup]},input:AssistantWorkIntent={...f.intent('app-original',receiver),consult:true,applications:true,tools:['read',lookup]};
+  await assert.rejects(f.claim({...input,consult:false},auth),{status:400});await assert.rejects(f.claim(input,{...auth,consultationApplications:false}),{status:409});await assert.rejects(f.claim({...input,tools:[mutate]},auth),{status:400});
+  await assert.rejects(f.claim({...input,assistant:{...receiver,apps:{...receiver.apps,approvalMcp:[{id:'data',revision:'original',tools:['mutate']}]}}},auth),{status:400});assert.equal(Object.keys((await f.harness.snapshot(AssistantPeers,ctx))?.work??{}).length,0);
+  const file=await f.claim({...input,requestId:'file-only',applications:undefined,tools:['read']},auth),appFile=await f.claim({...input,requestId:'app-file-only',tools:['read']},auth);assert.notEqual(file.target,appFile.target);await assert.rejects(f.claim({...input,requestId:'mixed-mode',tools:['read'],mode:file.target},auth),{status:409});
+  const accepted=await f.claim(input,auth);assert.deepEqual(await f.claim(input,{...auth,enabled:false}),accepted);const view=assistantWorkView(await f.harness.snapshot(AssistantPeers,ctx),accepted.id)!;assert.equal(view.consult,true);assert.equal(view.applications,true);await assert.rejects(f.claim({...input,applications:undefined},auth),{status:400});
+});
+
 test('peer work atomically pins its native task and role, replays its original identity and reuses only compatible standing seats', async t => {
   const f = await fixture(t), input = f.intent('original');
   const [first, retry] = await Promise.all([f.claim(input), f.claim(input)]);

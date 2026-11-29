@@ -53,7 +53,7 @@ import { chatRoutinesExtension } from './chat-routines.js';
 import { chatTeamsExtension, type TeamInvocation } from './chat-teams.js';
 import { isWorkflowApproval,workflowUsesPatterns,workflowEntryMember,parseWorkflowSave,readTeamWorkflows,saveTeamWorkflow,teamWorkflowExtension,type TeamWorkflow,type WorkflowDecision } from './team-workflows.js';
 import { workflowObjectInput } from './workflow-context.js';
-import { MemberApplications, memberAppKey,type MemberAppPin } from './member-apps.js';
+import { MemberApplications, memberAppKey,readOnlyAppPin,type MemberAppPin } from './member-apps.js';
 import { historyExtension, historyInstructions, historyMatch, historyQuery, type HistoryMessage } from './history.js';
 import { HistoryRecallDoc,automaticHistoryExtension,recallDisclosure,recallMatch,recallTerms,type HistoryRecallSnapshot } from './history-recall.js';
 import { projectCatalogExtension, projectCatalogSections, projectTasksExtension, type ProjectCatalogSection } from './project-tasks.js';
@@ -97,6 +97,7 @@ export interface TaskMeta {
   id: string;
   assistant?: AssistantPin;
   collaborators?: AssistantCollaboratorPin[];
+  assistantConsultationApplications?:true;
   collaborationProject?: string;
   room?: AssistantCollaboratorPin[];
   roomQuestions?:true;
@@ -915,8 +916,7 @@ export class LocalRuntime {
       if(options.consultation&&role){
         const scope=role.tools.filter(name=>!source?.assistant||source.assistant.tools.includes(name));consultationTools=scope.filter(name=>name==='read');
         if(options.consultationApplications){const pin=await this.memberApps.pin(files.root,role.tools);if(pin){
-          const {approvalMcp:_approvalMcp,gmailWrites:_gmailWrites,calendarWrites:_calendarWrites,discovery:_discovery,...reads}=pin;
-          const readonlyPin:MemberAppPin={...reads,...(reads.mcp.reduce((count,item)=>count+item.tools.length,0)>20?{discovery:'deferred' as const}:{})};
+          const readonlyPin=readOnlyAppPin(pin);
           const names=(await this.memberApps.extension(readonlyPin,scope,(api,context,name)=>this.authorizeConsultationRead(id,api,context,name))).tools?.map(tool=>tool.name)??[];
           if(names.length){consultationApps=readonlyPin;consultationTools.push(...names);}
         }}
@@ -924,6 +924,7 @@ export class LocalRuntime {
       const meta: TaskMeta = { id, objective, workspace: files.root, model, creationHash,
         ...(thread ? { thread: { ...thread, revision: 1 } } : {}),
         ...(collaborators ? { collaborators } : {}),
+        ...(collaborators&&localChat?{assistantConsultationApplications:true as const}:{}),
         ...(collaborationProject ? { collaborationProject } : {}),
         ...(room ? { room } : {}),
         ...(room?{roomQuestions:true as const}:{}),
@@ -2522,7 +2523,7 @@ export class LocalRuntime {
         ...(learning ? [learning] : []),
         ...(!remote && meta.schemaVersion === 3 && this.config.web !== false ? [webExtension(workspace)] : []), ...extra];
       const participantApps = new Map<string, Extension>();
-      const installMemberApps = async (members: readonly AssistantCollaboratorPin[]) => { for (const member of members) if (member.apps) {
+      const installMemberApps = async (members: readonly AssistantCollaboratorPin[]) => { for (const original of members) for(const {member,readOnly}of [{member:original,readOnly:false},...(meta.assistantConsultationApplications&&original.apps?[{member:{...original,apps:readOnlyAppPin(original.apps)},readOnly:true}]:[])]) if (member.apps) {
         const name = memberAppKey(member.apps, member.tools);
         if (participantApps.has(name)) continue;
         const authorize=async (api:ToolExecutionApi,context:typeof ctx,tool:string) => {
@@ -2539,8 +2540,8 @@ export class LocalRuntime {
             }
           }, context));
         };
-        const applications = await this.memberApps.extension(member.apps, member.tools, authorize,(pin,tool,args,api,context,target)=>requestMemberApproval(pin,tool,args,api,context,
-          tx=>this.captureMemberAction(meta.id,tx,api.conversationId,api.taskId),target),meta.id);
+        const applications = await this.memberApps.extension(member.apps, member.tools, authorize,readOnly?undefined:(pin,tool,args,api,context,target)=>requestMemberApproval(pin,tool,args,api,context,
+          tx=>this.captureMemberAction(meta.id,tx,api.conversationId,api.taskId),target),readOnly?undefined:meta.id);
         const pages=meta.toolResultPaging?toolResultsExtension(this.toolResults,meta.id,authorize):undefined;
         const extension=pages?defineExtension({...applications,tools:[...(applications.tools??[]),...pages.tools!],hooks:pages.hooks}):applications;
         participantApps.set(name, extension); registry.install(extension);
@@ -2553,6 +2554,7 @@ export class LocalRuntime {
           harness: () => this.active.get(meta.id)!.harness,
           withControl: action => this.peerControl(this.active.get(meta.id)!)(action),
           appsFor: name => participantApps.get(name),
+          consultationApplications:meta.assistantConsultationApplications===true,
           browsers: {
             select: pin => {
               const computer = this.computerFor(pin.profile);

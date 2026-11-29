@@ -1,0 +1,45 @@
+{
+  "date": "2026-11-29",
+  "reference": "OpenMausBot@3aec210054cd agents-catalog.ts:174 consult/thread/rework, runtime-coordinator.ts:263 standing ownership, runtime/envelope.ts:125 advisory data boundary; Suparagent@f2ae9d0f5cc4 composio_bridge.py:358 current app/account authorization and actual dispatch. Reuses original Pi 1.4.0 configure.tools, registry, native task/ownership, submit, usage and recovery.",
+  "environment": "Original Pi sessions and native tools, real local files and stdio MCP processes with a scripted provider. No real external account or new model generation.",
+  "redAndCorrections": [
+    "Before implementation the original assistant_assign schema did not accept applications and the new app consultation path failed",
+    "Implemented core and state tests passed 26/26. Adding an explicit 100000-token whole-Goal fixture cap then yielded 74/76 in the affected combination; the modes case explicitly ended budget_limited. This is preserved as a real budget stop, not a provider or permission failure",
+    "Changed only the synthetic whole-Goal token cap to 500000, preserving maxDurationMs 120000, maxEstimatedCostUsd 1, original budget equality and one Runtime task assertions. Focused 26/26 and affected 76/76 then passed; production budget enforcement was not changed"
+  ],
+  "implemented": [
+    "Fresh local Goals with a preselected collaborator roster save assistantConsultationApplications. Explicit consult=true and applications=true enables original read-only app sources; defaults and old Goals retain file-only consultation",
+    "Shared readOnlyAppPin removes approvalMcp, gmailWrites, calendarWrites and recomputes discovery from the full original receiver pin before applying its parent role ceiling. Original runtime registers deterministic views from participant snapshots, including before restart",
+    "Only read, fixed read-only apps and native search/result readers enter the real tool scope. Claim independently checks capability and trusted consultation tool names, rejecting action pins and non-consult application calls",
+    "Original intent/work/seat and receipts carry applications only when true. Existing non-app hashes remain unchanged; file/app/work modes cannot share a conversation even with identical effective tools. Rework inherits the original mode, pin and tool set",
+    "Original Goal budget, work ownership, active ToolTask, stop and current project/connection permission checks remain at dispatch. Parent receives the advisory result and writes the real final file through its original execution path"
+  ],
+  "verification": {
+    "focusedCommand": "npx tsx --test --test-concurrency=1 test/goal-consultation-apps.test.ts test/assistant-peer-state.test.ts",
+    "focusedPassed": 26,
+    "command": "npx tsx --test --test-concurrency=1 test/goal-consultation-apps.test.ts test/assistant-peer-state.test.ts test/assistant-peer-entry.test.ts test/assistant-peer-project.test.ts test/assistant-peer-lifecycle.test.ts test/assistant-peer-recovery.test.ts test/member-apps.test.ts test/member-approvals.test.ts test/consultation-context.test.ts test/mcp-discovery.test.ts test/tool-results.test.ts",
+    "passed": 76,
+    "failed": 0,
+    "skipped": 0,
+    "exitCode": 0,
+    "newCoreCases": 3,
+    "build": "npm run build exit 0",
+    "notes": "20 active notes passed tree and format; 0 archived seals passed verification",
+    "actualEffects": "Modes: target file TARGET_GOAL_73 and one original MCP APP_GOAL_29 lookup reach parent goal-advice.txt. Forced write/bash/nested-assignment/approval-tool/private-source-file calls reject; no mutation file or approval is created. Recovery: twenty-one tools use native search and the original 18000-character cached result tail; after saving the query, close/reopen preserves its original role despite catalog edits. Rework of the same app-mode conversation refuses the newly approval-required source, with one total original RPC and no approval. Legacy Goal: removing the new capability makes the parameter reject, with no peer work or RPC",
+    "privateArtifacts": [
+      ".harness/goal-consultation-apps-red.log",
+      ".harness/goal-consultation-apps-focused.log",
+      ".harness/goal-consultation-apps-regression.log",
+      ".harness/goal-consultation-apps-build.log"
+    ],
+    "cleanup": "Focused and affected helpers completed exit 0; their temporary runtimes and local MCP processes closed normally. No changes to E:/kada."
+  },
+  "review": "Author checked original claims versus schema hiding, full receiver classification before the parent ceiling, deterministic readonly registration, old key shapes, rework inheritance, native discovery/result scope and original lifecycle/budget checks. No independent review success claim; known reviewer payload failures and missing TruffleHog were not retried.",
+  "limits": [
+    "Only fresh local Goals and their original preselected collaborators; no arbitrary role registration or automatic capability expansion for historical Goals",
+    "Read-only classification follows configured service contracts and current permissions, not a guarantee that arbitrary malicious third-party code has no side effects",
+    "No full suite, new process-kill case, real app-account/model-quality or cost/completion-rate comparison. Synthetic provider usage is not a model-benefit measurement",
+    "Historical paid generation probes returned 402/code30001; the later free account endpoint is retired (410/code20092), so current balance remains unknown. Neither endpoint was retried for this increment",
+    "Consultation-initiated questions and other unimplemented reference capabilities remain separate gaps. Overall capability-parity goal stays active"
+  ]
+}

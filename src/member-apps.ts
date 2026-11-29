@@ -13,6 +13,10 @@ export type MemberAppPin = { workspace: string; project: string; mcp: Pick<McpPi
   approvalMcp?: Pick<McpPin,'id'|'revision'|'tools'>[]; gmail?: string; gmailWrites?: GmailMutation[];
   calendar?: { fingerprint: string; available: boolean }; calendarWrites?: CalendarMutation[] };
 export function memberAppKey(pin: MemberAppPin, scope: readonly string[]) { return 'local_member_apps_' + createHash('sha256').update(JSON.stringify([pin, scope])).digest('hex'); }
+export function readOnlyAppPin(pin:MemberAppPin):MemberAppPin {
+  const {approvalMcp:_approvalMcp,gmailWrites:_gmailWrites,calendarWrites:_calendarWrites,discovery:_discovery,...reads}=pin;
+  return {...reads,...(reads.mcp.reduce((count,item)=>count+item.tools.length,0)>20?{discovery:'deferred' as const}:{})};
+}
 
 export class MemberApplications {
   constructor(private readonly mcp: McpTools, private readonly gmail: ProjectGmail, private readonly calendars: ProjectCalendars) {}
