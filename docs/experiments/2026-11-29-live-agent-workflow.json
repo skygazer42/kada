@@ -1,0 +1,111 @@
+{
+  "date": "2026-11-29",
+  "latestRun": "4446465d-96ce-48a9-a311-7db435353a84",
+  "runs": [
+    {
+      "runId": "8b5fc771-88ed-4806-ac56-d1b8f838849e",
+      "startedAt": "2026-11-29T18:27:53.400Z",
+      "model": {
+        "provider": "siliconflow",
+        "modelId": "deepseek-ai/DeepSeek-V3.2"
+      },
+      "limits": {
+        "generations": 32,
+        "maxOutputTokens": 1536,
+        "elapsedMs": 480000,
+        "knownTokens": 250000
+      },
+      "stage": "first_dispatch",
+      "passed": false,
+      "steps": {
+        "catalog": {
+          "authenticated": true,
+          "available": true,
+          "contextWindow": 32768
+        }
+      },
+      "requests": 1,
+      "usage": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "totalTokens": 0,
+        "money": null
+      },
+      "finished": 1,
+      "reason": "Unexpected failed: unanswered",
+      "elapsedMs": 1554,
+      "evidence": {
+        "directory": ".harness\\live-agent-workflow\\8b5fc771-88ed-4806-ac56-d1b8f838849e",
+        "workspace": "kada-live-workflow-lEMacN"
+      },
+      "notes": [
+        "Native model and real files; no forced toolChoice or canned responses.",
+        "Provider prices unknown; money null and token/request limits are not a measured fee or net-benefit comparison.",
+        "Only synthetic project files; no user discovery, MCP, browser or external messages."
+      ],
+      "diagnosis": {
+        "nativeReason": "model_error",
+        "providerStatus": 402,
+        "providerCode": 30001,
+        "message": "Account balance insufficient; no workflow inference completed."
+      }
+    },
+    {
+      "runId": "4446465d-96ce-48a9-a311-7db435353a84",
+      "startedAt": "2026-11-29T18:33:05.816Z",
+      "model": {
+        "provider": "siliconflow",
+        "modelId": "Qwen/Qwen2.5-7B-Instruct"
+      },
+      "limits": {
+        "generations": 32,
+        "maxOutputTokens": 1536,
+        "elapsedMs": 480000,
+        "knownTokens": 250000
+      },
+      "stage": "first_dispatch",
+      "passed": false,
+      "steps": {
+        "catalog": {
+          "authenticated": true,
+          "available": true,
+          "contextWindow": 32768
+        }
+      },
+      "requests": 1,
+      "usage": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "totalTokens": 0,
+        "money": null
+      },
+      "finished": 1,
+      "reason": "Unexpected failed: 402: {\"code\":30001,\"message\":\"Sorry, your account balance is insufficient\",\"data\":null}",
+      "elapsedMs": 844,
+      "evidence": {
+        "directory": ".harness\\live-agent-workflow\\4446465d-96ce-48a9-a311-7db435353a84",
+        "workspace": "kada-live-workflow-pqHOyx"
+      },
+      "diagnosis": {
+        "nativeReason": "model_error",
+        "providerStatus": 402,
+        "providerCode": 30001,
+        "message": "Account balance insufficient; no workflow inference completed."
+      }
+    }
+  ],
+  "notes": [
+    "Native model and real files; no forced toolChoice or canned responses.",
+    "Provider prices unknown; money null and token/request limits are not a measured fee or net-benefit comparison.",
+    "Only synthetic project files; no user discovery, MCP, browser or external messages."
+  ],
+  "summary": {
+    "completedWorkflows": 0,
+    "quotaBlockedRuns": 2,
+    "requires": "Usable SiliconFlow generation quota before real workflow acceptance",
+    "workflowVerified": false,
+    "softwareFailureEstablished": false
+  }
+}
