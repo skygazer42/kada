@@ -42,6 +42,8 @@ Status: implemented
 
 team_questions/team_answer 限于原来源聊天自己派出的工作，仍须原 owner 活跃输入。输入的原 Pi 用户条目时间须晚于问题 createdAt，防止尚未结束的派活输入自行回答后来问题；成功的相同工具回执先重放。自动 TEAM_ROOM_QUESTION 沿 thread-report 文本回复限制，信息答复仍走原 answerRoomQuestion 和原 Deliver continuation，不改成员、阶段、预算或动作审批。终端按问题/最终结果分别去重展示。[来源问答契约及 Rakazo 源码](../../../../docs/superpowers/specs/2026-11-29-chat-team-question-relay-design.md)
 
+成员应用待审动作也可沿新 source 的独立报告回原聊天，动作确认保存在原 ApprovalDoc，不覆盖问题或最终报告。原聊天 Owner API 用已收到报告和 roomId:actionId 投影实时参数，仍复用原终端展示摘要和决定；自动通知不获得批准能力。[原动作来源与执行边界](2026-11-28-member-application-scope.md)
+
 账户角色独立于设备配对保存。访问原群组时，在同一个配对事务内叠加当前账户角色和设备权限。用户降级或撤回后，之后的请求按当前权限判断。 [账户授权](../../../../docs/superpowers/plans/2026-11-26-assistant-rooms.md#群组账户授权)
 
 ## Alternatives considered

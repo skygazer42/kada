@@ -1,0 +1,37 @@
+{
+  "date": "2026-11-29",
+  "references": [
+    "milind-soni/OpenMausBot@3aec210054cd: src/components/GroupView.tsx and ApprovalCard.tsx",
+    "Anil-matcha/suparagent@f2ae9d0f5cc4: backend/app/services/composio_bridge.py _execute_checked"
+  ],
+  "environment": "Original Pi 1.4.0 host and scripted provider, real authenticated local Owner HTTP, actual ChatSession commands, synthetic stdio MCP and native file effects",
+  "before": "The original team work had a pending member action and no application effect, but the source chat had no approval entry or notice after server restart; the new allow flow failed waiting for the missing report.",
+  "core": [
+    "Original source chat dispatches one team request; a member action waits with zero application effects before owner approval",
+    "HTTP server close/reopen restores the original action and returns one source notice; repeated terminal polling renders it once",
+    "Automated action notice attempting team_send is refused by the original text-only report tool gate",
+    "The notice projection has no action arguments or internal member scope; /approvals separately reads the original current redacted approval view",
+    "Without displaying the current action digest, /allow or /deny refuses; wrong digest, another same-project source, removed historical source capability and composite sharing also refuse",
+    "Two sequential original actions require separate source approval displays and decisions, write exactly first and second once, and produce source-approved-result.txt with Two original actions individually approved.",
+    "Deny resumes the same original member with no application effect; same decisions replay after work completes, opposite decisions refuse, and original team owner decisions share the same action receipt",
+    "An actually queued action notice is held before delivery; original local owner denial or team cancellation occurs, then the original delivery function discards the stale notice without writing a source action report. Final outcome returns independently",
+    "Historical sources do not gain the new entry point, and action/question/final acknowledgements remain independent"
+  ],
+  "verification": {
+    "command": "npx tsx --test --test-concurrency=1 test/chat-team-action-approvals.test.ts test/chat-team-question-relay.test.ts test/member-approvals.test.ts test/approvals.test.ts test/approval-recovery.test.ts test/thread-reports.test.ts",
+    "passed": 29,
+    "failed": 0,
+    "skipped": 0,
+    "incremental": "After adding the notice projection assertions only, all three new core cases passed again",
+    "build": "npm run build passed",
+    "notes": "Original note tree, format and archive seal validators passed",
+    "commitScan": "759 candidates checked without recognized credentials, private/generated paths or conflict markers"
+  },
+  "review": "Two attempts to run the same independent source reviewer failed before review with configured upstream HTTP 503/no enabled channel. No independent clean verdict exists. Author separately inspected original current-member validation, executor/duplicate decisions, source/report identity, both report acknowledgement callers, owner HTTP authentication and paired/shared route projections. Structured autoreview stopped before its engine because TruffleHog was unavailable.",
+  "limits": [
+    "The first affected run had 27 passes and two test failures: an assertion expected one of two valid /approvals errors before second report intake; a held-collector scenario waited for a report without explicitly recollecting it. Test synchronization was corrected; final affected 29 and subsequent three core checks passed",
+    "New source approval recovery uses actual server close/reopen, not a new SIGKILL scenario; the affected suite separately exercises existing root/member approval and source report SIGKILL recovery, including uncertain after a dispatched effect",
+    "No new browser page, natural-language approval tool, remote member approval or persistent action permission",
+    "No real model quality/cost comparison, real application account write or native-device acceptance; full reference capability parity remains incomplete"
+  ]
+}

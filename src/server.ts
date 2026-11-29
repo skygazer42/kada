@@ -581,13 +581,14 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         if (typeof requestId !== "string" || typeof answer !== "string") throw new Error("Provide requestId and answer strings.");
         return send(200, await runtime.answerChildQuestion(childAnswer[1]!, Number(childAnswer[2]), childAnswer[3]!, requestId, answer));
       }
-      const approvalRoute = /^\/v1\/tasks\/([a-f0-9-]{36})\/approvals(?:\/(\d+)\/(allow|deny|share|unshare))?$/.exec(url.pathname);
+      const approvalRoute = /^\/v1\/tasks\/([a-f0-9-]{36})\/approvals(?:\/((?:[a-f0-9-]{36}:)?\d+)\/(allow|deny|share|unshare))?$/.exec(url.pathname);
       if (approvalRoute) {
-        if (req.method === 'GET' && !approvalRoute[2]) return send(200, (await runtime.status(approvalRoute[1]!)).approvals);
+        if (req.method === 'GET' && !approvalRoute[2]) return send(200, await runtime.approvals(approvalRoute[1]!));
         if (req.method === 'POST' && approvalRoute[2]) {
           const { digest, accountId, deviceId } = await body(req);
           if (typeof digest !== 'string') throw new Error('Provide the displayed action digest.');
           if (approvalRoute[3] === 'share' || approvalRoute[3] === 'unshare') {
+            if(approvalRoute[2].includes(':'))return send(403,{error:'Member actions require the original local owner decision.'});
             if (typeof accountId !== 'string' || typeof deviceId !== 'string' || !/^[a-f0-9]{64}$/.test(digest)) {
               throw new Error('Provide the account, device and displayed action digest.');
             }

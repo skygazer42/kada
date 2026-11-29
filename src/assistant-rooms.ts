@@ -17,7 +17,7 @@ import type { EventIdentity,RoutineBudget } from './routines.js';
 import { memberAppKey } from './member-apps.js';
 import { modelAccountRefusal, type AccountRefusal } from './routine-account-backoff.js';
 import { roomBrowserOwner, type BrowserPin, type ComputerBridge, type ComputerTaskBinding } from './computer.js';
-import type { ApprovalMember } from './approvals.js';
+import { ApprovalDoc,type ApprovalMember } from './approvals.js';
 import { isWorkflowApproval,workflowEntryMember,workflowRoute,type TeamWorkflow,type WorkflowRoute,type WorkflowDecision } from './team-workflows.js';
 import { renderWorkflowTemplate,workflowObjectInput,WorkflowContextError,type WorkflowContext,type WorkflowInput } from './workflow-context.js';
 import { ChoiceFields,questionChoices } from './questions.js';
@@ -33,6 +33,7 @@ type Speaker = { target: ConversationId; memberId: string; revision: number; nam
 
 type RoomQuestion={id:string;turnId:string;stage:number;target:ConversationId;memberId:string;revision:number;name:string;text:string;options:string[];detail?:string;askingRequest:string;createdAt:number;reported?:true;answer?:{requestId:string;text:string;at:number}};
 export type RoomQuestionView=Pick<RoomQuestion,'id'|'turnId'|'memberId'|'revision'|'name'|'text'|'options'|'detail'|'createdAt'>&{deadlineAt:number};
+export type RoomActionNotice={id:string;digest:string;name:string;connection:string;tool:string;expiresAt:number};
 const roomQuestionView=(question:RoomQuestion,deadlineAt:number):RoomQuestionView=>({id:question.id,turnId:question.turnId,memberId:question.memberId,revision:question.revision,name:question.name,text:question.text,options:[...question.options],...(question.detail?{detail:question.detail}:{}),createdAt:question.createdAt,deadlineAt});
 
 export type RoomBrowserScope = { turnId: string; stage: number; target: ConversationId; browser: BrowserPin };
@@ -61,12 +62,12 @@ type Turn = { current: Speaker; memberId: string; candidates: Speaker[]; message
   taskId?: TaskId; stage?: number; fileWorkId?: string; attachments?: AssistantFile[]; publications?: Record<string, Attachment>;
   handoff?: Handoff; outcome?: Outcome; answerEntryId?: EntryId; limits?: Limits;
   browserQuestions?: Record<string, RoomBrowserQuestion>; continuation?: string;questions?:Record<string,RoomQuestion>;questionContinuation?:string; startedAt?: number; finishedAt?: number;
-  budget?: RoutineBudget; budgetExhausted?: true; browserRequest?:string; reportTo?: { sourceTaskId: string; revision: number; reported?: true;questions?:true };
+  budget?: RoutineBudget; budgetExhausted?: true; browserRequest?:string; reportTo?: { sourceTaskId: string; revision: number; reported?: true;questions?:true;approvals?:true };
   workflow?:{definition:TeamWorkflow;speakers:Speaker[];roomId?:string;input?:JsonObject;currentStep?:number;limitReached?:true;stopReason?:string;pending?:string;approvals?:Record<string,WorkflowApproval>;
     results:{step:number;visit?:number;route?:WorkflowRoute;memberId?:string;type?:'approval';decision?:WorkflowDecision;title:string;summary:string;messageEntryId:EntryId;truncated?:true}[]};
   event?:EventIdentity;routine?: { occurrenceId: string; budget: RoutineBudget; exhausted?: true; settled?: true } };
 export type RoomWorkAdmission = { occurrenceId?: string; budget: RoutineBudget; requireAdmission(): Promise<void>;
-  reportTo?: { sourceTaskId: string; revision: number;questions?:true };workflow?:TeamWorkflow;workflowInput?:JsonObject;event?:EventIdentity;browserRequest?:string };
+  reportTo?: { sourceTaskId: string; revision: number;questions?:true;approvals?:true };workflow?:TeamWorkflow;workflowInput?:JsonObject;event?:EventIdentity;browserRequest?:string };
 export type RoomRoutineAdmission = RoomWorkAdmission & { occurrenceId: string };
 type Limits = { tokenLimit: number | null; costLimit: number };
 type RoomExecution = { members: AssistantCollaboratorPin[]; title: string; limits: Limits; durationMs: number;questions?:true;
@@ -859,7 +860,7 @@ export function readRoomTurn(harness: Harness, requestId: string, context: Conte
       ...(modelRefusal ? { modelRefusal } : {}), ...(turn.routine ? { occurrenceId: turn.routine.occurrenceId } : {}),
       ...(turn.event?{event:plain(turn.event)}:{}),
       ...(turn.browserRequest?{browserRequest:turn.browserRequest}:{}),
-      ...(turn.reportTo ? { reportSourceTaskId: turn.reportTo.sourceTaskId, reportRevision: turn.reportTo.revision,...(turn.reportTo.questions?{reportQuestions:true as const}:{}) } : {}),
+      ...(turn.reportTo ? { reportSourceTaskId: turn.reportTo.sourceTaskId, reportRevision: turn.reportTo.revision,...(turn.reportTo.questions?{reportQuestions:true as const}:{}),...(turn.reportTo.approvals?{reportApprovals:true as const}:{}) } : {}),
       ...(turn.workflow?{workflow:{id:turn.workflow.definition.id,revision:turn.workflow.definition.revision,step:turn.workflow.currentStep??turn.stage??0,total:turn.workflow.definition.steps.length,results:plain(turn.workflow.results),
         ...(pending&&status==='waiting_user'?{approval:plain(pending)}:{}),
         ...(turn.workflow.definition.maxVisits===undefined?{}:{maxVisits:turn.workflow.definition.maxVisits}),...(turn.workflow.limitReached?{limitReached:true}:{})}}:{}) };
@@ -868,14 +869,21 @@ export function readRoomTurn(harness: Harness, requestId: string, context: Conte
 
 export function pendingRoomReports(harness: Harness, context: Context) {
   return harness.commit(async tx => {
-    const reports:{requestId:string;sourceTaskId:string;revision:number;completedAt:number;status:string;summary:string;question?:RoomQuestionView}[] = [];
-    for (const [key, turn] of Object.entries((await tx.doc(RoomState)).turns)) {
+    const reports:{requestId:string;sourceTaskId:string;revision:number;completedAt:number;status:string;summary:string;question?:RoomQuestionView;approval?:RoomActionNotice}[] = [];
+    const state=await tx.doc(RoomState),actions=await tx.doc(ApprovalDoc);
+    for (const [key, turn] of Object.entries(state.turns)) {
       if (!turn.reportTo || turn.reportTo.reported) continue;
       if(turn.reportTo.questions)for(const question of Object.values(turn.questions??{}))if(!question.answer&&!question.reported) {
         const original=await roomInformationQuestion(tx,question.turnId,question.id,Date.now());
         if(original.active)reports.push({requestId:key.slice(5),sourceTaskId:turn.reportTo.sourceTaskId,revision:turn.reportTo.revision,completedAt:question.createdAt,status:'waiting_user',summary:question.name+': '+question.text,question:roomQuestionView(question,turn.deadlineAt!)});
       }
       const actual = await turnStatus(tx, turn);
+      if(turn.reportTo.approvals&&state.active===key&&actual==='running'&&turn.deadlineAt!==undefined&&Date.now()<turn.deadlineAt)for(const action of Object.values(actions.requests)) {
+        const member=action.member;
+        if(action.status!=='pending'||action.reported||Date.now()>=action.expiresAt||member?.kind!=='room'||member.workId!==key.slice(5)||member.conversationId!==turn.current.target||member.stage!==(turn.stage??0))continue;
+        reports.push({requestId:key.slice(5),sourceTaskId:turn.reportTo.sourceTaskId,revision:turn.reportTo.revision,completedAt:action.createdAt,status:'waiting_user',summary:member.name+': '+action.pin.id+'/'+action.tool,
+          approval:{id:action.id,digest:action.digest,name:member.name,connection:action.pin.id,tool:action.tool,expiresAt:action.expiresAt}});
+      }
       if (actual === 'running' || actual === 'queued') continue;
       const answer = turn.answerEntryId ? await tx.entry(RoomMessage, turn.answerEntryId) : undefined;
       const status = turn.budgetExhausted ? 'budget_limited' as const : actual;
@@ -887,11 +895,12 @@ export function pendingRoomReports(harness: Harness, context: Context) {
   }, context);
 }
 
-export function acknowledgeRoomReport(harness: Harness, requestId: string, sourceTaskId: string, context: Context,questionId?:string) {
+export function acknowledgeRoomReport(harness: Harness, requestId: string, sourceTaskId: string, context: Context,notice?:{kind:'question'|'approval';id:string}) {
   return harness.commit(async tx => {
     const turn = (await tx.doc(RoomState)).turns['room:' + requestId];
     if (turn?.reportTo?.sourceTaskId !== sourceTaskId) throw new RoomError(409, 'The original team report source changed.');
-    if(questionId!==undefined){const question=turn.questions?.[questionId];if(!question||!turn.reportTo.questions)throw new RoomError(409,'The original question report changed.');question.reported=true;}
+    if(notice?.kind==='question'){const question=turn.questions?.[notice.id];if(!question||!turn.reportTo.questions)throw new RoomError(409,'The original question report changed.');question.reported=true;}
+    else if(notice?.kind==='approval'){const action=(await tx.doc(ApprovalDoc)).requests[notice.id];if(action?.member?.kind!=='room'||action.member.workId!==requestId||!turn.reportTo.approvals)throw new RoomError(409,'The original member action report changed.');action.reported=true;}
     else turn.reportTo.reported = true;
   }, context);
 }

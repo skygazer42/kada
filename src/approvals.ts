@@ -23,7 +23,7 @@ export type Approval = {
   decision?: 'allow' | 'deny'; executor?: TaskId<null>; result?: string;
   images?: { type: 'image'; data: string; mimeType: string }[];
   calendar?: ApplicationApprovalScope; gmail?: GmailApprovalScope;
-  waiter?: TaskId<MemberApprovalReply>;
+  waiter?: TaskId<MemberApprovalReply>; reported?:true;
 };
 type MemberApprovalReply = Pick<Approval, 'status' | 'result' | 'images'>;
 export type MemberApprovalHooks = { current(tx: Tx, request: Approval): Promise<boolean>; validate(request: Approval): Promise<void> };
