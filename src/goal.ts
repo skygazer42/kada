@@ -4,7 +4,7 @@ import { relative, sep } from 'node:path';
 import { defineDoc, defineExtension, defineTool, type ConversationId, type Harness, type ToolExecutionApi, type Tx } from "@earendil-works/pi-durable";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import { acceptanceChecks, CheckSchema, type AcceptanceCheck, type MechanicalReport } from "./checks.js";
-import type { Confirmation, TaskBrief } from "./preparation.js";
+import type { Confirmation, TaskBrief, TaskBudget } from "./preparation.js";
 import type { CheckReceipt, CriterionResult } from "./verification.js";
 import type { LearningState } from "./learning.js";
 import type { SkillState } from "./skills.js";
@@ -41,6 +41,8 @@ export type GoalState = {
   lastEvaluated: string | null;
   outbox: { requestId: string; content: string; images?: InputImage[] } | null;
   sharedAnswers?: Record<string, string>;
+  assignment?:{requestId:string;budget:TaskBudget;costBase:number;tokenBase:number;deadlineAt:number};
+  assignmentRequests?:Record<string,string>;
   tokenLimit: number | null;
   costLimit?: number;
   reason: string | null;

@@ -79,7 +79,7 @@ import { RoomError, advanceRoomQueue, answerRoomBrowser, createRoomBrowsers, int
 import { VoiceNoteError, VoiceNotes, readVoiceClip, saveVoiceReply, siliconFlowVoiceSynthesizer, siliconFlowVoiceTranscriber,
   transcriptionText, validateVoiceClip, verifyVoiceReply, voiceNoteKey, type VoiceSynthesizer, type VoiceTranscriber } from './voice-notes.js';
 import { ThreadReports, selectThreadModel, threadReportRequestPrefix,threadReportKey, threadTaskId, threadTitle, threadTools,
-  type ReceivedThreadReport, type TaskThread, type ThreadInvocation, type ThreadOrigin, type ThreadReport,type ThreadQuestion } from './task-threads.js';
+  type ReceivedThreadReport, type TaskThread, type ThreadInvocation, type ThreadOrigin, type ThreadReport,type ThreadQuestion,type ContinuingWorkRequest } from './task-threads.js';
 import { ThreadPosts, postInformation, threadPostExtension, threadPostWakeId, threadPostWakePrefix,
   type ThreadPost, type ThreadPostRequest } from './thread-posts.js';
 import { TurnWorkspaceSnapshot, WorkspaceSnapshots, WorkspaceSnapshotError, containsWorkspacePath } from './workspace-snapshots.js';
@@ -138,7 +138,8 @@ export interface TaskMeta {
   chatAssistants?: { project: string };
   chatConsultations?:true|'threads';
   consultationThreads?:true;
-  chatAssistantThreads?:true;
+  chatAssistantThreads?:true|'standing';
+  workThreadContinuations?:true;
   chatThreadQuestions?:true;
   chatThreadApprovals?:true;
   chatThreadProjects?:true;
@@ -925,6 +926,7 @@ export class LocalRuntime {
         ...(options.remote ? {remotePolicy:'workspace' as const} : {}),
         ...(options.consultation?{consultation:true as const}:{}),
         ...(options.consultation&&source?.chatConsultations==='threads'?{consultationThreads:true as const}:{}),
+        ...(options.prepare&&assistant&&source?.chatAssistantThreads==='standing'?{workThreadContinuations:true as const}:{}),
         ...(!options.remote?{toolResultPaging:true as const}:{}),
         ...(options.images?.length ? { initialImages: structuredClone(options.images) } : {}),
         ...(options.routineOccurrenceId ? {routineOccurrenceId:options.routineOccurrenceId} : {}),
@@ -958,7 +960,7 @@ export class LocalRuntime {
         ...(calendar && calendarTools.length ? { calendarWrite:{fingerprint:calendar.fingerprint,tools:calendarTools} } : {}),
         ...(calendar && calendarAvailable ? {calendarAvailability:calendar.fingerprint} : {}),
         ...(workItemProject ? { chatAssistants: { project: workItemProject }, modelProposals: true as const, mcpProposals: true as const } : {}),
-        ...(workItemProject?{chatConsultations:'threads' as const,chatAssistantThreads:true as const,chatThreadQuestions:true as const,chatThreadApprovals:true as const,chatThreadProjects:true as const}:{}),
+        ...(workItemProject?{chatConsultations:'threads' as const,chatAssistantThreads:'standing' as const,chatThreadQuestions:true as const,chatThreadApprovals:true as const,chatThreadProjects:true as const}:{}),
         ...(workItemProject ? { chatSkills: { project: workItemProject } } : {}),
         ...(workItemProject ? { projectCatalog: true as const, threadTools: true as const } : {}),
         ...(localChat ? { historyRecall: true as const, projectTaskCatalog: true as const, chartDelivery: true as const,pageDelivery:true as const } : {}),
@@ -1251,6 +1253,43 @@ export class LocalRuntime {
     return { id: task.id, thread: task.thread!, model: task.model,confirmationRequired:true,...(assistant?{assistant:{id:task.assistant!.id,revision:task.assistant!.revision,name:task.assistant!.name}}:{}) };
   }
 
+  async continueThread(sourceId:string,input:ContinuingWorkRequest,caller:ThreadInvocation){
+    if(!input||Object.keys(input).some(key=>!['thread_id','assistant','message','budget'].includes(key))||typeof input.thread_id!=='string'||!/^[a-f0-9-]{36}$/.test(input.thread_id)||typeof input.message!=='string'||!input.message.trim()||input.message.includes('\0')||input.message.length>32000)throw new TaskConflictError('Provide the original assistant work thread, complete new assignment and explicit budget.');
+    const assistant=assistantRef(input.assistant),budget=budgetValues(input.budget);
+    return this.changes.run(async()=>{
+      const source=await this.metadata(sourceId);await this.assertThreadInput(source,caller.input,true);
+      if(source.chatAssistantThreads!=='standing'||source.entrypoint!=='chat'||source.consultation||(await Workspace.open(source.workspace,{create:false})).root!==source.workspace)throw new TaskConflictError('Continuing work is unavailable in this original local chat.');
+      const meta=await this.metadata(input.thread_id);
+      if(!meta.workThreadContinuations||!meta.preparation||meta.remotePolicy||meta.consultation||meta.room||meta.thread?.sourceTaskId!==sourceId||meta.assistant?.id!==assistant.id||meta.assistant.revision!==assistant.revision||meta.workspace!==source.workspace&&!this.crossThreadRelated(source,meta)||(await Workspace.open(meta.workspace,{create:false})).root!==meta.workspace)throw new TaskConflictError('Continue only this source chat original assistant work and pinned project/revision.');
+      const active=await this.open(meta,false),goal=await readGoal(active.harness),requestId='work-'+caller.toolTaskId;
+      const hash=createHash('sha256').update(JSON.stringify([caller.input,input.thread_id,assistant,input.message,budget])).digest('hex');
+      const receipt={id:meta.id,assistant:{id:meta.assistant.id,revision:meta.assistant.revision,name:meta.assistant.name},model:meta.model,confirmationRequired:true,request_id:requestId};
+      if(goal.assignmentRequests?.[requestId]){
+        if(goal.assignmentRequests[requestId]!==hash)throw new TaskConflictError('The original work request has different parameters.');
+        if(meta.control==='active'&&!meta.thread?.archivedAt&&goal.outbox?.requestId===requestId){await this.configureStage(active);await this.dispatchOutbox(active);active.enabled=true;active.harness.resume();}
+        return receipt;
+      }
+      await this.assertThreadInput(source,caller.input);
+      if(meta.control!=='active'||meta.thread?.archivedAt)throw new TaskConflictError('Continue only settled active work; paused, cancelled or archived threads cannot take another assignment.');
+      const inspection=await active.harness.inspect(ctx);
+      if(goal.phase!=='completed'||inspection.tasks.length||inspection.submissions.length)throw new TaskConflictError('The previous original work must finish and be verified complete before another assignment.');
+      await this.queueThreadReport(active);
+      const used=taskUsage(await active.harness.usage(ctx));
+      const updated=await this.updateGoal(active,(state,record)=>{
+        if(!state.assignmentRequests)state.assignmentRequests={};state.assignmentRequests[requestId]=hash;
+        state.assignment={requestId,budget,costBase:used.estimatedCostUsd,tokenBase:used.totalTokens,deadlineAt:Date.now()+budget.maxDurationMs};
+        state.revision++;state.epoch++;state.objective=input.message;state.userMessages=[];state.phase='working';
+        delete state.confirmation;delete state.proofs;delete state.learning;delete state.localSkillReads;
+        state.plan=[];state.checks=[];state.candidate=null;state.review=null;state.mechanical=null;state.verification=null;
+        state.reworks=0;state.stalls=0;state.lastFingerprint=null;state.lastEvaluated=null;state.reason=null;state.question=null;
+        state.costLimit=used.estimatedCostUsd+budget.maxEstimatedCostUsd;state.tokenLimit=budget.maxTotalTokens===undefined?null:used.totalTokens+budget.maxTotalTokens;
+        state.outbox={requestId,content:'NEW_ASSISTANT_WORK: '+input.message+'\nPrepare a new brief for this assignment with this total budget: '+JSON.stringify(budget)+'. The previous work and its confirmation are finished; no new execution is authorized until the owner confirms this new brief.'};
+        record('user_input',input.message);
+      });
+      await stopObsoleteDelegations(active.harness,updated,ctx);await stopObsoleteApprovals(active.harness,updated);
+      await this.configureStage(active);active.enabled=false;await this.dispatchOutbox(active);active.enabled=true;active.harness.resume();return receipt;
+    });
+  }
   private async consultationSource(sourceId:string,caller:ConsultationCaller){
     const source=await this.metadata(sourceId);await this.assertThreadInput(source,caller.input);
     if(!source.chatConsultations||source.consultation||source.entrypoint!=='chat'||(await Workspace.open(source.workspace,{create:false})).root!==source.workspace)throw new TaskConflictError('Assistant consultation is unavailable in this original local chat.');
@@ -1432,13 +1471,13 @@ export class LocalRuntime {
     });
   }
 
-  private async assertThreadInput(source: TaskMeta | undefined, sourceInput: SubmissionId | undefined) {
+  private async assertThreadInput(source: TaskMeta | undefined, sourceInput: SubmissionId | undefined,receiptReplay=false) {
     const active = source ? this.active.get(source.id) : undefined;
     if (!source?.threadTools || source.consultation || source.remotePolicy || source.control !== 'active' || source.thread?.archivedAt || !active || sourceInput === undefined || await this.goalState(active)) {
       throw new TaskConflictError('Only an active local conversation can manage a thread by request.');
     }
     const input = await active.storage.submission(sourceInput, ctx);
-    if (input?.type !== 'input' || input.conversationId !== active.root.id || input.status !== 'placed' ||
+    if (input?.type !== 'input' || input.conversationId !== active.root.id || input.status !== 'placed'&&(!receiptReplay||input.status!=='done') ||
       input.requestId !== 'initial' && !input.requestId?.startsWith('user:')) {
       throw new TaskConflictError('A thread action must come from the original user input.');
     }
@@ -2132,7 +2171,7 @@ export class LocalRuntime {
       const questions = meta.structuredQuestions ? questionExtension(!!meta.preparation, remote) : undefined;
       const credentialManagement = !remote && meta.credentialProject ? credentialTools(this.credentials, meta.credentialProject, !!meta.preparation) : undefined;
       const credentialRequests = !remote && meta.credentialProject ? credentialExecution(this.credentials, meta.credentialProject, !!meta.preparation) : undefined;
-      const preparation = preparationExtension(workspace, this.defaultBudget(meta), { remote });
+      const preparation = preparationExtension(workspace, async()=>(await this.goalState(this.active.get(meta.id)!))?.assignment?.budget??this.defaultBudget(meta), { remote });
       const preparationExtensions = [...(localContext ? [preparation, readObserver, ...(memory ? [memory] : [])] : [preparation]),...posts,...(questions ? [questions] : []),...(credentialManagement ? [credentialManagement] : []),...(history ? [history] : []),...(recalled?[recalled]:[]),...(projectTasks ? [projectTasks] : []),...(memoryUse ? [memoryUse] : []),...(policy ? [policy] : []), ...(imagePolicy ? [imagePolicy] : []), ...(rolePolicy ? [rolePolicy] : [])];
       const conversation = preparationExtension(workspace, this.defaultBudget(meta), { remote, startGoal: async () => {
         const messages = await statements();
@@ -2243,7 +2282,8 @@ export class LocalRuntime {
           close: async (id, revision, caller) => ({ id, thread: await this.editThread(id, { revision, archived: true }, { ...caller, sourceTaskId: meta.id }) }),
           post: (request, caller) => this.postToThread(meta.id, request, caller),
           ...(meta.chatThreadQuestions?{questions:(id:string,caller:ThreadInvocation,answer?:{questionId:string;text:string})=>this.threadQuestions(meta.id,id,caller,answer)}:{}),
-        },meta.chatAssistantThreads===true,meta.chatThreadProjects===true)] : []),
+          ...(meta.chatAssistantThreads==='standing'?{continue:(request:ContinuingWorkRequest,caller:ThreadInvocation)=>this.continueThread(meta.id,request,caller)}:{}),
+        },!!meta.chatAssistantThreads,meta.chatThreadProjects===true)] : []),
         ...(memoryUse ? [memoryUse] : []),
         ...(imagePolicy ? [imagePolicy] : []),
         ...(policy ? [policy] : []), ...(rolePolicy ? [rolePolicy] : []),...(resultPages?[resultPages]:[]),...(!remote && this.config.web !== false ? [webExtension(workspace)] : [])];
@@ -2516,14 +2556,14 @@ export class LocalRuntime {
     return { maxEstimatedCostUsd: meta.maxEstimatedCostUsd ?? 1, maxDurationMs: meta.maxDurationMs ?? this.config.maxDurationMs,
       ...(meta.maxTotalTokens === undefined ? {} : { maxTotalTokens: meta.maxTotalTokens }) };
   }
-  private deadline(active: Active, goal?: GoalState): number { return goal?.confirmation?.deadlineAt ?? active.meta.deadlineAt; }
+  private deadline(active: Active, goal?: GoalState): number { return goal?.confirmation?.deadlineAt ?? goal?.assignment?.deadlineAt ?? active.meta.deadlineAt; }
   /** Project the same explicit grant used by resume; clients must show it before refilling. */
   private resumeBudget(meta: TaskMeta, goal?: GoalState) {
-    const approved = goal?.confirmation ? goal.brief?.budget : undefined;
+    const approved = goal?.confirmation ? goal.brief?.budget : goal?.assignment?.budget;
     return {
       maxEstimatedCostUsd: meta.schemaVersion === 3 ? approved?.maxEstimatedCostUsd ?? meta.maxEstimatedCostUsd ?? 1 : null,
       maxDurationMs: approved?.maxDurationMs ?? meta.maxDurationMs ?? this.config.maxDurationMs,
-      maxTotalTokens: approved?.maxTotalTokens ?? meta.maxTotalTokens ?? (meta.schemaVersion === 3 ? null : 500_000),
+      maxTotalTokens: goal?.assignment&&approved?approved.maxTotalTokens??null:approved?.maxTotalTokens ?? meta.maxTotalTokens ?? (meta.schemaVersion === 3 ? null : 500_000),
     };
   }
   private async recordMemory(active: Active, refresh = false): Promise<void> {
@@ -2592,7 +2632,7 @@ export class LocalRuntime {
     await active.root.configure({ extensions: stageExtensions,
       ...(roleTools ? { tools: roleTools } : ask ? { tools: { remove: [ask] } } : {}),
       modelTools,
-      instructions: this.instructions(active.meta, preparing) + (preparing && active.meta.assistant?.tools.includes('read') ? skillInstructions(active.meta.skillPins, false, false) : '') + (!active.meta.remotePolicy && active.meta.historyRecall ? '\n' + historyInstructions : '') + (!preparing && active.methods ? learningInstructions(state?.learning) : "") +
+      instructions: this.instructions(state?.assignment?{...active.meta,objective:state.objective,...state.assignment.budget,maxTotalTokens:state.assignment.budget.maxTotalTokens}:active.meta, preparing) + (preparing && active.meta.assistant?.tools.includes('read') ? skillInstructions(active.meta.skillPins, false, false) : '') + (!active.meta.remotePolicy && active.meta.historyRecall ? '\n' + historyInstructions : '') + (!preparing && active.methods ? learningInstructions(state?.learning) : "") +
         (!preparing && active.meta.resourcePolicy === "pi-skills" && (!active.meta.assistant || active.meta.assistant.tools.includes('read')) ? skillInstructions(state?.skills, !!active.skills, !active.meta.assistant || active.meta.assistant.tools.includes('run_skill_script')) : "") +
         (active.localContext ? localContextInstructions(active.localContext,{skills:active.meta.skillPolicy!=='catalogue'}) : "") }, ctx);
   }
@@ -2768,7 +2808,8 @@ export class LocalRuntime {
     if(report?.kind==='consultation'&&report.status==='budget_limited'&&active.meta.control==='active'){
       active.meta.control='budget_limited';await atomicJson(this.metaFile(active.meta.id),active.meta);
     }
-    if(active.meta.consultationThreads){for(const item of Object.values(state?.consultations??{}))if(!item.delivered)this.pendingThreadReports.set(threadReportKey(item.report),plain(item.report));}
+    if(active.meta.workThreadContinuations){for(const item of Object.values(state?.work??{}))if(!item.delivered)this.pendingThreadReports.set(threadReportKey(item.report),plain(item.report));}
+    else if(active.meta.consultationThreads){for(const item of Object.values(state?.consultations??{}))if(!item.delivered)this.pendingThreadReports.set(threadReportKey(item.report),plain(item.report));}
     else if (report) this.pendingThreadReports.set(active.meta.id, plain(report));
   }
   private async queueRoomReports(active: Active) {
@@ -2801,14 +2842,19 @@ export class LocalRuntime {
       throw new TaskConflictError('The original local thread report scope changed.');
     }
     const key = threadReportKey(report);
-    const noticeHost=report.kind==='question'||report.kind==='approval'||report.kind==='consultation'&&report.requestId?await this.open(childMeta,false):undefined;
+    const noticeHost=report.kind==='question'||report.kind==='approval'||'requestId' in report&&report.requestId?await this.open(childMeta,false):undefined;
     const acknowledge = async () => { if (report.kind === 'room') await acknowledgeRoomReport(room!.harness, report.turnId, sourceMeta.id, ctx,report.question?{kind:'question',id:report.question.id}:report.approval?{kind:'approval',id:report.approval.id}:undefined);
       if(report.kind==='question')await noticeHost!.harness.commit(async tx=>{const reports=await tx.doc(ThreadReports);if(reports.outgoingQuestion?.reportId===key)reports.outgoingQuestion.delivered=true;},ctx);
       if(report.kind==='approval')await noticeHost!.harness.commit(async tx=>{const action=(await tx.doc(ApprovalDoc)).requests[report.approval.id];if(action&&!action.member&&action.digest===report.approval.digest)action.reported=true;},ctx);
-      if(report.kind==='consultation'&&report.requestId)await noticeHost!.harness.commit(async tx=>{const item=(await tx.doc(ThreadReports)).consultations?.[report.requestId!];if(item&&item.report.reportId===report.reportId)item.delivered=true;},ctx);return true; };
+      if(report.kind==='consultation'&&report.requestId)await noticeHost!.harness.commit(async tx=>{const item=(await tx.doc(ThreadReports)).consultations?.[report.requestId!];if(item&&item.report.reportId===report.reportId)item.delivered=true;},ctx);
+      if('candidateId' in report&&report.requestId)await noticeHost!.harness.commit(async tx=>{const item=(await tx.doc(ThreadReports)).work?.[report.requestId!];if(item&&item.report.reportId===report.reportId)item.delivered=true;},ctx);return true; };
     if(report.kind==='consultation'&&report.requestId){
       const saved=(await noticeHost!.harness.snapshot(ThreadReports,ctx))?.consultations?.[report.requestId]?.report;
       if(!childMeta.consultationThreads||report.reportId!==childMeta.id+':consultation:'+report.requestId||saved?.reportId!==report.reportId)throw new TaskConflictError('The original consultation question report changed.');
+    }
+    if('candidateId' in report&&report.requestId){
+      const saved=(await noticeHost!.harness.snapshot(ThreadReports,ctx))?.work?.[report.requestId]?.report;
+      if(!childMeta.workThreadContinuations||report.reportId!==childMeta.id+':work:'+report.requestId||saved?.reportId!==report.reportId)throw new TaskConflictError('The original verified work report changed.');
     }
     if(report.kind==='question'&&(!sourceMeta.chatThreadQuestions||!childMeta.thread?.reportQuestions||report.reportId!==childMeta.id+':question:'+report.question.id||(await this.workQuestion(noticeHost!))?.id!==report.question.id))return acknowledge();
     if(report.kind==='approval'&&(!sourceMeta.chatThreadApprovals||!childMeta.thread?.reportApprovals||report.reportId!==childMeta.id+':approval:'+report.approval.id||!(await this.pendingThreadActions(noticeHost!)).some(action=>action.id===report.approval.id&&action.digest===report.approval.digest)))return acknowledge();
@@ -3179,9 +3225,12 @@ export class LocalRuntime {
       const { id, thread } = active.meta;
       if (thread?.reportBack && thread.sourceTaskId && state.candidate) {
         const reports = await tx.doc(ThreadReports);
-        reports.outgoing ??= { taskId: id, sourceTaskId: thread.sourceTaskId, title: thread.title ?? 'Independent task',
+        const requestId=state.assignment?.requestId??'initial';
+        const report:Extract<ThreadReport,{candidateId:string}>={ taskId: id, sourceTaskId: thread.sourceTaskId, title: thread.title ?? 'Independent task',
           revision: state.revision, candidateId: state.candidate.id, completedAt: verification.completedAt,
-          summary: state.candidate.summary, artifacts: [...state.candidate.artifacts], model: active.meta.model };
+          summary: state.candidate.summary, artifacts: [...state.candidate.artifacts], model: active.meta.model,...(active.meta.workThreadContinuations?{requestId,reportId:id+':work:'+requestId}:{}) };
+        if(active.meta.workThreadContinuations){if(!reports.work)reports.work={};if(!reports.work[requestId])reports.work[requestId]={report};}
+        else reports.outgoing??=report;
       }
     });
     await this.queueThreadReport(active);
@@ -3339,7 +3388,8 @@ export class LocalRuntime {
       const received = !meta.remotePolicy ? (await active.harness.snapshot(ThreadReports, ctx))?.received : undefined;
       const threadReports = received ? Object.values(plain(received)).sort((a, b) => b.completedAt - a.completedAt || a.taskId.localeCompare(b.taskId)) : [];
       const threadPosts = meta.remotePolicy ? [] : await this.threadPostViews(active);
-      return { ...publicTaskMeta(meta), objective: goal?.objective || meta.objective, interaction, deadlineAt: this.deadline(active, goal), status, goal, submission, messages: context.messages, workerCount: workerIds.size,
+      const assignmentBudget=goal?.assignment?goal.confirmation?goal.brief!.budget:goal.assignment.budget:undefined;
+      return { ...publicTaskMeta(meta),...(assignmentBudget?{...assignmentBudget,maxTotalTokens:assignmentBudget.maxTotalTokens}:{}), objective: goal?.objective || meta.objective, interaction, deadlineAt: this.deadline(active, goal), status, goal, submission, messages: context.messages, workerCount: workerIds.size,
         workItemAnswerVersion: workItemAnswerVersion(meta, goal),
         remoteControls, remoteControlVersion: remotelyControlled ? this.remoteControlVersion(meta, status, submission?.id, goal) : null,
         activeTools, interruptibleChildTools, delegations, approvals, userQuestion, assistantWork, threadReports, threadPosts,
@@ -3544,7 +3594,8 @@ export class LocalRuntime {
       const inspection = await active.harness.inspect(ctx);
       if (inspection.tasks.length || inspection.submissions.length) throw new Error("任务说明仍在保存，请稍后确认。");
       const used = taskUsage(await active.harness.usage(ctx)), budget = goal.brief.budget;
-      if (used.estimatedCostUsd >= budget.maxEstimatedCostUsd || (budget.maxTotalTokens !== undefined && used.totalTokens >= budget.maxTotalTokens)) throw new Error("澄清阶段用量已达到所提议的总预算，请先调整任务说明中的预算。");
+      const costBase=goal.assignment?.costBase??0,tokenBase=goal.assignment?.tokenBase??0;
+      if (used.estimatedCostUsd >= costBase+budget.maxEstimatedCostUsd || (budget.maxTotalTokens !== undefined && used.totalTokens >= tokenBase+budget.maxTotalTokens)) throw new Error("澄清阶段用量已达到所提议的总预算，请先调整任务说明中的预算。");
       const skills=meta.resourcePolicy==='pi-skills' && !goal.skills ? await this.taskSkills(active) : undefined;
       const verificationInputs: NonNullable<Confirmation["verificationInputs"]> = {};
       for (const [index, criterion] of goal.brief.criteria.entries()) if (criterion.verification) {
@@ -3556,8 +3607,8 @@ export class LocalRuntime {
         const at = Date.now();
         state.confirmation = { revision, digest, at, deadlineAt: at + brief.budget.maxDurationMs, requestId: `confirm:${revision}`,
           ...(Object.keys(verificationInputs).length ? { verificationInputs } : {}) };
-        state.costLimit = brief.budget.maxEstimatedCostUsd;
-        state.tokenLimit = brief.budget.maxTotalTokens ?? null;
+        state.costLimit = costBase+brief.budget.maxEstimatedCostUsd;
+        state.tokenLimit = brief.budget.maxTotalTokens===undefined?null:tokenBase+brief.budget.maxTotalTokens;
         for (const check of brief.checks) if (!state.checks.some(c => JSON.stringify(c.check) === JSON.stringify(check))) state.checks.push({ source: "user", check });
         state.phase = "working"; state.reason = null; state.question = null; state.reworks = 0; state.stalls = 0;
         state.lastFingerprint = null; state.lastEvaluated = null;
@@ -4049,7 +4100,7 @@ export class LocalRuntime {
       if (before.outbox?.requestId === key) { await this.dispatchOutbox(active); active.enabled = true; return; }
       if (before.outbox && !await this.dispatchOutbox(active)) throw new TaskConflictError('The previous original input is still pending browser control. Return that browser control before sending another message.');
       if (await this.threadPostInProgress(active)) await active.root.abort(ctx, { background: false });
-      if (preparing) {
+      if (preparing&&!before.assignment) {
         // User waiting time is not execution time; a reply starts another bounded preparation run.
         meta.deadlineAt = Date.now() + (meta.maxDurationMs ?? this.config.maxDurationMs);
         active.meta = meta;
@@ -4058,6 +4109,7 @@ export class LocalRuntime {
       if (before.review) await (await active.harness.conversation(before.review.conversationId, ctx))?.abort(ctx, { background: true });
       let retiring: AssistantWork[] = [];
       const updated = await active.childAdmission.run(() => this.updateGoal(active, async (goal, record, tx) => {
+        if(preparing&&goal.assignment)goal.assignment.deadlineAt=Date.now()+goal.assignment.budget.maxDurationMs;
         if (asking) await recordQuestionAnswer(tx, active.root.id, asking.id, key, message, goal, protectedInput);
         else if (questions?.current) (await tx.doc(Questions, active.root.id)).questions[questions.current]!.retired = true;
         if (fingerprint !== undefined) {
@@ -4169,6 +4221,10 @@ export class LocalRuntime {
           goal.tokenLimit = grant.maxTotalTokens === null ? null : used.totalTokens + grant.maxTotalTokens;
           if (grant.maxEstimatedCostUsd !== null) goal.costLimit = used.estimatedCostUsd + grant.maxEstimatedCostUsd;
           if (goal.confirmation) goal.confirmation.deadlineAt = Date.now() + grant.maxDurationMs;
+          else if(goal.assignment){
+            goal.assignment.deadlineAt=Date.now()+grant.maxDurationMs;
+            goal.assignment.budget={maxEstimatedCostUsd:goal.costLimit!-goal.assignment.costBase,maxDurationMs:grant.maxDurationMs,...(goal.tokenLimit===null?{}:{maxTotalTokens:goal.tokenLimit-goal.assignment.tokenBase})};
+          }
           const questions = goal.phase === 'waiting_user' ? await tx.doc(Questions, active.root.id) : undefined;
           const current = questions?.current ? questions.questions[questions.current] : undefined;
           const signIn = current?.browserSignIn && !current.answer && !current.retired

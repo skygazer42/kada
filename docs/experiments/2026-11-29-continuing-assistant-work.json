@@ -1,0 +1,40 @@
+{
+  "date": "2026-11-29",
+  "reference": "milind-soni/OpenMausBot@3aec210054cd server/drivers/agents-catalog.ts:174 coordinate_bots thread; server/index.ts:13564 workThreadFor/recipient thread reuse; server/runtime-coordinator.ts:263 standing ownership/deduplication",
+  "environment": "Installed Pi 1.4.0; original native root/history/submit, GoalDoc/outbox, UsageDoc and ThreadReports. Scripted provider with actual native file read/write, host confirmation, goal verification and original terminal reports; SQLite close/reopen.",
+  "before": "Actual ordinary-chat continue_thread failed because the tool was not available.",
+  "core": [
+    "Two owner-requested assignments use the same original assistant thread, model, role revision and Skills; first actual read fact remains in second history after the material and role catalogue are changed, and bash stays unavailable",
+    "New work returns to readonly preparation, second file is absent before confirmation and old brief revision/digest rejects; fresh confirmed brief produces the second exact file and verified report",
+    "Source stays without a Goal; original terminal shows two independent-work notices using distinct report IDs, one original thread and one effect per assignment",
+    "Fault injected after atomic work admission but before native input dispatch leaves the original outbox; exact receipt replay while paused does not dispatch; close/reopen preserves pause and receipt, explicit resume uses the original input once",
+    "Changed payload under accepted identity rejects; source input is part of the request hash; fresh work still requires the currently placed owner input",
+    "Unfinished/unconfirmed, paused, cancelled, other-source and historical boolean-source attempts reject; automatic report attempts cannot dispatch more work",
+    "New explicit one-token grant performs one actual preparation generation and has original used+1 token limit; if the proposal is saved at that limit, host confirmation rejects its spent total grant and no second file or successful report exists"
+  ],
+  "verification": {
+    "finalCoreCommand": "npx tsx --test test/continuing-assistant-work.test.ts",
+    "finalCorePassed": 3,
+    "finalCoreFailed": 0,
+    "finalCoreSkipped": 0,
+    "finalCoreExitCode": 0,
+    "initialCombinedCommand": "npx tsx --test --test-concurrency=1 test/continuing-assistant-work.test.ts test/assistant-threads.test.ts test/cross-project-threads.test.ts test/source-thread-confirmation.test.ts test/local-threads.test.ts test/thread-reports.test.ts test/thread-questions.test.ts test/thread-action-approvals.test.ts test/preparation.test.ts test/preparation-recovery.test.ts test/continuing-consultations.test.ts test/assistant-policy.test.ts",
+    "initialCombinedPassed": 47,
+    "initialCombinedFailed": 2,
+    "existingRelatedPassed": 46,
+    "existingRelatedFailed": 0,
+    "skipped": 0,
+    "fixtureCorrection": "Both new-case timeouts were real budget_limited targets. A diagnostic generation alone accounted for 5201 total native tokens including cached context, exhausting the original 10000 fixture grant across calls. Only normal fixture grants changed to 50000; deliberate one-token case remains 1. Final new core passed 3/3; unchanged 46 existing cases were not rerun and the initial combination is not claimed all-green.",
+    "build": "npm run build passed on final production code",
+    "notesAndCommitChecks": "20 active notes passed tree/format, 0 archived seals. git diff --check passed; npm run check:commit checked 838 candidates without private/generated paths, recognized credentials or conflict markers.",
+    "recovery": "New cases cover saved-before-dispatch failure, exact cached replay, pause, close/reopen and explicit resume. Existing related original creation/confirmation/report-saved/report-admitted SIGKILL cases passed; no new work-cycle-specific process-kill claim."
+  },
+  "review": "Author checked new owner input versus accepted receipt, original canonical project and pin, preparation/execution switch, relative grant offsets and host confirmation, persisted outbox and paused replay, per-work report keys and acknowledgements. Independent reviewer payload transport and TruffleHog remain unavailable; no repeated failing setup or independent clean claim.",
+  "limits": [
+    "Only original verified-completed and idle assistant work accepts another assignment; busy queueing is a remaining parity gap",
+    "Each new assignment requires host brief confirmation and existing per-action application approvals; historical source/target snapshots do not automatically gain this capability",
+    "Prior native history and reports remain; files keep original paths and later authorized work can modify them. Existing phone verified-artifact download exposes the latest candidate, not per-work historical downloads",
+    "Restrictions retain native host permissions and are not OS isolation",
+    "No full-suite rerun, new work-cycle SIGKILL, live model/account acceptance or quality/cost comparison; main-directory UI work untouched"
+  ]
+}

@@ -37,7 +37,7 @@ const text = Type.String({ minLength: 1, maxLength: 2000 });
 const lines = (minimum = 0, maximum = 16) => Type.Array(text, { minItems: minimum, maxItems: maximum });
 
 /** Only reads and one business-state tool; execution tools are absent until host confirmation. */
-export function preparationExtension(workspace: Workspace, defaults: TaskBudget, options: {
+export function preparationExtension(workspace: Workspace, defaults: TaskBudget|(()=>Promise<TaskBudget>), options: {
   /** Ordinary conversations create business goal state only when this tool is used. */
   startGoal?: () => Promise<Pick<GoalState, "objective" | "userMessages" | "tokenLimit" | "costLimit">>;
   remote?: boolean;
@@ -69,6 +69,7 @@ export function preparationExtension(workspace: Workspace, defaults: TaskBudget,
           }
         }
         const initial = options.startGoal ? await options.startGoal() : undefined;
+        const currentDefaults=typeof defaults==='function'?await defaults():defaults;
         const result = await api.commit(tx => changeGoal(tx, (state, record) => {
           const key = String(api.taskId);
           if (!state.appliedTools[key]) {
@@ -83,7 +84,7 @@ export function preparationExtension(workspace: Workspace, defaults: TaskBudget,
               Object.assign(state, initial, { initialized: true });
               record("created", state.objective);
             }
-            state.brief = { ...args, revision: (state.brief?.revision ?? 0) + 1, checks, budget: budgetValues({ ...defaults, ...args.budget }) };
+            state.brief = { ...args, revision: (state.brief?.revision ?? 0) + 1, checks, budget: budgetValues({ ...currentDefaults, ...args.budget }) };
             state.phase = args.questions.length ? "clarifying" : "awaiting_confirmation";
             state.question = args.questions.length ? args.questions.join("\n") : null;
             state.reason = args.questions.length ? "Material information is missing; no execution has been authorized." : "Review the task brief and total budget before execution.";
