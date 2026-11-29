@@ -29,7 +29,7 @@ export type RoutineBudget = {
 export type RoutineRoomTarget = { id: string; revision: number; memberId: string };
 export type RoutineRoomRun = RoutineRoomTarget & { turnId: string };
 export type RoutineWorkflowTarget = { id: string; revision: number; scope?: AssistantCollaboratorRef[];input?:JsonObject };
-export type EventIdentity = { source: string; type: string; eventId: string; issue?: GithubIssue; pullRequest?: GithubPullRequest;gmail?:{messageIds:string[]};calendar?:{events:Pick<CalendarReminder,'id'|'start'>[]};files?:RoutineFilesChange;mcp?:McpWatchChange };
+export type EventIdentity = { source: string; type: string; eventId: string; issue?: GithubIssue; pullRequest?: GithubPullRequest;gmail?:{messageIds:string[]};calendar?:{events:Pick<CalendarReminder,'id'|'start'>[]};files?:RoutineFilesChange;mcp?:McpWatchChange;webhook?:{id:string;deliveryId:string;data:EventData} };
 type EventData = Record<string, string | number | boolean | null>;
 type RoutineEvent = { source: string; type: string; equals: EventData };
 
@@ -1160,7 +1160,7 @@ export class LocalRoutines {
     return accepted;
   }
 
-  async receiveEvent(id: string, input: unknown, expectedRevision?: number): Promise<{ outcome: "filtered" | "accepted"; receipt?: RoutineOccurrenceRecord }> {
+  async receiveEvent(id: string, input: unknown, expectedRevision?: number,webhook?:{id:string;deliveryId:string}): Promise<{ outcome: "filtered" | "accepted"; receipt?: RoutineOccurrenceRecord }> {
     const key = keyFor(inputId(id));
     if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).some(field =>
       !["source", "type", "eventId", "data"].includes(field))) throw new RoutineError(400, "Invalid event delivery.");
@@ -1170,7 +1170,8 @@ export class LocalRoutines {
     }
     const event = { source: eventName(value.source), type: eventName(value.type), eventId: inputId(value.eventId as string) };
     const data = eventData(value.data);
-    const fingerprint = createHash("sha256").update(JSON.stringify({ ...event, data })).digest("hex");
+    if(webhook&&(event.source!=='webhook'||expectedRevision===undefined||event.eventId!=='webhook-'+createHash('sha256').update(JSON.stringify([inputId(webhook.id),inputId(webhook.deliveryId)])).digest('hex')))throw new RoutineError(400,'Invalid original webhook identity.');
+    const fingerprint = createHash("sha256").update(JSON.stringify({ ...event, data,...(webhook?{webhook}:{}) })).digest("hex");
     const requestKey = "event-" + createHash("sha256").update(JSON.stringify([event.source, event.eventId])).digest("hex");
     const { harness, conversationId, timer } = await this.open();
     const result = await harness.commit(async tx => {
@@ -1186,6 +1187,7 @@ export class LocalRoutines {
         throw new RoutineError(409, "The routine changed during event sync. Run the sync again.");
       }
       if (!rule.event) throw new RoutineError(409, "This routine has no event filter.");
+      if(webhook&&(rule.event.source!=='webhook'||rule.event.type!==event.type))throw new RoutineError(409,'The original webhook rule changed.');
       if (rule.event.source !== event.source || rule.event.type !== event.type) return { outcome: "filtered" as const };
       if (rule.status !== "scheduled") throw new RoutineError(409, "Only a scheduled rule can receive a new event.");
       const matches = Object.entries(rule.event.equals).every(([field, expected]) => Object.hasOwn(data, field) && data[field] === expected);
@@ -1194,7 +1196,7 @@ export class LocalRoutines {
       const issue = event.source === "github" && event.type === "issues.opened" ? githubIssueTarget(data.repository, data.number) : undefined;
       const pullRequest = event.source === 'github' && githubPullRequestEvents.has(event.type) ? githubPullRequestTarget(data) : undefined;
       if (event.source === 'github' && githubPullRequestEvents.has(event.type) && !pullRequest) throw new RoutineError(400, 'Invalid GitHub pull request metadata.');
-      const identity = { ...event, ...(issue ? { issue } : {}), ...(pullRequest ? { pullRequest } : {}) };
+      const identity = { ...event, ...(issue ? { issue } : {}), ...(pullRequest ? { pullRequest } : {}),...(webhook?{webhook:{...webhook,data}}:{}) };
       const occurrence = { ...occurrenceFor(rule, now, requestKey), trigger: "event" as const, event: identity };
       const receipt: Receipt = { id: occurrence.id, scheduledAt: occurrence.scheduledAt, trigger: "event", event: identity,
         eventFingerprint: fingerprint, status: matches ? "claimed" : "skipped",

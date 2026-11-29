@@ -23,6 +23,7 @@ import type { McpDefinition } from './mcp-tools.js';
 import type { RoutineInput } from './routines.js';
 import { watchGithubIssues } from "./github-routine-events.js";
 import { githubWebhook } from './github-webhook.js';
+import { eventWebhook } from './event-webhook.js';
 import { createWorkboardAccess } from './workboard-access.js';
 import { createProjectModelAccess } from './project-model-access.js';
 import { createProjectMcpAccess } from './project-mcp-access.js';
@@ -86,6 +87,8 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       const url = new URL(req.url ?? "/", `http://127.0.0.1:${config.port}`);
       if (chartPreviews.handle(req, res, url)) return;
       if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-rooms','voice-notes','chart-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions'] });
+      const eventHook=await eventWebhook(req,url.pathname,config.eventWebhooks??[],runtime.routines);
+      if(eventHook)return send(eventHook.status,eventHook.data);
       const hook = await githubWebhook(req, url.pathname, config.githubWebhooks ?? [], runtime.routines);
       if (hook) return send(hook.status, hook.data);
       if (await remote(req,res)) return;

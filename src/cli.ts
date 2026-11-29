@@ -92,6 +92,7 @@ try {
     console.log("预注册客户端可将 oauth 配为 { clientId, issuer, clientSecretEnv?, scope? }。clientSecretEnv 是 daemon 环境变量名；不在配置中填入 secret。issuer 必须与服务发现的授权服务器一致。");
     console.log("\nGitHub Issue Webhook：daemon 配置 githubWebhooks: [{ routineId, secretEnv }]，入口 POST /hooks/github/规则ID；JSON 原始正文按 X-Hub-Signature-256 验签。默认关闭，外部代理只转发该 Webhook 路径。");
     console.log("GitHub PR Webhook 使用同一配置，规则类型为 pull_request.opened、pull_request.reopened、pull_request.synchronize、pull_request.closed 或 pull_request.ready_for_review。原任务保留仓库、编号、headSha/baseSha 及 draft/merged；可按这些标量精确匹配。");
+    console.log('签名应用事件：daemon 配置 eventWebhooks: [{ id, routineId, revision, type, secretEnv, eventIdPath: "/delivery/id", fields: { recordId: "/record/id" } }]；原规则 event.source 为 webhook，type 和 revision 必须匹配。POST /hooks/events/入口ID，未压缩 JSON 原始字节用 secretEnv 指向的密钥生成 X-Kada-Signature-256: sha256=<HMAC-SHA256 hex>。只传选中标量，工作流可读 event.webhook.data.recordId；规则编辑后明确更新绑定修订。密钥不放 URL、配置正文或聊天；不自动建立订阅或公网代理。');
     console.log("Telegram 私聊入口用 telegram 配置指定用户和令牌环境变量，再运行 npm run harness -- telegram。");
     console.log("Discord 私信入口用 discord 配置指定用户和令牌环境变量，再运行 npm run harness -- discord。");
     console.log("Slack 私聊入口用 slack 配置指定用户和令牌环境变量，再运行 npm run harness -- slack。");

@@ -1,0 +1,36 @@
+{
+  "date": "2026-11-29",
+  "references": [
+    "milind-soni/OpenMausBot@3aec210054cd: server/webhook-ingress.ts identity/body handling; server/webhooks.ts admit and enqueue",
+    "DuskBotAI/duskbot@18df35a445e3: server/app-triggers.ts triggerConfig"
+  ],
+  "environment": "Pi 1.4.0 and scripted provider, actual local HTTP server/config loader, raw HMAC-SHA256 signed synthetic application JSON, real native task/team file delivery",
+  "before": "The existing chat saved an event rule, but loadConfig dropped eventWebhooks; the new grant assertion failed with actual undefined before ingress could execute.",
+  "core": [
+    "Chat saves an event-only rule pinned to a named assistant and explicit per-run budget; no model execution occurs before a matching signed event",
+    "Locally pinned endpoint/rule revision/type/env-secret/pointers are loaded, and routines_info reports actual match and credential availability without the variable name or secret",
+    "Only selected original fields reach the task, preserving zero, false and a JSON Pointer escaped slash key; unselected body/instruction text never appears in model requests",
+    "Simulated lost response occurs after original event admission. Actual server close/reopen and replay produce one execution, original file webhook-record42.txt and one source chat result report",
+    "Changed unselected body replays the original receipt; changed selected fields under the same delivery ID refuse. After a rule edit, the accepted event still replays and a fresh event under the stale binding refuses",
+    "A saved team context workflow uses event.webhook.data while keeping its fixed input object, waits on the original human checkpoint, survives server restart with the same digest, then delivers signed-team-event.txt from one original team request",
+    "Invalid/missing signatures, wrong raw bytes, unknown endpoint, wrong method/type/encoding, malformed JSON/UTF-8, missing/composite/non-finite selected fields, invalid delivery ID and oversized body refuse",
+    "Two endpoints receiving the same original delivery ID have separate receipts; paused rules replay old receipts and refuse new events; changed rule source, removed grants and rotated/missing secrets reject unauthorized new intake",
+    "Original generic Owner event semantics remain filter-only; selected task metadata is excluded from publicTaskMeta"
+  ],
+  "verification": {
+    "affectedCommand": "npx tsx --test --test-concurrency=1 test/event-webhook.test.ts test/github-webhook.test.ts test/routine-event.test.ts test/chat-routine-events.test.ts test/workflow-context.test.ts",
+    "initialAffectedResult": "24 passed and one new test assertion failed because it incorrectly expected an accepted receipt to reject after a rule edit",
+    "correction": "Kept product replay semantics; asserted old receipt 202 and new event 409. All three new webhook cases passed again. The other 22 affected cases passed in the initial run, including the existing context SIGKILL case",
+    "build": "npm run build passed",
+    "notes": "Original Note tree, format and archived seals passed",
+    "commitScan": "764 candidates checked without recognized credentials, private/generated paths or conflict markers",
+    "reviewReportedChecks": "Independent reviewer reported 18 targeted webhook/GitHub/generic checks passed; this is separate reviewer evidence, not an author claim to have run a second command"
+  },
+  "review": "Independent focused review returned no concrete blockers. Early messages were unreadable through the gateway; no findings were inferred from them. Final plain-text verdict confirmed no blocker and reported 18 targeted passes. Full build, live adapters and public proxy deployment were outside that review. Structured autoreview stopped before its engine because TruffleHog was unavailable.",
+  "limits": [
+    "New ingress recovery is actual server close/reopen plus receipt-loss injection, not a new feature-specific SIGKILL experiment",
+    "The entry point accepts applications/adapters capable of this raw HMAC protocol; it does not automatically register supplier push subscriptions or emulate Gmail/Calendar-specific delivery protocols",
+    "No actual network proxy exposure, cloud broker, real application account, native-device or real model quality/cost acceptance",
+    "Reference capability parity remains incomplete, including automatic subscription management, meetings/recording and native/cross-host capabilities"
+  ]
+}

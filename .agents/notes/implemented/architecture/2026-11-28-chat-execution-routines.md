@@ -22,7 +22,11 @@ Status: implemented
 
 新的 `chatRoutineEvents: true` 快照增加事件条件、纯事件/cron/间隔日程及原发生项查询；旧 chatRoutines 会话保留原 schema。事件条件仍由原 LocalRoutines 验证匹配，省略保留、null 显式移除；纯事件清除条件必须改成定时，新的单次规则不混合事件。routines_info 只为当前聊天的原规则显示 Owner API 路径和 GitHub 入口配置/凭据可用状态，不透露凭据和环境变量名。它不创建来源、修改 daemon 配置或宣称外部已连通。[Rakazo 实际创建/编辑和元数据参考](../../../../docs/superpowers/specs/2026-11-28-chat-routine-events-design.md)
 
-已受理的安全事件身份沿原 RoomWorkAdmission/Turn 保存，成员阶段、交棒和浏览器回交读取同一份。只有原 source/type/eventId、GitHub Issue/PR 机器投影、Gmail 观察选中的 messageIds 和临近日程的 id/start 进入模型，任意 payload 仍只参与原匹配。context 流程通过 event 根访问身份，原 input 不被覆盖；人工提示解析原身份并绑定摘要。重启优先原回合，不能从后来事件或编辑重建身份。原应用权限及逐次审批不改变。[原流程决定](2026-11-28-team-workflow-steps.md)
+已受理的安全事件身份沿原 RoomWorkAdmission/Turn 保存，成员阶段、交棒和浏览器回交读取同一份。原 source/type/eventId、GitHub Issue/PR 机器投影、Gmail 观察选中的 messageIds 和临近日程的 id/start 可进入模型，通用 Owner 事件的任意 payload 仍只参与原匹配。本机明确登记的签名 Webhook 另外固定选中标量投影，见下文。context 流程通过 event 根访问身份，原 input 不被覆盖；人工提示解析原身份并绑定摘要。重启优先原回合，不能从后来事件或编辑重建身份。原应用权限及逐次审批不改变。[原流程决定](2026-11-28-team-workflow-steps.md)
+
+本机可选 eventWebhooks 固定 endpoint、原 routine/revision/type、密钥环境引用、稳定事件 ID 路径与 1–32 个标量字段 JSON Pointer。公开范围仅为 /hooks/events/id，复用原 GitHub 有限原始正文读取和 HMAC-SHA256 验签；不修改代理、监听地址或系统授权。读取只沿自有属性，选中值继续原 eventData 的有限数/长度校验，未选正文不保存或注入。旧 Owner 事件入口不接收这份 host-only Webhook 来源参数。[固定源码和接口契约](../../../../docs/superpowers/specs/2026-11-29-signed-event-webhooks-design.md)
+
+签名事件用 endpoint 和原 deliveryId 派生原 receiveEvent 身份，原原子回执仍先于修订检查重放。同 ID 选中字段变化冲突；不同 endpoint 的相同 ID 独立；规则编辑使旧登记不能新受理，但不重做已有事件。event.webhook 只保存 endpoint/原事件 ID/选中标量，沿原发生项与团队 Turn 继续。独立任务 routineWebhook 固定到原创建哈希和元数据，恢复提示读取同一份并从 publicTaskMeta 排除。context 流程读取原字段和人工摘要时保持 input 不变，数据不成为指令或动作批准。routines_info 仅显示登记是否匹配和凭据可用状态，不回显环境变量名或密钥。
 
 新的 `chatRoutineWatch: true` 快照增加仅限 Gmail 的 precheck 配置和原项目邮箱来源目录；旧快照不增加观察参数。调用直接复用 LocalRoutines 的 Gmail baseline、逐消息去重和原发生项，不生成新订阅服务。独立运行继续只读原匹配邮件；团队事件只带 IDs，原成员应用 pin 仍决定能否读取。更新省略保留、null 明确移除；移除后的未来发生项成为无观察条件的定时任务，模型只能在原用户明确请求时执行该修改。
 
@@ -52,11 +56,15 @@ Status: implemented
 
 把新静默基线加到原 precheck.mcp 会更少一个字段，但会改变用户已有“先检查再执行”的首次行为；独立 tool 变体复用同一原 MCP 调用，并明确保留旧规则。额外保存每次应用正文可供历史逐字重读，但会新增敏感数据副本和保存契约；这里只固定查询与哈希，执行者重查当前源，并明确不能还原早先正文。未建立新的通用应用数据仓库。
 
+复制参考项目的 Webhook 管理器能提供来源生成、完整正文和独立投递队列，但会重复现有规则/回执/执行系统。只保留 Owner API 或轮询最短，却缺少普通应用主动推送；本机配置固定映射的签名薄入口填补该链路。默认把所有通用事件字段交给模型可少一种身份，但会改变旧过滤数据的权限与保存语义，因此仅显式登记的 Webhook 增加选中字段，旧事件仍不注入。
+
 ## Consequences
 
 用户可以在聊天安排实际工作并接回完成结果。初次保存只安排日程；Run now 需要单独请求。每次执行预算不是整个长期规则的累计费用上限，未来停止使用已有暂停/取消。执行失败仍沿已有例行历史、任务状态和收件箱处理，不伪造完成报告。
 
 新能力由新聊天的 `chatRoutines`、增量 `chatRoutineEvents` 与 `chatRoutineWatch` 标记固定；旧会话不自动扩展工具许可。新聊天可配置原事件自动任务、完整原日程、项目文件、新邮件、临近日程与通用 MCP 只读查询观察，读取实际历史；旧会话继续保存原能力。文件产物应放在观察输入外，否则用户任务本身写入会作为真实变化触发后续工作；内部状态排除不能代替明确选择输入范围。群组内部规则管理、应用主动推送订阅、自动外部来源配置与日历自动入会/录音仍待扩展。原助手或群组目标变更继续阻止新发生项，已经受理的工作保存原配置并优先重放原回执。
+
+能签 HMAC 的应用/现成适配器可直接唤醒原助手或团队流程，避免靠轮询发现每次变化；登记仍需本机明确选字段与规则修订，编辑后须重新绑定。此增量不自动开通第三方订阅、代理或云 broker，真实来源连通不由配置成功证明。已选字段为业务数据，应避免把凭据选为字段；原角色和逐次审批继续决定能执行什么。
 
 ## Testing
 
@@ -87,3 +95,5 @@ Gmail 独立只读源码复核未发现本次核心流程的阻断问题，未�
 团队页面显式选择 Gmail/日历观察时，原规则服务接收可选 sourceFingerprint，并将本次实际校验的绑定与用户看到的来源比较。省略观察参数的编辑继续原保存绑定，不因当前项目换绑静默跟随；已受理来源在原事务保存，未来采样/受理仍复查当前源。来源快照与安全配置由同一次服务校验提供，不向页面暴露凭据。旧调用省略该参数保留原行为，原创建/更新回执先于已移除来源验证重放。
 
 团队表单的更新请求在薄适配里用 workspace、team 和原 body 的 stableJson 保存 inputFingerprint，经原 update 回执比较；重试先按原请求体取回结果，再处理当前规则继承，避免后来变更的 precheck/策略把原“保留条件”请求变成不同输入。其他调用继续原 details 指纹算法，原落盘回执字段不变。[页面来源与执行条件](../../../../docs/superpowers/specs/2026-11-28-team-watch-editor-design.md)
+
+签名 Webhook 三项实际 HTTP/Pi 场景通过，原助手写文件/报告与团队人工节点后的原文件均核对字节；模拟受理回执丢失及 server close/reopen 保留原身份、input 和摘要。选中 0/false/转义键、未选正文排除、签名/体积/字段错误、endpoint ID 隔离、暂停/换源/修订/密钥撤回和旧事件语义有覆盖。相关检查初轮 24/25，一项错误断言把已受理回执当作新事件；按原契约改为已受理 202、新事件 409 后核心三项重新通过，未为此改产品。独立源码复核未发现具体阻断，并报告 18 项目标检查通过；不替代真实外部适配器、代理部署或全量检查。[证据](../../../../docs/experiments/2026-11-29-signed-event-webhooks.json)

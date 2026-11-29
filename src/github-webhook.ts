@@ -6,11 +6,11 @@ import { RoutineError } from './routines.js';
 import { githubIssueTarget, githubPullRequestEvents, githubPullRequestTarget } from './github-routine-events.js';
 
 const maxBody = 1_048_576;
-class WebhookError extends Error {
+export class WebhookError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }
 
-async function rawBody(request: IncomingMessage): Promise<Buffer> {
+export async function rawBody(request: IncomingMessage): Promise<Buffer> {
   if (Number(request.headers['content-length']) > maxBody) {
     request.resume(); throw new WebhookError(413, 'Webhook body exceeds 1 MiB.');
   }

@@ -12,6 +12,12 @@ export function thinkingLevel(value: unknown): ModelThinkingLevel | undefined {
 export interface ModelRef { provider: string; modelId: string }
 export interface RemoteComputer { name: string; origin: string }
 export type GithubWebhookConfig = { routineId: string; secretEnv: string };
+export type EventWebhookConfig={id:string;routineId:string;revision:number;type:string;secretEnv:string;eventIdPath:string;fields:Record<string,string>};
+export function eventWebhookPath(value:unknown):string[] {
+  if(typeof value!=='string'||!value.startsWith('/')||value.length>200||/~(?:[^01]|$)/.test(value))throw new Error('Webhook fields require JSON Pointer paths of up to 200 characters.');
+  const parts=value.slice(1).split('/').map(part=>part.replace(/~1/g,'/').replace(/~0/g,'~'));
+  if(parts.length>64)throw new Error('Webhook field paths support up to 64 JSON Pointer segments.');return parts;
+}
 export interface TelegramConfig { userId: number; botTokenEnv: string; pairingTokenEnv: string }
 export interface DiscordConfig { userId: string; botTokenEnv: string; pairingTokenEnv: string }
 export interface SlackConfig { userId: string; appTokenEnv: string; botTokenEnv: string; pairingTokenEnv: string }
@@ -62,6 +68,7 @@ export interface Config {
   githubIssuePolling?: string[];
   githubIssueTokenEnv?: string;
   githubWebhooks?: GithubWebhookConfig[];
+  eventWebhooks?:EventWebhookConfig[];
 }
 
 export function positiveInt(value: unknown, name: string, fallback: number, max = Number.MAX_SAFE_INTEGER): number {
@@ -138,6 +145,19 @@ export async function loadConfig(filename = "harness.config.json"): Promise<Conf
       typeof entry.secretEnv !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(entry.secretEnv)) ||
     new Set(githubWebhooks.map(entry => entry.routineId)).size !== githubWebhooks.length)) {
     throw new Error('githubWebhooks requires up to 64 unique routine IDs with secretEnv references.');
+  }
+  const eventWebhooks=raw.eventWebhooks;
+  if(eventWebhooks!==undefined){
+    if(!Array.isArray(eventWebhooks)||eventWebhooks.length>64)throw new Error('eventWebhooks requires up to 64 webhook configurations.');
+    for(const entry of eventWebhooks){
+      if(!entry||typeof entry!=='object'||Array.isArray(entry)||Object.keys(entry).some(key=>!['id','routineId','revision','type','secretEnv','eventIdPath','fields'].includes(key))||
+        ![entry.id,entry.routineId].every(id=>typeof id==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(id))||!Number.isSafeInteger(entry.revision)||entry.revision<1||
+        typeof entry.type!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$/.test(entry.type)||typeof entry.secretEnv!=='string'||!/^[A-Za-z_][A-Za-z0-9_]*$/.test(entry.secretEnv)||
+        !entry.fields||typeof entry.fields!=='object'||Array.isArray(entry.fields)||Object.keys(entry.fields).length<1||Object.keys(entry.fields).length>32||
+        Object.keys(entry.fields).some(key=>!/^[A-Za-z0-9_-]{1,80}$/.test(key)||['__proto__','prototype','constructor'].includes(key)))throw new Error('A webhook requires an ID, original routine/revision/type, secret environment reference and 1 to 32 selected fields.');
+      eventWebhookPath(entry.eventIdPath);for(const path of Object.values(entry.fields))eventWebhookPath(path);
+    }
+    if(new Set(eventWebhooks.map(entry=>entry.id)).size!==eventWebhooks.length)throw new Error('Webhook endpoint IDs must be unique.');
   }
   if (raw.remoteOrigin !== undefined) {
     if (typeof raw.remoteOrigin !== 'string') throw new Error('remoteOrigin must be an HTTPS origin.');
@@ -237,6 +257,7 @@ export async function loadConfig(filename = "harness.config.json"): Promise<Conf
     ...(githubIssuePolling ? { githubIssuePolling: [...new Set(githubIssuePolling)] } : {}),
     ...(githubIssueTokenEnv ? { githubIssueTokenEnv } : {}),
     ...(githubWebhooks ? { githubWebhooks: githubWebhooks.map(({ routineId, secretEnv }) => ({ routineId, secretEnv })) } : {}),
+    ...(eventWebhooks?{eventWebhooks:eventWebhooks.map(entry=>({...entry,fields:{...entry.fields}}))}:{}),
     maxReworks: raw.maxReworks === 0 ? 0 : positiveInt(raw.maxReworks, "maxReworks", 3, 20),
     maxStalls: positiveInt(raw.maxStalls, "maxStalls", 2, 20),
     computer,
