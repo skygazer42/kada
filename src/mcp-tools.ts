@@ -12,6 +12,8 @@ import type { CallToolResult, Tool as ServerTool } from '@modelcontextprotocol/s
 import { memoryProject } from './memory-sources.js';
 import { atomicJson, readJson, redactCredentials, SerialQueue } from './util.js';
 import { McpOAuth, McpAuthError, loopback, oauthUrl, normalizeOAuth, type McpAuthSession, type McpOAuthSetting } from './mcp-oauth.js';
+import { stableJson,changeFingerprint } from './routine-fingerprint.js';
+export { stableJson } from './routine-fingerprint.js';
 
 export type McpRemoteTransport = 'http' | 'sse';
 type McpUrlDefinition = { id: string; transport: McpRemoteTransport; url: string; headers?: Record<string, string>; oauth?: McpOAuthSetting };
@@ -20,6 +22,8 @@ export type McpConnectionProposalInput = { connectionId: string; endpoint: strin
 export type McpPin = { id: string; revision: string; tools: string[]; discovery?: FoundTool[]; approvalTools?: string[] };
 export type ProjectMcpTool = { id: string; tool: string };
 export type McpPrecheck = { id: string; revision: string; tool: string; arguments: JsonObject };
+export type McpWatch=McpPrecheck&{track?:string[]};
+export type McpWatchChange=McpWatch&{sha256:string};
 type FoundTool = Pick<ServerTool, 'name' | 'description' | 'inputSchema'> & { readOnly?: true };
 type McpTest = { checkedAt: string; tools?: FoundTool[] } & (
   | { status: 'ok'; tools: FoundTool[] }
@@ -78,11 +82,6 @@ const idPattern = /^[a-z0-9][a-z0-9-]{0,31}$/;
 const envPattern = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const headerPattern = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 
-export function stableJson(value: unknown): string {
-  return JSON.stringify(value, (_key, item) => item && typeof item === 'object' && !Array.isArray(item)
-    ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item);
-}
-
 export function normalizeMcpPrecheck(input: unknown): McpPrecheck {
   if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some(key => !['id', 'revision', 'tool', 'arguments'].includes(key))) {
     throw new Error('Provide an MCP precheck connection, revision, tool and arguments.');
@@ -94,6 +93,13 @@ export function normalizeMcpPrecheck(input: unknown): McpPrecheck {
     throw new Error('Provide a tested MCP tool revision and an argument object of up to 16,000 characters.');
   }
   return { id, revision, tool, arguments: JSON.parse(stableJson(args)) as JsonObject };
+}
+
+export function normalizeMcpWatch(input:unknown):McpWatch {
+  if(!input||typeof input!=='object'||Array.isArray(input))throw new Error('Choose the original project read-only MCP query.');
+  const {track,...check}=input as Record<string,unknown>,normalized=normalizeMcpPrecheck(check);
+  if(track!==undefined&&(!Array.isArray(track)||!track.length||track.length>16||track.some(field=>typeof field!=='string'||!field.trim()||field.length>80||field.includes('\0'))||new Set(track).size!==track.length))throw new Error('Choose one to sixteen distinct tracked field names, starting with item identity.');
+  return {...normalized,...(track===undefined?{}:{track:[...track as string[]]})};
 }
 
 export async function projectRoot(workspace: string): Promise<string> {
@@ -474,6 +480,23 @@ export class McpTools {
     const value = stableJson({ content: result.content, structuredContent: result.structuredContent });
     if (Buffer.byteLength(value) > 1_000_000) throw new Error('The MCP precheck result exceeds 1 MB.');
     return { sha256: createHash('sha256').update(value).digest('hex') };
+  }
+
+  async watchCatalogue(workspace:string,offset=0) {
+    const tools=[];
+    for(const pin of await this.pins(workspace))for(const tool of pin.discovery??[])if(tool.readOnly&&!await this.requiresApproval(pin,tool.name))tools.push({id:pin.id,revision:pin.revision,tool:tool.name,description:tool.description,inputSchema:tool.inputSchema});
+    return {tools:tools.slice(offset,offset+20),nextOffset:offset+20<tools.length?offset+20:null};
+  }
+
+  async sampleWatch(workspace:string,input:McpWatch,signal?:AbortSignal):Promise<{sha256:string}> {
+    const {track,...check}=normalizeMcpWatch(input),result=await this.runReadOnly(workspace,check,signal);
+    if(result.isError)throw new Error('The read-only application watch returned an error.');
+    const serialized=JSON.stringify(result,(_key,item:unknown)=>{if(typeof item==='number'&&!Number.isFinite(item))throw new Error('Application JSON requires finite numbers.');return item;});
+    if(Buffer.byteLength(serialized)>1_000_000)throw new Error('The application watch result exceeds 1 MB.');
+    if(result.structuredContent!==undefined)return changeFingerprint(JSON.stringify(result.structuredContent),track);
+    if(result.content.length===1&&result.content[0]?.type==='text')return changeFingerprint(result.content[0].text,track);
+    if(track)throw new Error('Tracked application fields require a JSON response.');
+    return changeFingerprint(stableJson({content:result.content}));
   }
 
   private async readProjectSettings(): Promise<McpProjectSettings> {

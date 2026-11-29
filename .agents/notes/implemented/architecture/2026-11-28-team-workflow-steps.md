@@ -46,7 +46,7 @@ Status: implemented
 
 团队读取成功后才同时提交当前选择与详情；日程表单与动作 URL 绑定原团队 ID。团队/流程修订变更保留禁用的旧目标，必须重选才提交当前版本。现在执行的回执在刷新前显示，请求 ID 保留到读取成功，避免“已受理、刷新失败”重试再次派活。冲突与手动刷新保留编辑草稿；切换团队前保存或取消，不静默移交表单归属。
 
-事件执行的原 Turn 保存已有安全 event 身份，context 模板、条件与人工提示可读取 event.issue/event.pullRequest、Gmail 观察的 event.gmail.messageIds、临近日程的 event.calendar.events id/start 和文件变化的 event.files.changes；原 input 保持原形。成员阶段和浏览器回交继续同一身份，原审批摘要绑定身份。只有原发生项的 source/type/eventId 与机器投影进入该根，不透传外部正文或任意匹配数据；邮件、日历和项目文件由原成员按已有工具与应用许可读取。非事件运行缺值时沿原明确停止语义，不构造虚假来源。聊天配置边界见[事件自动任务](2026-11-28-chat-execution-routines.md)。
+事件执行的原 Turn 保存已有安全 event 身份，context 模板、条件与人工提示可读取 event.issue/event.pullRequest、Gmail 观察的 event.gmail.messageIds、临近日程的 event.calendar.events id/start、文件变化的 event.files.changes 与通用应用的 event.mcp 原查询/哈希；原 input 保持原形。成员阶段和浏览器回交继续同一身份，原审批摘要绑定身份。只有原发生项的 source/type/eventId 与必要来源查询身份进入该根，不透传外部正文或任意匹配数据；邮件、日历、项目文件和应用当前数据由原成员按已有工具与应用许可读取。非事件运行缺值时沿原明确停止语义，不构造虚假来源。聊天配置边界见[事件自动任务](2026-11-28-chat-execution-routines.md)。
 
 实际参考是 [Suparagent WorkflowService 的定义/启动/action 步骤执行](https://github.com/Anil-matcha/suparagent/blob/f2ae9d0f5cc4/backend/app/services/workflow_service.py#L266) 和 [OpenMausBot 可复用模板库](https://github.com/milind-soni/OpenMausBot/blob/3aec210054cd/server/team-templates.ts#L48)。完整实施与保留差距见[团队流程](../../../../docs/superpowers/plans/2026-11-28-team-workflows.md)。
 

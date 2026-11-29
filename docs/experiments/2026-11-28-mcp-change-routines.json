@@ -1,0 +1,25 @@
+{
+  "date": "2026-11-28",
+  "reference": "elie222/rakazo@e64d73292179",
+  "environment": "Original Pi host with scripted provider and real stdio MCP against synthetic application records",
+  "review": "Independent read-only source review found no blockers in the scoped core flow; no tests or live execution were run by the reviewer.",
+  "observed": [
+    "Old chat lacked routine_watch_tools and the tool watch schema; actual source conversation failed before implementation",
+    "Chat catalogue shows only currently permitted read-only non-approval tools with their original ID/revision and schema, without stdio/launch configuration",
+    "First sample and an untracked noise-field change do not start work; selected value change starts one original named assistant",
+    "Original assistant rereads the fixed query through its own MCP tool, writes app-watch-result.txt and returns its original chat report",
+    "Restart preserves the original baseline; edits preserve omitted queries and explicitly clear null, while old Files-only snapshots reject both new watch arguments and catalogue tools",
+    "Original workflow carries fixed query/filter and unchanged input through owner approval, lost admission receipt, pause and restart, then writes app-workflow.txt once",
+    "Write, unclassified and approval tools are refused; requiring approval after sampling refuses admission; project revocation prevents the next source call and removes catalogue choices",
+    "Error response leaves the original baseline; a subsequent successful text-only JSON response still notifies once and ignores noise",
+    "Response bodies are absent from automatic task metadata, occurrence history and notifications; only explicit original MCP reading exposes the application data"
+  ],
+  "verification": "Initial two core cases and affected MCP-precheck, HTTP fingerprint/watch, file and workflow checks: 35 passed with no skips. After notification/text-result/revocation/legacy-catalogue additions, final three core cases passed again. TypeScript build and commit scan passed.",
+  "limits": [
+    "New query receipt recovery uses close/reopen and blocked admission, not a new application-specific SIGKILL fixture",
+    "No live SaaS account, real-model quality comparison, realtime push subscription or new browser UI",
+    "Automatic polling relies on the configured server's read-only metadata together with current project allowance; it cannot turn an untrusted or misdeclared integration into a verified implementation",
+    "Only query identity and sampled hash are retained; a later read may differ and is not a historical response-body snapshot",
+    "Structured autoreview did not invoke its engine because TruffleHog was unavailable"
+  ]
+}

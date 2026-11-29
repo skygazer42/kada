@@ -1,10 +1,9 @@
-import { createHash } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import type { IncomingMessage } from 'node:http';
 import { request } from 'node:https';
 import { isIP, type LookupFunction } from 'node:net';
 import { publicCredentialAddress, type CredentialNetwork } from './application-credentials.js';
-import { stableJson } from './mcp-tools.js';
+import { changeFingerprint,ChangeFingerprintError } from './routine-fingerprint.js';
 import { VERSION } from './version.js';
 
 export type RoutineHttpCheck = { url: string; track?: string[] };
@@ -29,33 +28,6 @@ export function normalizeRoutineHttp(input: unknown): RoutineHttpCheck {
     throw new HttpCheckError('Choose one to sixteen distinct tracked JSON fields.');
   }
   return { url: url.href, ...(track === undefined ? {} : { track: [...track as string[]] }) };
-}
-
-function fingerprint(text: string, track?: string[]) {
-  const digest = (value: string) => ({ sha256: createHash('sha256').update(value).digest('hex') });
-  let data: unknown;
-  try { data = JSON.parse(text); }
-  catch {
-    if (track) throw new HttpCheckError('Tracked HTTPS fields require a JSON response.');
-    return digest(text);
-  }
-  const pending = [{ value: data, depth: 0 }], items = new Map<string, string[]>();
-  while (pending.length) {
-    const { value, depth } = pending.pop()!;
-    if (typeof value === 'number' && !Number.isFinite(value)) throw new HttpCheckError('HTTPS JSON requires finite numbers.');
-    if (!value || typeof value !== 'object') continue;
-    if (depth > 64) throw new HttpCheckError('HTTPS JSON exceeds 64 levels of nesting.');
-    if (track && !Array.isArray(value)) {
-      const record = value as Record<string, unknown>, id = Object.hasOwn(record, track[0]!) ? record[track[0]!] : undefined;
-      if (typeof id === 'string' || typeof id === 'number') {
-        const key = JSON.stringify(id), fields = items.get(key) ?? [];
-        fields.push(stableJson(track.slice(1).map(field => Object.hasOwn(record, field) ? record[field] : null)));
-        items.set(key, fields);
-      }
-    }
-    for (const child of Object.values(value)) pending.push({ value: child, depth: depth + 1 });
-  }
-  return digest(stableJson(track ? Object.fromEntries([...items].map(([id, values]) => [id, values.sort()])) : data));
 }
 
 async function resolveBeforeAbort(work: Promise<{ address: string; family: number }[]>, signal: AbortSignal) {
@@ -104,9 +76,9 @@ export async function sampleRoutineHttp(input: RoutineHttpCheck, parentSignal?: 
     let text: string;
     try { text = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)); }
     catch { throw new HttpCheckError('HTTPS check response requires valid UTF-8.'); }
-    return fingerprint(text, check.track);
+    return changeFingerprint(text, check.track);
   } catch (error) {
-    if (error instanceof HttpCheckError) throw error;
+    if (error instanceof HttpCheckError||error instanceof ChangeFingerprintError) throw error;
     throw failure();
   } finally { response?.destroy(); }
 }
