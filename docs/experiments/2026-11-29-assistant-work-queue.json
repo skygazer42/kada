@@ -1,0 +1,36 @@
+{
+  "date": "2026-11-29",
+  "reference": "milind-soni/OpenMausBot@3aec210054cd server/runtime-coordinator.ts:259 original enqueue/ownership; server/runtime/runtime.ts:369 dispatchDue and same-thread serialization; actual tree path and cached code verified",
+  "environment": "Installed Pi 1.4.0 native entries, Goal/outbox, ThreadReports, UsageDoc and original supervisor/recovery. Scripted provider with actually held model generation, original confirmation, native writes, verified reports, terminal consumer and SQLite close/reopen.",
+  "before": "Actual continue_thread queue=true failed as additional schema property while the original assistant was busy.",
+  "core": [
+    "Hold original assistant generation, submit three distinct queued jobs from real owner source inputs, observe no future preparation/write or Goal/budget replacement while original work is running",
+    "Cancel only middle job with original management tool, release first work and prepare second then fourth in native admission order; each new brief requires new host confirmation, old confirmation rejects, three exact files and verified source reports result",
+    "Later catalogue role edits do not replace original revision/tools and bash stays unavailable; per-job usage base is taken after original work, and future budget defaults remain the explicit job grant",
+    "Lost queued receipt, exact cached replay and conflicting replay, pause/close/reopen preserve one pending request without using its grant; a simulated distinct callback ToolTask ID under the same real owner input also returns the original receipt and exactly one pending item. Original first task still needs its own confirmation; whole-thread cancel stops started and remaining uncompleted queue items",
+    "Synthetic start failure before Goal transition marks only queued item blocked, keeps previous verified Goal/candidate, emits one original advisory notice/terminal row; automatic notice retry attempt rejects and only a new owner retry starts preparation once",
+    "Distinct registered target directory moved between old completion and queue activation originally produced started; effect-boundary target canonical recheck now blocks without recreating old directory or resetting completed goal. Restore original directory and explicit retry delivers only in target project"
+  ],
+  "verification": {
+    "initialCombinationCommand": "npx tsx --test --test-concurrency=1 test/assistant-work-queue.test.ts test/continuing-assistant-work.test.ts test/work-delivery-history.test.ts test/source-thread-confirmation.test.ts test/thread-reports.test.ts test/thread-questions.test.ts test/thread-action-approvals.test.ts test/chat.test.ts",
+    "initialCombinationPassed": 36,
+    "initialCombinationIncludesCore": 3,
+    "finalCoreCommand": "npx tsx --test test/assistant-work-queue.test.ts",
+    "finalCorePassed": 4,
+    "finalCoreScope": "After fixing distinct-target moved-directory admission and repeated identical queued intent under another callback ID. The latter first returned a different work ID; frozen alias mapping now keeps one item. Unchanged related cases were not rerun.",
+    "failed": 0,
+    "skipped": 0,
+    "exitCode": 0,
+    "build": "npm run build passed on final production code",
+    "notesAndCommitChecks": "20 active notes passed tree/format; 0 archived seals. git diff --check passed; npm run check:commit checked 846 candidates without private/generated paths, recognized credentials or conflict markers.",
+    "recovery": "New cases use a real busy generation, lost receipt and close/reopen. Existing report-saved/report-admitted SIGKILL regressions passed in the related combination; no new queue-specific process-kill claim.",
+    "expectedScopeLog": "Moved-target case retains original source/target canonical checks: original reports may log ENOENT and wait while target is absent, then the verified results return after original location is restored. No fallback directory is selected."
+  },
+  "review": "Author checked native inbox versus verified Goal boundary, original source owner/pin/project validation, queue order and frozen receipts, atomic queued-to-started/Goal/outbox/archive transition, pending cancellation and blocked retry, pause/whole cancel, source advisory status and stale notice acknowledgement. Review exposed missing target revalidation and added a RED-to-GREEN cross-project case. Independent reviewer payload transport and TruffleHog remain unavailable; no repeated failing setup or independent clean claim.",
+  "limits": [
+    "Current entry points are original ordinary-chat tools and owner status data; no dedicated phone/desktop queue panel or new remote mutation permission",
+    "Every activated work still prepares and requires host confirmation; application effects retain existing per-action approval. New requests cannot enter paused/cancelled/archived targets",
+    "Business records/operation receipts stay with original task history; queued admission receipt is not a current-status or successful-delivery claim",
+    "No full-suite rerun, new queue-specific process-kill, real model/account acceptance or quality/cost comparison; main-directory UI work untouched"
+  ]
+}
