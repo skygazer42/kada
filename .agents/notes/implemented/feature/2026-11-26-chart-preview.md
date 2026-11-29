@@ -10,6 +10,8 @@ Status: implemented
 
 本机已确认的 Pi 任务用 `save_chart` 写入图表规格。原交付验证保留文件证据，创建预览链接前再次核对哈希，将解析后的结构化快照保存在本机有限期链接中。浏览器用同一数据绘图、显示原表和导出 PNG。 [参考实现和验收](../../../../docs/superpowers/plans/2026-11-26-chart-preview.md)
 
+自包含交互 HTML 使用独立的[页面预览边界](2026-11-29-page-artifact-preview.md)，同样绑定原验收字节，但脚本在 opaque iframe 中运行。它不替换受控图表绘制，也不改变图表的 PNG 导出。
+
 ## Alternatives considered
 
 直接打开任意模型生成的 HTML 可接受更多图表样式，也会运行文件中的主动内容。结构化图表让宿主掌握绘制和交互，分享页面的产品能力可在独立路径实现。

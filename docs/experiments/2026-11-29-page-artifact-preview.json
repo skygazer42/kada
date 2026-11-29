@@ -1,0 +1,40 @@
+{
+  "date": "2026-11-29",
+  "reference": "elie222/rakazo@e64d73292179: save_page definition, page-kit guide, SandboxedHtmlViewer and PageFrame",
+  "environment": "Pi 1.4.0 scripted provider with native write/edit/submit, real owner HTTP/ChatSession and CLI, Chromium through named agent-browser session page-preview-8436388c0480, synthetic local external receiver",
+  "before": "The native Pi task generated and verified its HTML file, but POST artifacts/0/page returned Not found; the new delivery/open test failed at the missing route.",
+  "core": [
+    "Original native write creates and submits the interactive HTML; owner route issues a snapshot link and /preview 1 preserves the current task",
+    "Native edit updates the original v1 title to v2, original task re-verifies it, new preview shows v2 and a retained old preview still shows v1",
+    "Later unverified file edits refuse a new link while the existing snapshot remains unchanged",
+    "Non-HTML, blank and oversized original artifacts refuse page preview; original file list remains available",
+    "Missing owner authentication, wrong raw HTTP Host, direct top-level document request and missing artifact refuse",
+    "The 16-entry memory limit evicts old links, an 11-minute clock advance expires a link, and actual server restart invalidates previously issued links",
+    "Actual files page CLI returns the same finite preview URL format from the owner route"
+  ],
+  "browser": [
+    "The original page iframe renders and its counter button changes 0 to 1",
+    "Parent DOM and localStorage access throw; external fetch and owner API fetch reject; image attempts produce no request at the synthetic receiver",
+    "Popup and top-level navigation are blocked; ordinary external links and form submissions produce zero receiver hits; scripted external frame navigation is blocked and outer URL remains unchanged",
+    "RTC constructors are undefined before page script; nested iframe cannot expose a fresh RTC constructor",
+    "Desktop and 390px screenshots were visually inspected; outer document scrollWidth equals innerWidth at 390. Synthetic probe JSON uses a pre block and can scroll inside its generated page; the host does not rewrite delivered content",
+    "Named browser closed; synthetic daemon and receiver shut down through their own task-local control endpoint; running exec handle completed with exit 0"
+  ],
+  "verification": {
+    "command": "npx tsx --test --test-concurrency=1 test/page-preview.test.ts test/chart-preview.test.ts test/artifacts.test.ts test/chat.test.ts",
+    "passed": 21,
+    "failed": 0,
+    "skipped": 0,
+    "incremental": "After the final DNS-prefetch response header addition, both page-preview tests and npm run build passed again",
+    "testCorrection": "The first wrong-Host assertion used fetch, which overwrote the supplied Host header. A real temporary HTTP server confirmed that behavior; node:http now sends the actual wrong Host. Product Host check stayed unchanged",
+    "notes": "Original Note tree, format and archive seals passed for twenty current notes",
+    "commitScan": "774 candidates checked without recognized credentials, private/generated paths or conflict markers"
+  },
+  "review": "Independent task dispatch and one followup reported the review payload unavailable; no files were reviewed and no clean verdict exists. Author separately inspected source/hash binding, owner route auth, Host/Fetch Metadata, fixed prefix guard, CSP/sandbox boundaries, public-route projection and CLI/terminal indexing. Structured autoreview stopped before its engine because TruffleHog was missing.",
+  "limits": [
+    "Generation and editing reuse existing Pi native file tools; this is HTML document parity, not Rakazo JSX/React page-kit compatibility",
+    "No public sharing, remote executable previews, online multiuser editing or persistent page state",
+    "No full-suite, real model quality/cost, real account or native-device acceptance",
+    "Arbitrary page code can still consume renderer resources; this is browser isolation rather than operating-system resource isolation"
+  ]
+}

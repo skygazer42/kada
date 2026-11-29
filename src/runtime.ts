@@ -37,6 +37,7 @@ import { WorkItems, type WorkItemLink } from "./work-items.js";
 import { NotificationStore, taskNotifications } from "./notifications.js";
 import { artifactList } from "./artifacts.js";
 import { chartArtifactExtension } from './chart-preview.js';
+import { pageArtifactExtension } from './page-preview.js';
 import { taskHandoff, taskHandoffSummary } from "./task-view.js";
 import { claudeProject, memoryProject } from './memory-sources.js';
 import { imageInput, inputImageExtension, type InputImage } from './input-images.js';
@@ -99,6 +100,7 @@ export interface TaskMeta {
   roomRevision?: number;
   roomEditReceipts?:Record<string,{fingerprint:string;result:ReturnType<typeof roomSummary>}>;
   chartDelivery?: true;
+  pageDelivery?:true;
   objective: string;
   workspace: string;
   model: ModelRef;
@@ -920,7 +922,7 @@ export class LocalRuntime {
         ...(workItemProject ? { chatAssistants: { project: workItemProject }, modelProposals: true as const, mcpProposals: true as const } : {}),
         ...(workItemProject ? { chatSkills: { project: workItemProject } } : {}),
         ...(workItemProject ? { projectCatalog: true as const, threadTools: true as const } : {}),
-        ...(localChat ? { historyRecall: true as const, projectTaskCatalog: true as const, chartDelivery: true as const } : {}),
+        ...(localChat ? { historyRecall: true as const, projectTaskCatalog: true as const, chartDelivery: true as const,pageDelivery:true as const } : {}),
         ...(localChat&&credentialProject&&!options.routineOccurrenceId&&thread?.openedBy!=='assistant'&&(!role||role.tools.includes('history_search'))?{automaticHistory:{project:credentialProject}}:{}),
         ...(!room ? { structuredQuestions: true as const } : {}),
         ...(credentialProject ? { credentialProject } : {}),
@@ -2061,6 +2063,7 @@ export class LocalRuntime {
         ...(memory ? [memory] : []),
         ...(meta.schemaVersion !== undefined ? [goal] : []),
         ...(meta.chartDelivery ? [chartArtifactExtension(workspace)] : []),
+        ...(meta.pageDelivery?[pageArtifactExtension()]:[]),
         ...(questions ? [questions] : []),
         ...(credentialManagement ? [credentialManagement] : []), ...(credentialRequests ? [credentialRequests] : []),
         ...(meta.preparation && !remote ? [verification] : []),

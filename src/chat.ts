@@ -232,7 +232,7 @@ export class ChatSession {
         await this.poll();
         return true;
       }
-      if (command === "/help") { this.info(HELP+'\n\n'+THREAD_HELP+'\n'+MODEL_PROPOSAL_HELP+'\n'+MCP_PROPOSAL_HELP+'\n/tasks pending|running|delivered  筛选待处理、执行或交付\n/inbox /read 通知ID  查看通知及标记已读\n/files /open 编号  查看和打开核验产物\n/approvals  查看动作参数\n/allow 动作ID /deny 动作ID  答复已展示的动作审批\n/choose 问题ID 编号  选择当前问题的一个选项\n/credential 问题ID  在交互终端无回显提供凭据，勿在命令中填值\n/decline-credential 问题ID  拒绝当前凭据请求\n/children  查看子会话 ID 和状态\n/stop-child 子会话ID  停止单个后台子任务\n/interrupt-child 子会话ID  中断该子任务当前工具\n/reply-child 子会话ID 问题ID 答复  回复原子会话\n'+ASSISTANT_WORK_HELP+'\n/remind ISO时间 内容  保存带时区的单次提醒\n模型、Skills、MCP、每周规则和设备管理：npm run harness -- help'); return true; }
+      if (command === "/help") { this.info(HELP+'\n\n'+THREAD_HELP+'\n'+MODEL_PROPOSAL_HELP+'\n'+MCP_PROPOSAL_HELP+'\n/tasks pending|running|delivered  筛选待处理、执行或交付\n/inbox /read 通知ID  查看通知及标记已读\n/files /open 编号  查看和打开核验产物\n/preview 编号  打开已验收 HTML 的隔离预览\n/approvals  查看动作参数\n/allow 动作ID /deny 动作ID  答复已展示的动作审批\n/choose 问题ID 编号  选择当前问题的一个选项\n/credential 问题ID  在交互终端无回显提供凭据，勿在命令中填值\n/decline-credential 问题ID  拒绝当前凭据请求\n/children  查看子会话 ID 和状态\n/stop-child 子会话ID  停止单个后台子任务\n/interrupt-child 子会话ID  中断该子任务当前工具\n/reply-child 子会话ID 问题ID 答复  回复原子会话\n'+ASSISTANT_WORK_HELP+'\n/remind ISO时间 内容  保存带时区的单次提醒\n模型、Skills、MCP、每周规则和设备管理：npm run harness -- help'); return true; }
       if (command === "/confirm") { await this.confirm(); return true; }
       if (['/approvals', '/allow', '/deny'].includes(command!)) {
         if (!this.taskId) throw new Error('先用 /attach 选择任务。');
@@ -334,8 +334,13 @@ export class ChatSession {
         }
         return true;
       }
-      if (command === '/files' || command === '/open') {
+      if (command === '/files' || command === '/open'||command==='/preview') {
         if (!this.taskId) throw new Error('先用 /attach 选择任务。');
+        if(command==='/preview'){
+          const index=Number(argument);if(!argument||!Number.isSafeInteger(index)||index<1)throw new Error('用法：/preview 页面文件编号（从 1 开始）');
+          if(!await this.client.healthy('page-preview'))throw new Error('请连接支持页面预览的当前后台版本。');
+          const preview=await this.client.request<{url:string;expiresAt:number}>(`/v1/tasks/${this.taskId}/artifacts/${index-1}/page`,'POST',{});this.info('页面预览 · '+preview.url+'\n有效至 '+new Date(preview.expiresAt).toISOString());return true;
+        }
         if (command === '/open') {
           const index = Number(argument);
           if (!argument || !Number.isSafeInteger(index) || index < 1) throw new Error('用法：/open 文件编号（从 1 开始）');
