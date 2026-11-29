@@ -1,0 +1,39 @@
+{
+  "date": "2026-11-29",
+  "reference": "milind-soni/OpenMausBot@3aec210054cd server/host/handoff-files.ts:1 immutable original bytes/scope; :263 original completed handoff attachments",
+  "environment": "Pi 1.4.0 native original Goal/continuation/ThreadReports, Workspace binary/tree snapshots, existing atomic publishAssistantBytes, actual HTTP workbench and paired-device downloads, original isolated HTML preview. Scripted model only.",
+  "before": "Actual first authorized phone artifact URL returned 404 when the original assistant began its next readonly preparation.",
+  "behavior": [
+    "Same assistant prepares then executes a second confirmed assignment that overwrites the same HTML and directory, while the original phone links keep first verified bytes before and after the second delivery",
+    "Current link returns second bytes; original directory member downloads preserve binary, zero-byte and original text, with empty directories covered by the original root digest",
+    "Historical file preview uses explicit delivery identity and archived workspace, remains available during new preparation, and HTML retains original sandbox/CSP",
+    "Original device grant and file permission checked on every request; another device and revoked share reject. No internal archive root in remote artifact metadata",
+    "Daemon close/reopen retains original link identity and bytes; partial stored copies are completed without replacing fixed bytes, changed source does not replace an existing original copy",
+    "Changed original before retention is explicitly unavailable; changed stored bytes, missing archive root, unknown delivery and path escape reject. Ordinary current-artifact/remote follow-up stale-version behavior remains"
+  ],
+  "verification": {
+    "relatedCommand": "npx tsx --test --test-concurrency=1 test/work-delivery-history.test.ts test/continuing-assistant-work.test.ts test/shared-threads.test.ts test/workbench.test.ts test/page-preview.test.ts test/chart-preview.test.ts",
+    "relatedPassed": 11,
+    "relatedIncludesCore": true,
+    "legacyCommand": "npx tsx --test --test-name-pattern='H05/H06|F15 artifact URLs|D06 mobile approval' test/assistant-entry.test.ts test/remote.test.ts",
+    "legacyPassed": 3,
+    "finalCoreCommand": "npx tsx --test test/work-delivery-history.test.ts",
+    "finalCorePassed": 2,
+    "finalCoreScope": "After adding known missing-root case: originally 500/ENOENT, now explicit 409. Other I/O failures remain visible and no fallback source is introduced.",
+    "failed": 0,
+    "skipped": 0,
+    "build": "npm run build passed on final production code",
+    "uiSyntax": "Remote and workbench embedded scripts parsed with node:vm Script; unavailable historical file has explicit text rather than a download action",
+    "notesAndCommitChecks": "20 active notes passed tree/format; 0 archived seals. git diff --check passed; npm run check:commit checked 842 candidates without private/generated paths, recognized credentials or conflict markers.",
+    "browser": "Installed agent-browser isolated named headless Chromium on synthetic localhost only. Original older-file click during second preparation displayed FIRST VERSION; clicked host Confirm and start, waited for second verified delivery, clicked older file again and observed FIRST VERSION beside current/older rows. Both screenshots inspected; browser closed and owned synthetic server/helper processes confirmed stopped.",
+    "browserArtifacts": [".harness/work-delivery-history-browser-first.png", ".harness/work-delivery-history-browser.png"],
+    "recovery": "New cases use close/reopen and actual partial-copy removal/retry; no new process-kill claim"
+  },
+  "review": "Author reviewed original candidate/proof matching, non-overwriting per-file publication and directory digests, original href binding stability, transaction receipt boundaries, historical versus current identity, remote storage projection, current device/share permission and read-time hashes. Independent reviewer payload transport and TruffleHog remain unavailable; no repeated failing setup or independent clean claim.",
+  "limits": [
+    "Only explicit continue_thread retains previous verified declared outputs; existing current-artifact APIs and unrelated historical follow-up contracts are not automatically changed",
+    "Copies consume output-sized disk/I/O and remain with original task data. Already-erased old candidates without original verification manifests are not reconstructed",
+    "No full-suite rerun, real model/account/physical phone acceptance, quality/cost comparison or new process-kill. Existing main-directory UI work untouched",
+    "Temporary browser fixture cleanup command was rejected by automatic policy with only blocked by policy as the stated reason. Process-only shutdown succeeded; synthetic temporary files retained, no alternate deletion attempted"
+  ]
+}

@@ -18,6 +18,7 @@ import { readJson, redactCredentials, SerialQueue } from "./util.js";
 import { RoomError } from './assistant-rooms.js';
 import { Workspace } from "./workspace.js";
 import { WorkItemError, workItemOverdue, type WorkItem } from './work-items.js';
+import { artifactBinding } from './artifacts.js';
 import { VoiceNoteError, voiceClipLimit } from './voice-notes.js';
 
 function sharedWorkItem(item: WorkItem) {
@@ -282,15 +283,13 @@ function matchesSnapshot(
 function verifiedArtifacts(status: TaskStatus, basePath: string) {
   const view = taskView(status);
   const proof = status.goal?.mechanical;
-  if (!view.delivery || !proof?.passed) return [];
-  return view.delivery.artifacts.flatMap((artifact, index) => {
+  const current=view.delivery&&proof?.passed?view.delivery.artifacts.flatMap((artifact, index) => {
     const path = resolve(status.workspace, artifact);
     const file = proof.files.find((snapshot) => snapshot.path === path);
     const directory = proof.directories?.find((snapshot) => snapshot.path === path);
     const snapshot = file ?? directory;
     if (!snapshot) return [];
-    const binding = digest(JSON.stringify({ revision: status.goal!.revision, candidate: status.goal!.candidate,
-      proof, verification: status.goal!.verification, path, snapshot }));
+    const binding = artifactBinding(status.goal!,path,snapshot);
     return [{
       path: relative(status.workspace, path),
       name: basename(path),
@@ -298,9 +297,14 @@ function verifiedArtifacts(status: TaskStatus, basePath: string) {
       bytes: snapshot.bytes,
       sha256: snapshot.sha256,
       href: basePath + "/artifacts/" + index + "/" + binding,
-      snapshot,
+      snapshot,storage:undefined,deliveryId:undefined,unavailable:undefined,
     }];
-  });
+  }):[];
+  return [...current,...status.deliveries.flatMap(delivery=>delivery.artifacts.map((artifact,index)=>({
+    path:artifact.path,name:basename(artifact.path),kind:'kind' in artifact.snapshot?'directory' as const:'file' as const,
+    bytes:artifact.snapshot.bytes,sha256:artifact.snapshot.sha256,href:basePath+'/artifacts/'+index+'/'+artifact.binding,
+    snapshot:artifact.snapshot,storage:{workspace:delivery.workspace},deliveryId:delivery.id,unavailable:artifact.unavailable,
+  })))];
 }
 
 /** Run before daemon recovery: historical remote tasks must never resume with local capabilities. */
@@ -479,7 +483,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
     const { messages, messageEntries, ...historyView } = history;
     const delivery = status && view?.delivery ? {
       ...view.delivery,
-      artifacts: verifiedArtifacts(status, "/remote/api/conversations/" + conversation.conversationId).map(({ snapshot: _snapshot, ...artifact }) => artifact),
+      artifacts: verifiedArtifacts(status, "/remote/api/conversations/" + conversation.conversationId).map(({ snapshot: _snapshot,storage:_storage, ...artifact }) => artifact),
     } : null;
     return {
       channel: conversation.channel, accountId: conversation.accountId, deviceId: conversation.deviceId,
@@ -674,10 +678,11 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
   async function download(response: ServerResponse, status: TaskStatus | undefined, basePath: string, href: string, filename: string | null) {
     const artifact = status ? verifiedArtifacts(status, basePath).find((item) => item.href === href) : undefined;
     if (!status || !artifact) throw new HttpError(404, "Verified artifact not found.");
-    const workspace = await Workspace.open(status.workspace);
+    if(artifact.unavailable)throw new HttpError(409,'The original file changed before it could be retained.');
+    const workspace = await Workspace.open(artifact.storage?.workspace??status.workspace,{create:false}).catch(error=>{if((error as NodeJS.ErrnoException).code==='ENOENT')throw new HttpError(409,'The verified delivery location is missing.');throw error;});
     const tree = artifact.kind === "directory"
-      ? await workspace.inspectTree(artifact.path).catch(() => undefined) : undefined;
-    const current = tree?.root ?? (artifact.kind === "file" ? await workspace.inspect(artifact.path).catch(() => undefined) : undefined);
+      ? await workspace.inspectTree(artifact.snapshot.path).catch(() => undefined) : undefined;
+    const current = tree?.root ?? (artifact.kind === "file" ? await workspace.inspect(artifact.snapshot.path).catch(() => undefined) : undefined);
     if (!current || !matchesSnapshot(current, artifact.snapshot)) {
       throw new HttpError(409, "This artifact changed after verification.");
     }
@@ -883,7 +888,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
             brief, briefDigest: brief ? status.briefDigest : null, controls: grant.controls ? status.remoteControls : [],
             controlVersion: grant.controls ? status.remoteControlVersion : null,
             summary: status.status === 'completed' ? redactCredentials(status.goal?.candidate?.summary ?? '') : null,
-            artifacts: grant.files ? verifiedArtifacts(status, basePath).map(({ snapshot: _snapshot, ...artifact }) => artifact) : [],
+            artifacts: grant.files ? verifiedArtifacts(status, basePath).map(({ snapshot: _snapshot,storage:_storage, ...artifact }) => artifact) : [],
           };
         }, 'shared-threads');
         if (!result) throw new HttpError(401, 'Enter this device’s pairing token.');

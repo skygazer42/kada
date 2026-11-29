@@ -36,7 +36,7 @@ import { LocalRoutines, type LocalRoutineOptions, type RoutineOccurrence, type R
 import type { RoutineHttpNetwork } from './routine-http.js';
 import { WorkItems, type WorkItemLink } from "./work-items.js";
 import { NotificationStore, taskNotifications } from "./notifications.js";
-import { artifactList } from "./artifacts.js";
+import { artifactList,retainArtifacts } from "./artifacts.js";
 import { chartArtifactExtension } from './chart-preview.js';
 import { pageArtifactExtension } from './page-preview.js';
 import { taskHandoff, taskHandoffSummary } from "./task-view.js";
@@ -1275,7 +1275,9 @@ export class LocalRuntime {
       if(goal.phase!=='completed'||inspection.tasks.length||inspection.submissions.length)throw new TaskConflictError('The previous original work must finish and be verified complete before another assignment.');
       await this.queueThreadReport(active);
       const used=taskUsage(await active.harness.usage(ctx));
-      const updated=await this.updateGoal(active,(state,record)=>{
+      const delivery=await retainArtifacts(active.workspace,goal,join(this.directory(meta.id),'deliveries',goal.candidate!.id));
+      const updated=await this.updateGoal(active,async(state,record,tx)=>{
+        const reports=await tx.doc(ThreadReports);if(!reports.deliveries)reports.deliveries={};reports.deliveries[delivery.id]=delivery;
         if(!state.assignmentRequests)state.assignmentRequests={};state.assignmentRequests[requestId]=hash;
         state.assignment={requestId,budget,costBase:used.estimatedCostUsd,tokenBase:used.totalTokens,deadlineAt:Date.now()+budget.maxDurationMs};
         state.revision++;state.epoch++;state.objective=input.message;state.userMessages=[];state.phase='working';
@@ -3385,14 +3387,15 @@ export class LocalRuntime {
       const peerUsage = new Map(await Promise.all(Object.values(assistantState?.seats ?? {}).map(async seat =>
         [seat.conversationId, taskUsage(await active.harness.snapshot(UsageDoc, seat.conversationId, ctx) ?? UsageDoc.definition.initial())] as const)));
       const assistantWork = Object.values(assistantState?.work ?? {}).map(work => ({ ...assistantWorkView(assistantState, work.id)!, usage: peerUsage.get(work.target)! }));
-      const received = !meta.remotePolicy ? (await active.harness.snapshot(ThreadReports, ctx))?.received : undefined;
+      const reports = !meta.remotePolicy ? await active.harness.snapshot(ThreadReports, ctx) : undefined;
+      const received=reports?.received;
       const threadReports = received ? Object.values(plain(received)).sort((a, b) => b.completedAt - a.completedAt || a.taskId.localeCompare(b.taskId)) : [];
       const threadPosts = meta.remotePolicy ? [] : await this.threadPostViews(active);
       const assignmentBudget=goal?.assignment?goal.confirmation?goal.brief!.budget:goal.assignment.budget:undefined;
       return { ...publicTaskMeta(meta),...(assignmentBudget?{...assignmentBudget,maxTotalTokens:assignmentBudget.maxTotalTokens}:{}), objective: goal?.objective || meta.objective, interaction, deadlineAt: this.deadline(active, goal), status, goal, submission, messages: context.messages, workerCount: workerIds.size,
         workItemAnswerVersion: workItemAnswerVersion(meta, goal),
         remoteControls, remoteControlVersion: remotelyControlled ? this.remoteControlVersion(meta, status, submission?.id, goal) : null,
-        activeTools, interruptibleChildTools, delegations, approvals, userQuestion, assistantWork, threadReports, threadPosts,
+        activeTools, interruptibleChildTools, delegations, approvals, userQuestion, assistantWork, threadReports, threadPosts,deliveries:Object.values(plain(reports?.deliveries??{})).sort((a,b)=>b.completedAt-a.completedAt),
         ...(meta.room&&!meta.remotePolicy&&view!=='shared-thread'?{workflowApprovals:await roomWorkflowApprovals(active.root,ctx)}:{}),
         ...(meta.room&&!meta.remotePolicy&&view!=='shared-thread'?{roomQuestions:await roomQuestions(active.root,ctx)}:{}),
         ...(meta.automaticHistory?{recalledHistory:recallDisclosure((await active.harness.snapshot(HistoryRecallDoc,ctx))?.current)}:{}),

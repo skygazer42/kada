@@ -40,10 +40,10 @@ function previewShell(name: string, token: string) {
 
 export function createPagePreviews(origin:string) {
   const host=new URL(origin).host,snapshots=new Map<string,{name:string;source:string;expiresAt:number}>();
-  async function issue(status:TaskStatus,index:number) {
-    const artifact=await artifactTarget(status,index);
+  async function issue(status:TaskStatus,index:number,deliveryId?:string) {
+    const artifact=await artifactTarget(status,index,deliveryId);
     if(artifact.kind!=='file'||!/\.html?$/i.test(artifact.name)||artifact.bytes>1_048_576)throw new ArtifactError(400,'Choose a verified HTML file up to 1 MiB.');
-    const {file,text}=await(await Workspace.open(status.workspace,{create:false})).readSnapshot(artifact.path);
+    const {file,text}=await(await Workspace.open(artifact.workspace,{create:false})).readSnapshot(artifact.path);
     if(file.sha256!==artifact.sha256)throw new ArtifactError(409,'This artifact changed after verification.');
     if(!text.trim())throw new ArtifactError(400,'Choose a nonblank HTML page.');
     const now=Date.now();for(const [token,snapshot] of snapshots)if(snapshot.expiresAt<=now)snapshots.delete(token);

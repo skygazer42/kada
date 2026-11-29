@@ -778,7 +778,8 @@ async function refreshSharedThread(device) {
   if (view.summary) element("p", view.summary, sharedThreadDetail);
   for (const artifact of view.artifacts) {
     const item = element("div", "", sharedThreadDetail);
-    action(artifact.name, item, () => {
+    if(artifact.unavailable){element('p',artifact.name+' · Original verified file unavailable',item);continue;}
+    action((artifact.deliveryId?'Earlier: ':'')+artifact.name, item, () => {
       if (shown()) return download(artifact, item);
     });
   }

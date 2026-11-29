@@ -112,10 +112,11 @@ export function createWorkbenchAccess(runtime: LocalRuntime, origin: string,
       if (before !== undefined) return send(200, { messages, before: history.before });
       const status = await runtime.status(meta.id);
       const { brief, briefDigest, budget, resumeBudget, question, userQuestion, reason, progress, delivery } = taskView(status);
-      const files = status.status === 'completed' ? (await artifactList(status)).map(file => {
+      const files = (await artifactList(status,true)).filter(file=>'deliveryId' in file||status.status==='completed').map(file => {
         const { index: fileIndex, name, state } = file;
-        return state === 'verified' ? { index: fileIndex, name, state, sha256: file.sha256 } : { index: fileIndex, name, state };
-      }) : [];
+        const identity='deliveryId' in file?{deliveryId:file.deliveryId}:{};
+        return state === 'verified' ? { index: fileIndex, name, state,...identity, sha256: file.sha256 } : { index: fileIndex, name, state,...identity };
+      });
       return send(200, { id: status.id, title: status.thread?.title ?? status.objective, status: status.status,workspace:status.workspace,thread:status.thread,
         brief, briefDigest, budget, resumeBudget, question, userQuestion, reason, progress,
         delivery: delivery ? { summary: delivery.summary, verification: delivery.verification } : null,
@@ -159,18 +160,19 @@ export function createWorkbenchAccess(runtime: LocalRuntime, origin: string,
       case 'read': await runtime.readTaskNotifications(meta.id); break;
       default: {
         const status = await runtime.status(meta.id);
-        const artifact = await artifactTarget(status, Number(index));
+        if(input.deliveryId!==undefined&&(typeof input.deliveryId!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(input.deliveryId)))return send(400,{error:'请选择原交付文件。'});
+        const artifact = await artifactTarget(status, Number(index),input.deliveryId as string|undefined);
         if (artifact.sha256 !== input.sha256) return send(409, { error: '文件版本已变化，请重新查看交付。' });
         if (fileAction === 'open') {
           await openLocalPath(artifact.path, artifact.kind);
           break;
         }
         if (artifact.kind === 'file' && /\.html?$/i.test(artifact.name)) {
-          const preview = await issuePage(status, artifact.index);
+          const preview = await issuePage(status, artifact.index,input.deliveryId as string|undefined);
           return send(200, { kind: 'page', url: preview.url + '/document', openUrl: preview.url });
         }
         if (artifact.kind === 'file' && /\.(txt|md|csv|json)$/i.test(artifact.name) && artifact.bytes <= 1_048_576) {
-          const snapshot = await (await Workspace.open(project, { create: false })).readSnapshot(artifact.path);
+          const snapshot = await (await Workspace.open(artifact.workspace, { create: false })).readSnapshot(artifact.path);
           if (snapshot.file.sha256 !== artifact.sha256) return send(409, { error: '文件已在验收后变化。' });
           return send(200, { kind: 'text', text: snapshot.text });
         }

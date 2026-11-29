@@ -446,15 +446,15 @@ export const workbenchPage = String.raw`<!doctype html>
         const verification = element('details', '', 'status-text');
         verification.append(element('summary', '验收记录'), element('p', task.delivery.verification));
         state.append(verification);
-        for (const file of task.files) {
-          if (file.state !== 'verified') {
-            state.append(element('p', file.name + ' · 已在验收后变化', 'status-text'));
-            continue;
-          }
-          const item = button('', () => showPreview(task.id, file, item), 'file-row');
-          item.append(byId('file-icon').content.cloneNode(true), element('span', file.name), element('small', '快览'));
-          state.append(item);
+      }
+      for (const file of task.files) {
+        if (file.state !== 'verified') {
+          state.append(element('p', file.name + ' · 已在验收后变化', 'status-text'));
+          continue;
         }
+        const item = button('', () => showPreview(task.id, file, item), 'file-row');
+        item.append(byId('file-icon').content.cloneNode(true), element('span', (file.deliveryId?'较早交付 · ':'')+file.name), element('small', '快览'));
+        state.append(item);
       }
       return state;
     }
@@ -516,7 +516,7 @@ export const workbenchPage = String.raw`<!doctype html>
     async function refreshTask(id, version, end = false) {
       const next = await api(taskPath(id));
       if (id !== selected || version !== selectionVersion) return;
-      if (preview && !next.files.some(file => file.index === preview.file.index && file.sha256 === preview.file.sha256)) closePreview();
+      if (preview && !next.files.some(file => file.index === preview.file.index && file.deliveryId===preview.file.deliveryId && file.sha256 === preview.file.sha256)) closePreview();
       if (JSON.stringify(next) === JSON.stringify(current)) return;
       current = next;
       renderChat(end);
@@ -603,7 +603,7 @@ export const workbenchPage = String.raw`<!doctype html>
         quicklook.show();
       } else quicklook.showModal();
       try {
-        const result = await api(previewPath(record) + '/preview', { sha256: file.sha256 });
+        const result = await api(previewPath(record) + '/preview', { sha256: file.sha256,deliveryId:file.deliveryId });
         if (preview !== record || !quicklook.open) return;
         if (result.kind === 'page') {
           const frame = element('iframe');
@@ -686,7 +686,7 @@ export const workbenchPage = String.raw`<!doctype html>
         window.open(record.openUrl, '_blank', 'noopener,noreferrer');
         return;
       }
-      try { await api(previewPath(record) + '/open', { sha256: record.file.sha256 }); }
+      try { await api(previewPath(record) + '/open', { sha256: record.file.sha256,deliveryId:record.file.deliveryId }); }
       catch (failure) { if (preview === record) byId('preview-content').replaceChildren(element('p', failure.message)); }
     });
     let polling = false;
