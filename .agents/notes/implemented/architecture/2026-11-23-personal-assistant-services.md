@@ -82,11 +82,17 @@ PR 事件复用原 GitHub 签名入口与 Pi 事件事务。只接受 opened、r
 
 Goal 答复回执与原用户消息、修订和 outbox 在同一 Pi 事务保存，changeGoal 将原 Tx 传给业务回调，不在持有 Session 事务时读外部快照。普通聊天在原问题文档保存必要的待受理输入，按原 requestId 提交后清除；已受理则只清理待发标记。耗尽的执行预算、暂停与取消不经选择补充。问题已保存但工具尚未回执的重启只让对应单独 ask_user 完成原回合，不能先被宿主的待答停止逻辑抛弃。
 
+独立工作的原聊天问答使用新 source.chatThreadQuestions 和 ThreadOrigin.reportQuestions 快照；只有原 reportBack 来源可读答。原 ThreadReports 保存一个当前 outgoingQuestion 和投递确认，question 变体按 task/question 独立身份回传，不覆盖最终验收 outgoing。结构化问题保留原 Questions.id/time，准备 brief 的信息问题使用原 revision/digest 与 clarifying 事件时刻；保护凭据、浏览器控制和动作批准不转发。来源忙碌等待，原来源待答只记录；投递前复查当前问题，已答/取消的通知确认后丢弃。
+
+thread_questions/thread_answer 要求原来源真实 owner 输入的 UserEntry.timestamp 晚于问题，派活输入和自动报告不能代答。答复的稳定请求绑定来源、原 Pi tool taskId、问题与答复，先重放原 native input/Goal.outbox/Questions.answer，再校验当前问题。实际恢复沿原 followUpTask，不新增消息队列或答复数据库；准备信息后仍待原宿主确认，执行信息沿原 Goal 和预算继续。终端按 reportId 分别展示原问题与最终文件。[原问题接回合同及固定执行源码](../../../../docs/superpowers/specs/2026-11-29-thread-question-relay-design.md)
+
 应用凭据仅在新本机主会话固定项目范围。元数据沿原 Questions 保存，值通过 owner 专用入口进入受限本地文件，不作为工具参数或聊天消息；保存不授权执行。原子写入同时保留 HMAC 请求回执，重放确认历史结果而不覆盖轮换/删除。`credential_request` 只在已确认执行提供且不自动重放，沿原 Pi 预算/取消；原 origin+修订在公开 DNS 验证后再检查并固定连接地址，保留 TLS 校验。实际请求响应先脱敏再截断，返回有界白名单头。 [Rakazo 站点绑定](https://github.com/elie222/rakazo/blob/e64d73292179/packages/adapters/src/secrets/bot-secret-destination.ts#L33) · [请求实现](https://github.com/elie222/rakazo/blob/e64d73292179/packages/adapters/src/secrets/bot-secret-request.ts#L201)
 
 工作项日期截止保留日历日期和时区，精确时刻另存规范 ISO 时间。逾期由后端按存储时区投影，浏览器格式化明确时刻和原日期。规划使用原 WorkItems、修订和原子操作回执，执行和提醒继续保留各自明确入口。没有新字段时保持原摘要；旧回执从原结果投影缺省字段，不改写为当前记录，新字段仅在实际提供时参与摘要。 [Suparagent 日期与时刻契约](https://github.com/Anil-matcha/suparagent/blob/f2ae9d0f5cc4/backend/app/schemas/work_item.py#L10) · [实际更新与互斥校验](https://github.com/Anil-matcha/suparagent/blob/f2ae9d0f5cc4/backend/app/services/work_planner.py#L96)
 
 ## Alternatives considered
+
+只转发执行 ask_user 最少代码，但准备任务说明也会正常产生信息问题，用户仍须来回切换；因此同时绑定原 brief 修订/摘要与事件时间。为问题建立单独收件箱便于通用展示，却重复现有 ThreadReports 的投递与 Pi 输入回执；只存当前 outgoingQuestion，历史留在原 Questions/Goal 和来源 received。按目标 taskId 复用最终报告键最短，却会使问题覆盖最终核验结果；问题使用单独 reportId。让当前派活输入直接回答后来的问题减少一轮往返，但没有后续 owner 信息，故使用原输入/问题时间而不是模型自称获得答复。
 
 把日期统一转为 UTC 午夜能共用一个时间字段，却会让跨设备显示和逾期提前或推迟一天。按设备时区重算日期会让同一待办在不同手机显示不同截止，所以原日期和时区独立保存，逾期由同一后端计算。给旧操作摘要追加默认字段会破坏已保存请求的恢复，因此只有实际提供的新字段参与扩展摘要。
 
@@ -173,6 +179,8 @@ GitHub 规则接受事件时从安全标量投影仓库与编号，随原发生�
 通过修改完整定义实现暂停能复用更新入口，但恢复会重置预检基线。周期暂停只移除原生定时任务，恢复时保留原定义。手机直接复用本机恢复入口会获得一轮新预算。手机接回只继续原提交。
 
 ## Consequences
+
+原聊天可以完成独立助手准备/执行的信息往返，并保留单次原文件交付；代价是来源和目标各维护原报告回执，且确认/凭据/浏览器/应用审批仍需对应原入口。7 项新核心及原助手派工、团队接回、结构化问题、问题恢复与报告组合共 31 项通过，无跳过，构建通过。实际 native read/write/task_submit、两阶段问题、终端分开显示、close/reopen 和答复回执丢失重放均已验证；实际 request_credential 不出现在来源消息且普通答复被拒。新接回的恢复是 close/reopen，组合 SIGKILL 属原问题/报告路径。独立 reviewer 与一次补发均未收到正文，未读代码；作者核对实际路径。结构化 autoreview 缺 TruffleHog 未启动，没有独立审查结论；未做真实模型、账号或成本收益对照。[实际记录](../../../../docs/experiments/2026-11-29-thread-question-relay.json)
 
 命名助手的配置版本、原任务快照及执行范围由[角色范围决定](2026-11-26-named-assistant-scope.md)负责；现有会话、模型、预算与恢复机制继续复用 Pi，不另建 Bot 运行时。
 

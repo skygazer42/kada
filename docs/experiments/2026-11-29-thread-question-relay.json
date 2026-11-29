@@ -1,0 +1,36 @@
+{
+  "date": "2026-11-29",
+  "reference": "milind-soni/OpenMausBot@3aec210054cd server/host/question-routing.ts:76 waitingOn and :102 relay, actual server/index.ts:13566 questionRouting.relay; elie222/rakazo@e64d73292179 packages/db/src/threads/thread-ask.ts:214 commitAnswerRunInput source/background/user ownership",
+  "environment": "Installed Pi 1.4.0; original Questions/Goal/input timestamps/native followUpTask/outbox and ThreadReports; scripted provider with native write/task_submit, original ChatSession; SQLite close/reopen and actual native request_credential without supplying secrets",
+  "before": "Actual ordinary source chat tool call returned Tool thread_questions is not available, observed in a direct failing assertion before implementation.",
+  "core": [
+    "Original start_thread work asks a prepared-brief clarification, original dispatch input cannot read it as later owner information, one question report returns; automatic notice cannot answer it",
+    "New owner source input reads original brief revision/digest question and answers; target prepares an updated brief but remains awaiting_confirmation with no file, then original host confirmation starts execution",
+    "Target native ask_user execution question returns as a second report; a new owner reply resumes the same Goal, writes exact original file once and submits original verified result as a third distinct report; terminal shows two question notices once",
+    "Original pending source question retains its own identity, waiting_user status and usage while child question is only recorded",
+    "SQLite close/reopen before question notice retains original native question ID; accepted answer with lost tool response and immediate same-callback replay plus another close/reopen keep one original file effect and no duplicate question notice",
+    "Other same-project source cannot read or answer this work; historical source without capability cannot answer; original task remains clarifying",
+    "Original question queued before direct owner answer or cancellation is revalidated and not delivered as a stale question",
+    "Actual native request_credential remains in original protected controls, ordinary relay read returns no question, forged ordinary answer is refused and source messages do not contain its private label"
+  ],
+  "verification": {
+    "coreCommand": "npx tsx --test test/thread-questions.test.ts",
+    "corePassed": 7,
+    "relatedCommand": "npx tsx --test --test-concurrency=1 test/thread-questions.test.ts test/assistant-threads.test.ts test/thread-reports.test.ts test/chat-team-question-relay.test.ts test/structured-questions.test.ts test/question-recovery.test.ts",
+    "combinationPassed": 31,
+    "combinationIncludesCore": true,
+    "failed": 0,
+    "skipped": 0,
+    "build": "npm run build passed",
+    "recovery": "New relay cases use SQLite close/reopen and a lost answer response. Related existing process-kill tests cover original question-saved/chat-answer/goal-answer and report-saved/report-admitted boundaries; no dedicated new relay SIGKILL claim.",
+    "fixtureCorrection": "Initial recovery observation waited for user input to remain latest after its final report already arrived. Corrected only the fixture to wait for the actually observed lost response and original report; no production change for that race.",
+    "notesAndCommitChecks": "Original Note tree and format: 20 active notes passed, 0 archived seals. git diff --check passed. npm run check:commit checked 803 candidates without private/generated paths, recognized credentials or conflict markers."
+  },
+  "review": "Fresh reviewer and one plain followup both reported omitted task payload; no code was read and no independent conclusion exists. Author reviewed native Question/brief identity, source/target flags and causality, original accepted input/outbox/answer replay, protected exclusion, outgoingQuestion acknowledgement versus final outgoing, source busy/waiting behavior and original host confirmation. Structured autoreview stopped before engine because TruffleHog is not installed.",
+  "limits": [
+    "Only newly snapshotted local source and report-back work; old sources/work, remote, room and consultation do not acquire authority",
+    "Information answers only. Brief confirmation, application decisions, credentials and browser control retain original controls",
+    "One active original question per target; prepared-brief questions are returned together. Source and target continue their original permissions and budgets",
+    "No new browser UI, full-suite rerun, real provider/account acceptance, live browser protected-request case or real quality/cost comparison"
+  ]
+}

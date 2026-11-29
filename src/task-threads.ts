@@ -10,13 +10,15 @@ import type { RoomQuestionView,RoomActionNotice } from './assistant-rooms.js';
 import type { AssistantRef } from './assistants.js';
 import type { TaskBudget } from './preparation.js';
 import { budget } from './chat-routines.js';
+import type { UserQuestion } from './questions.js';
 
-export type ThreadOrigin = { sourceTaskId: string; title: string; openedBy: 'owner' | 'assistant'; reportBack?: true; modelSelection?: ModelRef };
+export type ThreadOrigin = { sourceTaskId: string; title: string; openedBy: 'owner' | 'assistant'; reportBack?: true;reportQuestions?:true; modelSelection?: ModelRef };
 export type TaskThread = Partial<ThreadOrigin> & { revision: number; archivedAt?: number };
 type ReportFields = { taskId: string; sourceTaskId: string; title: string; revision: number; completedAt: number; summary: string; artifacts: string[]; model?: Pick<ModelRef, 'provider' | 'modelId'> };
-export type ThreadReport = ReportFields & ({ kind?: 'task'; candidateId: string } | {kind:'consultation';status:'answered'|'failed'|'cancelled'|'budget_limited';assistant:{id:string;revision:number;name:string};answerEntryId?:number} | { kind: 'room'; reportId: string; turnId: string; status: string;question?:RoomQuestionView;approval?:RoomActionNotice });
+export type ThreadQuestion=Pick<UserQuestion,'id'|'text'|'options'|'detail'|'createdAt'>&{source:'question'|'brief'};
+export type ThreadReport = ReportFields & ({ kind?: 'task'; candidateId: string } | {kind:'question';reportId:string;question:ThreadQuestion} | {kind:'consultation';status:'answered'|'failed'|'cancelled'|'budget_limited';assistant:{id:string;revision:number;name:string};answerEntryId?:number} | { kind: 'room'; reportId: string; turnId: string; status: string;question?:RoomQuestionView;approval?:RoomActionNotice });
 export type ReceivedThreadReport = ThreadReport & { mode: 'resumed' | 'recorded' };
-export const ThreadReports = defineDoc<{ outgoing?: ThreadReport; received: Record<string, ReceivedThreadReport> }>({
+export const ThreadReports = defineDoc<{ outgoing?: ThreadReport;outgoingQuestion?:Extract<ThreadReport,{kind:'question'}>&{delivered?:true}; received: Record<string, ReceivedThreadReport> }>({
   scope: 'session', kind: 'local.thread_reports', version: 1, initial: () => ({ received: {} }), checkpointWhen: () => true,
 });
 export const threadReportRequestPrefix = 'thread-report:';
@@ -59,6 +61,7 @@ export function threadTools(models: Models, current: ModelRef, actions: {
   rename: (input: { title: string; revision: number }, caller: ThreadInvocation) => Promise<unknown>;
   close: (id: string, revision: number, caller: ThreadInvocation) => Promise<unknown>;
   post: (request: ThreadPostRequest, caller: ThreadInvocation) => Promise<unknown>;
+  questions?:(id:string,caller:ThreadInvocation,answer?:{questionId:string;text:string})=>Promise<unknown>;
 },namedAssistants=false) {
   const output = (value: unknown) => ({ output: [{ type: 'text' as const, text: JSON.stringify(value) }] });
   const revision = Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER });
@@ -68,7 +71,13 @@ export function threadTools(models: Models, current: ModelRef, actions: {
     async beforeTool(_call, api) {
       if (api.conversationId === ROOT_CONVERSATION_ID && await actions.reporting()) return { block: 'This independent work report only authorizes a text reply.' };
     },
-  })], tools: [defineTool({
+  })], tools: [...(actions.questions?[
+    defineTool({name:'thread_questions',description:'Read the current information question from independent work this chat dispatched with report_back. Use its original thread ID. Only a new owner message after the question was asked can read or answer it. Reports, prior dispatch inputs and other chats cannot act for the person. This starts no work; protected credentials, browser controls and action approvals stay in the original thread.',
+      parameters:Type.Object({thread_id:threadId},{additionalProperties:false}),replay:'safe',
+      execute:async(args,api,context)=>output(await actions.questions!(args.thread_id,{input:await threadInput(api,context),toolTaskId:api.taskId}))}),
+    defineTool({name:'thread_answer',description:'Send the owner’s new information answer to the exact question from thread_questions. Use original thread/question IDs and the complete answer. This resumes that original work only. It cannot confirm a task brief, approve an application action, answer protected requests or start another assignment. Never answer from a report or invent the person’s choice.',
+      parameters:Type.Object({thread_id:threadId,question_id:Type.String({minLength:1,maxLength:192}),text:Type.String({minLength:1,maxLength:8000})},{additionalProperties:false}),replay:'safe',executionMode:'sequential',
+      execute:async(args,api,context)=>output(await actions.questions!(args.thread_id,{input:await threadInput(api,context),toolTaskId:api.taskId},{questionId:args.question_id,text:args.text}))})]:[]),defineTool({
     name: 'list_models', description: 'List Pi models with configured provider credentials for an independent thread. Search by provider, model ID or name. Copy the provider and modelId exactly into start_thread model_selection if the person requests that model.',
     parameters: Type.Object({ search: Type.Optional(Type.String({ maxLength: 200 })), page: Type.Optional(Type.Integer({ minimum: 1 })) }, { additionalProperties: false }),
     replay: 'safe', executionMode: 'sequential',
