@@ -1,0 +1,40 @@
+{
+  "date": "2026-11-29",
+  "reference": "OpenMausBot@3aec210054cd agents-catalog.ts:174 coordinate_bots answers, runtime-coordinator.ts:665 actual needs_input result, runtime/runtime.ts:636 parked answer/resume, runtime/envelope.ts:187 question provenance. Original Pi 1.4.0 tools, submit requestId deduplication, native inputs and recovery reused.",
+  "environment": "Original Pi sessions/native tools, actual local file read and isolated source/target projects with a scripted provider. No real app account or paid model call.",
+  "redAndCorrections": [
+    "New core initially failed because ask_user was unavailable: target returned answered instead of waiting_user. Legacy refusal already passed",
+    "First implementation passed cross-project recovery/lost receipt and legacy cases. The two-question flow passed until its final next-question assertion incorrectly assumed report array order; existing reports are newest-first. Assertion now selects the original requestId instead of an array position",
+    "Expired answer originally rejected without setting a terminal consultation control. Original no-Goal answer path now calls existing limit before rejecting, preserving the original deadline and publishing budget_limited",
+    "Author checked concurrent native input/report boundaries: the terminal report transaction excludes any input that saved an information question and any pending Questions outbox, rather than relying only on an earlier pending-question snapshot"
+  ],
+  "implemented": [
+    "Only fresh local source chatConsultationQuestions snapshots grant new consultation reportQuestions and structuredQuestions. The real readonly extension includes original ask_user; old source creation hashes and old target tool scope remain unchanged",
+    "Question notifications and owner information answers reuse original Questions, ThreadReports and thread_questions/thread_answer. Report turns, other source chats, old capability and protected requests cannot supply owner answers",
+    "Original Questions submissionId and answer.requestId chain identifies the original consultation request through multiple clarifications. Final advice reads the last real answer turn and preserves original report identity. A separate completed next question retains history and uses its own explicit new budget",
+    "Waiting questions remain waiting_user with no terminal advice report. Result lookup returns that pending state, and continuing consultation cannot overwrite the unanswered original question",
+    "Answers and recovery preserve original target project, role/model/tools, total budget and deadline. No Goal, write capability, credentials, browser action or new delegation is granted. An expired information answer ends as budget_limited instead of renewing time"
+  ],
+  "verification": {
+    "command": "npx tsx --test --test-concurrency=1 test/consultation-questions.test.ts test/chat-consultations.test.ts test/continuing-consultations.test.ts test/consultation-context.test.ts test/goal-consultation-apps.test.ts test/thread-questions.test.ts test/thread-reports.test.ts test/cross-project-threads.test.ts test/question-recovery.test.ts test/source-thread-confirmation.test.ts test/thread-action-approvals.test.ts",
+    "passed": 47,
+    "failed": 0,
+    "skipped": 0,
+    "exitCode": 0,
+    "newCoreCases": 4,
+    "build": "npm run build exit 0 after final code changes",
+    "checks": "20 active Notes passed tree/format and 0 archived seals; git diff --check passed and 878 candidates passed the original private-path/credential/conflict-marker scan",
+    "actualEffects": "Two original material questions reach the source; report-origin attempted answers reject. Real target record ACTUAL_RECORD_73 is read; final FIRST_ADVICE retains request_id initial and the selected column, with no forbidden file. A separately budgeted next question returns SECOND_ADVICE under a distinct request_id in the same target. Cross-project TARGET_ORIGINAL_54 is read once, original question survives close/reopen and role changes, another source rejects, and lost-answer replay returns one original advice without another read. Original budget/deadline equality and no Goal are asserted. Historical source lacks question capability; expired answer refuses without resetting deadline and reports the original request as budget_limited",
+    "recoveryScope": "New consultation-specific recovery uses actual close/reopen. The affected combination also runs original question and thread-report SIGKILL cases; no new consultation-specific process-kill case is claimed",
+    "warnings": "Expiry-fixture teardown can overlap a stale question-report delivery and log Runtime is shutting down. The final budget-limited consultation result and all assertions passed",
+    "privateArtifacts": [".harness/consultation-questions-red.log", ".harness/consultation-questions-core.log", ".harness/consultation-questions-regression.log", ".harness/consultation-questions-build.log"],
+    "cleanup": "Temporary runtimes closed by each test helper; no E:/kada source worktree changes"
+  },
+  "review": "Author checked original caller provenance, old capability/hash compatibility, actual tool set versus schema hiding, native question ancestry, pending outbox/report transaction, separate next-question grants and unchanged general work-question behavior. No independent reviewer success claim; known payload transport and scanner availability failures were not retried.",
+  "limits": [
+    "Fresh ordinary chat consultation only; existing source/target chats and Goal peer consultations do not acquire clarification automatically",
+    "No full suite, real model/account quality or cost/completion-rate comparison; current provider balance remains unknown and the retired account endpoint was not retried",
+    "Large persistent consultation histories have not been load-tested; ancestry follows original saved Questions without a second cache or ledger",
+    "The whole reference-capability parity objective remains active"
+  ]
+}
