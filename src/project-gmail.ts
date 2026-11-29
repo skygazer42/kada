@@ -168,13 +168,13 @@ export class ProjectGmail {
       throw new ApprovalError(409,'A Gmail attachment changed or became unavailable after the approval was requested.');
     }
   }
-  async watchMailbox(workspace: string, readMessages: boolean) {
+  async watchMailbox(workspace: string, readMessages: boolean,withSource=false) {
     const { project, source } = await this.source(workspace);
     if (!source) throw new GmailError(404, 'Choose a read-only Gmail mailbox for this project first.');
     for (const tool of readMessages ? [searchTool, readTool] : [searchTool]) {
       await this.checkPermission(project, { id: source.id, revision: source.revision, tool, arguments: {} });
     }
-    return { id: source.id, fingerprint: mailboxFingerprint(project, source)! };
+    return { id: source.id, fingerprint: mailboxFingerprint(project, source)!,...(withSource?{source:{...source}}:{}) };
   }
   async watchMessageIds(workspace: string, query: string, fingerprint: string, signal: AbortSignal) {
     const ids = new Set<string>();

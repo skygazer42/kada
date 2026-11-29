@@ -5,7 +5,7 @@ import { RoomError } from './assistant-rooms.js';
 import { Workspace } from './workspace.js';
 import { createLocalBrowserSessions } from './local-browser-sessions.js';
 import { assistantTeamsPage } from './assistant-teams-page.js';
-import { controlTeamRoutine,saveTeamRoutine,teamRoutine,teamRoutines } from './team-routines.js';
+import { controlTeamRoutine,saveTeamRoutine,teamRoutine,teamRoutines,teamRoutineSources } from './team-routines.js';
 
 const prefix='/assistant-teams';
 export function createAssistantTeamsAccess(runtime:LocalRuntime,origin:string,readBody:(req:IncomingMessage)=>Promise<Record<string,unknown>>) {
@@ -32,6 +32,11 @@ export function createAssistantTeamsAccess(runtime:LocalRuntime,origin:string,re
     if(!workspace)return send(401,{error:'请从 Kada 重新打开团队页面。'});
     if((await Workspace.open(workspace,{create:false})).root!==workspace)throw new RoomError(409,'原项目目录已变更。');
     if(path===prefix+'/state'&&req.method==='GET')return send(200,{workspace,teams:(await runtime.listRooms()).filter(team=>team.workspace===workspace),assistants:await runtime.assistants.directory()});
+    if(path===prefix+'/routine-sources'&&req.method==='GET')return send(200,await teamRoutineSources(runtime,workspace));
+    if(path===prefix+'/routine-watch-tools'&&req.method==='GET') {
+      const offset=Number(url.searchParams.get('offset')??0);if(!Number.isSafeInteger(offset)||offset<0)throw new RoomError(400,'Choose a valid tool catalogue offset.');
+      return send(200,await runtime.mcp.watchCatalogue(workspace,offset));
+    }
     if(path===prefix+'/teams'&&req.method==='POST')return send(201,await runtime.createBrowserRoom(workspace,await readBody(req)));
     const match=/^\/assistant-teams\/teams\/([a-f0-9-]{36})(?:\/(.*))?$/.exec(path);
     if(!match)return send(404,{error:'未找到团队操作。'});
@@ -55,7 +60,7 @@ export function createAssistantTeamsAccess(runtime:LocalRuntime,origin:string,re
     const routine=/^routines\/([A-Za-z0-9_-]{1,120})(?:\/(pause|resume|cancel|run))?$/.exec(action??'');
     if(routine) {
       const routineId=routine[1]!,control=routine[2];
-      if(!control&&req.method==='GET')return send(200,{routine:await teamRoutine(runtime,workspace,id!,routineId),history:await runtime.routines.history(routineId,true)});
+      if(!control&&req.method==='GET')return send(200,{routine:await teamRoutine(runtime,workspace,id!,routineId),history:await runtime.routines.history(routineId,true),watchSource:await runtime.routines.watchSource(routineId)});
       if(!control&&req.method==='PATCH')return send(200,await saveTeamRoutine(runtime,workspace,id!,await readBody(req),routineId));
       if(control&&req.method==='POST')return send(200,await controlTeamRoutine(runtime,workspace,id!,routineId,control,await readBody(req)));
     }

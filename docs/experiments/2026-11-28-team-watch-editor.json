@@ -1,0 +1,33 @@
+{
+  "date": "2026-11-28",
+  "reference": "elie222/rakazo@e64d73292179",
+  "environment": "Scoped local daemon with scripted Pi provider, actual workspace files, real stdio synthetic MCP and named agent-browser Chromium sessions",
+  "review": "Independent read-only source review found two concrete issues; focused recheck confirmed both corrections with no remaining blocker in that scope. Reviewer did not run tests or browser. All synthetic sessions and daemon ports were closed.",
+  "http": [
+    "Old routine-sources endpoint returned 404 before implementation",
+    "Project session lists safe source snapshots and the same-version MCP catalogue over 20+5 entries; missing auth and foreign team writes are refused",
+    "All five watch types save through original routines; unknown raw command/mcp or mixed checks are refused",
+    "Actual file baseline/timer/approval executes the original workflow and writes page-watch-result.txt",
+    "Source-bound create/update receipts survive source removal; changed retry content is refused",
+    "Keeping a saved Gmail condition after source replacement fails; explicit selection pins a new source; null removal keeps pause state",
+    "A keep-condition request retried after another query edit initially returned 409; original-body receipt fingerprint now returns its saved result"
+  ],
+  "browser": [
+    "Save file watch with two newline-separated paths and object workflow input; Run now baselines, later actual input change reaches original owner approval and file attachment delivery",
+    "Save MCP query with JSON arguments and newline-separated tracked fields; full catalogue includes all 25 eligible candidates; baseline/change delivers original file",
+    "Save Gmail, Calendar and HTTPS forms and reread their original check definitions",
+    "Source replacement refuses keep-condition save and preserves draft through refresh; explicit source reselection saves the displayed new mailbox",
+    "Edit original query preserves multiline fields; remove condition and retain schedule",
+    "Delayed second catalogue page after cancellation does not overwrite a new Gmail draft",
+    "Catalogue version mismatch is visible; retry reads complete original choices",
+    "390px document scrollWidth equals innerWidth; desktop result and narrow form screenshots inspected",
+    "Invalid hidden URL, calendar lead and interval initially blocked native submission; after inactive controls are disabled the same type-switch scenario has valid=true and saves"
+  ],
+  "verification": "18 core and affected checks passed with no skips, earlier 8 original page/source checks passed. After receipt and inactive-control corrections the two affected page checks and TypeScript build passed again. Commit scan passed.",
+  "limits": [
+    "Only synthetic local application accounts; no real SaaS/Gmail/Calendar or external HTTPS observation was executed by the UI run",
+    "Actual HTTPS form was saved but not run against the placeholder address",
+    "New browser acceptance tests one local project/session; cross-host/native mobile remain outside this increment",
+    "Structured autoreview stopped before engine invocation because TruffleHog was unavailable"
+  ]
+}

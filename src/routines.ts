@@ -142,7 +142,11 @@ export type RoutineHistoryRecord = RoutineOccurrenceRecord & {
   roomSummary?: string;
 };
 const occurrenceEntryKind='local.routine.occurrence';
-type RoutineUpdate = { expectedRevision: number; requestId: string };
+type RoutineUpdate = { expectedRevision: number; requestId: string;inputFingerprint?:string };
+
+function checkRoutineSource(binding:{gmailMailbox?:RoutineGmailBinding;calendarSource?:{fingerprint:string}},expected?:string) {
+  if(expected!==undefined&&(binding.gmailMailbox??binding.calendarSource)?.fingerprint!==expected)throw new RoutineError(409,'The original application source changed. Read its current source and explicitly select it again.');
+}
 type UpdateReceipt = { routineId: string; requestId: string; fingerprint: string; result: Routine };
 
 async function updateReceipt(tx: Tx, conversationId: ConversationId, routineId: string, requestId: string) {
@@ -159,7 +163,7 @@ async function updateReceipt(tx: Tx, conversationId: ConversationId, routineId: 
 
 function validateMutation(request?: RoutineUpdate) {
   if (request && (!Number.isSafeInteger(request.expectedRevision) || request.expectedRevision < 1 ||
-    typeof request.requestId !== 'string' || !/^[A-Za-z0-9_-]{1,120}$/.test(request.requestId))) {
+    typeof request.requestId !== 'string' || !/^[A-Za-z0-9_-]{1,120}$/.test(request.requestId)||request.inputFingerprint!==undefined&&!/^[a-f0-9]{64}$/.test(request.inputFingerprint))) {
     throw new RoutineError(400, 'Provide an expected revision and valid update request ID.');
   }
 }
@@ -1055,11 +1059,16 @@ export class LocalRoutines {
     await this.options.validateWorkflow(details.workspace!, details.room!, details.workflow, details.originChat);
   }
 
-  async create(input: RoutineInput): Promise<Routine> {
+  async create(input: RoutineInput,sourceFingerprint?:string): Promise<Routine> {
     const details = definition(input);
-    const binding = await this.validatePrecheck(details);
     const id = input.id === undefined ? randomUUID() : inputId(input.id);
     const { harness, conversationId, timer } = await this.open();
+    if(sourceFingerprint!==undefined) {
+      const replay=await harness.commit(async tx=>{const saved=snapshot((await tx.doc(routinesDoc)).rules[keyFor(id)]);if(!saved)return;
+        if(JSON.stringify(definition(saved))!==JSON.stringify(details))throw new RoutineError(409,'This routine ID already belongs to a different request.');checkRoutineSource(saved,sourceFingerprint);return toRoutine(saved);},context);
+      if(replay)return replay;
+    }
+    const binding = await this.validatePrecheck(details);
     // Cross-session reads stay outside this transaction; room admission checks this rule inside its own transaction.
     if (details.workflow && !(await harness.commit(async tx => Boolean((await tx.doc(routinesDoc)).rules[keyFor(id)]), context))) {
       await this.validateWorkflow(details);
@@ -1072,8 +1081,9 @@ export class LocalRoutines {
         if (JSON.stringify(definition(previous)) !== JSON.stringify(details)) {
           throw new RoutineError(409, "This routine ID already belongs to a different request.");
         }
-        return toRoutine(previous);
+        checkRoutineSource(previous,sourceFingerprint);return toRoutine(previous);
       }
+      checkRoutineSource(binding,sourceFingerprint);
       await this.validateTarget(details);
       const next: StoredRoutine = { ...details, ...binding, id, revision: 1, status: "scheduled" };
       if (details.schedule.kind !== "event") {
@@ -1096,6 +1106,12 @@ export class LocalRoutines {
       const { rules } = await tx.doc(routinesDoc);
       return Object.values(snapshot(rules)).map(toRoutine);
     }, context);
+  }
+
+  async watchSource(id:string) {
+    const key=keyFor(inputId(id)),{harness}=await this.open();
+    return harness.commit(async tx=>{const rule=(await tx.doc(routinesDoc)).rules[key];if(!rule)throw new RoutineError(404,'Routine not found.');
+      return rule.gmailMailbox?{kind:'gmail' as const,revision:rule.revision,fingerprint:rule.gmailMailbox.fingerprint}:rule.calendarSource?{kind:'calendar' as const,revision:rule.revision,fingerprint:rule.calendarSource.fingerprint}:null;},context);
   }
 
   async requireAdmission(occurrence: RoutineOccurrence): Promise<void> {
@@ -1230,14 +1246,23 @@ export class LocalRoutines {
     return records;
   }
 
-  async update(id: string, input: RoutineInput, request?: RoutineUpdate): Promise<Routine> {
+  async update(id: string, input: RoutineInput, request?: RoutineUpdate,sourceFingerprint?:string): Promise<Routine> {
     const key = keyFor(inputId(id));
     if (input?.id !== undefined && input.id !== id) throw new RoutineError(400, "A routine update cannot change its ID.");
     validateMutation(request);
-    const details = definition(input);
-    const fingerprint = request ? createHash('sha256').update(JSON.stringify([request.expectedRevision, details])).digest('hex') : undefined;
-    const binding = await this.validatePrecheck(details);
     const { harness, conversationId, timer } = await this.open();
+    // Scoped forms hash the original body before inheriting settings that later edits may change.
+    if(request?.inputFingerprint) {
+      const replay=await harness.commit(tx=>updateReceipt(tx,conversationId,id,request.requestId),context);
+      if(replay){if(replay.fingerprint!==request.inputFingerprint)throw new RoutineError(409,'This update request already has different content.');return replay.result;}
+    }
+    const details = definition(input);
+    const fingerprint = request ? request.inputFingerprint??createHash('sha256').update(JSON.stringify([request.expectedRevision, details,...(sourceFingerprint?[sourceFingerprint]:[])])).digest('hex') : undefined;
+    if(sourceFingerprint!==undefined&&request&&!request.inputFingerprint) {
+      const replay=await harness.commit(tx=>updateReceipt(tx,conversationId,id,request.requestId),context);
+      if(replay){if(replay.fingerprint!==fingerprint)throw new RoutineError(409,'This update request already has different content.');return replay.result;}
+    }
+    const binding = await this.validatePrecheck(details);
     if (details.workflow && (!request || !(await harness.commit(tx => updateReceipt(tx, conversationId, id, request.requestId), context)))) {
       await this.validateWorkflow(details);
     }
@@ -1254,6 +1279,7 @@ export class LocalRoutines {
       if (!previous) throw new RoutineError(404, "Routine not found.");
       if (request && previous.revision !== request.expectedRevision) throw new RoutineError(409, 'The reminder changed. Read the current reminder before editing it.');
       if (previous.status === "cancelled") throw new RoutineError(409, "This routine was cancelled.");
+      checkRoutineSource(binding,sourceFingerprint);
       await this.validateTarget(details);
       const keepPaused = request !== undefined && previous.status === 'paused';
       if (keepPaused && details.schedule.kind === 'once') throw new RoutineError(409, 'Resume the paused reminder before changing it to a single reminder.');

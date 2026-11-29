@@ -485,7 +485,7 @@ export class McpTools {
   async watchCatalogue(workspace:string,offset=0) {
     const tools=[];
     for(const pin of await this.pins(workspace))for(const tool of pin.discovery??[])if(tool.readOnly&&!await this.requiresApproval(pin,tool.name))tools.push({id:pin.id,revision:pin.revision,tool:tool.name,description:tool.description,inputSchema:tool.inputSchema});
-    return {tools:tools.slice(offset,offset+20),nextOffset:offset+20<tools.length?offset+20:null};
+    return {tools:tools.slice(offset,offset+20),nextOffset:offset+20<tools.length?offset+20:null,version:createHash('sha256').update(stableJson(tools)).digest('hex')};
   }
 
   async sampleWatch(workspace:string,input:McpWatch,signal?:AbortSignal):Promise<{sha256:string}> {

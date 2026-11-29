@@ -4,6 +4,23 @@ import { assistantCollaboratorRef } from './assistants.js';
 import type { LocalRuntime } from './runtime.js';
 import type { Routine,RoutineBudget,RoutineInput,RoutineSchedule,RoutineWorkflowTarget } from './routines.js';
 import { workflowObjectInput } from './workflow-context.js';
+import { GmailError } from './project-gmail.js';
+import { CalendarError } from './project-calendars.js';
+import { stableJson } from './mcp-tools.js';
+
+export async function teamRoutineSources(runtime:LocalRuntime,workspace:string) {
+  const gmail=async()=>{
+    const {source}=await runtime.gmail.source(workspace);if(!source)return {configured:false as const};
+    try{const binding=await runtime.gmail.watchMailbox(workspace,true,true),selected=binding.source!;return {configured:true as const,available:true,id:selected.id,revision:selected.revision,email:selected.email,sourceFingerprint:binding.fingerprint};}
+    catch(error){if(!(error instanceof GmailError))throw error;return {configured:true as const,available:false,id:source.id,revision:source.revision,email:source.email};}
+  };
+  const calendar=async()=>{
+    const {source}=await runtime.calendars.source(workspace);if(!source)return {configured:false as const};
+    try{const binding=await runtime.calendars.watchCalendar(workspace,true,true),selected=binding.source!;return {configured:true as const,available:true,id:selected.id,revision:selected.revision,account:selected.account,calendarId:selected.calendarId,timeZone:selected.timeZone,sourceFingerprint:binding.fingerprint};}
+    catch(error){if(!(error instanceof CalendarError))throw error;return {configured:true as const,available:false,id:source.id,revision:source.revision,account:source.account,calendarId:source.calendarId,timeZone:source.timeZone};}
+  };
+  const [mail,events]=await Promise.all([gmail(),calendar()]);return {workspace,gmail:mail,calendar:events};
+}
 
 export async function teamRoutines(runtime:LocalRuntime,workspace:string,teamId:string) {
   return (await runtime.routines.list()).filter(rule=>rule.workspace===workspace&&rule.action==='room'&&rule.room?.id===teamId);
@@ -21,10 +38,10 @@ function mutation(raw:Record<string,unknown>) {
 }
 
 export async function saveTeamRoutine(runtime:LocalRuntime,workspace:string,teamId:string,raw:Record<string,unknown>,id?:string) {
-  if(Object.keys(raw).some(key=>!['requestId','revision','roomRevision','memberId','objective','workflow','input','scope','schedule','budget'].includes(key))||
+  if(Object.keys(raw).some(key=>!['requestId','revision','roomRevision','memberId','objective','workflow','input','scope','schedule','budget','precheck','sourceFingerprint'].includes(key))||
     typeof raw.requestId!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(raw.requestId)||!Number.isSafeInteger(raw.roomRevision)||Number(raw.roomRevision)<1||
     typeof raw.memberId!=='string'||!raw.memberId||!id&&raw.revision!==undefined)throw new RoomError(400,'Provide the original team, member, routine request and per-run budget.');
-  const request=id?mutation(raw):undefined;
+  const request=id?{...mutation(raw),inputFingerprint:createHash('sha256').update(stableJson([workspace,teamId,raw])).digest('hex')}:undefined;
   const routineId=id??'team-'+createHash('sha256').update(JSON.stringify([workspace,teamId,raw.requestId])).digest('hex');
   const previous=id?await teamRoutine(runtime,workspace,teamId,id):(await teamRoutines(runtime,workspace,teamId)).find(rule=>rule.id===routineId);
   const room=await runtime.roomDetails(teamId);
@@ -45,7 +62,18 @@ export async function saveTeamRoutine(runtime:LocalRuntime,workspace:string,team
   const input:RoutineInput={action:'room',objective:raw.objective as string,workspace,room:{id:teamId,revision:Number(raw.roomRevision),memberId:raw.memberId},
     schedule:schedule as RoutineSchedule,budget:raw.budget as RoutineBudget,...(workflow?{workflow}:{}),
     ...(id&&previous?preservedSettings(previous):{})};
-  return id?runtime.routines.update(id,input,request):runtime.routines.create({...input,id:routineId});
+  const check=raw.precheck;
+  if(check!==undefined&&check!==null&&(!check||typeof check!=='object'||Array.isArray(check)||Object.keys(check).length!==1||!Object.keys(check).every(key=>['files','gmail','calendar','tool','http'].includes(key))))throw new RoomError(400,'Choose one supported original watch condition.');
+  if(check===null)delete input.precheck;else if(check!==undefined)input.precheck=check as RoutineInput['precheck'];
+  let sourceFingerprint=raw.sourceFingerprint;
+  if(sourceFingerprint!==undefined&&(typeof sourceFingerprint!=='string'||!/^[a-f0-9]{64}$/.test(sourceFingerprint)))throw new RoomError(400,'Use the original displayed application source.');
+  if(check&&typeof check==='object'&&('gmail' in check||'calendar' in check)) {
+    if(typeof sourceFingerprint!=='string')throw new RoomError(400,'Read and select the original mailbox or calendar source.');
+  }else if(check===undefined&&id) {
+    const source=await runtime.routines.watchSource(id);sourceFingerprint??=source?.fingerprint;
+    if(previous?.revision===raw.revision&&sourceFingerprint!==source?.fingerprint)throw new RoomError(409,'The original source changed; explicitly choose the watch condition again.');
+  }else if(sourceFingerprint!==undefined)throw new RoomError(400,'Only a mailbox or calendar watch uses an application source.');
+  return id?runtime.routines.update(id,input,request,sourceFingerprint as string|undefined):runtime.routines.create({...input,id:routineId},sourceFingerprint as string|undefined);
 }
 
 function preservedSettings(rule:Routine):Partial<RoutineInput> {

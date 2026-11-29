@@ -130,12 +130,12 @@ export class ProjectCalendars {
     const fingerprint = assistantFingerprint(project, source);
     if (source && fingerprint) return { id:source.id, fingerprint };
   }
-  async watchCalendar(workspace: string,readEvents=false) {
+  async watchCalendar(workspace: string,readEvents=false,withSource=false) {
     const { project, source } = await this.source(workspace);
     if (!source) throw new CalendarError(409, 'Bind a project calendar before creating reminders.');
     if(readEvents&&!source.allowAssistant)throw new CalendarError(409,'Enable assistant access to the original project calendar before scheduling work.');
     await this.checkPermission(project, { id: source.id, revision: source.revision, tool: 'list-events', arguments: {} });
-    return { fingerprint: calendarFingerprint(project, source),...(readEvents?{id:source.id}:{}) };
+    return { fingerprint: calendarFingerprint(project, source),...(readEvents?{id:source.id}:{}),...(withSource?{source:{...source}}:{}) };
   }
 
   async upcomingReminders(workspace: string, fingerprint: string, now: number, withinMinutes: number, signal?: AbortSignal,readEvents=false): Promise<CalendarReminder[]> {
