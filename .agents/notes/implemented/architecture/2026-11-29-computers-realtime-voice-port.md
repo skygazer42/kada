@@ -44,3 +44,11 @@ G10 直接保留 Codync 固定提交 `9dae3e2bec9b91a4a42f85a943eb3983f95d0503` 
 Android 使用原实时模块和同一前台音频生命周期，KadaCallLink 只适配原配对 API。工具 ID 和 ASR 行集合固定后持久保存，未知响应不换 ID、不纳入后说的话；原加密草稿保存待续转写与调用，源模型/权限/审批不增加。原通话只读查找方便用户主动续接，不重置其时长或 session 上限。结束仅清理音频和本次通话，原已受理任务/预算/历史继续由 Pi 维护。
 
 没有引入新 voice Agent、消息总线或音频转发服务，也不从语音推断审批/凭据/浏览器/预算决定。正常 App 用户明确点击并授予麦克风后才启动不自动重启的前台服务；路由/焦点和设备释放沿实际原生代码适配。所有测试、编译、检查、依赖解析、App/设备/麦克风/provider 调用、重启、签名部署均未执行。iOS 实时音频、私有/团队通话与完整 G 项仍未实现或验收。
+
+## 2026-11-30 iOS 实时音频与锁屏追加
+
+原 Codync iOS OpenAI WebRTC/Gemini PCM、CallAudio/MicTap/LiveSocket、CallLink 与实际 CallActivity/Widget/Intent 来源已保留。原音频硬件采样和中断/播放逻辑接同一当前配对、原通话代次和 Pi 回执，替换 donor BotStore 只保留必要原生适配；长期 provider key 不下发。Keychain 记录原工具请求字节、ID 与 ASR 前沿，未知结果不换请求、不纳入后说的话，也不把坏记录覆盖为空。
+
+原 App 明确开麦后才持有后台音频；结束先释放音频，再在有限系统时间内清理本人原记录，不停止原 Pi 工作。LiveActivityIntent 仍在 App 内处理，使用新本次本机 controlId 而非机器人别名，并传明确静音值，旧锁屏/通知/页面控件不能改后来的通话。不存在新的 AppGroup 消息总线、Agent、调度器或账户授权。NativeVoiceControls/原配对 API 与各自原始文件/许可见语音 spec/VOICE-SOURCES。
+
+全部未测试、编译、检查、源完整性检查、原生项目生成、依赖解析、App/硬件/账号/provider/麦克风调用、签名、重启或部署。原生合同用例只是待用源码；完整系统电话、私有/团队语音和其余 G 范围仍未完成。

@@ -14,6 +14,7 @@ class KadaCallLink(private val scope: CoroutineScope, private val client: Portal
     var expiresAt = 0L; private set
     var initialCursor: Long? = null; private set
     private var prepared: JsonObject? = null
+    private var journalReady = false
     private val order = Mutex()
     private val transcript = CallTranscript { flush() }
     private val waiting = mutableListOf<CallLine>()
@@ -37,6 +38,7 @@ class KadaCallLink(private val scope: CoroutineScope, private val client: Portal
             spoken += (journal["spoken"] as? JsonArray).orEmpty().map { WireJson.decodeFromJsonElement(CallLine.serializer(), it) }
             for ((key, value) in (journal["pending"] as? JsonObject).orEmpty()) pending[key] = value.jsonObject
         }
+        journalReady = true
         val value = client.request(path("start"), "POST", buildJsonObject {}).jsonObject
         expiresAt = value.getValue("expiresAt").jsonPrimitive.long
         initialCursor = (value["cursor"] as? JsonPrimitive)?.longOrNull
@@ -62,6 +64,7 @@ class KadaCallLink(private val scope: CoroutineScope, private val client: Portal
                         if (name == "send_to_bot") put("lineIds", JsonArray(spoken.map { JsonPrimitive(requireNotNull(it.id)) }))
                     }.also { if (name == "send_to_bot") spoken.clear(); pending[id] = it; journal() }
                 }
+                journal()
                 val result = client.request(path("tools"), "POST", body)
                 pending.remove(id); journal(); result
             } catch (cancelled: CancellationException) { throw cancelled }
@@ -85,8 +88,8 @@ class KadaCallLink(private val scope: CoroutineScope, private val client: Portal
     override fun reply(text: String) = "[原助手的实际回复] " + SpokenText.from(text)
     suspend fun state(after: Long?): JsonObject = client.request(path("state") + (after?.let { "?after=$it" } ?: "")).jsonObject
     private fun encode(lines: List<CallLine>) = JsonArray(lines.map { WireJson.encodeToJsonElement(CallLine.serializer(), it) })
-    private fun journal() = save(id, buildJsonObject { put("version", 1); put("id", id); put("waiting", encode(waiting)); put("spoken", encode(spoken)); put("pending", JsonObject(pending)) }.toString())
-    private fun queueFresh(withOpen: Boolean) { val fresh = transcript.drain(withOpen); waiting += fresh; spoken += fresh.filter { it.from == "user" }; journal() }
+    private fun journal() { check(journalReady) { "原通话待续记录尚未载入，未覆盖原记录。" }; save(id, buildJsonObject { put("version", 1); put("id", id); put("waiting", encode(waiting)); put("spoken", encode(spoken)); put("pending", JsonObject(pending)) }.toString()) }
+    private fun queueFresh(withOpen: Boolean) { check(journalReady); val fresh = transcript.drain(withOpen); waiting += fresh; spoken += fresh.filter { it.from == "user" }; journal() }
     private suspend fun sendWaiting() {
         while (waiting.isNotEmpty()) {
             val batch = waiting.take(40)
@@ -101,10 +104,11 @@ class KadaCallLink(private val scope: CoroutineScope, private val client: Portal
         catch (_: Exception) { issue.value = "部分通话文字尚未同步，原记录保留在本机。" }
     } } }
     suspend fun end() = order.withLock {
-        queueFresh(true)
-        for (body in pending.values) waiting += (body["lines"] as? JsonArray).orEmpty().map { WireJson.decodeFromJsonElement(CallLine.serializer(), it) }
-        val all = waiting.distinctBy { it.id }; waiting.clear(); waiting += all; journal()
-        try { sendWaiting() }
+        try {
+            queueFresh(true)
+            for (body in pending.values) waiting += (body["lines"] as? JsonArray).orEmpty().map { WireJson.decodeFromJsonElement(CallLine.serializer(), it) }
+            val all = waiting.distinctBy { it.id }; waiting.clear(); waiting += all; journal(); sendWaiting()
+        }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { issue.value = "未同步文字和未知派活仍保留在本机；结束通话不代表原工作已完成。" }
         try { client.request(path("end"), "POST", buildJsonObject { put("lines", JsonArray(emptyList())) }) }

@@ -31,6 +31,22 @@
 - 正常 App 入口只在用户点击后请求麦克风并启动不自动重启的 foreground service。服务沿原音频焦点、耳机/设备变化、麦克风被系统静音、通话模式及释放顺序；通知提供静音与结束并返回原具名会话。后台播放沿同一个服务，不创建后台 Agent。
 - 原生控件提供连接状态、静音、打断、结束、音频恢复及本次文字；任务确认、问题与逐次动作审批仍走原手机界面。电脑切换不重定向正在进行的通话，移除该本机配对会停止相应音频。
 
-WebRTC 依赖只在 Gradle 声明 donor 使用的 `io.github.webrtc-sdk:android:125.6422.07`；未解析或下载依赖，未编译/运行应用。Codync LICENSE/NOTICE 另保留为 Android assets，以便后续打包携带。当前尚未提供 iOS 实时引擎接线、系统电话接管/锁屏完整控制或全部原生产品界面。
+WebRTC 依赖只在 Gradle 声明 donor 使用的 `io.github.webrtc-sdk:android:125.6422.07`；未解析或下载依赖，未编译/运行应用。Codync LICENSE/NOTICE 另保留为 Android assets，以便后续打包携带。Android 批次时 iOS 实时引擎尚未接线，后续源码见下节；系统电话接管及全部原生产品界面仍待。
 
 本批所有测试、编译、检查、原始文件完整性检查、设备/模拟器、麦克风、真实服务及账号调用均未执行；没有安装应用、授予系统权限、签名、重启或部署。Android 真实后台/硬件表现与 iOS 后续实现、原私有/团队语音及完整 G01–G13 验收继续保留。
+
+## iOS 原生音频与锁屏源码追加
+
+固定 Codync 的 iOS `OpenAIRealtimeEngine.swift`、`GeminiLiveEngine.swift`、`CallAudio.swift`、`LiveSocket.swift`、`VoiceEngine.swift` 的 MicTap、`CallSearchResult.swift`、`SpokenText.swift`、`CallLink.swift` 和 Models/Calls/Voice/EntryData 已保留。除导入/品牌、宿主配置和原协议接线外，沿原 WebRTC/PCM、VAD/重连、播放进度、硬件采样率、AirPods/路由重配与音频中断实现；iOS 17 的蓝牙 category 使用原可用选项，长期 provider key 不进入手机。
+
+`CallLink` 接相同配对 API、原通话查找与限额，使用 provider 工具调用 ID 和明确 ASR 行 ID。待确认工具的原请求体按原字节保存到 Keychain，再经原 PortalClient 发送，进程恢复或字典顺序变化不改变它的身份。转写分批同步，失败保留原记录；不可解析的待续记录不被空记录覆盖。仅在用户明确开始并允许麦克风后启用音频，原引擎重连不换通话或增加时限。
+
+原 `NativeVoiceControls` 接正常 App，提供计时、连接状态、静音、打断、音频恢复、结束和本次文字。AVAudioSession 持续当前音频，场景进入后台不创建新 Agent、不自动重启通话；结束先停止音频，再用有限后台时间同步文字和原结束回执。电脑切换不改正在通话的目标，移除本机配对会停止相同电脑的当前/待启动通话。语音不能代替原任务确认或逐次动作审批。
+
+锁屏/灵动岛参考原 `CallActivity.swift`、`CallControlIntents.swift`、`CallLiveActivity.swift`，原始文件一并保留。新增 Widget 扩展和共享 ActivityAttributes：只显示原通话名称、阶段、计时和静音/结束，不包含转写、任务正文、token 或 credential。LiveActivityIntent 在原 App 处理，不新增跨进程消息总线或数据库。
+
+控件使用本机本次通话的随机 controlId，而不按“当前机器人”猜目标；静音传明确布尔值，重复触发不反向切换。旧控件不会操作新通话；失效控件只清除自身活动并报告失效，不启动麦克风。冷启动仅清除已失去本机音频的旧活动，用户仍需明确点击才能重新接入。点击活动返回匹配的原具名会话，深链不能批准任务或恢复音频。Android 通知按钮同样绑定独立 controlId/PendingIntent 身份，旧通知和旧 App 控件不会结束新通话。
+
+WebRTC 仅按 donor 在 XcodeGen 声明 `stasel/WebRTC` 精确 `153.0.0`；未运行 XcodeGen、依赖解析、编译/签名或 App。原 LICENSE/NOTICE 保留为 iOS 打包资源。原生合同用例只写到 `mobile/ios/DeferredTests`，没有接入或执行测试目标。普通配置不启用 realtimeVoice、不请求系统权限；实际麦克风、后台、硬件路由、Live Activity/Widget 行为仍待用户要求验证后验收。
+
+本批全部未测试、未编译、未检查，未启动 App/模拟器、打开麦克风、调用 provider、部署或重启。G10/G11 仍包含私有 remote/团队通话、完整系统电话接管和更广原生组织/团队/工作台界面；现有源码不能作为完整功能通过结论。

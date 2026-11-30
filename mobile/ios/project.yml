@@ -6,13 +6,25 @@ options:
 packages:
   KadaKit:
     path: KadaKit
+  WebRTC:
+    url: https://github.com/stasel/WebRTC.git
+    exactVersion: 153.0.0
 targets:
   Kada:
     type: application
     platform: iOS
-    sources: [Kada]
+    sources:
+      - path: Kada
+        excludes: [Resources]
+      - path: Kada/Resources
+        buildPhase: resources
+      - path: CallShared
     dependencies:
       - package: KadaKit
+      - package: WebRTC
+        product: WebRTC
+      - target: KadaWidgets
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.kada.mobile
@@ -28,3 +40,20 @@ targets:
           KADA_APS_ENV: production
     info:
       path: Kada/Info.plist
+  KadaWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widgets
+        excludes: [Info.plist]
+      - path: CallShared
+    dependencies:
+      - package: KadaKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.kada.mobile.widgets
+        INFOPLIST_FILE: Widgets/Info.plist
+        SWIFT_VERSION: "5.9"
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1,2"
+        APPLICATION_EXTENSION_API_ONLY: YES

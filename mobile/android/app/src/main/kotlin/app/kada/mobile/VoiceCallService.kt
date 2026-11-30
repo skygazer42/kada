@@ -20,6 +20,7 @@ class NativeVoiceCall(context: Context, source: PortalClient, val taskId: String
     private var changed: ((VoiceState) -> Unit)? = changed
     private var finished: (() -> Unit)? = finished
     val startedAt = System.currentTimeMillis()
+    val controlId = java.util.UUID.randomUUID().toString()
     val host = source.host
     private val client = source.fork()
     private val store = DeviceStore(context.applicationContext)
@@ -147,7 +148,7 @@ class VoiceCallService : Service() {
                 else registerReceiver(noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
                 registered = true; current.start()
             } catch (_: Exception) { end("无法使用通话音频，请查看麦克风权限和系统音频设置。") }
-        } else when (intent?.action) { END -> end(); MUTE -> call?.mute(); INTERRUPT -> call?.interrupt() }
+        } else if (intent?.getStringExtra(CONTROL) == call?.controlId) when (intent?.action) { END -> end(); MUTE -> call?.mute(); INTERRUPT -> call?.interrupt() }
         if (call == null) stopSelf(startId)
         return START_NOT_STICKY
     }
@@ -172,7 +173,8 @@ class VoiceCallService : Service() {
         val current = call
         val content = PendingIntent.getActivity(this, NOTIFICATION, Intent(this, MainActivity::class.java).putExtra("computer", current?.host?.computer?.id)
             .putExtra("conversation", current?.taskId?.let { "assistant:$it" }), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        fun action(kind: String) = PendingIntent.getService(this, kind.hashCode(), Intent(this, VoiceCallService::class.java).setAction(kind), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        fun action(kind: String) = PendingIntent.getService(this, kind.hashCode(), Intent(this, VoiceCallService::class.java).setAction(kind)
+            .setData(android.net.Uri.Builder().scheme("kada-call").authority(current?.controlId ?: "retired").appendPath(kind).build()).putExtra(CONTROL, current?.controlId), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("与 " + (current?.host?.computer?.name ?: "原助手") + " 通话")
             .setContentText(voicePhaseText(state)).setContentIntent(content).setOngoing(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_CALL)
             .setVisibility(Notification.VISIBILITY_PRIVATE).setUsesChronometer(true).setWhen(current?.startedAt ?: System.currentTimeMillis())
@@ -204,13 +206,14 @@ class VoiceCallService : Service() {
         private const val END = "app.kada.voice.END"
         private const val MUTE = "app.kada.voice.MUTE"
         private const val INTERRUPT = "app.kada.voice.INTERRUPT"
+        private const val CONTROL = "app.kada.voice.CONTROL"
         fun start(context: Context, client: PortalClient, task: String) {
             check(pending == null && mutableCurrent.value?.live != true) { "请先结束原通话。" }
             pending = Request(client, task)
             try { context.startForegroundService(Intent(context, VoiceCallService::class.java).setAction(START)) }
             catch (error: Exception) { pending = null; throw error }
         }
-        fun end() { instance?.end() }
+        fun end(id: String? = null) { if (id == null || instance?.call?.controlId == id) instance?.end() }
         fun endHost(id: String) { if (pending?.client?.host?.computer?.id == id) pending = null; if (mutableCurrent.value?.host?.computer?.id == id) instance?.end() }
         fun dismiss() { if (mutableCurrent.value?.live != true) mutableCurrent.value = null }
     }

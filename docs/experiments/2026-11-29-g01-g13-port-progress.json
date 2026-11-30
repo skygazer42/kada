@@ -70,8 +70,8 @@
     "G07": "protected saved-login storage plus owner-gated original root sign-in fill wired/compiled; current auto-fill stays synthetic local-page only, real/browser/member/room/production/OS acceptance and extension pending",
     "G08": "Original canvas/core node execution, wire editing and Agent/LLM node model plus LLM effort/system-instruction options connected through native Pi configuration seats, owner editor and new-chat capability. Current source uncompiled/untested/unchecked. Complete trigger nodes, remaining drawing/media ports and integrated acceptance remain.",
     "G09": "Original component/version/link path plus owner-enabled JSON page data, organization/department/account sharing, version comments/resolve, owner Pi revision task/draft/publication, owner/remote browser UI and new-chat tools written. Entire current source uncompiled/untested/unchecked. Realtime multi-user editing, offline merge, native page UI, richer data model and full use/recovery/security acceptance remain.",
-    "G10": "Original WebRTC/Gemini Live browser audio, paired exact call identity and Android native WebRTC/PCM/provider engines, transcript/tool ID continuation and foreground audio controls source written. Entire current source uncompiled/untested/unchecked. iOS native voice, private remote/team call scope and complete call/device/service acceptance remain.",
-    "G11": "Android/iOS native pairing/chat/approval/file/background-notification source plus Android native realtime voice, foreground microphone/media service and current-call control source written. Entire current source uncompiled/untested/unchecked. iOS realtime voice, full org/team/workboard/settings/native UI, call/lockscreen/signing/hardware/background acceptance remain.",
+    "G10": "Original browser and paired native call/Pi bridge plus Android/iOS WebRTC/Gemini PCM engines, original transcript/tool/ASR identities and native audio controls source written. Entire current source uncompiled/untested/unchecked. Private remote/team voice, fuller call handoff/system telephone integration and real provider/device/service/integrated acceptance remain.",
+    "G11": "Android/iOS native chat/pairing/approval/file/background-notification plus both native realtime voice paths, Android foreground audio and iOS background audio/Live Activity/Widget controls source written. Entire current source uncompiled/untested/unchecked. Full organization/team/workboard/settings native UI, system telephone/handoff/signing/hardware/background/product acceptance remain.",
     "G12": "Feishu/DingTalk/WeCom private and explicit single/multi-group parsing, text/files/approvals plus one-SDK exact routing, independent group state/approvers/token refs and stop boundaries written. Current source uncompiled/untested/unchecked. Full cards/audio/video, platform setup, wider private/group co-routing and enterprise-member mapping plus integrated acceptance remain.",
     "G13": "portable gates/catalogue, selected native role/Skill/team install and org-paired read-only template sharing wired/compiled; remote install, remaining component mappings/upgrades/rollback and integrated acceptance pending"
   },
@@ -1064,6 +1064,53 @@
     "microphoneOpened": false,
     "dependencyInstallRun": false,
     "dependencyResolutionRun": false,
+    "serverRestarted": false,
+    "deploymentRun": false
+  },
+  "batchV_G10_G11_ios_native_voice": {
+    "date": "2026-11-30",
+    "previousCheckpoint": "0965240",
+    "state": "Codync iOS realtime/PCM/WebRTC and paired call/Keychain/native UI/background/Live Activity source written; completely unverified",
+    "sources": [
+      "Codync@9dae3e2bec9b91a4a42f85a943eb3983f95d0503 iOS OpenAIRealtimeEngine/GeminiLiveEngine/CallAudio/LiveSocket/VoiceEngine/MicTap/SpokenText/CallSearchResult",
+      "Same fixed source CallLink/CallView and Models Calls/Voice/EntryData",
+      "Same fixed source CallActivity/CallControlIntents/CallLiveActivity (Apache-2.0)"
+    ],
+    "implementation": [
+      "Original native WebRTC and echo-cancelled 16k/24k PCM, playback progress/reconnect, hardware sampling and route/interruption lifecycle retained",
+      "Same paired CallLink keeps provider tool ID, exact serialized request and actual ASR line frontier in existing Keychain drafts",
+      "Current-call identity/session/expiry and original Pi task/tool/approval boundaries reused, no donor BotStore/runtime",
+      "Visible microphone start and native app call card, mute/interrupt/end/resume/transcript/elapsed time with original target and async cleanup",
+      "Background audio and bounded end cleanup; local pair removal stops pending/current matching audio; no automatic microphone restart",
+      "Local Live Activity and Widget/Dynamic Island state plus in-app LiveActivityIntent, explicit mute and unique original local call control identity",
+      "Android notification intents and old app controls also pin original controlId; stopped/malformed local state is not overwritten before tool dispatch",
+      "WebRTC package/dependency and license resources declared only; raw sources and modification notes retained"
+    ],
+    "entryPoints": [
+      "iOS original paired named-assistant app voice controls",
+      "iOS background AVAudioSession and local Live Activity/Widget mute/end/open controls",
+      "Original paired current/start/lines/tools/state/end native voice API and Pi receipts",
+      "Android original call/notification controls with exact local call identity"
+    ],
+    "remaining": [
+      "Private remote/team voice and fuller system telephone/handoff integration",
+      "Complete native organization/team/workboard/settings and other G01-G13 core scope",
+      "All package resolution/build/signing/device/audio/Live Activity/provider/background/integrated acceptance"
+    ],
+    "testsRun": false,
+    "compilationRun": false,
+    "checksRun": false,
+    "sourceIntegrityChecksRun": false,
+    "automaticReviewRun": false,
+    "browserRun": false,
+    "realAccountsUsed": false,
+    "realModelsInvoked": false,
+    "realVoiceProvidersInvoked": false,
+    "nativeAppStarted": false,
+    "microphoneOpened": false,
+    "dependencyInstallRun": false,
+    "dependencyResolutionRun": false,
+    "xcodeProjectGenerated": false,
     "serverRestarted": false,
     "deploymentRun": false
   }

@@ -12,7 +12,7 @@ import UIKit
     @Environment(\.scenePhase) private var scenePhase
     init() { BackgroundUpdates.register() }
     var body: some Scene {
-        WindowGroup { ContentView().environmentObject(model).onOpenURL { url in model.pairing = url.absoluteString }.onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in if let url = activity.webpageURL { model.pairing = url.absoluteString } }.onReceive(notices.$target) { if let target = $0 { model.openNotice(target) } } }
+        WindowGroup { ContentView().environmentObject(model).onOpenURL { url in model.openURL(url) }.onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in if let url = activity.webpageURL { model.openURL(url) } }.onReceive(notices.$target) { if let target = $0 { model.openNotice(target) } } }
         .onChange(of: scenePhase) { _, phase in if phase == .background { BackgroundUpdates.schedule() } }
     }
 }
@@ -33,6 +33,7 @@ import UIKit
     @Published var attachments: [String] = []
     @Published var sharedFile: URL?
     @Published var discovered: [String: [String]] = [:]
+    let voice = NativeVoiceController()
     private let store = DeviceStore()
     private var identity: DeviceIdentity?
     private var client: PortalClient?
@@ -44,19 +45,32 @@ import UIKit
     }
     func pair() { perform { let host = try await Pairing.redeem(self.pairing, identity: self.requireIdentity()); try self.store.save(host); self.hosts = try self.store.hosts(); self.pairing = "" } }
     func discover() { Task { discovered = await LocalDiscovery.shared.candidates() } }
+    func openURL(_ url: URL) {
+        if url.scheme == "kada", url.host == "voice" {
+            if let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "controlId" })?.value,
+               let target = voice.context(for: id) { openNotice(target) }
+            return
+        }
+        pairing = url.absoluteString
+    }
     func openNotice(_ target: [String: String]) {
         guard let id = target["computer"], let host = hosts.first(where: { $0.id == id }), let conversation = target["conversation"] else { return }
-        perform { await self.client?.close(); self.selected = host; self.client = PortalClient(host: host, identity: try self.requireIdentity(), relayFirst: self.relay); self.conversation = conversation; self.text = try self.store.draft(self.draftKey); try await self.refresh(); self.refreshTask?.cancel(); self.refreshTask = Task { [weak self] in while !Task.isCancelled { try? await Task.sleep(for: .seconds(2.5)); guard let self else { return }; if !self.busy { try? await self.refresh() } } } }
+        perform { await self.client?.close(); self.selected = host; self.session = [:]; self.client = PortalClient(host: host, identity: try self.requireIdentity(), relayFirst: self.relay); self.conversation = conversation; self.text = try self.store.draft(self.draftKey); try await self.refresh(); self.refreshTask?.cancel(); self.refreshTask = Task { [weak self] in while !Task.isCancelled { try? await Task.sleep(for: .seconds(2.5)); guard let self else { return }; if !self.busy { try? await self.refresh() } } } }
     }
     func choose(_ host: PortalHost) { perform {
-        await self.client?.close(); self.selected = host; self.conversation = nil; self.view = [:]; self.attachments = []
+        await self.client?.close(); self.selected = host; self.session = [:]; self.conversation = nil; self.view = [:]; self.attachments = []
         self.client = PortalClient(host: host, identity: try self.requireIdentity(), relayFirst: self.relay)
         try await self.refresh(); self.refreshTask?.cancel()
         Task { await NativePush.registerAll() }
         self.refreshTask = Task { [weak self] in while !Task.isCancelled { try? await Task.sleep(for: .seconds(2.5)); guard let self else { return }; if !self.busy { do { try await self.refresh() } catch { self.problem = error.localizedDescription } } } }
     } }
-    func disconnect() { refreshTask?.cancel(); refreshTask = nil; Task { await client?.close() }; client = nil; selected = nil; conversation = nil; view = [:] }
-    func remove(_ host: PortalHost) { do { try store.remove(host.id); hosts = try store.hosts() } catch { problem = error.localizedDescription } }
+    func disconnect() { refreshTask?.cancel(); refreshTask = nil; Task { await client?.close() }; client = nil; selected = nil; session = [:]; conversation = nil; view = [:] }
+    func remove(_ host: PortalHost) { voice.stop(hostId: host.id); do { try store.remove(host.id); hosts = try store.hosts() } catch { problem = error.localizedDescription } }
+    var canStartVoice: Bool { !busy && client != nil && session["realtimeVoice"] as? Bool == true && session["assistantChatTaskId"] is String }
+    func startVoice() {
+        guard let client, let task = session["assistantChatTaskId"] as? String, session["realtimeVoice"] as? Bool == true else { problem = "请先选择已授权的原具名助手。"; return }
+        voice.start(client: client, taskId: task)
+    }
     func refresh() async throws {
         guard let client else { return }; session = try await client.session(); conversations = try await client.conversations()
         approvals = (try await client.request("/remote/api/action-approvals") as? [[String: Any]]) ?? []
@@ -99,6 +113,7 @@ struct ContentView: View {
         NavigationStack {
             VStack(spacing: 12) {
                 if !model.problem.isEmpty { Text(model.problem).foregroundStyle(.red).padding(.horizontal).accessibilityLabel("操作失败：" + model.problem) }
+                NativeVoiceControls(controller: model.voice, available: model.canStartVoice) { model.startVoice() }
                 if model.selected == nil { computers }
                 else if model.conversation == nil { conversations }
                 else { chat }

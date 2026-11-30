@@ -35,3 +35,7 @@ G11/G03 仍保留原生实时通话、完整团队/组织/工作项页面、扫�
 ## 2026-11-30 Android 通话入口追加
 
 Android 两套原 Codync 实时音频、WebRTC/PCM、配对 CallLink、前台 microphone/media 服务与正常 App/通知控件接线已写入。原 PortalClient fork 只给固定原电脑/任务保留独立传输；电脑浏览不改正在通话的目标，移除相同本机配对停止其音频。未知通话文字/工具沿原 Keystore 加密草稿，不把 provider 短时 credential 写进草稿或配置。原生源码/许可和差异见 VOICE-SOURCES 与 docs/specs/2026-11-30-native-voice.md。未解析依赖、编译、测试、检查、安装/启动、授权麦克风或调用真实服务；iOS 实时语音及完整原生产品范围继续保留。
+
+## 2026-11-30 iOS 原生通话追加
+
+iOS WebRTC/Gemini/PCM、Keychain CallLink 和正常 App 控件、后台音频、锁屏/灵动岛与原 App 内的 LiveActivityIntent 源码已接线。仍由原配对/current call/Pi 受理，控制动作固定本机当前通话 ID；电脑浏览不改音频目标，本机移除配对停止对应音频，冷启动不自动开麦。Widget 属性仅有名称、计时和阶段/静音，不携带会话正文或 token。语音 spec 与固定 Codync 原文件/许可清单记录差异；未运行任何项目生成、依赖解析、测试、编译、检查、App/设备/麦克风/provider 或部署。完整系统电话/通话接管和原生组织/团队/工作台业务继续待做。

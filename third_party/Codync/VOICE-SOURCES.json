@@ -127,6 +127,81 @@
       "path": "apps/android/app/src/main/kotlin/com/codync/android/HostCallLink.kt",
       "saved": "voice-source/apps/android/app/src/main/kotlin/com/codync/android/HostCallLink.kt",
       "integrity": "Retained from fixed source; no integrity checks performed"
+    },
+    {
+      "path": "apps/ios/Kit/Sources/CodyncUI/Call/OpenAIRealtimeEngine.swift",
+      "saved": "voice-source/apps/ios/Kit/Sources/CodyncUI/Call/OpenAIRealtimeEngine.swift",
+      "integrity": "Retained from fixed source; no source-integrity checks performed"
+    },
+    {
+      "path": "apps/ios/Kit/Sources/CodyncUI/Call/GeminiLiveEngine.swift",
+      "saved": "voice-source/apps/ios/Kit/Sources/CodyncUI/Call/GeminiLiveEngine.swift",
+      "integrity": "Retained from fixed source; no source-integrity checks performed"
+    },
+    {
+      "path": "apps/ios/Kit/Sources/CodyncUI/Call/CallAudio.swift",
+      "saved": "voice-source/apps/ios/Kit/Sources/CodyncUI/Call/CallAudio.swift",
+      "integrity": "Retained from fixed source; no source-integrity checks performed"
+    },
+    {
+      "path": "apps/ios/Kit/Sources/CodyncUI/Call/LiveSocket.swift",
+      "saved": "voice-source/apps/ios/Kit/Sources/CodyncUI/Call/LiveSocket.swift",
+      "integrity": "Retained from fixed source; no source-integrity checks performed"
+    },
+    {
+      "path": "apps/ios/Kit/Sources/CodyncUI/Call/SpokenText.swift",
+      "saved": "voice-source/apps/ios/Kit/Sources/CodyncUI/Call/SpokenText.swift",
+      "integrity": "Retained from fixed source; no source-integrity checks performed"
+    },
+    {
+      "path": "apps/ios/Kit/Sources/CodyncUI/Call/CallSearchResult.swift",
+      "saved": "voice-source/apps/ios/Kit/Sources/CodyncUI/Call/CallSearchResult.swift",
+      "integrity": "Retained from fixed source; no source-integrity checks performed"
+    },
+    {
+      "path": "apps/ios/Kit/Sources/CodyncUI/Call/VoiceEngine.swift",
+      "saved": "voice-source/apps/ios/Kit/Sources/CodyncUI/Call/VoiceEngine.swift",
+      "integrity": "Retained from fixed source; no source-integrity checks performed"
+    },
+    {
+      "path": "apps/ios/Kit/Sources/CodyncUI/Call/CallLink.swift",
+      "saved": "voice-source/apps/ios/Kit/Sources/CodyncUI/Call/CallLink.swift",
+      "integrity": "Retained from fixed source; no source-integrity checks performed"
+    },
+    {
+      "path": "apps/ios/Kit/Sources/CodyncUI/Call/CallView.swift",
+      "saved": "voice-source/apps/ios/Kit/Sources/CodyncUI/Call/CallView.swift",
+      "integrity": "Retained from fixed source; no source-integrity checks performed"
+    },
+    {
+      "path": "apps/ios/Kit/Sources/CodyncKit/Models/Calls.swift",
+      "saved": "voice-source/apps/ios/Kit/Sources/CodyncKit/Models/Calls.swift",
+      "integrity": "Retained from fixed source; no source-integrity checks performed"
+    },
+    {
+      "path": "apps/ios/Kit/Sources/CodyncKit/Models/Voice.swift",
+      "saved": "voice-source/apps/ios/Kit/Sources/CodyncKit/Models/Voice.swift",
+      "integrity": "Retained from fixed source; no source-integrity checks performed"
+    },
+    {
+      "path": "apps/ios/Kit/Sources/CodyncKit/Models/EntryData.swift",
+      "saved": "voice-source/apps/ios/Kit/Sources/CodyncKit/Models/EntryData.swift",
+      "integrity": "Retained from fixed source; no source-integrity checks performed"
+    },
+    {
+      "path": "apps/ios/Kit/Sources/CodyncUI/Call/CallActivity.swift",
+      "saved": "voice-source/apps/ios/Kit/Sources/CodyncUI/Call/CallActivity.swift",
+      "integrity": "Retained from fixed source; no source-integrity checks performed"
+    },
+    {
+      "path": "apps/ios/Widgets/CallControlIntents.swift",
+      "saved": "voice-source/apps/ios/Widgets/CallControlIntents.swift",
+      "integrity": "Retained from fixed source; no source-integrity checks performed"
+    },
+    {
+      "path": "apps/ios/Widgets/CallLiveActivity.swift",
+      "saved": "voice-source/apps/ios/Widgets/CallLiveActivity.swift",
+      "integrity": "Retained from fixed source; no source-integrity checks performed"
     }
   ],
   "changes": [
@@ -141,7 +216,12 @@
     "Android Voice/ProviderEngine/OpenAIRealtimeEngine/GeminiLiveEngine, native WebRtcPeer and VoiceAudioPorts retained with package/import adaptation. Call/session/tool/transcript and provider metadata/PCM extracted without donor AppStore/Entry runtime.",
     "Original provider tool IDs forwarded into KadaCallLink; exact spoken line IDs freeze unknown request content. Native current-call lookup can resume the same original call; owner browser legacy contract remains.",
     "NativeVoiceCall/VoiceCallService adapts original foreground/audio-focus/device/noisy/silenced-microphone/route release lifecycle to existing PortalClient and encrypted DeviceStore draft journal, with visible-only start and non-sticky service.",
-    "Android native controls and permissions/foreground manifest wired; donor WebRTC dependency pinned as declaration only. Codync license/notice retained as packaged assets. No dependency resolution, compilation, syntax/type/source checks or device/provider calls run."
+    "Android native controls and permissions/foreground manifest wired; donor WebRTC dependency pinned as declaration only. Codync license/notice retained as packaged assets. No dependency resolution, compilation, syntax/type/source checks or device/provider calls run.",
+    "iOS OpenAIRealtimeEngine/GeminiLiveEngine/CallAudio/LiveSocket/SpokenText/CallSearchResult retained with Kada import/brand, original host transcribe setting, provider tool-ID forwarding and existing no-redirect ephemeral URLSession. MicTap hardware-rate/PCM conversion extracted unchanged; iOS 17 audio category option adapted.",
+    "Kada iOS CallLink adapts original serial transcript/tool/end contract to exact paired voice API and Keychain draft journal. Original serialized tool bytes and ASR line IDs survive unknown responses; configured current-call resume never changes identity, expiry or session quota.",
+    "iOS NativeVoiceController/Call/controls and background audio lifecycle use original native engines and same Pi scope. Long-lived provider keys never enter phone storage; only visible explicit user start requests microphone.",
+    "Original CallActivity/CallControlIntents/CallLiveActivity adapted to independent local call controlId, explicit mute state, stale-control retirement, native Widget extension and return-to-original-chat link. LiveActivityIntent runs in the existing app, without a new message bus/AppGroup database.",
+    "Android notification action identities and old UI ends likewise pinned to their original local call. Both native journals require restored state and durable original intent before a tool request. WebRTC Swift package declared exact donor 153.0.0; no fetch/resolve/build/check/device/provider calls performed."
   ],
   "verification": "Not run: explicit user forbids tests, builds and all checks until requested"
 }

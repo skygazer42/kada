@@ -2,7 +2,7 @@ import Foundation
 import CryptoKit
 
 public actor PortalClient {
-    public let host: PortalHost
+    nonisolated public let host: PortalHost
     private let identity: DeviceIdentity
     private let relayFirst: Bool
     private var relay: PortalRelay?
@@ -53,5 +53,7 @@ public actor PortalClient {
         let file = directory.appendingPathComponent(name); try reply.data.write(to: file, options: [.atomic, .completeFileProtectionUnlessOpen]); return file
     }
     public func close() async { await relay?.close(); relay = nil }
+    public func fork() -> PortalClient { PortalClient(host: host, identity: identity, relayFirst: relayFirst) }
+    nonisolated public static var realtimeSession: URLSession { URLSession.kada }
     nonisolated public static func route(_ conversation: String) -> String { conversation.hasPrefix("assistant:") ? "/remote/api/assistant-threads/" + String(conversation.dropFirst(10)) : "/remote/api/conversations/" + conversation }
 }

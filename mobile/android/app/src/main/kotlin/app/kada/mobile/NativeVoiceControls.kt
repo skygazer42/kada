@@ -49,7 +49,7 @@ import app.kada.mobile.core.*
                 TextButton(onClick = { call.mute() }) { Text(if (state.muted) "取消静音" else "静音") }
                 TextButton(onClick = { call.interrupt() }) { Text("打断播放") }
                 if (state.phase == VoicePhase.Interrupted) TextButton(onClick = { call.focus(true) }) { Text("恢复音频") }
-                Button(onClick = { VoiceCallService.end() }) { Text("结束") }
+                Button(onClick = { VoiceCallService.end(call.controlId) }) { Text("结束") }
             } else TextButton(onClick = { VoiceCallService.dismiss() }) { Text("关闭通话记录") }
         }
         TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起文字" else "查看本次文字") }
