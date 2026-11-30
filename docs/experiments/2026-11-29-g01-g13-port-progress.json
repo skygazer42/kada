@@ -68,7 +68,7 @@
     "G05": "core local organization/department/invitation/resource-permission API/CLI/channel paths wired and compiled; unified acceptance and broader project/client/cross-host integration pending",
     "G06": "Existing broker subscription registration/maintenance/revocation, bounded event polling and native routine delivery wired and compiled; real-service/platform-specific renewal, UI and integrated acceptance pending",
     "G07": "protected saved-login storage plus owner-gated original root sign-in fill wired/compiled; current auto-fill stays synthetic local-page only, real/browser/member/room/production/OS acceptance and extension pending",
-    "G08": "canvas/schema sources located; not ported",
+    "G08": "Suparagent canvas geometry, original owner editing and Pi metadata persistence wired/compiled; independent execution node types and unified browser/function/recovery acceptance pending",
     "G09": "first component/compiler/preview code written; functional acceptance,persistent data,sharing and collaboration pending",
     "G10": "voice source modules located; not ported",
     "G11": "native client source trees located; not ported or built",
@@ -288,6 +288,40 @@
       "Specific Gmail/Calendar direct renewal and callback reconciliation",
       "Subscription management UI",
       "Unified functional/recovery/regression acceptance"
+    ]
+  },
+  "batchD_G08_canvas": {
+    "state": "Source port and native integration written; main compiler passes; functional/browser acceptance not run",
+    "source": "Anil-matcha/suparagent@f2ae9d0f5cc40e9acca9133be1b7abe9cb9af4fc",
+    "license": "Apache-2.0; upstream NOTICES.md MIT notice retained byte-identical",
+    "sourceBoundary": "Original geometry and bounded annotation contracts extracted; native SVG/owner/Pi document adapters, no upstream React/Next/backend execution host",
+    "entrances": [
+      "Existing project team workflow editor and owner original workflow save/read API"
+    ],
+    "contracts": [
+      "Same Pi definition/revision/request transaction",
+      "Bounded optional canvas positions, viewport and note/section metadata",
+      "Reorder/delete remap original targets, context paths and layout together",
+      "Pointer cancellation restores original operation snapshot; keyboard alternatives",
+      "Section movement retains enclosed nodes and annotations",
+      "Notes are presentation only; original member/approval execution unchanged",
+      "Original chat schemas stay unchanged; omitted layout retains prior slots/annotations",
+      "Legacy chat position slots remain index-based until stable node identities are available"
+    ],
+    "compiler": "npm run build exit0; generated page script syntax parses",
+    "functionalTestsRun": false,
+    "browserChecksRun": false,
+    "modelsOrAccountsInvoked": false,
+    "independentReview": "Transport failed; no independent verdict",
+    "preparedAcceptance": [
+      "test/workflow-canvas.test.ts: geometry/legacy schema/reorder cases",
+      "test/workflow-editor.test.ts: original API metadata persistence/bounds/model-input isolation/preserved original receipts"
+    ],
+    "remaining": [
+      "Independent LLM/action/condition/end/trigger execution node contracts on native Pi",
+      "Remaining shape/text/freehand/wire editing experiences",
+      "Actual browser/keyboard/mobile interaction acceptance",
+      "Integrated native persistence/recovery/regression acceptance"
     ]
   }
 }

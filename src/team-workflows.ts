@@ -8,6 +8,7 @@ import type { TeamInvocation } from './chat-teams.js';
 import type { AssistantCollaboratorRef } from './assistants.js';
 import type { RoutineBudget } from './routines.js';
 import { WorkflowContextError,validateWorkflowTemplate,workflowPath,workflowValue,workflowValueText,type WorkflowContext,type WorkflowInput } from './workflow-context.js';
+import type { WorkflowCanvas } from './ports/workflow-canvas.js';
 
 type Operator='contains'|'not_contains'|'equals'|'not_equals'|'is_empty'|'is_not_empty'|'matches_regex';
 export type WorkflowMemberStep={memberId:string;title:string;instructions:string;next?:number|null;
@@ -18,9 +19,9 @@ export type WorkflowDecision='approve'|'reject';
 export const isWorkflowApproval=(step:WorkflowStep):step is WorkflowApprovalStep=>'type' in step&&step.type==='approval';
 export const workflowUsesPatterns=(workflow:Pick<TeamWorkflow,'steps'>)=>workflow.steps.some(step=>!isWorkflowApproval(step)&&step.when?.operator==='matches_regex');
 export function workflowEntryMember(workflow:TeamWorkflow,fallback:string) {const step=workflow.steps[0]!;return isWorkflowApproval(step)?fallback:step.memberId;}
-export type TeamWorkflow={id:string;revision:number;roomRevision:number;title:string;steps:WorkflowStep[];maxVisits?:number;context?:true};
+export type TeamWorkflow={id:string;revision:number;roomRevision:number;title:string;steps:WorkflowStep[];maxVisits?:number;context?:true;canvas?:WorkflowCanvas};
 export class TeamWorkflowError extends Error {constructor(readonly status:400|404|409,message:string){super(message);}}
-export type SaveWorkflow={team_id:string;room_revision:number;id:string;revision:number;title:string;steps:WorkflowStep[];maxVisits?:number;context?:true};
+export type SaveWorkflow={team_id:string;room_revision:number;id:string;revision:number;title:string;steps:WorkflowStep[];maxVisits?:number;context?:true;canvas?:WorkflowCanvas};
 type RunWorkflow={team_id:string;id:string;revision:number;input:WorkflowInput;budget:RoutineBudget;scope?:AssistantCollaboratorRef[]};
 export const TeamWorkflows=defineDoc<{definitions:Record<string,TeamWorkflow>;receipts:Record<string,{fingerprint:string;result:TeamWorkflow}>}>({
   scope:'session',kind:'local.team_workflows',version:1,initial:()=>({definitions:{},receipts:{}}),checkpointWhen:()=>true,
@@ -28,7 +29,14 @@ export const TeamWorkflows=defineDoc<{definitions:Record<string,TeamWorkflow>;re
 const copy=<T>(value:T):T=>JSON.parse(JSON.stringify(value));
 const key=(id:string)=>'workflow:'+id;
 const operators:Operator[]=['contains','not_contains','equals','not_equals','is_empty','is_not_empty','matches_regex'];
-export function workflowSaveSchema(routing=false,approvals=false,contextual=false,patterns=false) {
+const canvasCoordinate=()=>Type.Number({minimum:-100000,maximum:100000});
+const workflowCanvasSchema=Type.Object({
+  positions:Type.Array(Type.Object({x:canvasCoordinate(),y:canvasCoordinate()},{additionalProperties:false}),{minItems:1,maxItems:8}),
+  viewport:Type.Object({x:canvasCoordinate(),y:canvasCoordinate(),zoom:Type.Number({minimum:0.25,maximum:2})},{additionalProperties:false}),
+  annotations:Type.Array(Type.Object({id:Type.String({pattern:'^[A-Za-z0-9_-]{1,64}$'}),type:Type.Union([Type.Literal('note'),Type.Literal('section')]),
+    text:Type.String({maxLength:2000}),x:canvasCoordinate(),y:canvasCoordinate(),width:Type.Number({minimum:160,maximum:1600}),height:Type.Number({minimum:140,maximum:1200})},{additionalProperties:false}),{maxItems:32})
+},{additionalProperties:false});
+export function workflowSaveSchema(routing=false,approvals=false,contextual=false,patterns=false,canvas=false) {
   const target=Type.Union([Type.Integer({minimum:0,maximum:7}),Type.Null()]);
   const memberStep=Type.Object({memberId:Type.String({pattern:'^[a-f0-9-]{36}$'}),title:Type.String({minLength:1,maxLength:80}),instructions:Type.String({minLength:1,maxLength:4000}),
     ...(routing?{next:Type.Optional(target),when:Type.Optional(Type.Object({operator:Type.Union(operators.filter(value=>patterns||value!=='matches_regex').map(value=>Type.Literal(value))),value:Type.Optional(Type.String({maxLength:2000})),...(contextual?{target:Type.Optional(Type.String({minLength:1,maxLength:200}))}:{}),onTrue:target,onFalse:target},{additionalProperties:false}))}:{})},{additionalProperties:false});
@@ -37,9 +45,10 @@ export function workflowSaveSchema(routing=false,approvals=false,contextual=fals
   return Type.Unsafe<SaveWorkflow>(Type.Object({team_id:Type.String({pattern:'^[a-f0-9-]{36}$'}),room_revision:Type.Integer({minimum:1}),
     id:Type.String({pattern:'^[a-z][a-z0-9-]{0,47}$'}),revision:Type.Integer({minimum:0}),title:Type.String({minLength:1,maxLength:80}),
     ...(routing?{maxVisits:Type.Optional(Type.Integer({minimum:1,maximum:64}))}:{}),...(contextual?{context:Type.Optional(Type.Literal(true))}:{}),
+    ...(canvas?{canvas:Type.Optional(workflowCanvasSchema)}:{}),
     steps:Type.Array(approvals?Type.Union([memberStep,approvalStep]):memberStep,{minItems:approvals?1:2,maxItems:8})},{additionalProperties:false}));
 }
-const browserSaveTool={name:'team_workflow_save',description:'Save the original workflow definition.',parameters:workflowSaveSchema(true,true,true,true)};
+const browserSaveTool={name:'team_workflow_save',description:'Save the original workflow definition.',parameters:workflowSaveSchema(true,true,true,true,true)};
 export function parseWorkflowSave(value:Record<string,unknown>):SaveWorkflow {
   return validateToolArguments(browserSaveTool,{type:'toolCall',id:'workflow-save',name:browserSaveTool.name,arguments:value as JsonObject}) as SaveWorkflow;
 }
@@ -115,12 +124,20 @@ export function saveTeamWorkflow(harness:Harness,input:SaveWorkflow,roomRevision
     const state=await tx.doc(TeamWorkflows),receipt=state.receipts[requestId];
     if(receipt) {if(receipt.fingerprint!==fingerprint)throw new TeamWorkflowError(409,'This workflow save request has different content.');return copy(receipt.result);}
     validateRouting(input);
+    if(input.canvas){
+      validateToolArguments({name:'workflow_canvas',description:'Validate native workflow presentation metadata.',parameters:Type.Object({canvas:workflowCanvasSchema},{additionalProperties:false})},
+        {type:'toolCall',id:'workflow-canvas',name:'workflow_canvas',arguments:{canvas:input.canvas as unknown as JsonObject}});
+      if(input.canvas.positions.length!==input.steps.length||new Set(input.canvas.annotations.map(item=>item.id)).size!==input.canvas.annotations.length)throw new TeamWorkflowError(400,'Canvas positions must match the original steps and annotation IDs must be unique.');
+      if(input.canvas.annotations.some(item=>item.type==='note'?(item.width>640||item.height>640):item.width<260||item.height<180))throw new TeamWorkflowError(400,'Choose annotation sizes within their original note or section bounds.');
+    }
     if(roomRevision!==input.room_revision)throw new TeamWorkflowError(409,'The team changed. Read its current revision before saving a workflow.');
     if(input.steps.some(step=>!isWorkflowApproval(step)&&!members.some(member=>member.id===step.memberId)))throw new Error('Choose only original members of the selected team.');
     const previous=state.definitions[key(input.id)];
     if((previous?.revision??0)!==input.revision)throw new TeamWorkflowError(409,'The workflow changed. Read its saved revision before editing.');
     if(!previous&&Object.keys(state.definitions).length>=32)throw new Error('This team already has 32 saved workflows.');
-    const result:TeamWorkflow={id:input.id,revision:input.revision+1,roomRevision,title:input.title.trim(),steps:copy(input.steps),...(input.maxVisits===undefined?{}:{maxVisits:input.maxVisits}),...(input.context?{context:true as const}:{})};
+    // shortcut: legacy chat edits retain layout by step index; remap when those tools gain stable node IDs.
+    const canvas=input.canvas??(previous?.canvas?{...previous.canvas,positions:input.steps.map((_step,index)=>previous.canvas!.positions[index]??{x:25,y:index*100+35})}:undefined);
+    const result:TeamWorkflow={id:input.id,revision:input.revision+1,roomRevision,title:input.title.trim(),steps:copy(input.steps),...(input.maxVisits===undefined?{}:{maxVisits:input.maxVisits}),...(input.context?{context:true as const}:{}),...(canvas?{canvas:copy(canvas)}:{})};
     state.definitions[key(input.id)]=result;state.receipts[requestId]={fingerprint,result};return copy(result);
   },context);
 }

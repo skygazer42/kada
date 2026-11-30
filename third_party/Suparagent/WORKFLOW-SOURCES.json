@@ -1,0 +1,31 @@
+{
+  "repository": "https://github.com/Anil-matcha/suparagent",
+  "commit": "f2ae9d0f5cc40e9acca9133be1b7abe9cb9af4fc",
+  "license": "Apache-2.0",
+  "files": [
+    {
+      "path": "frontend/components/workflows/WorkflowCanvas.tsx",
+      "saved": "workflow-source/frontend/components/workflows/WorkflowCanvas.tsx",
+      "gitBlob": "1346a1c39436889c5eed2d92ac362e2084ec0a85",
+      "sha256": "883e0102f84f9e74f5380cfd6b20abd412712cab923bf47d7c4c276e149321a0"
+    },
+    {
+      "path": "backend/app/schemas/workflow.py",
+      "saved": "workflow-source/backend/app/schemas/workflow.py",
+      "gitBlob": "11a5845f7b959278f1e1ad793c665fba6a19bad4",
+      "sha256": "547f6c11f02850b8a9cd10e74f06dbea86908a9ce6f551eb1a5c683e5ddcb7e1"
+    },
+    {
+      "path": "NOTICES.md",
+      "saved": "NOTICES.md",
+      "gitBlob": "b880b0772de22e51b34dd9928c2459debe6dbc24",
+      "sha256": "5f1c8291eb08ba22e897d4da0995b2f2348f40dc887f6c8f83838e1cf0642d47"
+    }
+  ],
+  "changes": [
+    "Original source retained unchanged; no Next/React workflow host or backend runtime copied",
+    "Canvas zoom/pan/world coordinates, node drag/resize, fit-to-screen and cubic edge geometry extracted into the existing vanilla SVG editor",
+    "Original coordinate and note/section size contracts translated to bounded owner-only Pi workflow presentation metadata; positions remap with original step identity",
+    "Execution graph, membership, original receipts, approvals and budgets remain owned by native Kada/Pi"
+  ]
+}
