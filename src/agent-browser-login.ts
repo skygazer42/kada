@@ -27,11 +27,21 @@ function executor(scope: Scope, signal?: AbortSignal): Run {
   });
 }
 const valueAt = (reply: Reply) => reply.data && typeof reply.data === 'object' ? (reply.data as { result?: unknown }).result : undefined;
-const guardScript = (origin: string) => `(()=>{if(location.origin!==${JSON.stringify(origin)})return {allowed:false};return {allowed:!Array.from(document.querySelectorAll('input[type="password"]')).some(el=>el.value.length>0)}})()`;
+export class ProtectedBrowserObservationError extends Error {
+  constructor(readonly reason: 'origin' | 'password') {
+    super(reason === 'origin' ? 'The browser is outside the configured local test origin. Open the configured page before reading its contents.'
+      : 'Protected login fields are active. Finish the original sign-in step, or reopen the configured local page before reading its contents.');
+  }
+}
+const guardScript = (origin: string) => `(()=>{if(location.origin!==${JSON.stringify(origin)})return {allowed:false,reason:'origin'};return Array.from(document.querySelectorAll('input[type="password"]')).some(el=>el.value.length>0)?{allowed:false,reason:'password'}:{allowed:true}})()`;
 export async function guardAgentBrowserLogin(scope: Scope, signal?: AbortSignal, run: Run = executor(scope, signal)) {
   const reply = await run(['eval', '--stdin'], guardScript(scopeOrigin(scope)));
   const guard = valueAt(reply);
-  if (!reply.success || !guard || typeof guard !== 'object' || (guard as { allowed?: unknown }).allowed !== true) throw new Error('Protected login fields or another origin are active. Finish the original sign-in step, or reopen the configured local page before using browser tools.');
+  if (!reply.success || !guard || typeof guard !== 'object') throw new Error('The current browser protection state could not be observed.');
+  const state = guard as { allowed?: unknown; reason?: unknown };
+  if (state.allowed === true) return;
+  if (state.allowed === false && (state.reason === 'origin' || state.reason === 'password')) throw new ProtectedBrowserObservationError(state.reason);
+  throw new Error('The current browser protection state could not be observed.');
 }
 
 /** Existing agent-browser 0.38.1 owns form discovery, typing and submit; only stdin carries the password. */

@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url';
 import {Server} from '@modelcontextprotocol/sdk/server/index.js';
 import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js';
 import {CallToolRequestSchema,ListToolsRequestSchema,type Tool} from '@modelcontextprotocol/sdk/types.js';
-import {fillAgentBrowserLogin,guardAgentBrowserLogin} from '../src/agent-browser-login.js';
+import {fillAgentBrowserLogin,guardAgentBrowserLogin,ProtectedBrowserObservationError} from '../src/agent-browser-login.js';
 
 export type AgentBrowserScope={command:string;url:string;session:string;screenshot:string};
 const execute=promisify(execFile);
@@ -71,7 +71,14 @@ async function main() {
         catch{return {isError:true,content:[{type:'text',text:'The saved login outcome is unresolved. Inspect the original browser; do not retry this request automatically.'}]};}
       }
       const args=agentBrowserArguments(scope,request.params.name,input);
-      if(request.params.name!=='agent_browser_open'&&request.params.name!=='agent_browser_close')await guardAgentBrowserLogin(scope,context.signal);
+      if(request.params.name!=='agent_browser_open'&&request.params.name!=='agent_browser_close'){
+        try{await guardAgentBrowserLogin(scope,context.signal);}
+        catch(error){
+          // A fresh origin/protection observation permits opening the fixed page without exposing a foreign or secret-filled page.
+          if(request.params.name==='agent_browser_snapshot'&&error instanceof ProtectedBrowserObservationError)return {content:[{type:'text',text:JSON.stringify({success:true,data:{snapshot:'[Page content withheld] '+error.message}})}]};
+          throw error;
+        }
+      }
       const {stdout}=await execute(scope.command,args,{windowsHide:true,shell:false,encoding:'utf8',timeout:(input.timeoutMs as number|undefined) ?? 30000,maxBuffer:512000,signal:context.signal});
       return {content:[{type:'text',text:stdout}]};
     } catch(error) {

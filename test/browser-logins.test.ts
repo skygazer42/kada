@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { BrowserLogins, type BrowserLoginBinding } from '../src/browser-logins.js';
 import { WindowsCredentialProtection } from '../src/windows-credential-protection.js';
-import { fillAgentBrowserLogin, guardAgentBrowserLogin } from '../src/agent-browser-login.js';
+import { fillAgentBrowserLogin, guardAgentBrowserLogin, ProtectedBrowserObservationError } from '../src/agent-browser-login.js';
 
 test('the existing browser auth CLI receives a password only through stdin and always removes its own transient profile', async () => {
   const calls: { args: string[]; stdin?: string }[] = [], password = '--SYNTHETIC_PRIVATE_PASSWORD_57 ';
@@ -25,7 +25,9 @@ test('the existing browser auth CLI receives a password only through stdin and a
   calls.length = 0;
   await assert.rejects(fillAgentBrowserLogin(scope, { origin: 'http://127.0.0.1:48732', username: 'synthetic-user', password, operationId: 'a'.repeat(64) }, undefined, run), /origin/);
   assert.equal(calls.length, 0);
-  await assert.rejects(guardAgentBrowserLogin(scope, undefined, async () => ({ success: true, data: { result: { allowed: false } } })), /Protected login fields/);
+  await assert.rejects(guardAgentBrowserLogin(scope, undefined, async () => ({ success: true, data: { result: { allowed: false, reason: 'password' } } })), /Protected login fields/);
+  await assert.rejects(guardAgentBrowserLogin(scope, undefined, async () => ({ success: true, data: { result: { allowed: false, reason: 'origin' } } })), error => error instanceof ProtectedBrowserObservationError && error.reason === 'origin');
+  await assert.rejects(guardAgentBrowserLogin(scope, undefined, async () => ({ success: false })), error => !(error instanceof ProtectedBrowserObservationError));
 });
 
 test('failed auth still deletes the transient record and runs the fixed non-secret cleanup', async () => {

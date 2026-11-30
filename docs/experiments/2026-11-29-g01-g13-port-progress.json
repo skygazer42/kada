@@ -241,13 +241,13 @@
       "project/profile/revision/exact origin bound, only metadata/status read APIs",
       "current original root login question/driver/session/project/budget and native lease; never steals human/other task control",
       "private parent/stdio request omitted from model tools, stdin-only password to CLI, fixed non-secret cleanup scripts",
-      "normal transient native record delete and password-box clear; model observations/actions refuse uncleared password boxes and foreign local origin",
+      "normal transient native record deletion/password clear; actions/screenshots refuse protected fields/foreign origin, snapshots expose only verified protection/origin status so cold-start observation can precede opening the fixed page",
       "durable pre-dispatch unknown receipt, no automatic resend or new value after credential rotation",
       "submitted does not mean authenticated and never answers original question, resets budget or changes history",
       "existing application credentials protection namespace remains unchanged; no non-Windows plaintext fallback"
     ],
     "compiler": {
-      "main": "npm run build exit0",
+      "main": "npm run build exit0 after cold-start observation integration fix",
       "driver": "npx tsc --ignoreConfig --noEmit --module NodeNext --moduleResolution NodeNext --target ES2023 --types node --esModuleInterop --strict --skipLibCheck scripts/agent-browser-stdio.ts exit0"
     },
     "functionalTestsRun": false,
