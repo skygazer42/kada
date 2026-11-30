@@ -39,6 +39,7 @@ import { NotificationStore, taskNotifications } from "./notifications.js";
 import { artifactList,retainArtifacts } from "./artifacts.js";
 import { chartArtifactExtension } from './chart-preview.js';
 import { pageArtifactExtension } from './page-preview.js';
+import { BrowserLogins } from './browser-logins.js';
 import { taskHandoff, taskHandoffSummary } from "./task-view.js";
 import { claudeProject, memoryProject } from './memory-sources.js';
 import { imageInput, inputImageExtension, type InputImage } from './input-images.js';
@@ -310,7 +311,7 @@ async function catalogStorageVersion(path: string) {
   return database === undefined ? undefined : database + '/' + (wal ?? '');
 }
 type ComputerRuntime = Pick<ComputerBridge, 'forTask' | 'release'> &
-  Partial<Pick<ComputerBridge, 'status' | 'takeover' | 'returnControl' | 'browserKey' | 'browserSession'>>;
+  Partial<Pick<ComputerBridge, 'status' | 'takeover' | 'returnControl' | 'browserKey' | 'browserSession' | 'savedLoginOrigin' | 'fillSavedLogin'>>;
 export interface RuntimeOptions { models: Models; extensions?: Extension[]; computer?: ComputerRuntime; browserProfiles?: ReadonlyMap<string, ComputerRuntime>;
   discovery?: DiscoveryOptions; routineClock?: Pick<LocalRoutineOptions, "now" | "setTimer">; routineHttp?: RoutineHttpNetwork; credentialNetwork?: CredentialNetwork; voiceTranscriber?: VoiceTranscriber; voiceSynthesizer?: VoiceSynthesizer; /** Compatibility fixtures only; never changes persisted tasks. */ legacyResources?: boolean }
 type BrowserHold = { taskId: string; questionId: string; scope?: { kind: 'assistant'; workId: string; conversationId: number } |
@@ -328,6 +329,7 @@ export class LocalRuntime {
   readonly routines: LocalRoutines;
   readonly workItems: WorkItems<TaskMeta>;
   readonly credentials: ApplicationCredentials;
+  readonly browserLogins: BrowserLogins;
   readonly assistants: Assistants;
   private readonly snapshots: WorkspaceSnapshots;
   private readonly memberApps: MemberApplications;
@@ -354,6 +356,7 @@ export class LocalRuntime {
     this.calendars = new ProjectCalendars(config.dataDir, this.mcp);
     this.memberApps = new MemberApplications(this.mcp, this.gmail, this.calendars);
     this.credentials = new ApplicationCredentials(config.dataDir, options.credentialNetwork);
+    this.browserLogins = new BrowserLogins(config.dataDir);
     this.assistants = new Assistants(config.dataDir, options.models, () => [...(this.options.browserProfiles?.keys() ?? [])],
       workspace => this.providers.selected(config.model, workspace));
     this.snapshots = new WorkspaceSnapshots(config.dataDir);
@@ -4153,6 +4156,25 @@ export class LocalRuntime {
       if (profile !== undefined && !session) throw new QuestionError(409, 'The selected browser profile is unavailable.');
       if (action === 'takeover') return computer.takeover();
       return this.returnBrowserHold(session, computer);
+    });
+  }
+  async fillBrowserLogin(id: string, questionId: string, input: Record<string, unknown>) {
+    if (!/^\d{1,20}$/.test(questionId)) throw new QuestionError(400, 'Provide the original browser sign-in question ID.');
+    return this.changes.run(async () => {
+      const meta = await this.metadata(id);
+      if (meta.remotePolicy || meta.room || meta.consultation || !meta.credentialProject || !meta.browserDriver || !meta.browserSession) throw new QuestionError(404, 'An original local project browser request is required.');
+      if (meta.control !== 'active' || meta.thread?.archivedAt) throw new QuestionError(409, 'Resume the original task before filling this login.');
+      const active = await this.open(meta, false), goal = await this.goalState(active), latest = await this.latestInput(active);
+      const question = await currentQuestion(active.harness, active.root.id, latest?.id, goal);
+      const saved = (await active.harness.snapshot(Questions, active.root.id, ctx))?.questions[questionId];
+      if (!goal || question?.id !== questionId || question.browserSignIn !== 'login' || saved?.browserDriver !== meta.browserDriver || latest?.status !== 'done') throw new QuestionError(409, 'The original saved browser login request changed or is still being saved.');
+      if (Date.now() >= this.deadline(active, goal) || await this.budgetReason(active, goal)) throw new QuestionError(409, 'Resume the original task budget before using this browser request.');
+      const computer = this.computerFor(meta.browserProfile), status = computer?.status?.(), origin = computer?.savedLoginOrigin?.();
+      if (!computer?.fillSavedLogin || !origin || computer.browserKey?.() !== meta.browserDriver || computer.browserSession?.() !== meta.browserSession ||
+        status?.mode !== 'agent' || status.busy || status.takingOver || status.owner && status.owner !== id) throw new QuestionError(409, 'The original scoped browser is unavailable, controlled by the user or in use by another task.');
+      if (await memoryProject(meta.workspace) !== meta.credentialProject) throw new QuestionError(409, 'The original login project changed.');
+      return this.browserLogins.fill(meta.credentialProject, input, { taskId: id, questionId, browserDriver: meta.browserDriver,
+        browserSession: meta.browserSession, browserProfile: meta.browserProfile ?? null, origin }, value => computer.fillSavedLogin!(id, meta.browserDriver!, value));
     });
   }
   async browserSignIn(id: string, questionId: string, action: 'takeover' | 'continue' | 'decline'): Promise<void> {

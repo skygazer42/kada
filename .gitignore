@@ -3,6 +3,7 @@ dist/
 .harness/
 mcp-oauth/
 application-credentials/
+browser-logins/
 harness.config.json
 .env
 .env.*

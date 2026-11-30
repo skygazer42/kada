@@ -1,0 +1,35 @@
+{
+  "repository": "https://github.com/milind-soni/OpenMausBot",
+  "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+  "license": "Apache-2.0",
+  "files": [
+    {
+      "path": "shared/logins.ts",
+      "saved": "login-source/shared/logins.ts",
+      "gitBlob": "2849b60e1c0be6f6f866001bc9f04db1c543eef7",
+      "sha256": "b425785dd6961c97ba3f9b802d4411c9089f308708640133ef8194b7afe01bc5"
+    },
+    {
+      "path": "server/bot-logins.ts",
+      "saved": "login-source/server/bot-logins.ts",
+      "gitBlob": "9477273b46f44e6c84df1e1acdedc16eb85044fe",
+      "sha256": "a0ba1c761d5ccbd5875e3388f4a04ec9002b139ba12e07f8647171acc9d3e41c"
+    },
+    {
+      "path": "server/login-fill.ts",
+      "saved": "login-source/server/login-fill.ts",
+      "gitBlob": "f1b6994776f5285b974256f1c3e51b798efab999",
+      "sha256": "3f080584fbc50e25b2f213ad6673f0ccadc88265f6ad9a88b7021873c9f7ce2d"
+    },
+    {
+      "path": "server/host/fill-login-turn.ts",
+      "saved": "login-source/server/host/fill-login-turn.ts",
+      "gitBlob": "aaad0d6babd85e62f8e59897817d41ccc0d98654",
+      "sha256": "1900bc8330cc3fc3f9fcee67e34cc59f154d2b11d3a462f64b7ceff098da4bc3"
+    }
+  ],
+  "changes": [
+    "Only original loopback/host/page guards and field limit extracted to src/ports/saved-login-origin.ts",
+    "Kada reuses its Windows credential protection and the installed agent-browser native auth implementation; donor vault and Agent host are not copied"
+  ]
+}

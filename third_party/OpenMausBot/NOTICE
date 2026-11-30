@@ -27,3 +27,10 @@ share-source/ and SHARE-SOURCES.json. Kada changes are listed in that
 manifest, including NodeNext import paths, required constant/function
 extraction and refusing a malformed existing catalogue index. This port
 also excludes enterprise/ and does not run the upstream Agent host.
+
+Saved login origin/loopback guards and field bounds are additionally
+extracted from shared/logins.ts at the same fixed revision. Bot/host
+login-fill code was read as the authority and secret-delivery reference.
+Exact originals and the native-Kada/installed-driver adaptation are listed
+in LOGIN-SOURCES.json and login-source/. The original host, vault providers
+and browser engine are not included as running services.

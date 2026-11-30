@@ -67,7 +67,7 @@
     "G04": "core channel binding adapter wired and compiled; original platform/recovery/authorization/delivery acceptance still pending",
     "G05": "core local organization/department/invitation/resource-permission API/CLI/channel paths wired and compiled; unified acceptance and broader project/client/cross-host integration pending",
     "G06": "existing signed ingress/filter retained; automatic subscription not ported",
-    "G07": "login/vault source modules located; not ported",
+    "G07": "protected saved-login storage plus owner-gated original root sign-in fill wired/compiled; current auto-fill stays synthetic local-page only, real/browser/member/room/production/OS acceptance and extension pending",
     "G08": "canvas/schema sources located; not ported",
     "G09": "first component/compiler/preview code written; functional acceptance,persistent data,sharing and collaboration pending",
     "G10": "voice source modules located; not ported",
@@ -222,6 +222,43 @@
       "complete organization UI/native clients",
       "project-wide settings ownership and resource transfer/release",
       "cross-host directory and enterprise identity"
+    ]
+  },
+  "batchC_G07": {
+    "state": "Protected Windows project/profile/exact-origin login storage and owner-triggered original root sign-in fill wired; main TypeScript build and adapter strict compilation pass; no functional/real-account acceptance",
+    "sources": [
+      "OpenMausBot@3aec210054cdbafec0701100796335f0de1a5b8e shared/logins.ts guards and actual bot/host fill references, Apache-2.0",
+      "Installed agent-browser0.38.1 protocol verified against native aff6125c023b810ea3f2e5deec5379e9a4270bdc auth/main/actions code, Apache-2.0"
+    ],
+    "sourceBoundary": "Original loopback/page/field guards ported. Existing WindowsCredentialProtection reused with separate AAD and unchanged application credential default. Native driver owns form discovery/input/submit via auth --password-stdin and --no-navigate; donor host/runtime/password provider stack not duplicated",
+    "entrances": [
+      "owner GET/POST/DELETE /v1/browser-logins?workspace",
+      "owner POST /v1/tasks/:id/browser-sign-in/:questionId/fill",
+      "owner GET /v1/browser-logins/receipts/:requestId?workspace",
+      "CLI logins list/save/remove/fill/receipt, hidden terminal or explicitly private stdin password"
+    ],
+    "contracts": [
+      "project/profile/revision/exact origin bound, only metadata/status read APIs",
+      "current original root login question/driver/session/project/budget and native lease; never steals human/other task control",
+      "private parent/stdio request omitted from model tools, stdin-only password to CLI, fixed non-secret cleanup scripts",
+      "normal transient native record delete and password-box clear; model observations/actions refuse uncleared password boxes and foreign local origin",
+      "durable pre-dispatch unknown receipt, no automatic resend or new value after credential rotation",
+      "submitted does not mean authenticated and never answers original question, resets budget or changes history",
+      "existing application credentials protection namespace remains unchanged; no non-Windows plaintext fallback"
+    ],
+    "compiler": {
+      "main": "npm run build exit0",
+      "driver": "npx tsc --ignoreConfig --noEmit --module NodeNext --moduleResolution NodeNext --target ES2023 --types node --esModuleInterop --strict --skipLibCheck scripts/agent-browser-stdio.ts exit0"
+    },
+    "functionalTestsRun": false,
+    "realAccountsOrModelsUsed": false,
+    "preparedAcceptance": "test/browser-logins.test.ts: password never in argv/adapter scripts, no-navigate and cleanup/error paths, exact-origin guard, real Windows protection namespace and unknown replay after rotation. Not executed",
+    "remaining": [
+      "real local browser/UI/driver failure/secret cleanup and old-driver regression acceptance",
+      "production HTTPS driver scopes (current adapter stays fixed127.0.0.1 synthetic page)",
+      "member/room scoped fill",
+      "MFA/connected mailbox/external password managers and other OS backends",
+      "hard termination native transient-record cleanup"
     ]
   }
 }

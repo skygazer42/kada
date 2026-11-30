@@ -129,6 +129,35 @@ export class ComputerBridge {
     }
   }
 
+  savedLoginOrigin(): string | undefined {
+    if (!this.ready || this.client?.getServerVersion()?.name !== browserAdapter) return;
+    const setting = JSON.parse(this.client.getInstructions() ?? 'null') as { savedLoginOrigin?: unknown } | null;
+    if (typeof setting?.savedLoginOrigin !== 'string') return;
+    const origin = URL.parse(setting.savedLoginOrigin);
+    if (origin?.protocol !== 'http:' || origin.hostname !== '127.0.0.1' || origin.origin !== setting.savedLoginOrigin) return;
+    return origin.origin;
+  }
+
+  fillSavedLogin(owner: string, browserDriver: string, input: { origin: string; username: string; password: string; operationId: string }): Promise<{ ok: boolean }> {
+    return this.agentCall(async () => {
+      const client = this.client;
+      if (!client || this.uncertain || this.savedLoginOrigin() !== input.origin || this.lease && this.lease.expiresAt > Date.now() && this.lease.owner !== owner) throw new Error('The original browser is unavailable, uncertain or owned by another task.');
+      // Native auth --no-navigate re-observes and binds the live target/origin before every credential fill.
+      if (!this.lease || this.lease.expiresAt <= Date.now()) this.lease = { id: randomUUID(), owner, expiresAt: Date.now() + (this.config?.leaseMs ?? 120_000), observed: false };
+      const lease = this.lease;
+      const generation = this.generation; this.activeTool = 'saved_login_fill';
+      try {
+        const response = await client.callTool({ name: 'kada_fill_saved_login', arguments: input }, undefined, { timeout: 100_000 }) as CallToolResult;
+        this.requireAgentControl(generation);
+        if (response.isError || this.lease !== lease) throw new Error('The protected browser action is unresolved.');
+        const text = response.content?.find(part => part.type === 'text');
+        if (!text || text.type !== 'text' || JSON.parse(text.text)?.ok !== true) throw new Error('The protected browser reply is unresolved.');
+        return { ok: true };
+      } catch { this.uncertain = true; throw new Error('Saved login outcome is unknown. Inspect the original browser before any new fill request.'); }
+      finally { lease.observed = false; this.activeTool = undefined; }
+    }, browserDriver);
+  }
+
   status() {
     const lease = this.lease && this.lease.expiresAt > Date.now() ? this.lease : undefined;
     return {

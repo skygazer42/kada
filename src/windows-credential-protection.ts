@@ -11,8 +11,6 @@ export type ProtectedCredentialFile = {
   ciphertext: string;
 };
 
-const associatedData = Buffer.from('kada/application-credentials/v2');
-
 function base64(input: unknown) {
   if (typeof input !== 'string' || !input) throw new Error('Invalid protected credential encoding.');
   const value = Buffer.from(input, 'base64');
@@ -44,6 +42,8 @@ function currentUserProtection(input: Buffer, operation: 'Protect' | 'Unprotect'
 
 export class WindowsCredentialProtection {
   private key?: { wrapped: string; data: Buffer };
+  private readonly associatedData: Buffer;
+  constructor(context = 'kada/application-credentials/v2') { this.associatedData = Buffer.from(context); }
 
   async open(file: ProtectedCredentialFile): Promise<string> {
     if (file.protection !== 'windows-dpapi') throw new Error('Unsupported credential protection.');
@@ -52,7 +52,7 @@ export class WindowsCredentialProtection {
     if (nonce.length !== 12 || tag.length !== 16) throw new Error('Invalid protected credential data.');
     const data = this.key?.wrapped === file.wrappedKey ? this.key.data : await currentUserProtection(wrapped, 'Unprotect');
     if (data.length !== 32) throw new Error('Invalid protected credential key.');
-    const decipher = createDecipheriv('aes-256-gcm', data, nonce).setAAD(associatedData).setAuthTag(tag);
+    const decipher = createDecipheriv('aes-256-gcm', data, nonce).setAAD(this.associatedData).setAuthTag(tag);
     const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
     this.key = { wrapped: file.wrappedKey, data };
     return plaintext;
@@ -65,7 +65,7 @@ export class WindowsCredentialProtection {
       this.key = { data, wrapped };
     }
     const nonce = randomBytes(12);
-    const cipher = createCipheriv('aes-256-gcm', this.key.data, nonce).setAAD(associatedData);
+    const cipher = createCipheriv('aes-256-gcm', this.key.data, nonce).setAAD(this.associatedData);
     const ciphertext = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
     return { schema: 2, protection: 'windows-dpapi', wrappedKey: this.key.wrapped, nonce: nonce.toString('base64'),
       tag: cipher.getAuthTag().toString('base64'), ciphertext: ciphertext.toString('base64') };

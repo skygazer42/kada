@@ -101,7 +101,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       const url = new URL(req.url ?? "/", `http://127.0.0.1:${config.port}`);
       if (chartPreviews.handle(req, res, url)) return;
       if(pagePreviews.handle(req,res,url))return;
-      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops','template-library','template-install','organizations','organization-sharing'] });
+      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops','template-library','template-install','organizations','organization-sharing','saved-browser-logins'] });
       const eventHook=await eventWebhook(req,url.pathname,config.eventWebhooks??[],runtime.routines);
       if(eventHook)return send(eventHook.status,eventHook.data);
       const hook = await githubWebhook(req, url.pathname, config.githubWebhooks ?? [], runtime.routines);
@@ -699,6 +699,8 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         await runtime.answerQuestion(questionAnswer[1]!, questionAnswer[2]!, requestId, answer);
         return send(200, { requestId });
       }
+      const savedLoginFill = /^\/v1\/tasks\/([a-f0-9-]{36})\/browser-sign-in\/(\d+)\/fill$/.exec(url.pathname);
+      if (savedLoginFill && req.method === 'POST') return send(200, await runtime.fillBrowserLogin(savedLoginFill[1]!, savedLoginFill[2]!, await body(req).catch(() => { throw new Error('Invalid saved login fill metadata.'); })));
       const signIn = /^\/v1\/tasks\/([a-f0-9-]{36})\/browser-sign-in\/(\d+)$/.exec(url.pathname);
       if (signIn && req.method === 'POST') {
         const input = await body(req);
@@ -724,6 +726,15 @@ export async function serve(config: Config, options?: RuntimeOptions) {
           await runtime.credentials.remove(project, input.name, input.revision); return send(200, { removed: true });
         }
       }
+      if (url.pathname === '/v1/browser-logins') {
+        const project = await runtime.credentialScope(url.searchParams.get('workspace'));
+        if (req.method === 'GET') return send(200, await runtime.browserLogins.list(project));
+        if (req.method === 'POST') return send(200, await runtime.browserLogins.save(project, await body(req).catch(() => { throw new Error('Invalid protected browser login input.'); })));
+        if (req.method === 'DELETE') return send(200, await runtime.browserLogins.remove(project, await body(req)));
+        return send(405, { error: 'Method not allowed' });
+      }
+      const loginReceipt = /^\/v1\/browser-logins\/receipts\/([A-Za-z0-9_-]{1,120})$/.exec(url.pathname);
+      if (loginReceipt && req.method === 'GET') return send(200, await runtime.browserLogins.receipt(await runtime.credentialScope(url.searchParams.get('workspace')), loginReceipt[1]!));
       const match = /^\/v1\/tasks\/([a-f0-9-]{36})(?:\/(pause|resume|cancel|messages|confirm|view|memory))?$/.exec(url.pathname);
       if (!match) return send(404, { error: "Not found" });
       const id = match[1]!;

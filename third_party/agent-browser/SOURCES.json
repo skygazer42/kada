@@ -1,0 +1,20 @@
+{
+  "repository": "https://github.com/vercel-labs/agent-browser",
+  "version": "0.38.1",
+  "commit": "aff6125c023b810ea3f2e5deec5379e9a4270bdc",
+  "license": "Apache-2.0",
+  "runtime": "Uses the existing installed CLI; no browser or driver installed/rebuilt and no new model-facing auth tool",
+  "files": [
+    {
+      "path": "cli/src/native/auth.rs",
+      "saved": "auth.rs",
+      "gitBlob": "c15776115a1a1c8254126f32a27e606a8407d8ad",
+      "sha256": "d6261046a2867ab578539e33ff0b0cfe5cb9880ea87f26529deca98948d3a875"
+    }
+  ],
+  "protocolReferences": [
+    "cli/src/main.rs --password-stdin reads one line without trimming password spaces",
+    "cli/src/native/actions.rs handle_auth_login and live target/exact-origin checks for --no-navigate"
+  ],
+  "adapter": "src/agent-browser-login.ts and scripts/agent-browser-stdio.ts private parent/driver call, fixed loopback scope, stdin-only password, transient native profile deletion and fixed clear/observation guard"
+}

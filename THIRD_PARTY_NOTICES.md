@@ -24,6 +24,8 @@ The lockfile records declared licenses for transitive packages. Keep their copyr
 
 ## Acknowledgments and external inputs
 
+- Saved-login origin/loopback guards are extracted from OpenMausBot at `3aec210054cdbafec0701100796335f0de1a5b8e` (Apache-2.0), with original login/host references retained under `LOGIN-SOURCES.json`. Browser form filling uses the existing optional agent-browser 0.38.1 CLI; its protocol is checked against `aff6125c023b810ea3f2e5deec5379e9a4270bdc` (Apache-2.0). License, original auth storage reference and private adapter boundaries are retained in `third_party/agent-browser`. No driver binary is redistributed or installed by this source port.
+
 - Organization membership/owner/invitation policy is adapted from Rakazo at `e64d73292179c16b29e4282b4ce6255e6e05d8be`; most-specific permission decisions are ported from Suparagent at `f2ae9d0f5cc40e9acca9133be1b7abe9cb9af4fc`. Both are Apache-2.0. Exact reviewed source files, licensing and Kada adaptation details are retained in their respective `third_party` directories under `ORGANIZATION-SOURCES.json`. Their database/auth/Agent runtimes are not installed.
 
 - Domestic channel parsers and platform protocols are adapted from [HKUDS/nanobot](https://github.com/HKUDS/nanobot) at `7379c99f71413bdf13bc6644d5a478fda6be990b` (MIT). Exact original runtime sources, LICENSE, NOTICE and a Git-blob/SHA-256 manifest are retained in `third_party/nanobot`. Kada uses its existing paired-channel relay and Pi runtime; the original Python Agent and MessageBus are not run.

@@ -11,11 +11,33 @@ import { readFile } from "node:fs/promises";
 import { assistantText, briefText, usageText, verificationText } from "./presentation.js";
 import { assistantRef,assistantDirectoryScope } from './assistants.js';
 import type { Routine } from "./routines.js";
+import { createInterface } from 'node:readline';
+import { Writable } from 'node:stream';
+
+async function browserLoginPassword(fromStdin: boolean): Promise<string> {
+  if (fromStdin) {
+    if (process.stdin.isTTY) throw new Error('Use --password-stdin only with a private pipe; otherwise use the hidden terminal prompt.');
+    const chunks: Buffer[] = []; let bytes = 0;
+    for await (const chunk of process.stdin) { bytes += chunk.length; if (bytes > 4096) throw new Error('Password input exceeds the login field limit.'); chunks.push(Buffer.from(chunk)); }
+    return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)).replace(/\r?\n$/, '');
+  }
+  if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error('Use an interactive terminal for hidden password input, or explicitly provide --password-stdin.');
+  const display = new Writable({ write(_chunk, _encoding, done) { done(); } });
+  const editor = createInterface({ input: process.stdin, output: display, terminal: true, historySize: 0 });
+  process.stdout.write('网页登录密码（无回显）> ');
+  return new Promise((resolve, reject) => {
+    const closed = () => { process.stdout.write('\n'); reject(new Error('Protected password input cancelled.')); };
+    editor.once('close', closed);
+    editor.once('SIGINT', () => editor.close());
+    editor.once('line', value => { editor.off('close', closed); editor.close(); process.stdout.write('\n'); resolve(value); });
+  });
+}
 
 try { loadEnvFile(".env"); }
 catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
 
 const args = parseArgs({ allowPositionals: true, options: {
+  'password-stdin': { type: 'boolean', default: false },
   'browser-profile': { type: 'string' },
   thinking: { type: 'string' },
   'assistant-directory':{type:'string'},
@@ -67,6 +89,7 @@ try {
     console.log('  remote thread-accounts 会话ID\n  remote grant-thread-account 会话ID 账户ID viewer|participant [files] [controls]\n  remote revoke-thread-account 会话ID 账户ID\n  remote bind-assistant-chat 账户ID 设备ID 原具名会话ID\n  remote unbind-assistant-chat 账户ID 设备ID\n  remote share-thread-files|unshare-thread-files 会话ID 账户ID 设备ID');
     console.log('  remote share-assistant-settings|unshare-assistant-settings 项目绝对路径 账户ID 设备ID（管理该项目的助手配置）');
     console.log('组织与部门：organizations list | create CONFIG.json | inspect 组织ID | change 组织ID CHANGE.json。组织变更携带当前 revision 和稳定 requestId；登记资源及权限上限仅限本机 owner。聊天渠道用 /organizations 查看所属组织，用 /join 组织ID 邀请ID 接受绑定当前账户的邀请。');
+    console.log('网页登录资料：logins list | save METADATA.json [--password-stdin] | remove 名称 修订 | fill 任务ID 登录问题ID REQUEST.json | receipt 请求ID。METADATA.json 只放 name/origin/browserProfile/username/expectedRevision/requestId；密码由无回显终端或明确的私有 stdin 提供。当前填充仍限已配置本地测试浏览器和原待处理登录请求，填充不自动回答登录已完成。');
     console.log('work-items edit 的 JSON 可带 revision、title/objective、status（open/parked/done）、archived（布尔值）、priority（low/normal/high/urgent）、dueDate（YYYY-MM-DD）或 dueAt（带 UTC 偏移的 ISO 时刻）及 timeZone（IANA）。截止用 null 清空，切换种类须清空旧字段。保存、完成或设截止不启动/取消原运行，也不创建提醒。');
     console.log('workbench --workspace 路径　获取本机桌面工作台链接。');
     console.log('新 chat/run 可用 --assistant-directory project|registered 固定当前项目或所有已登记项目的助手目录；不混用 --collaborator，确认后按需派活。');
@@ -180,7 +203,7 @@ try {
   } else if (command === "models") {
     const models = cloudModels().getModels(id);
     console.log(models.map(m => `${m.provider}/${m.id}`).join("\n"));
-  } else if (['model','skills','mcp','routines','remote','inbox','files','computer','tasks','work-items','credentials','assistants','rooms','voice','snapshots','gmail','templates','organizations'].includes(command)) {
+  } else if (['model','skills','mcp','routines','remote','inbox','files','computer','tasks','work-items','credentials','assistants','rooms','voice','snapshots','gmail','templates','organizations','logins'].includes(command)) {
     const {ensureDaemon} = await import('./daemon.js');
     await ensureDaemon(config,args.values.config);
     const action = id ?? 'list';
@@ -194,7 +217,20 @@ try {
       return JSON.parse(await readFile(file,'utf8'));
     };
     let result:unknown;
-    if (command === 'organizations') {
+    if (command === 'logins') {
+      if (!await client.healthy('saved-browser-logins')) throw new Error('Restart the daemon with saved browser login support.');
+      const path = '/v1/browser-logins?workspace=' + encodeURIComponent(workspace);
+      if (action === 'list' && !rest.length) result = await request(path);
+      else if (action === 'save' && rest.length === 1) {
+        let config: Record<string, unknown>;
+        try { config = await json(rest[0]); } catch { throw new Error('Provide valid login metadata JSON without a password field.'); }
+        if (!config || typeof config !== 'object' || Array.isArray(config) || Object.keys(config).some(key => !['name', 'origin', 'browserProfile', 'username', 'expectedRevision', 'requestId'].includes(key))) throw new Error('Login configuration contains unsupported fields. Enter the password only through protected input.');
+        result = await request(path, 'POST', { ...config, password: await browserLoginPassword(args.values['password-stdin'] === true) });
+      } else if (action === 'remove' && rest.length === 2) result = await request(path, 'DELETE', { name: rest[0], revision: Number(rest[1]) });
+      else if (action === 'receipt' && rest.length === 1) result = await request('/v1/browser-logins/receipts/' + segment(rest[0]) + '?workspace=' + encodeURIComponent(workspace));
+      else if (action === 'fill' && rest.length === 3) result = await request('/v1/tasks/' + segment(rest[0]) + '/browser-sign-in/' + segment(rest[1]) + '/fill', 'POST', await json(rest[2]));
+      else throw new Error('Use logins list, save METADATA.json [--password-stdin], remove NAME REVISION, fill TASK QUESTION REQUEST.json, or receipt REQUEST_ID.');
+    } else if (command === 'organizations') {
       if (!await client.healthy('organizations')) throw new Error('Restart the daemon with organization support.');
       if (action === 'list' && !rest.length) result = await request('/v1/organizations');
       else if (action === 'create' && rest.length === 1) result = await request('/v1/organizations', 'POST', await json(rest[0]));

@@ -5,6 +5,7 @@ import {pathToFileURL} from 'node:url';
 import {Server} from '@modelcontextprotocol/sdk/server/index.js';
 import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js';
 import {CallToolRequestSchema,ListToolsRequestSchema,type Tool} from '@modelcontextprotocol/sdk/types.js';
+import {fillAgentBrowserLogin,guardAgentBrowserLogin} from '../src/agent-browser-login.js';
 
 export type AgentBrowserScope={command:string;url:string;session:string;screenshot:string};
 const execute=promisify(execFile);
@@ -59,13 +60,18 @@ async function main() {
     inputSchema:{type:'object',additionalProperties:false,properties:{...common,...(method==='open' ? {url:{type:'string'},headed:{type:'boolean'},webmcp:{type:'boolean'}} : method==='snapshot' ? {interactive:{type:'boolean'}} : method==='fill' ? {selector,text:{type:'string'}} : method==='click' ? {selector} : method==='screenshot' ? {path:{type:'string'}} : {})},
       ...(method==='fill' ? {required:['selector','text']} : method==='click' ? {required:['selector']} : {})},annotations:{readOnlyHint:method==='snapshot'}}));
   const server=new Server({name:'kada-agent-browser-cli',version:'1.0.0'},{
-    capabilities:{tools:{}}, instructions:JSON.stringify({browserSession:scope.session}),
+    capabilities:{tools:{}}, instructions:JSON.stringify({browserSession:scope.session,savedLoginOrigin:new URL(scope.url).origin}),
   });
   server.setRequestHandler(ListToolsRequestSchema,async()=>({tools}));
   server.setRequestHandler(CallToolRequestSchema,async(request,context)=>{
     try {
       const input=request.params.arguments ?? {};
+      if(request.params.name==='kada_fill_saved_login'){
+        try{return {content:[{type:'text',text:JSON.stringify(await fillAgentBrowserLogin(scope,input,context.signal))}]};}
+        catch{return {isError:true,content:[{type:'text',text:'The saved login outcome is unresolved. Inspect the original browser; do not retry this request automatically.'}]};}
+      }
       const args=agentBrowserArguments(scope,request.params.name,input);
+      if(request.params.name!=='agent_browser_open'&&request.params.name!=='agent_browser_close')await guardAgentBrowserLogin(scope,context.signal);
       const {stdout}=await execute(scope.command,args,{windowsHide:true,shell:false,encoding:'utf8',timeout:(input.timeoutMs as number|undefined) ?? 30000,maxBuffer:512000,signal:context.signal});
       return {content:[{type:'text',text:stdout}]};
     } catch(error) {

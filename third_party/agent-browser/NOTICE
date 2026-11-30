@@ -1,0 +1,7 @@
+agent-browser optional existing runtime
+Source: https://github.com/vercel-labs/agent-browser
+Version: 0.38.1
+Commit: aff6125c023b810ea3f2e5deec5379e9a4270bdc
+License: Apache-2.0, reproduced in LICENSE.
+The original auth.rs is retained as protocol/storage provenance. Kada uses the installed CLI, rather than copying its browser engine or installing another driver.
+The private adapter changes are listed in SOURCES.json.
