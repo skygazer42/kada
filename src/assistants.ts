@@ -207,9 +207,9 @@ export class Assistants {
     return (await this.load()).filter(item => item.project === project).map(item => { const { instructions: _instructions, ...summary } = publicAssistant(item); return summary; });
   }
   async get(id: string): Promise<Assistant> { return publicAssistant(this.find(await this.load(), id)); }
-  async directory() {
-    return (await this.load()).filter(item=>!item.archived).map(({id,revision,project,name,description,tools})=>
-      ({id,revision,workspace:project,name,description:description.slice(0,300),toolCount:tools.length}));
+  async directory(includeMemory=false) {
+    return (await this.load()).filter(item=>!item.archived).map(({id,revision,project,name,description,tools,memoryScope})=>
+      ({id,revision,workspace:project,name,description:description.slice(0,300),toolCount:tools.length,...(includeMemory&&tools.some(tool=>tool==='user_memory_search'||tool==='user_remember')?{memory:{scope:memoryScope??'shared',tools:tools.filter(tool=>tool==='user_memory_search'||tool==='user_remember')}}:{})}));
   }
   async create(input: unknown, request?: AssistantMutation): Promise<Assistant> {
     const { value, settings, fingerprint } = createInput(input, request);

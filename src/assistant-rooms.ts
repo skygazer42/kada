@@ -22,6 +22,7 @@ import { isWorkflowApproval,isWorkflowControl,isWorkflowMember,workflowUsesNodes
 import { renderWorkflowTemplate,workflowObjectInput,WorkflowContextError,type WorkflowContext,type WorkflowInput } from './workflow-context.js';
 import { ChoiceFields,questionChoices } from './questions.js';
 import { toolResultReader } from './tool-results.js';
+import { memberMemoryKey } from './member-memory.js';
 
 export class RoomError extends Error {
   constructor(readonly status: 400 | 404 | 409, message: string) { super(message); }
@@ -30,7 +31,7 @@ export class RoomError extends Error {
 type Outcome = 'answered' | 'unanswered' | 'interrupted';
 type Speaker = { target: ConversationId; memberId: string; revision: number; name: string;workflowStep?:number;
   workspace?: string; fileTools?: string[]; skillPins?: SkillState; canForward?: true; canReadFile?: true;
-  canAttachText?: true; canAttachFile?: true; canSaveFile?: true;canAsk?:true; browser?: BrowserPin; browserTools?: string[]; appExtension?: string; appTools?: string[] };
+  canAttachText?: true; canAttachFile?: true; canSaveFile?: true;canAsk?:true; browser?: BrowserPin; browserTools?: string[]; appExtension?: string; appTools?: string[];memoryExtension?:string;memoryTools?:string[] };
 
 type RoomQuestion={id:string;turnId:string;stage:number;target:ConversationId;memberId:string;revision:number;name:string;text:string;options:string[];detail?:string;askingRequest:string;createdAt:number;reported?:true;answer?:{requestId:string;text:string;at:number}};
 export type RoomQuestionView=Pick<RoomQuestion,'id'|'turnId'|'memberId'|'revision'|'name'|'text'|'options'|'detail'|'createdAt'>&{deadlineAt:number};
@@ -51,6 +52,7 @@ type RoomBrowserOptions = {
   release(scope: RoomBrowserScope): void;
   extensions: Map<string, Extension>;
   appsFor?(name: string): Extension | undefined;
+  memoryFor?(name:string):Extension|undefined;
 };
 type Attachment = { id: number; name: string; bytes: number };
 type Handoff = { receiver: Speaker; message: string };
@@ -68,14 +70,14 @@ type Turn = { current: Speaker; memberId: string; candidates: Speaker[]; message
   budget?: RoutineBudget; budgetExhausted?: true; browserRequest?:string; reportTo?: { sourceTaskId: string; revision: number; reported?: true;questions?:true;approvals?:true };
   workflow?:{definition:TeamWorkflow;speakers:Speaker[];roomId?:string;input?:JsonObject;currentStep?:number;limitReached?:true;stopReason?:string;pending?:string;approvals?:Record<string,WorkflowApproval>;
     results:{step:number;visit?:number;route?:WorkflowRoute;memberId?:string;type?:'approval'|'condition'|'end'|'trigger';decision?:WorkflowDecision;title:string;summary:string;messageEntryId:EntryId;truncated?:true}[]};
-  event?:EventIdentity;previousRun?:RoutinePreviousRun;routine?: { occurrenceId: string; budget: RoutineBudget;trigger?:'manual'|'event'; exhausted?: true; settled?: true } };
+  event?:EventIdentity;previousRun?:RoutinePreviousRun;memoryUser?:string;routine?: { occurrenceId: string; budget: RoutineBudget;trigger?:'manual'|'event'; exhausted?: true; settled?: true } };
 export type RoomWorkAdmission = { occurrenceId?: string; budget: RoutineBudget; requireAdmission(): Promise<void>;
   trigger?:'manual'|'event';
   reportTo?: { sourceTaskId: string; revision: number;questions?:true;approvals?:true };workflow?:TeamWorkflow;workflowInput?:JsonObject;event?:EventIdentity;previousRun?:RoutinePreviousRun;browserRequest?:string };
 export type RoomRoutineAdmission = RoomWorkAdmission & { occurrenceId: string };
 type Limits = { tokenLimit: number | null; costLimit: number };
 type RoomExecution = { members: AssistantCollaboratorPin[]; title: string; limits: Limits; durationMs: number;questions?:true;
-  extension?: Extension; browserFor?: (pin: BrowserPin) => Extension | undefined; appsFor?: (name: string) => Extension | undefined };
+  extension?: Extension; browserFor?: (pin: BrowserPin) => Extension | undefined; appsFor?: (name: string) => Extension | undefined;memoryFor?:(name:string)=>Extension|undefined };
 
 const roomQueueLimit = 8;
 const roomAttachmentLimit = 1024 * 1024;
@@ -369,7 +371,8 @@ function roomDelivery(options?: RoomBrowserOptions) { return defineTask<Delivery
         const apps = !modelOnly&&receiver.appExtension ? options?.appsFor?.(receiver.appExtension) : undefined;
         if (!modelOnly&&receiver.appExtension && !apps) throw new RoomError(409, 'The original room member application tools are unavailable.');
         if(apps)receiver.appTools=apps.tools?.map(tool=>tool.name)??[];
-        await configure(tx, receiver.target, { extensions: [assistantRooms, ...(browser ? [browser] : []), ...(apps ? [apps] : [])], tools: modelOnly?[]:speakerTools(receiver, turn.workflow?[]:remaining, turn.attachments ?? [], browser, apps) });
+        const memory=memoryForSpeaker(receiver,options?.memoryFor,!!modelOnly);
+        await configure(tx, receiver.target, { extensions: [assistantRooms, ...(browser ? [browser] : []), ...(apps ? [apps] : []),...(memory?[memory]:[])], tools: modelOnly?[]:speakerTools(receiver, turn.workflow?[]:remaining, turn.attachments ?? [], browser, apps,memory) });
         if(turn.workflow)await publishReply(tx,turn,input,forwarded,runtime.conversationId,runtime.now(),route);
         await tx.appendEntry(RoomMessage, runtime.conversationId, { data: { role: 'handoff', text: next.message, requestId: input.requestId,
           memberId: speaker.memberId, revision: speaker.revision, name: speaker.name, at: runtime.now(),
@@ -445,7 +448,8 @@ function roomDelivery(options?: RoomBrowserOptions) { return defineTask<Delivery
       const modelOnly=nextStep.type==='llm',browser=!modelOnly&&receiver.browser?roomBrowserExtension(options,receiver.browser):undefined,apps=!modelOnly&&receiver.appExtension?options?.appsFor?.(receiver.appExtension):undefined;
       if(!modelOnly&&(receiver.browser&&!browser||receiver.appExtension&&!apps))throw new RoomError(409,'The original workflow member tools are unavailable.');
       if(apps)receiver.appTools=apps.tools?.map(tool=>tool.name)??[];
-      await configure(tx,receiver.target,{extensions:[assistantRooms,...(browser?[browser]:[]),...(apps?[apps]:[])],tools:modelOnly?[]:speakerTools(receiver,[],turn.attachments??[],browser,apps)});
+      const memory=memoryForSpeaker(receiver,options?.memoryFor,modelOnly);
+      await configure(tx,receiver.target,{extensions:[assistantRooms,...(browser?[browser]:[]),...(apps?[apps]:[]),...(memory?[memory]:[])],tools:modelOnly?[]:speakerTools(receiver,[],turn.attachments??[],browser,apps,memory)});
       turn.current=receiver;
       const forwarded:Forwarded={receiver,message:nextStep.instructions,stage,workflowStep:nextIndex,from:'Owner',handoffMembers:[],previousResult:checkpoint.previousResult,
         ...(checkpoint.previousResultTruncated?{previousResultTruncated:true as const}:{}),workflowDecision:{decision:decision.decision,step:checkpoint.step,visit:checkpoint.stage+1,...(decision.notes?{notes:decision.notes}:{})},
@@ -489,7 +493,8 @@ function roomDelivery(options?: RoomBrowserOptions) { return defineTask<Delivery
       const modelOnly=nextStep.type==='llm',browser=!modelOnly&&receiver.browser?roomBrowserExtension(options,receiver.browser):undefined,apps=!modelOnly&&receiver.appExtension?options?.appsFor?.(receiver.appExtension):undefined;
       if(!modelOnly&&(receiver.browser&&!browser||receiver.appExtension&&!apps))throw new RoomError(409,'The original workflow member tools are unavailable.');
       if(apps)receiver.appTools=apps.tools?.map(tool=>tool.name)??[];
-      await configure(tx,receiver.target,{extensions:[assistantRooms,...(browser?[browser]:[]),...(apps?[apps]:[])],tools:modelOnly?[]:speakerTools(receiver,[],turn.attachments??[],browser,apps)});
+      const memory=memoryForSpeaker(receiver,options?.memoryFor,modelOnly);
+      await configure(tx,receiver.target,{extensions:[assistantRooms,...(browser?[browser]:[]),...(apps?[apps]:[]),...(memory?[memory]:[])],tools:modelOnly?[]:speakerTools(receiver,[],turn.attachments??[],browser,apps,memory)});
       turn.current=receiver;
       const forwarded:Forwarded={receiver,message:nextStep.instructions,stage,workflowStep:route.next,from:step.title,handoffMembers:[],previousResult:next.previousResult,...(next.previousResultTruncated?{previousResultTruncated:true as const}:{}),...(turn.attachments?.length?{attachments:describeAttachments(turn.attachments)}:{})};
       return {status:'running',checkpoint:{phase:'deliver',forwarded}};
@@ -651,6 +656,13 @@ export function authorizeRoomApplication(api: ToolExecutionApi, context: Context
     }
   }, context);
 }
+export function authorizeRoomMemory(api:ToolExecutionApi,context:Context,name:string,extension:string){
+  return api.commit(async tx=>{
+    const {turn}=await currentStage(tx,api.conversationId,api.now()),live=await tx.doc(LiveDoc,api.conversationId);
+    if(turn.current.memoryExtension!==extension||!turn.current.memoryTools?.includes(name)||![...(live.tools??[]),...(live.nestedTools??[])].some(slot=>slot.taskId===api.taskId&&slot.name===name&&slot.status==='running')||!turn.limits||!await canContinue(tx,Object.values((await tx.doc(RoomState)).seats),turn.limits))throw new RoomError(409,'This memory call is outside the original member stage, tool scope or budget.');
+    return turn.memoryUser?[turn.memoryUser]:[];
+  },context);
+}
 
 export async function roomApplicationApproval(tx:Tx,conversationId:ConversationId,taskId:TaskId,now:number,sourceTool?:string):Promise<Omit<ApprovalMember,'hostId'>> {
   const {turn,key}=await currentStage(tx,conversationId,now),live=await tx.doc(LiveDoc,conversationId);
@@ -718,14 +730,18 @@ const RoomReadFile = defineTool({
   },
 });
 
-function speakerTools(speaker: Speaker, candidates: Speaker[], attachments: AssistantFile[], browser?: Extension, apps?: Extension) {
+function memoryForSpeaker(speaker:Speaker,select:RoomExecution['memoryFor'],disabled=false){
+  if(disabled||!speaker.memoryExtension)return;
+  const memory=select?.(speaker.memoryExtension);if(!memory)throw new RoomError(409,'The original member memory scope is unavailable.');return memory;
+}
+function speakerTools(speaker: Speaker, candidates: Speaker[], attachments: AssistantFile[], browser?: Extension, apps?: Extension,memory?:Extension) {
   return [...(speaker.canAsk?[RoomAsk]:[]),...(candidates.length ? [RoomHandoff] : []), ...(speaker.canReadFile && attachments.length ? [RoomReadFile] : []),
     ...(speaker.canAttachText && attachments.length < 5 ? [RoomAttachText] : []),
     ...(speaker.canAttachFile && attachments.length < 5 ? [RoomAttachFile] : []),
     ...(speaker.canSaveFile && attachments.length ? [RoomSaveFile] : []),
     ...roomNativeTools.filter(tool => speaker.fileTools?.includes(tool.name)),
     ...(browser?.tools ?? []).filter(tool => speaker.browserTools?.includes(tool.name)),
-    ...(apps?.tools ?? []).filter(tool => speaker.appTools?.includes(tool.name))];
+    ...(apps?.tools ?? []).filter(tool => speaker.appTools?.includes(tool.name)),...(memory?.tools??[]).filter(tool=>speaker.memoryTools?.includes(tool.name))];
 }
 
 function describeAttachments(files: readonly AssistantFile[]) {
@@ -861,7 +877,7 @@ export function createRoomBrowsers(input: Omit<RoomBrowserOptions, 'extensions'>
         context.abortSignal?.throwIfAborted();
       },
     } satisfies Partial<GenerationHooks> }] }),
-    browserFor: (pin: BrowserPin) => roomBrowserExtension(options, pin), appsFor: options.appsFor };
+    browserFor: (pin: BrowserPin) => roomBrowserExtension(options, pin), appsFor: options.appsFor,memoryFor:options.memoryFor };
 }
 
 const roomControlVersion=(requestId:string,turn:Turn)=>createHash('sha256').update(JSON.stringify([requestId,turn.fingerprint,turn.taskId,turn.stage,turn.current.target,turn.outcome,turn.stop])).digest('hex');
@@ -1049,7 +1065,8 @@ async function dispatchNextRoomTurn(tx: Tx, root: ConversationId, room: RoomExec
     const apps = !noTools&&speaker.appExtension ? room.appsFor?.(speaker.appExtension) : undefined;
     if (speaker.appExtension && !apps&&!noTools) throw new RoomError(409, 'The original room member application tools are unavailable.');
     if(apps)speaker.appTools=apps.tools?.map(tool=>tool.name)??[];
-    await configure(tx, speaker.target, { extensions: [room.extension ?? assistantRooms, ...(browser ? [browser] : []), ...(apps ? [apps] : [])], tools: noTools?[]:speakerTools(speaker, flow?[]:turn.candidates, turn.attachments ?? [], browser, apps) });
+    const memory=memoryForSpeaker(speaker,room.memoryFor,!!noTools);
+    await configure(tx, speaker.target, { extensions: [room.extension ?? assistantRooms, ...(browser ? [browser] : []), ...(apps ? [apps] : []),...(memory?[memory]:[])], tools: noTools?[]:speakerTools(speaker, flow?[]:turn.candidates, turn.attachments ?? [], browser, apps,memory) });
     turn.startedAt = Date.now();
     const budget = turn.budget ?? turn.routine?.budget;
     turn.deadlineAt = turn.startedAt + Math.min(room.durationMs, budget?.maxDurationMs ?? room.durationMs);
@@ -1130,13 +1147,14 @@ export async function sendRoomMessage(root: Conversation, room: RoomExecution & 
       const browser = allowWorkspaceTools && pin.browser ? room.browserFor?.(pin.browser) : undefined;
       const appName = allowWorkspaceTools && pin.apps ? memberAppKey(pin.apps, pin.tools) : undefined;
       const apps = appName ? room.appsFor?.(appName) : undefined;
+      const memoryName=allowWorkspaceTools&&node?.step.type!=='llm'?memberMemoryKey(pin):undefined,memory=memoryName?room.memoryFor?.(memoryName):undefined;
       if (appName && !apps&&!deferMemberTools) throw new RoomError(409, 'The original member application tools are unavailable.');
       if (allowWorkspaceTools && pin.browser && !browser&&!deferMemberTools) throw new RoomError(409, 'Reconnect the original room member browser before starting its turn.');
       const version = memberKey(pin.id, pin.revision, pin.workspace);
       const readsPrivateFiles = pin.workspace !== undefined || pin.tools.includes(RoomReadFile.name) || Boolean(pin.skillPins?.pins.length) || !!pin.browser || !!pin.apps;
       const agent=node?workflowNodeAgent(node.step,pin):{model:pin.model,thinkingLevel:pin.thinkingLevel??'off',instructions:pin.instructions};
       const originalSeat = !allowWorkspaceTools && readsPrivateFiles ? version + ':paired' : version;
-      const seat=originalSeat+(node?':node-'+createHash('sha256').update(JSON.stringify([agent.model.provider,agent.model.modelId,agent.thinkingLevel,node.step.systemPrompt??null])).digest('hex'):'');
+      const seat=originalSeat+(memory?':memory-'+memory.name:'')+(node?':node-'+createHash('sha256').update(JSON.stringify([agent.model.provider,agent.model.modelId,agent.thinkingLevel,node.step.systemPrompt??null])).digest('hex'):'');
       let target = state.seats[seat];
       if (target === undefined) {
         const anchor = await tx.createTask(Anchor, null, { ownership: { kind: 'conversation' }, background: true });
@@ -1147,6 +1165,7 @@ export async function sendRoomMessage(root: Conversation, room: RoomExecution & 
         state.seats[seat] = target;
       }
       return { target, memberId: pin.id, revision: pin.revision, name: pin.name,...(node?{workflowStep:node.index}:{}),
+        ...(memory?{memoryExtension:memory.name,memoryTools:memory.tools?.filter(tool=>pin.tools.includes(tool.name)).map(tool=>tool.name)??[]}:{}),
         ...(room.questions&&allowWorkspaceTools?{canAsk:true as const}:{}),
         ...(allowWorkspaceTools&&pin.browser ? { browser: plain(pin.browser), browserTools: browser?browser.tools?.filter(tool => pin.tools.includes(tool.name)).map(tool => tool.name) ?? []:[...pin.tools] } : {}),
         ...(appName ? { appExtension: appName, appTools: apps?.tools?.map(tool => tool.name) ?? [] } : {}),
@@ -1165,7 +1184,7 @@ export async function sendRoomMessage(root: Conversation, room: RoomExecution & 
     }
     const userEntry = await tx.appendEntry(RoomMessage, root.id, { data: { role: 'user', text: message, requestId,
       memberId: member.id, revision: member.revision, name: member.name, at: now, ...(attachmentList.length ? { attachments: attachmentList } : {}) } });
-    const turn: Turn = { current: speaker, memberId: member.id, candidates, messageEntryId: userEntry.id, fingerprint, fileWorkId,
+    const turn: Turn = { current: speaker, memberId: member.id, candidates, messageEntryId: userEntry.id, fingerprint, fileWorkId,...(allowWorkspaceTools&&!work?{memoryUser:message}:{}),
       ...(attachments.length ? { attachments } : {}) };
     if (work?.occurrenceId) turn.routine = { occurrenceId: work.occurrenceId, budget: { ...work.budget },...(work.trigger?{trigger:work.trigger}:{}) };
     else if (work) turn.budget = { ...work.budget };

@@ -106,7 +106,8 @@
     "InstallUpdate.skills() new-release dependency branch and original package-import dependency binding adapted to explicit owner-selected new Skill/playbook native imports within the existing version operation; original source retained, no automatic catalogue updates",
     "Original connectionReleaseValue/local r-w ownership and package-import disabled registration adapted to explicitly selected existing native connection upgrades/rollback. Original release updater still does not automatically mutate connections; this is a necessary Kada native-protocol adapter, not a claim of a copied donor connection updater",
     "Original package-import.ts source agent/room/routine/Skill/playbook/connection/Preset reference mapping and disabled/paused creation reused for version additions; existing resolveTemplateSelection computes complete required source closure, no donor store/Agent/runtime copied",
-    "Original package-import.ts seed.memory writeIndex/writeTopic mapping and retained package-format isSeedPath/100-file/256-KiB/1-MiB limits adapted to explicit new-assistant native private memory imports; original source retained, no donor memory runtime copied"
+    "Original package-import.ts seed.memory writeIndex/writeTopic mapping and retained package-format isSeedPath/100-file/256-KiB/1-MiB limits adapted to explicit new-assistant native private memory imports; original source retained, no donor memory runtime copied",
+    "Fixed server/memory-store.ts bot namespace/path/hash and server/memory-forget.ts ownersOwnAsk/forget principles adapted to original Kada member seats, explicit native memory tools, genuine user input proof and preserved retired facts; originals retained, no donor store or engine copied into runtime"
   ],
   "adapters": {
     "src/ports/openmaus-share/native-components.ts": [
@@ -163,10 +164,21 @@
     ],
     "src/user-memory.ts": [
       "Existing private UserMemoryStore gains imported/inferred template source metadata, full seed code/text chunks, same-file bounded seed import receipts and original snapshot/lock/policy/correction/forget behavior",
-      "Strict seed-import read preserves malformed original cache; replay never restores superseded/forgotten facts, retained source stays within original assistant/project and never becomes user authorization"
+      "Strict seed-import read preserves malformed original cache; replay never restores superseded/forgotten facts, retained source stays within original assistant/project and never becomes user authorization",
+      "Original optional tool authorization now runs around source reads and inside write lock before save; genuine user source quotes and retired passage guards prevent reports/old corrected/forgotten evidence from reactivating facts, strict member cache reads"
     ],
     "src/runtime.ts": [
-      "Original private assistant memory owner/current role/source/project and capture gates reused; no enabling discovery, changing permissions or invoking a model/provider; team-stage propagation remains outstanding"
+      "Original private assistant memory owner/current role/source/project and capture gates reused; no enabling discovery, changing permissions or invoking a model/provider; team-stage propagation remains outstanding",
+      "Original native participant/peer role scope, goal/budget/live call-slot and original user submission ledger reused for member memory; same actual stores, current private/shared owner and exact forwarded source text, native re-registration on recovery"
+    ],
+    "src/member-memory.ts": [
+      "Native per-member ID/revision/project/memory/tool extension key and original UserMemoryStore tools, with current-stage/call-slot/budget authorization and retired-reference warning; no new store/Agent/runtime"
+    ],
+    "src/assistant-rooms.ts": [
+      "Native new Speaker memory marker/ceiling and distinct original Pi seat, same extension selection across first/handoff/approval/control phases; no LLM/paired/old-admitted tool expansion, original owner statement proof only"
+    ],
+    "src/assistant-peers.ts": [
+      "Fixed actor memoryScope retained, original tool ceiling plus per-member extension/intent/seat key, consultation read-only recall and original rework/recovery behavior; coordinator/foreign memory extensions excluded"
     ]
   },
   "additionalSourceFiles": [
@@ -199,6 +211,18 @@
       "saved": "share-source/server/org-library-releases.ts",
       "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
       "sourceMethod": "Original fixed-commit git show bytes retained; no blob/hash or source-integrity verification run"
+    },
+    {
+      "path": "server/memory-store.ts",
+      "saved": "share-source/server/memory-store.ts",
+      "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+      "sourceMethod": "Original fixed-commit git show bytes retained; no blob/hash/source-integrity verification run"
+    },
+    {
+      "path": "server/memory-forget.ts",
+      "saved": "share-source/server/memory-forget.ts",
+      "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+      "sourceMethod": "Original fixed-commit git show bytes retained; no blob/hash/source-integrity verification run"
     }
   ]
 }

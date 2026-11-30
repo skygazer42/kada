@@ -22,6 +22,7 @@ import { needsWeb, WebUse, webExtension } from "./web.js";
 import { assistantBrowserOwner, roomBrowserOwner, type ComputerBridge } from "./computer.js";
 import { briefDigest, budgetValues, preparationExtension, type Confirmation, type TaskBudget } from "./preparation.js";
 import { MemoryMutationError, MemoryUseDoc, memorySelectionId,memorySeedFiles, type MemoryChange, type MemoryReference } from "./user-memory.js";
+import { createMemberMemory,memberMemoryKey,memberMemoryTools } from './member-memory.js';
 import { hashFiles, verificationExtension } from "./verification.js";
 import { MethodStore, learningExtension, learningInstructions, learningReminder, settleLearning } from "./learning.js";
 import { pinSkills, runSkillScript, skillInstructions, skillReads, SkillStore, settleSkills, type SkillSelection, type SkillState } from "./skills.js";
@@ -82,7 +83,7 @@ import { assistantPeersExtension, restoreAssistantStopBoundaries, settleAssistan
 import { answerAssistantWork, answerAssistantBrowserWork, assistantWorkAvailability, guideAssistantWork, sourceAssistantWork, type AssistantInputRequest, type AssistantPeerControlRunner } from './assistant-peer-inputs.js';
 import { RoomError, advanceRoomQueue, answerRoomBrowser, createRoomBrowsers, interruptRoomQueue, originalRoomBrowserRequest, pendingRoomTurn, readRoomAttachment,
   readRoomTurn, roomTurnBudgetExceeded, settleRoomRoutineBudgets, pendingRoomReports, acknowledgeRoomReport, authorizeRoomApplication, roomApplicationApproval,roomWorkflowApprovals,decideRoomWorkflow,
-  roomBrowserQuestions,roomQuestions,answerRoomQuestion,requestRoomTurnStop,settleRoomTurnStops, roomMessageInput, roomTranscript, sendRoomMessage,roomHasPendingWork, type RoomBrowserRequest, type RoomBrowserScope } from './assistant-rooms.js';
+  roomBrowserQuestions,roomQuestions,answerRoomQuestion,requestRoomTurnStop,settleRoomTurnStops, roomMessageInput, roomTranscript, sendRoomMessage,roomHasPendingWork,authorizeRoomMemory, type RoomBrowserRequest, type RoomBrowserScope } from './assistant-rooms.js';
 import { VoiceNoteError, VoiceNotes, readVoiceClip, saveVoiceReply, siliconFlowVoiceSynthesizer, siliconFlowVoiceTranscriber,
   transcriptionText, validateVoiceClip, verifyVoiceReply, voiceNoteKey, type VoiceSynthesizer, type VoiceTranscriber } from './voice-notes.js';
 import { ThreadReports, selectThreadModel, threadReportRequestPrefix,threadReportKey, threadTaskId, threadTitle, threadTools,workQueueStateVersion,workQueueOrderVersion,workQueuePage,workQueueActions,unstartedWork,currentThreadWork,
@@ -247,7 +248,7 @@ function publicTaskMeta({ threadEditReceipts: _receipts, roomEditReceipts:_roomE
 
 function roomSummary(meta: TaskMeta & { room: AssistantCollaboratorPin[] }) {
   return { id: meta.id, title: meta.objective, workspace: meta.workspace, control: meta.control, createdAt: meta.createdAt, revision: meta.roomRevision ?? 1,
-    members: meta.room.map(({ id, revision, name, model, workspace }) => ({ id, revision, name, model, ...(workspace ? { workspace } : {}) })) };
+    members: meta.room.map(({ id, revision, name, model, workspace,memoryScope,tools }) => ({ id, revision, name, model, ...(workspace ? { workspace } : {}),...(tools.some(tool=>(memberMemoryTools as readonly string[]).includes(tool))?{memory:{scope:memoryScope??'shared',tools:tools.filter(tool=>(memberMemoryTools as readonly string[]).includes(tool))}}:{}) })) };
 }
 
 function isRoom(meta: TaskMeta): meta is TaskMeta & { room: AssistantCollaboratorPin[] } { return meta.room !== undefined; }
@@ -2572,7 +2573,7 @@ export class LocalRuntime {
       const store = this.taskMemoryStore(meta);
       const localContext = !remote && meta.discovery && this.config.discovery === true ? await this.discovery.context(meta.userMemory === true, meta.workspace, meta.objective, store).catch(() => undefined) : undefined;
       const statements = () => this.userStatements(this.active.get(meta.id)!);
-      const memory = localContext?.memory ? store.extension(meta.id, localContext.memory.home, () => this.discovery.load(), meta.entrypoint === "chat" ? statements : undefined, meta.workspace,meta.memoryTracking===true) : undefined;
+      const memory = localContext?.memory ? store.extension(meta.id, localContext.memory.home, () => this.discovery.load(), statements, meta.workspace,meta.memoryTracking===true) : undefined;
       const readObserver = skillReads(meta.skillPolicy==='catalogue' ? [] : localContext?.skills);
       const memoryUse=meta.memoryTracking ? defineExtension({name:'local_memory_use',hooks:[{task:'pi.generation',handlers:{
         beforeRequest:async(request,api,context)=>{
@@ -2824,7 +2825,26 @@ export class LocalRuntime {
         ...(learning ? [learning] : []),
         ...(!remote && meta.schemaVersion === 3 && this.config.web !== false ? [webExtension(workspace)] : []), ...extra];
       const participantApps = new Map<string, Extension>();
-      const installMemberApps = async (members: readonly AssistantCollaboratorPin[]) => { for (const original of members) for(const {member,readOnly}of [{member:original,readOnly:false},...(meta.assistantConsultationApplications&&original.apps?[{member:{...original,apps:readOnlyAppPin(original.apps)},readOnly:true}]:[])]) if (member.apps) {
+      const participantMemories=new Map<string,Extension>();
+      const installMemberMemories=async(members:readonly AssistantCollaboratorPin[])=>{
+        if(remote||this.config.discovery!==true||this.options.legacyResources||!meta.room&&!meta.userMemory)return;
+        for(const original of members){const name=memberMemoryKey(original);if(!name||participantMemories.has(name))continue;
+          const member=structuredClone(original),inventory=await this.discovery.load(),store=member.memoryScope==='isolated'?this.discovery.assistantMemory(member.id):this.discovery.memory;
+          const authorize=async(api:ToolExecutionApi,context:typeof ctx,tool:string):Promise<string[]>=>{
+            const current=this.active.get(meta.id);
+            if(!current||current.meta.control!=='active'||current.retiring||this.closing||current.meta.remotePolicy||this.config.discovery!==true)throw new MemoryMutationError(409,'The original member memory host is unavailable.');
+            if(meta.room)return authorizeRoomMemory(api,context,tool,name);
+            const proof=await this.peerControl(current)(control=>api.commit(async tx=>{
+              const seat=(await tx.doc(AssistantPeers)).seats[String(api.conversationId)],work=await sourceAssistantWork(tx,api.conversationId,control.root),live=await tx.doc(LiveDoc,api.conversationId);
+              if(!seat||seat.memoryExtension!==name||memberMemoryKey(seat.pin)!==name||!seat.tools.includes(tool)||!work||work.memoryExtension!==name||work.consult&&tool!=='user_memory_search'||await assistantWorkAvailability(tx,control,work,api.now())!=='active'||![...(live.tools??[]),...(live.nestedTools??[])].some(slot=>slot.taskId===api.taskId&&slot.name===tool&&slot.status==='running'))throw new MemoryMutationError(409,'This memory call is outside the original assistant work, scope or budget.');
+              return {brief:work.brief};
+            },context));
+            return (await statements()).filter(text=>text.length>0&&proof.brief.includes(text));
+          };
+          const extension=createMemberMemory({name,pin:{...member,workspace:member.workspace??meta.workspace},taskId:meta.id,home:inventory.home,store,inventory:()=>this.discovery.load(),authorize});participantMemories.set(name,extension);registry.install(extension);
+        }
+      };
+      const installMemberApps = async (members: readonly AssistantCollaboratorPin[]) => {await installMemberMemories(members); for (const original of members) for(const {member,readOnly}of [{member:original,readOnly:false},...(meta.assistantConsultationApplications&&original.apps?[{member:{...original,apps:readOnlyAppPin(original.apps)},readOnly:true}]:[])]) if (member.apps) {
         const name = memberAppKey(member.apps, member.tools);
         if (participantApps.has(name)) continue;
         const authorize=async (api:ToolExecutionApi,context:typeof ctx,tool:string) => {
@@ -2850,11 +2870,12 @@ export class LocalRuntime {
       await installMemberApps([...(meta.room ?? []), ...(meta.collaborators ?? [])]);
       if (team) {
         const peers = assistantPeersExtension({ roles: this.assistants, workspace, models: this.options.models, defaultModel: meta.model, maxPeers: meta.maxSubagents,
-          pinAssistant: ref => this.pinAssistant(meta.workspace, ref, meta.model, this.directory(meta.id)),
+          pinAssistant: async ref => {const pin=await this.pinAssistant(meta.workspace,ref,meta.model,this.directory(meta.id));await installMemberMemories([pin]);return pin;},
           collaborators: team, extensions: () => extensions.filter(extension => extension.name !== 'local_assistant_peers'),
           harness: () => this.active.get(meta.id)!.harness,
           withControl: action => this.peerControl(this.active.get(meta.id)!)(action),
           appsFor: name => participantApps.get(name),
+          memoryFor:pin=>{const name=memberMemoryKey(pin);return name?participantMemories.get(name):undefined;},
           consultationApplications:meta.assistantConsultationApplications===true,
           consultationQuestions:meta.assistantConsultationQuestions===true,
           browsers: {
@@ -2870,6 +2891,7 @@ export class LocalRuntime {
       }
       const roomBrowsers = meta.room ? createRoomBrowsers({ taskId: meta.id, harness: () => this.active.get(meta.id)!.harness,
         appsFor: name => participantApps.get(name),
+        memoryFor:name=>participantMemories.get(name),
         enabled: () => this.roomBrowserEnabled(meta.id),
         select: pin => {
           const computer = this.computerFor(pin.profile);
@@ -2916,6 +2938,7 @@ export class LocalRuntime {
         active = { harness, storage, root, meta, workspace, enabled: false, reviewExtensions: [readonly, review],
           executionExtensions: extensions, childAdmission, preparationExtensions, chatExtensions,...(consultation?{consultation}:{}), compactionCounts: new Map(), methods, skills, localContext, roomBrowsers, installMemberApps, memberApprovals };
         this.active.set(meta.id, active);
+        const recoveredMembers=await harness.snapshot(AssistantPeers,ctx);await installMemberMemories(Object.values(recoveredMembers?.seats??{}).filter(seat=>seat.memoryExtension).map(seat=>seat.pin));
         if (meta.schemaVersion !== undefined && meta.entrypoint !== "chat") await this.updateGoal(active, (state, record) => {
           if (state.initialized) return;
           state.initialized = true; state.objective = meta.objective;
@@ -3021,18 +3044,19 @@ export class LocalRuntime {
     return state?.initialized ? plain(state) : undefined;
   }
   private async userStatements(active: Active): Promise<string[]> {
-    const goal = await this.goalState(active);
-    if (goal) return [goal.objective, ...goal.userMessages];
     const messages: string[] = [];
+    if(!active.meta.routineOccurrenceId&&!active.meta.thread?.sourceTaskId&&!active.meta.workItem)messages.push(redactCredentials(active.meta.objective));
+    const questions=(await active.harness.snapshot(Questions,active.root.id,ctx))?.questions??{},protectedRequests=new Set(Object.values(questions).filter(question=>question.credential||question.browserSignIn).flatMap(question=>question.answer?[question.answer.requestId]:[]));
     let cursor: Cursor | undefined;
     do {
-      const page = await active.root.entries({ order: "ascending" }, 200, cursor, ctx);
-      for (const entry of page.items) if (UserEntry.is(entry)) for (const message of entry.model ?? []) {
-        if (message.role === "user") messages.push(typeof message.content === "string" ? message.content : message.content.filter(b => b.type === "text").map(b => b.text).join("\n"));
+      const page = await active.storage.scanSubmissions({conversationId:active.root.id,order:'ascending'},200,cursor,ctx);
+      for(const submission of page.items)if(submission.type==='input'&&submission.entry!==undefined&&submission.requestId?.startsWith('user:')&&!submission.requestId.startsWith('user:browser-sign-in-')&&!protectedRequests.has(submission.requestId)){
+        const entry=await active.storage.entry(submission.entry,ctx);
+        if(entry&&UserEntry.is(entry))for(const message of entry.model??[])if(message.role==='user')messages.push(redactCredentials(typeof message.content==='string'?message.content:message.content.filter(block=>block.type==='text').map(block=>block.text).join('\n')));
       }
       cursor = page.next;
     } while (cursor);
-    return messages;
+    return [...new Set(messages.filter(message=>message.trim()))];
   }
   private defaultBudget(meta: TaskMeta): TaskBudget {
     return { maxEstimatedCostUsd: meta.maxEstimatedCostUsd ?? 1, maxDurationMs: meta.maxDurationMs ?? this.config.maxDurationMs,

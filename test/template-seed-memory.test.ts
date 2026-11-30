@@ -24,6 +24,8 @@ test('private template seed imports retain full code/data, replay exactly and ne
   await store.change(home, corrected.id, { action: 'forget', expectedRevision: memoryRevision(corrected), requestId: 'owner-forget' }, project);
   await store.importTemplateSeed(home, project, { ...input, requestId: 'another-explicit-import' });
   const retained = await store.refresh(inventory, project); assert(!retained.facts.some(fact => fact.state === 'active' && fact.text.includes('TEMPLATE_ORIGINAL_41')));
+  const memory = store.extension('new-member-work', home, async () => inventory, async () => [], project), remember = memory.tools!.find(tool => tool.name === 'user_remember')!;
+  await assert.rejects(remember.execute({ facts: [{ text: 'Rephrase the corrected original source.', category: 'notes', scope: 'project', certainty: 'inferred', evidence: [{ sourceId: original.evidence[0]!.sourceId, quote: original.evidence[0]!.quote }] }] }, { taskId: 'another-memory-tool' } as never, {}), /corrected or forgotten/);
   const other = await discovery.assistantMemory('22222222-2222-4222-8222-222222222222').refresh(inventory, project);
   assert.equal(other.facts.length, 0); await assert.rejects(discovery.memory.importTemplateSeed(home, project, input), { status: 400 });
   await assert.rejects(store.importTemplateSeed(home, project, { ...input, files: { 'MEMORY.md': 'Changed original source.' } }), { status: 409 });

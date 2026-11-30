@@ -4,7 +4,8 @@ import { isAbsolute, join } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import lockfile from "proper-lockfile";
 import { Type } from "@earendil-works/pi-ai";
-import { defineDoc, defineExtension, defineTool } from "@earendil-works/pi-durable";
+import { defineDoc, defineExtension, defineTool,type ToolExecutionApi } from "@earendil-works/pi-durable";
+import type { Context } from '@earendil-works/chord/context';
 import { GoalDoc, plain } from "./goal.js";
 import { atomicJson, readJson, redactCredentials as redact, SerialQueue } from "./util.js";
 import { allowedMemoryPath, claudeProject, memoryProject, memorySources, type MemoryDomain, type MemoryProvider } from "./memory-sources.js";
@@ -367,12 +368,12 @@ export class UserMemoryStore {
       result.factIds=[...new Set(result.factIds)];value.seedImports??={};value.seedImports[operationKey]={inputHash,result};value.updatedAt=now;await this.save(value);return structuredClone(result);
     });
   }
-  async refresh(inventory: LocalInventory, workspace?: string): Promise<UserMemory> {
+  async refresh(inventory: LocalInventory, workspace?: string,strict=false): Promise<UserMemory> {
     return this.exclusive(async () => {
       const disabled = await this.disabledProjects();
       const disabledScopes = new Set(disabled.flatMap(project => [project, claudeProject(project)]));
       const frozen = (source: Pick<Source, "scope" | "project">) => source.scope === "project" && !!source.project && disabledScopes.has(source.project);
-      const value = await this.read(inventory.home), now = Date.now();
+      const value = await this.read(inventory.home,strict), now = Date.now();
       const shared = this.directory === this.policyDirectory;
       const { specs, project, notices } = shared ? await memorySources(inventory, this.directory, workspace)
         : { specs: [], project: await memoryProject(workspace), notices: [] as string[] };
@@ -546,7 +547,7 @@ export class UserMemoryStore {
     const references = suppliedReferences(value,selected);
     return { home: value.home, profile: this.profile, evidence: this.evidence, summary, references,selectionId:memorySelectionId(references), facts: value.facts.filter(f => f.state === "active").length, sources: value.sources.length, ...(project ? { project } : {}) };
   }
-  extension(taskId: string, home: string, inventory: () => Promise<LocalInventory>, userStatements?: () => Promise<string[]>, workspace?: string,trackReferences=false) {
+  extension(taskId: string, home: string, inventory: () => Promise<LocalInventory>, userStatements?: (api:ToolExecutionApi,context:Context) => Promise<string[]>, workspace?: string,trackReferences=false,authorize?:(api:ToolExecutionApi,context:Context,name:string)=>Promise<void>) {
     return defineExtension({ name: "local_user_memory", tools: [defineTool({
       name: "user_remember", description: "Organize durable user context from memory or explicit user statements with exact source quotes. Choose general, work, life or unknown domain; project facts belong only to this task's workspace. Preserve conflicts and tentative memories. Do not store credentials, permissions or temporary instructions.",
       parameters: Type.Object({ facts: Type.Array(Type.Object({
@@ -556,13 +557,15 @@ export class UserMemoryStore {
         supersedes: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 24 }), { maxItems: 8 })),
       }), { minItems: 1, maxItems: 8 }) }), replay: "safe", executionMode: "sequential",
       execute: async (args, api, ctx) => {
-        await this.refresh(await inventory(), workspace); const project = await memoryProject(workspace);
-        const statements = userStatements ? await userStatements() : await api.commit(async tx => { const g = await tx.doc(GoalDoc); return plain([g.objective, ...g.userMessages]); }, ctx);
+        await authorize?.(api,ctx,'user_remember');
+        await this.refresh(await inventory(), workspace,authorize!==undefined); const project = await memoryProject(workspace);
+        const statements = userStatements ? await userStatements(api,ctx) : await api.commit(async tx => { const g = await tx.doc(GoalDoc); return plain([g.objective, ...g.userMessages]); }, ctx);
         const result = await this.exclusive(async () => {
+          await authorize?.(api,ctx,'user_remember');
           if (project && (await this.disabledProjects()).includes(project)) {
             throw new Error("Memory capture is disabled for this project.");
           }
-          const persisted = await this.read(home), ids: string[] = [];
+          const persisted = await this.read(home,authorize!==undefined), ids: string[] = [],retained:string[]=[];
           const review = project !== undefined && (await this.reviewedProjects()).includes(project);
           const value = review ? structuredClone(persisted) : persisted;
           for (const [index, input] of args.facts.entries()) {
@@ -570,6 +573,7 @@ export class UserMemoryStore {
             const candidateId = hash(JSON.stringify(["memory-candidate", taskId, originalId])).slice(0, 24);
             if (persisted.candidates?.some(candidate => candidate.id === candidateId)) { ids.push(candidateId); continue; }
             const id = review ? candidateId : originalId;
+            if(value.facts.some(fact=>fact.id===id&&(fact.state==='superseded'||fact.state==='forgotten'))){ids.push(id);retained.push(id);continue;}
             if (redact(input.text) !== input.text) throw new Error("Do not put credentials in user memory");
             if (input.scope === "project" && !project) throw new Error("Project memory requires the current task workspace");
             const evidence: Citation[] = [];
@@ -590,6 +594,7 @@ export class UserMemoryStore {
               if (input.scope === "global" && source.scope === "project") throw new Error("Project memory cannot become a global user preference");
               if (source.scope === "project" && (!project || (source.project !== project && source.project !== claudeProject(project)))) throw new Error("Memory belongs to a different project");
               if (input.certainty === "stated" && source.kind === "memory") throw new Error("Imported Agent memory remains tentative until supported by direct guidance or the user");
+              if(e.sourceId!=='user'&&value.facts.some(fact=>(fact.state==='forgotten'||fact.state==='superseded')&&fact.evidence.some(old=>old.sourceId===source!.id&&(old.quote.includes(e.quote)||e.quote.includes(old.quote)))))throw new Error('This source passage was corrected or forgotten; use current evidence or a new explicit user statement.');
               if (input.domain && source.domain && input.domain !== source.domain && source.domain !== "unknown") throw new Error("Memory domain must match the registered source");
               evidence.push(citation(source, e.quote));
             }
@@ -616,14 +621,14 @@ export class UserMemoryStore {
           if (value.sources.length > MAX_SOURCES || value.facts.length > MAX_FACTS) throw new Error("User memory is full; existing memory was retained");
           if (review) {
             if ((persisted.candidates?.length ?? 0) > MAX_FACTS) throw new Error("Memory candidate capacity reached.");
-            await this.save(persisted);
+            await authorize?.(api,ctx,'user_remember');await this.save(persisted);
             return { ids, candidates: persisted.candidates?.filter(candidate => ids.includes(candidate.id)).map(candidate => ({ id: candidate.id, status: candidate.status })),
               message: "Check the saved candidate decisions before using this memory." };
           }
-          value.updatedAt = Date.now(); await this.save(value);
+          value.updatedAt = Date.now();await authorize?.(api,ctx,'user_remember'); await this.save(value);
           const candidates = value.candidates?.filter(candidate => ids.includes(candidate.id)).map(candidate => ({ id: candidate.id, status: candidate.status }));
           if (candidates?.length) return { ids, candidates, message: "Existing candidate decisions were retained." };
-          return { ids, profile: this.profile, message: "Saved source-bound user context; it does not change authorization or prove inferred facts." };
+          return { ids,...(retained.length?{retained}:{}), profile: this.profile, message:retained.length?'Original corrected/forgotten memory decisions were retained; inspect current facts before using them.': "Saved source-bound user context; it does not change authorization or prove inferred facts." };
         });
         return { output: [{ type: "text", text: JSON.stringify(result) }] };
       },
@@ -631,7 +636,9 @@ export class UserMemoryStore {
       name: "user_memory_search", description: "Find relevant source-bound user memories by words in the current task, filtering by explicit domain and current project. Imported memories are tentative; do not search unrelated personal context.",
       parameters: Type.Object({ query: Type.String({ minLength: 1, maxLength: 500 }), domain: Type.Union(domains.map(d => Type.Literal(d))), limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 20 })) }), replay: "safe", executionMode: "sequential",
       execute: async (args,_api,ctx) => {
-        const value = await this.refresh(await inventory(), workspace), project = await memoryProject(workspace), queryTerms = memoryTerms(args.query);
+        await authorize?.(_api,ctx,'user_memory_search');
+        const value = await this.refresh(await inventory(), workspace,authorize!==undefined), project = await memoryProject(workspace), queryTerms = memoryTerms(args.query);
+        await authorize?.(_api,ctx,'user_memory_search');
         const matches = distinct(value.facts.filter(f => f.state === "active" && belongs(f, project) && (f.domain === args.domain || f.domain === "general") && relevance(f, queryTerms) > 0)
           .toSorted((a, b) => relevance(b, queryTerms) - relevance(a, queryTerms) || Number(b.origin === "organized") - Number(a.origin === "organized"))).slice(0, args.limit ?? 8);
         const references=suppliedReferences(value,matches),selection=memorySelectionId(references);
