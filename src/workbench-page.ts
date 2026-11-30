@@ -202,6 +202,7 @@ export const workbenchPage = String.raw`<!doctype html>
         <button type="button" class="subtle" data-link="templates">模板安装</button>
         <button type="button" class="subtle" data-link="computers">跨电脑派工</button>
         <button type="button" class="subtle" data-link="organizations">组织与权限</button>
+        <button type="button" class="subtle" data-link="subscriptions">应用事件订阅</button>
     </div>
   </dialog>
   <dialog class="modal" id="reference-dialog" aria-labelledby="reference-title">

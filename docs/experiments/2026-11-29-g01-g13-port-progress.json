@@ -66,7 +66,7 @@
     "G03": "Explicit cross-computer work plus Codync native identity/handshake/frame/discovery/private relay host/client adapters and configured Bonjour/NSD candidates written. Completely uncompiled/untested/unchecked. Automatic identity/address selection, mailbox execution, uniform cross-host organization and full device/recovery acceptance remain.",
     "G04": "core channel binding adapter wired and compiled; original platform/recovery/authorization/delivery acceptance still pending",
     "G05": "Organization/department/member/invitation/resource/allow-deny management page, paired invitation inbox, exact original operation receipts and policy-derived effective access reader written into existing native APIs. Entire current source uncompiled/untested/unchecked. Project ownership/transfers, enterprise identity, cross-host organization synchronization, full native management and integrated acceptance remain.",
-    "G06": "Existing broker subscription registration/maintenance/revocation, bounded event polling and native routine delivery wired and compiled; real-service/platform-specific renewal, UI and integrated acceptance pending",
+    "G06": "Existing broker registration/reconciliation/revocation/poll/native delivery plus OpenMaus event descriptor, complete owner event-task/subscription editing/lifecycle/unknown-identity adoption UI, explicit stale-binding pause and exact operation readers written. Current source uncompiled/untested/unchecked. Provider-specific direct renewal/callback reconciliation, service/account setup and integrated acceptance remain.",
     "G07": "protected saved-login storage plus owner-gated original root sign-in fill wired/compiled; current auto-fill stays synthetic local-page only, real/browser/member/room/production/OS acceptance and extension pending",
     "G08": "Canvas and core agent/action/llm/condition/approval/end node schemas, owner/chat entries and original Pi execution stages wired/compiled; trigger/remaining drawing/per-node settings and unified acceptance pending",
     "G09": "Original component/version/link path plus owner-enabled JSON page data, organization/department/account sharing, version comments/resolve, owner Pi revision task/draft/publication, owner/remote browser UI and new-chat tools written. Entire current source uncompiled/untested/unchecked. Realtime multi-user editing, offline merge, native page UI, richer data model and full use/recovery/security acceptance remain.",
@@ -841,6 +841,45 @@
     "browserRun": false,
     "realAccountsUsed": false,
     "realModelsInvoked": false,
+    "dependencyInstallRun": false,
+    "serverRestarted": false,
+    "deploymentRun": false
+  },
+  "batchP_G06_subscription_manager": {
+    "date": "2026-11-30",
+    "previousCheckpoint": "29e3947",
+    "state": "Owner event-task and app-event subscription lifecycle browser/API/CLI source written; completely unverified",
+    "source": "OpenMausBot@3aec210054cdbafec0701100796335f0de1a5b8e AppEventEditor.tsx/app-actions.ts/app-event-catalog.ts plus existing fixed broker/lifecycle ports (Apache-2.0)",
+    "implementation": [
+      "Original pure event descriptor extracted; app/event/account/config selection and field/filter editor connected to existing service APIs",
+      "Current project assistant selection and explicit per-event budget create a stable original native event task, without running it",
+      "Current native rule/revision binding, source settings preserved, activation and explicit revised-rule selection",
+      "Native exact pause can stop reception after its original routine changes without rebinding or granting execution; enable still needs exact current scheduled rule",
+      "Known/unknown subscription lifecycle states, original inventory/hash/account/config adoption, removed-but-unknown identity cleanup path",
+      "Persistent stable original browser requests and native rule/subscription receipts prevent replacing unknown writes",
+      "Workbench, owner browser-link, CLI lifecycle and exact operation readers share the native services; no new runtime or credential store"
+    ],
+    "entryPoints": [
+      "Workbench application event subscription page and subscriptions browser",
+      "Owner /app-subscriptions event task, catalogue, subscription and inventory lifecycle",
+      "Owner /v1/app-event-subscriptions/browser-link, /:id/enabled and /operations/:request",
+      "CLI subscriptions enable/disable ID REVISION REQUEST_ID and operation REQUEST_ID"
+    ],
+    "remaining": [
+      "Provider-specific direct renewal/callback protocols beyond existing broker service",
+      "Real connected-app/account setup and service deployment when requested",
+      "Remaining G01-G13 core gaps",
+      "All integrated functional/platform acceptance"
+    ],
+    "testsRun": false,
+    "compilationRun": false,
+    "checksRun": false,
+    "sourceIntegrityChecksRun": false,
+    "automaticReviewRun": false,
+    "browserRun": false,
+    "realAccountsUsed": false,
+    "realModelsInvoked": false,
+    "externalServiceCallsRun": false,
     "dependencyInstallRun": false,
     "serverRestarted": false,
     "deploymentRun": false

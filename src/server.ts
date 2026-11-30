@@ -44,6 +44,7 @@ import { createTemplateInstallAccess } from './template-install-access.js';
 import { ShareError } from './ports/openmaus-share/folder-disk.js';
 import { Organizations, OrganizationError } from './organizations.js';
 import { createOrganizationAccess } from './organization-access.js';
+import { createSubscriptionAccess } from './subscription-access.js';
 import { SavedPages, SavedPageError,ownerPageActor } from './saved-pages.js';
 import { createSavedPagesAccess } from './saved-pages-access.js';
 import { savedPagePreview } from './saved-page-preview.js';
@@ -101,6 +102,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
   let templateBrowser: ReturnType<typeof createTemplateInstallAccess>;
   let computerWorkBrowser: ReturnType<typeof createComputerWorkAccess>;
   let organizationBrowser: ReturnType<typeof createOrganizationAccess>;
+  let subscriptionBrowser: ReturnType<typeof createSubscriptionAccess>;
   let pushRun: Promise<void> | undefined;
   let pushTimer: NodeJS.Timeout | undefined;
   const githubAbort = new AbortController();
@@ -140,7 +142,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         const preview=await savedPagePreview(savedPages,pagePreviews,source.id,{kind:'link',token:shareToken},undefined,source.version);
         res.writeHead(302,{'Location':preview.url,'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow'});res.end();return;
       }
-      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops','template-library','template-install','template-components','template-install-requests','template-versions','template-version-browser','organizations','organization-sharing','organization-browser','saved-browser-logins','app-event-subscriptions','saved-pages','remote-computer-work','computer-delivery-outbox','computer-work-browser','native-computer-routing','http-computer','realtime-voice','native-mobile','page-data','page-collaboration','saved-pages-browser'] });
+      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops','template-library','template-install','template-components','template-install-requests','template-versions','template-version-browser','organizations','organization-sharing','organization-browser','saved-browser-logins','app-event-subscriptions','app-event-subscriptions-browser','saved-pages','remote-computer-work','computer-delivery-outbox','computer-work-browser','native-computer-routing','http-computer','realtime-voice','native-mobile','page-data','page-collaboration','saved-pages-browser'] });
       const eventHook=await eventWebhook(req,url.pathname,config.eventWebhooks??[],runtime.routines);
       if(eventHook)return send(eventHook.status,eventHook.data);
       const hook = await githubWebhook(req, url.pathname, config.githubWebhooks ?? [], runtime.routines);
@@ -159,6 +161,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       if(await templateBrowser.handle(req,res,url))return;
       if(await computerWorkBrowser.handle(req,res,url))return;
       if(await organizationBrowser.handle(req,res,url))return;
+      if(await subscriptionBrowser.handle(req,res,url))return;
       if (url.pathname === '/v1/settings/mcp/oauth/callback' && req.method === 'GET') {
         if (req.headers.host !== new URL(`http://127.0.0.1:${config.port}`).host) return send(403, { error: 'Use the local OAuth callback address.' });
         res.setHeader('Referrer-Policy', 'no-referrer');
@@ -246,17 +249,21 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         if (req.method === 'GET') return send(200, await runtime.appEventSubscriptions.list());
         if (req.method === 'POST') return send(200, await runtime.appEventSubscriptions.save(await body(req).catch(() => { throw new Error('Invalid app-event subscription settings.'); })));
       }
+      if (url.pathname === '/v1/app-event-subscriptions/browser-link' && req.method === 'POST') return send(200, await subscriptionBrowser.link((await body(req)).workspace));
+      const subscriptionOperation = /^\/v1\/app-event-subscriptions\/operations\/([A-Za-z0-9_-]{1,120})$/.exec(url.pathname);
+      if (subscriptionOperation && req.method === 'GET') return send(200, await runtime.appEventSubscriptions.operation(subscriptionOperation[1]));
       if (url.pathname === '/v1/app-event-subscriptions/catalog' && req.method === 'GET') return send(200, await runtime.appEventSubscriptions.types((url.searchParams.get('apps') ?? '').split(',')));
       if (url.pathname === '/v1/app-event-subscriptions/inventory' && req.method === 'GET') return send(200, await runtime.appEventSubscriptions.inventory());
       if (url.pathname === '/v1/app-event-subscriptions/sync' && req.method === 'POST') {
         if (Object.keys(await body(req)).length) throw new Error('Subscription synchronization takes no replacement settings.');
         await runtime.appEventSubscriptions.synchronize(); return send(200, await runtime.appEventSubscriptions.list());
       }
-      const appSubscription = /^\/v1\/app-event-subscriptions\/([a-f0-9-]{36})(?:\/(adopt))?$/.exec(url.pathname);
+      const appSubscription = /^\/v1\/app-event-subscriptions\/([a-f0-9-]{36})(?:\/(adopt|enabled))?$/.exec(url.pathname);
       if (appSubscription) {
         if (req.method === 'GET' && !appSubscription[2]) return send(200, await runtime.appEventSubscriptions.inspect(appSubscription[1]!));
         if (req.method === 'DELETE' && !appSubscription[2]) return send(200, await runtime.appEventSubscriptions.remove(appSubscription[1]!, await body(req)));
-        if (req.method === 'POST' && appSubscription[2]) return send(200, await runtime.appEventSubscriptions.adopt(appSubscription[1]!, await body(req)));
+        if (req.method === 'POST' && appSubscription[2] === 'adopt') return send(200, await runtime.appEventSubscriptions.adopt(appSubscription[1]!, await body(req)));
+        if (req.method === 'POST' && appSubscription[2] === 'enabled') return send(200, await runtime.appEventSubscriptions.setEnabled(appSubscription[1]!, await body(req)));
         return send(405, { error: 'Method not allowed' });
       }
       if (url.pathname === '/v1/organizations/browser-link' && req.method === 'POST') return send(200, await organizationBrowser.link((await body(req)).workspace));
@@ -998,9 +1005,10 @@ export async function serve(config: Config, options?: RuntimeOptions) {
     templateBrowser = createTemplateInstallAccess(templateRequests, templateVersions, templates, runtime, `http://127.0.0.1:${config.port}`, req => body(req, 1_100_000));
     computerWorkBrowser = createComputerWorkAccess(runtime.remoteComputerWork,nativeComputerLinks, `http://127.0.0.1:${config.port}`, body);
     organizationBrowser = createOrganizationAccess(organizations, runtime, devices, templates, savedPages, `http://127.0.0.1:${config.port}`, body);
+    subscriptionBrowser = createSubscriptionAccess(runtime, `http://127.0.0.1:${config.port}`, body);
     workbench = createWorkbenchAccess(runtime, `http://127.0.0.1:${config.port}`, body, {
       workboard: workboard.link, model: projectModels.link, assistants: projectAssistants.link,
-      teams: assistantTeams.link, mcp: projectMcp.link,pages:pagesBrowser.link,templates:templateBrowser.link,computers:computerWorkBrowser.link,organizations:organizationBrowser.link,
+      teams: assistantTeams.link, mcp: projectMcp.link,pages:pagesBrowser.link,templates:templateBrowser.link,computers:computerWorkBrowser.link,organizations:organizationBrowser.link,subscriptions:subscriptionBrowser.link,
     }, pagePreviews.issue);
     remote = createRemoteHandler(runtime,{directory:join(config.dataDir,'remote'),origin:config.remoteOrigin ?? `http://127.0.0.1:${config.port}`,
       computers:config.remoteComputers,devices:()=>devices.credentials(),sharedDevices:devices,nativeClients:nativeMobile,assistantSettings:projectAssistants.settings,organizations,templates,templateRequests,pages:savedPages,...(config.nativeMobile?.pushRelayOrigin?{nativePush:{relayOrigin:config.nativeMobile.pushRelayOrigin,computerId:String((await nativeMobile.status()).id)}}:{}),push:config.remotePush && Boolean(config.remoteOrigin)});

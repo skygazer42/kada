@@ -112,6 +112,10 @@ export class AppEventSubscriptions {
   async inspect(value: string) {
     const row = (await this.list()).subscriptions.find(row => row.id === value); if (!row) throw new SubscriptionError(404, 'App-event subscription not found.'); return row;
   }
+  operation(value: unknown) {
+    const parsed = requestId.safeParse(value); if (!parsed.success) throw new SubscriptionError(400, 'Provide the original subscription request ID.');
+    return this.changes.run(async () => ({ result: (await this.load()).operations.find(row => row.requestId === parsed.data)?.result ?? null }));
+  }
   async types(apps: string[]) {
     if (!apps.length || apps.length > 16 || apps.some(app => !/^[a-z][a-z0-9_-]{0,63}$/.test(app))) throw new SubscriptionError(400, 'Choose up to sixteen explicit app toolkit names.');
     this.key(); try { return this.publicData(await this.broker.triggerTypes(apps)); } catch (error) { throw this.error(error); }
@@ -160,6 +164,20 @@ export class AppEventSubscriptions {
       const fingerprint = hash(['remove', value, parsed.data]), previous = this.replay(store, parsed.data.requestId, fingerprint); if (previous) return previous;
       if (row.revision !== parsed.data.revision) throw new SubscriptionError(409, 'The subscription changed.');
       row.deleted = true; row.enabled = false; row.revision++; row.state = row.creating ? 'unknown' : 'pending';
+      const result = { id: row.id, revision: row.revision }; store.operations.push({ requestId: parsed.data.requestId, fingerprint, result });
+      await this.persist(store); this.nextPollAt = 0; return result;
+    });
+  }
+  setEnabled(value: string, input: unknown) {
+    const parsed = z.object({ revision, requestId, enabled: z.boolean() }).strict().safeParse(input);
+    if (!parsed.success) throw new SubscriptionError(400, 'Provide the current subscription revision, original request ID and explicit enabled state.');
+    return this.changes.run(async () => {
+      const store = await this.load(), row = this.row(store, value); this.scope(row);
+      const fingerprint = hash(['set-enabled', value, parsed.data]), previous = this.replay(store, parsed.data.requestId, fingerprint); if (previous) return previous;
+      if (row.deleted || row.revision !== parsed.data.revision) throw new SubscriptionError(409, 'The subscription changed or was removed.');
+      if (parsed.data.enabled && !currentRule(row, await this.routines.list())) throw new SubscriptionError(409, 'Select the current scheduled native event rule before enabling this subscription.');
+      row.enabled = parsed.data.enabled; row.revision++;
+      if (!row.creating) { row.state = 'pending'; delete row.problem; }
       const result = { id: row.id, revision: row.revision }; store.operations.push({ requestId: parsed.data.requestId, fingerprint, result });
       await this.persist(store); this.nextPollAt = 0; return result;
     });

@@ -73,3 +73,18 @@ test('unknown registration is never recreated blindly; reviewed adoption, accoun
   process.env[f.tokenEnv] = 'synthetic-rotated-service-credential'; const reads = f.reads();
   await assert.rejects(f.service.synchronize(false), { status: 409 }); assert.equal(f.reads(), reads);
 });
+
+test('pausing a stale native task binding preserves its original spec and receipt without authorizing reactivation', async t => {
+  const f = await fixture(t);
+  await f.routines.pause('app-notify');
+  const request = { revision: 1, requestId: 'pause-stale-binding', enabled: false };
+  const paused = await f.service.setEnabled(f.id, request);
+  assert.deepEqual(await f.service.setEnabled(f.id, request), paused);
+  assert.deepEqual(await f.service.operation(request.requestId), { result: paused });
+  const current = await f.service.inspect(f.id);
+  assert.equal(current.enabled, false);
+  assert.deepEqual(current.spec, f.input.spec);
+  await assert.rejects(f.service.setEnabled(f.id, { revision: paused.revision, requestId: 'enable-stale-binding', enabled: true }), { status: 409 });
+  assert.deepEqual(await f.service.operation('enable-stale-binding'), { result: null });
+  assert.equal(f.creates(), 0);
+});
