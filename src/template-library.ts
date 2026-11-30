@@ -6,7 +6,7 @@ import { Workspace } from './workspace.js';
 import { createTeamTemplates, TEAM_TEMPLATE_SLUG } from './ports/openmaus-share/team-templates.js';
 import { readFolderFromDisk, ShareError, writeFolder } from './ports/openmaus-share/folder-disk.js';
 import { normalizeShareFolder, readShareFolder, writeShareFolder, type ShareFolderFiles } from './ports/openmaus-share/share-folder.js';
-import { installTemplate, readTemplateInstall, type TemplateMutationAccess } from './template-install.js';
+import { installTemplate, listTemplateInstalls, readTemplateInstall, type TemplateMutationAccess } from './template-install.js';
 import type { LocalRuntime } from './runtime.js';
 
 function packageFolder(files: ShareFolderFiles) {
@@ -62,6 +62,7 @@ export class TemplateLibrary {
     return this.installations.run(() => installTemplate(this.dataDir, this, runtime, slug, value, access));
   }
   installation(workspace: unknown, requestId: unknown) { return readTemplateInstall(this.dataDir, workspace, requestId); }
+  installed(workspace: string) { return listTemplateInstalls(this.dataDir, workspace); }
   list(slugs?: readonly string[]) { return this.changes.run(async () => this.library.list().filter(item => slugs === undefined || slugs.includes(item.slug)).map(item => ({ ...item, ...preview(packageFolder(this.library.files(item.slug))) }))); }
   async presets() {
     return (await this.list()).flatMap(template => template.presets.map(preset => ({ slug: template.slug, digest: template.digest,

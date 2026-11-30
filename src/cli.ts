@@ -292,10 +292,11 @@ try {
       if ((action === 'install' || action === 'installation') && !await client.healthy('template-install')) throw new Error('Restart the daemon with template-install support.');
       if (action === 'presets' && !await client.healthy('template-components')) throw new Error('Restart the daemon with template component support.');
       if (['requests', 'request', 'decide', 'browser'].includes(action ?? '') && !await client.healthy('template-install-requests')) throw new Error('Restart the daemon with template installation request support.');
-      if (action?.startsWith('version-') && !await client.healthy('template-versions')) throw new Error('Restart the daemon with template version support.');
+      if ((action === 'installed' || action?.startsWith('version-')) && !await client.healthy('template-versions')) throw new Error('Restart the daemon with template version support.');
       const path = '/v1/templates';
       if (action === 'list' && !rest.length) result = await request(path);
       else if (action === 'presets' && !rest.length) result = await request('/v1/template-presets');
+      else if (action === 'installed' && !rest.length) result = await request('/v1/template-installations?' + new URLSearchParams({ workspace }));
       else if (action === 'requests' && !rest.length) result = await request('/v1/template-install-requests?' + new URLSearchParams({ workspace }));
       else if (action === 'request' && rest.length === 1) result = await request('/v1/template-install-requests/' + segment(rest[0]) + '?' + new URLSearchParams({ workspace }));
       else if (action === 'decide' && rest.length === 2) result = await request('/v1/template-install-requests/' + segment(rest[0]) + '/decision', 'POST', { workspace, ...await json(rest[1]) });

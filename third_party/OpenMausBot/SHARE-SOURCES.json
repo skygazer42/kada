@@ -99,7 +99,9 @@
     "G13 connection slots adapt original disabled MCP registration to native environment-reference configuration and creation receipts; presets adapt portable allowlist/dependencies to the existing template catalogue and native assistant creation, without copying donor store or host",
     "G13 paired installation requests adapt source component/dependency mapping, reviewed release identity and org-library adding/recovery intent to current Kada pairing/organization gates, one-time host decision and original native installer receipts; no donor host/sync/database",
     "package-parts.ts copied into the existing share port with import paths adapted only; takesRelease extracted unchanged from org-library-releases.ts",
-    "Native role/Skill version adapter preserves explicit local overrides, r/w ownership, original creation receipts and disabled Skill state; per-operation metadata uses original Assistants/SkillStore mutations and historical versions"
+    "Native role/Skill version adapter preserves explicit local overrides, r/w ownership, original creation receipts and disabled Skill state; per-operation metadata uses original Assistants/SkillStore mutations and historical versions",
+    "Native team/routine version adaptation follows original rooms/routines r/w update flow: preserve original member capability snapshots, runtime update receipts, paused status, account source and per-run budgets; original workflows stay pinned until their own migration",
+    "Owner version browser reuses existing Kada project session/form patterns and the same immutable reviewed version operations; no donor frontend host or runtime"
   ],
   "adapters": {
     "src/ports/openmaus-share/native-components.ts": [
@@ -130,7 +132,9 @@
     ],
     "src/template-versions.ts": [
       "Original r/w field and local-edit preservation adapted to existing native assistant/Skill protocols",
-      "Owner-reviewed upgrades and rollback use original native mutation receipts and guarded managed heads; bounded business journal, no donor scheduler/store/Agent runtime"
+      "Owner-reviewed upgrades and rollback use original native mutation receipts and guarded managed heads; bounded business journal, no donor scheduler/store/Agent runtime",
+      "org-library-releases.ts rooms/routines field updates mapped to native title/objective/schedule and deferred original revision targets",
+      "Original native team/routine receipts, pause/run status and watch-source fingerprint retained through upgrade/rollback"
     ]
   },
   "additionalSourceFiles": [

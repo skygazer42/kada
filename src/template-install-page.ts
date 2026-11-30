@@ -3,7 +3,7 @@ import { kadaWebTheme } from './web-theme.js';
 export function templateInstallDocument(owner: boolean, nonce: string) {
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>模板安装 · Kada</title>
 <style>${kadaWebTheme}main{max-width:1080px;margin:auto;padding:20px}h1{font-size:1.4rem}h2{font-size:1.15rem}.layout{display:grid;grid-template-columns:minmax(210px,300px) minmax(0,1fr);gap:20px}nav{display:grid;align-content:start;gap:8px}nav button{text-align:left;white-space:normal;overflow-wrap:anywhere}section,form{min-width:0}label{display:grid;gap:6px;margin:10px 0}input:not([type=checkbox]),textarea{width:100%;box-sizing:border-box}textarea{min-height:8rem}fieldset,details{min-width:0;border:1px solid var(--line);border-radius:var(--control-radius);padding:12px;margin:12px 0}legend{padding:0 5px}.actions{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}.check{display:flex;gap:8px;align-items:start}.muted{color:var(--muted)}pre{white-space:pre-wrap;overflow-wrap:anywhere}.error{color:#a2342d}[hidden]{display:none!important}button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}@media(max-width:720px){main{padding:14px}.layout{grid-template-columns:minmax(0,1fr)}nav{max-height:220px;overflow:auto}input,textarea{font-size:16px}}</style></head>
-<body class="kada-desktop"><main class="kada-window"><header class="kada-titlebar"><h1>${owner ? '批准模板安装' : '共享模板与安装请求'}</h1><p id="project" class="muted"></p></header>
+<body class="kada-desktop"><main class="kada-window"><header class="kada-titlebar"><h1>${owner ? '模板安装与版本' : '共享模板与安装请求'}</h1><p id="project" class="muted"></p></header>
 <p id="notice" role="status" aria-live="polite"></p><div class="actions"><button id="reload" type="button">刷新列表</button>${owner ? '' : '<a href="/remote">返回会话</a>'}</div>
 <div class="layout"><nav id="catalog" aria-label="模板与安装请求"></nav><section id="detail"><p class="muted">${owner ? '选择请求后，确认当前项目、助手工具和每次任务预算。' : '选择一个共享模板申请安装，或查看原请求结果。'}</p></section></div></main>
 <script nonce="${nonce}">const OWNER=${owner};${templateInstallScript}</script></body></html>`;
@@ -40,6 +40,7 @@ async function refresh(){
   if(!OWNER){el('h2','可申请的模板',nav);for(const row of state.templates)button(nav,row.name+' · '+row.release,()=>openTemplate(row.slug));if(!state.templates.length)el('p','尚未共享模板。',nav);}
   el('h2',OWNER?'安装请求':'我的安装请求',nav);for(const row of state.requests)button(nav,row.name+' · '+status(row),()=>openRequest(row.id));
   if(!state.requests.length)el('p','暂无安装请求。',nav);
+  if(OWNER){el('h2','已安装模板版本',nav);for(const row of state.installed??[])if(row.status==='complete')button(nav,row.slug+' · '+row.requestId,()=>openVersions(row.requestId));if(!(state.installed??[]).some(row=>row.status==='complete'))el('p','当前项目暂无已完成的模板安装。',nav);}
 }
 async function openTemplate(slug){
   if(busy)return;const version=++openVersion,source=await api('/shared-templates/'+encodeURIComponent(slug));if(version!==openVersion)return;
@@ -136,6 +137,67 @@ async function openRequest(id){
   const decline=button(panel,'拒绝请求',()=>decide(view,{revision:row.revision,requestId:crypto.randomUUID(),action:'decline'},null,decline));
   if(view.sourceChanged){el('p','原模板版本已变化或撤回，请拒绝旧请求并重新申请。',panel);return;}
   buildOwnerForm(view,panel);
+}
+function versionKey(installation){return 'kada-template-version:'+state.workspace+':'+installation;}
+async function applyVersion(installation,body){
+  if(busy)return;const key=versionKey(installation),saved=draft(key);
+  if(saved&&JSON.stringify(saved)!==JSON.stringify(body))throw new Error('请先处理原版本操作的未知结果。');
+  sessionStorage.setItem(key,JSON.stringify(body));busy=true;notice('正在按原版本计划写入…');
+  try{const result=await api('/versions/'+encodeURIComponent(installation)+'/apply',body);sessionStorage.removeItem(key);notice('版本操作已记录：'+result.status);}
+  catch(error){notice(error.message,true);try{const history=await api('/versions/'+encodeURIComponent(installation)),known=history.operations.find(row=>row.requestId===body.requestId);
+      if(known&&known.status!=='pending'||!known&&error.status&&error.status<500)sessionStorage.removeItem(key);
+    }catch(readError){notice('原操作结果尚未确认，保留原计划。'+readError.message,true);}}
+  finally{busy=false;await openVersions(installation).catch(error=>notice(error.message,true));}
+}
+function renderVersionChanges(preview,parent,force,onChange){
+  el('h3','本次写入',parent);if(!preview.changes.length)el('p','没有需要改写的原生字段。',parent);
+  for(const step of preview.changes){const box=el('details',undefined,parent);el('summary',step.item+' · '+({role:'助手字段',skill:'Skill 版本',room:'团队',routine:'日程'})[step.kind],box);
+    if(step.kind==='skill')el('pre','原版本 '+step.beforeVersion+'\n目标版本 '+step.version+'\n禁用状态保留',box);
+    else if(step.kind==='role'){for(const [field,value]of Object.entries(step.patch)){el('h4',field,box);el('pre','原值：\n'+(typeof step.before[field]==='string'?step.before[field]:JSON.stringify(step.before[field]))+'\n目标值：\n'+(typeof value==='string'?value:JSON.stringify(value)),box);}}
+    else if(step.kind==='room'){if(step.title!==undefined)el('p',step.before.title+' → '+step.title,box);if(step.members)el('pre','成员修订：'+JSON.stringify(step.members.map(({roleItem,...member})=>member),null,2),box);el('p','原成员名单及工具、模型、浏览器和应用访问范围保留；已有权限只能收窄。',box);}
+    else{el('p',step.beforeStatus==='paused'?'此任务保持暂停。':'此任务保持已安排状态，按原预算执行。',box);el('pre',JSON.stringify(step.patch,null,2),box);if(step.targetAccess){el('p','目标助手：'+step.targetAccess.name+' · '+(step.targetAccess.model?step.targetAccess.model.provider+'/'+step.targetAccess.model.modelId:'项目默认模型'),box);el('p','当前工具：'+step.targetAccess.tools.join(', '),box);if(step.targetAccess.browserProfile)el('p','浏览器配置：'+step.targetAccess.browserProfile,box);}}
+  }
+  el('h3','保留与未采用',parent);if(!preview.kept.length)el('p','没有额外保留项。',parent);
+  const offered=new Set();for(const row of preview.kept){el('p',row.item+' · '+row.reason,parent);
+    if(/^(?:(?:agent|preset):[a-z0-9_-]+:(?:name|description|instructions|skills)|room:[a-z0-9_-]+:title|team:title|routine:[a-z0-9_-]+:(?:objective|schedule))$/.test(row.item)&&!offered.has(row.item)){
+      offered.add(row.item);const control=check(parent,'明确采用来源值：'+row.item+'（仍受原生限制）',force.has(row.item));control.addEventListener('change',()=>{if(control.checked)force.add(row.item);else force.delete(row.item);onChange();});}
+  }
+}
+async function openVersions(installation){
+  if(!OWNER||busy)return;const version=++openVersion,history=await api('/versions/'+encodeURIComponent(installation));if(version!==openVersion)return;
+  const panel=byId('detail');panel.replaceChildren();el('h2','已安装模板版本',panel);el('p',history.source.slug+' · '+history.source.release,panel);el('p','原安装：'+installation,panel).className='muted';
+  const key=versionKey(installation),saved=draft(key),known=saved?history.operations.find(row=>row.requestId===saved.requestId):null;
+  if(known&&known.status!=='pending')sessionStorage.removeItem(key);
+  const log=el('details',undefined,panel);el('summary','版次历史（'+history.operations.length+'）',log);for(const operation of [...history.operations].reverse()){
+    el('p',operation.direction+' · '+operation.status+' · '+operation.source.release+' · 已写入 '+operation.changed.length+' 项',log);if(operation.error)el('p',operation.error,log).className='error';
+    if(operation.unknown.length)el('p','未知结果保留：'+operation.unknown.join(', '),log);
+  }
+  if(history.pending){const operation=await api('/versions/'+encodeURIComponent(installation)+'/operations/'+history.pending);if(version!==openVersion)return;
+    el('h3','继续原操作',panel);el('p','原计划、修订和请求 ID 保留，重试不会另起操作。',panel);if(operation.error)el('p',operation.error,panel).className='error';
+    button(panel,'继续原版本操作',()=>applyVersion(installation,operation.input));
+    button(panel,'停止继续，保留已写入部分',async()=>{if(busy)return;busy=true;try{await api('/versions/'+encodeURIComponent(installation)+'/cancel',{operationId:history.pending,revision:history.revision});sessionStorage.removeItem(key);notice('待续操作已停止，已写入和未知结果保留。');}finally{busy=false;await openVersions(installation);}});return;
+  }
+  if(saved&&!known){el('p','上一次请求结果未知，先按原计划重试。',panel);button(panel,'重试原版本计划',()=>applyVersion(installation,saved));return;}
+  const form=el('form',undefined,panel),fields=el('fieldset',undefined,form),direction=el('select',undefined,el('label','操作',fields));
+  for(const [value,label]of [['upgrade','采用模板来源版本'],['rollback','回滚当前版次操作']]){const option=el('option',label,direction);option.value=value;}
+  const candidates=(state.catalog??[]).filter(row=>row.id===history.source.packageId),source=el('select',undefined,el('label','同一模板包的来源版本',fields));
+  for(const row of candidates){const option=el('option',row.name+' · '+row.release+' · '+row.slug,source);option.value=row.slug;}
+  const refresh=check(fields,'同步此前已失配的已安装目标：任务采用当前助手设置，团队保留原访问范围');
+  const zone=input(fields,'来源未标注时区的任务统一使用（留空沿用原任务）','');zone.placeholder=Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const previewButton=el('button','预览具体变更',fields);previewButton.type='submit';const changes=el('section',undefined,form),apply=el('button','采用此计划',form);apply.type='button';apply.disabled=true;
+  const force=new Set();let accepted=null,sequence=0;
+  function invalidate(){accepted=null;apply.disabled=true;sequence++;}
+  for(const control of [direction,source,refresh,zone])control.addEventListener('change',()=>{invalidate();source.disabled=direction.value==='rollback';zone.disabled=direction.value==='rollback';});
+  form.addEventListener('submit',async event=>{event.preventDefault();if(busy)return;const requestVersion=++sequence;
+    const target={direction:direction.value,force:[...force],...(refresh.checked?{refreshTargets:true}:{})};
+    if(target.direction==='upgrade'){const selected=candidates.find(row=>row.slug===source.value);if(!selected){notice('先在原模板库保存同一包的来源版本。',true);return;}target.slug=selected.slug;target.digest=selected.digest;
+      if(zone.value.trim())target.timeZones=Object.fromEntries((selected.routines??[]).filter(row=>['daily','interval'].includes(row.schedule.type)).map(row=>[row.key,zone.value.trim()]));}
+    previewButton.disabled=true;apply.disabled=true;try{const preview=await api('/versions/'+encodeURIComponent(installation)+'/preview',target);if(version!==openVersion||requestVersion!==sequence)return;
+      accepted=preview;changes.replaceChildren();renderVersionChanges(preview,changes,force,invalidate);apply.disabled=false;notice('已列出具体写入和保留项，尚未应用。');
+    }catch(error){notice(error.message,true);}finally{previewButton.disabled=false;}});
+  apply.addEventListener('click',async()=>{if(!accepted||busy)return;const preview=accepted;fields.disabled=true;apply.disabled=true;
+    try{await applyVersion(installation,{...preview.target,requestId:crypto.randomUUID(),revision:preview.revision,previewDigest:preview.previewDigest});}
+    catch(error){notice(error.message,true);fields.disabled=false;apply.disabled=false;}});
 }
 byId('reload').addEventListener('click',()=>refresh().then(()=>notice('列表已刷新。')).catch(error=>notice(error.message,true)));
 (async()=>{

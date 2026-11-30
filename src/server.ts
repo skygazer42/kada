@@ -133,7 +133,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         const preview=await savedPagePreview(savedPages,pagePreviews,source.id,{kind:'link',token:shareToken},undefined,source.version);
         res.writeHead(302,{'Location':preview.url,'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow'});res.end();return;
       }
-      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops','template-library','template-install','template-components','template-install-requests','template-versions','organizations','organization-sharing','saved-browser-logins','app-event-subscriptions','saved-pages','remote-computer-work','http-computer','realtime-voice','native-mobile','page-data','page-collaboration','saved-pages-browser'] });
+      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops','template-library','template-install','template-components','template-install-requests','template-versions','template-version-browser','organizations','organization-sharing','saved-browser-logins','app-event-subscriptions','saved-pages','remote-computer-work','http-computer','realtime-voice','native-mobile','page-data','page-collaboration','saved-pages-browser'] });
       const eventHook=await eventWebhook(req,url.pathname,config.eventWebhooks??[],runtime.routines);
       if(eventHook)return send(eventHook.status,eventHook.data);
       const hook = await githubWebhook(req, url.pathname, config.githubWebhooks ?? [], runtime.routines);
@@ -255,6 +255,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       if (url.pathname === '/v1/templates' && req.method === 'GET') return send(200, await templates.list());
       if (url.pathname === '/v1/template-presets' && req.method === 'GET') return send(200, await templates.presets());
       if (url.pathname === '/v1/template-installs' && req.method === 'GET') return send(200, await templates.installation(url.searchParams.get('workspace'), url.searchParams.get('requestId')));
+      if (url.pathname === '/v1/template-installations' && req.method === 'GET') { const workspace = url.searchParams.get('workspace'); if (!workspace) throw new ShareError('Choose the original project.'); return send(200, await templates.installed(workspace)); }
       if (url.pathname === '/v1/template-install-requests' && req.method === 'GET') {
         const workspace = url.searchParams.get('workspace'); if (!workspace) throw new ShareError('Choose the original project.');
         return send(200, await templateRequests.list(workspace));
@@ -969,7 +970,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
     };
     templateRequests = new TemplateInstallRequests(config.dataDir, templates, runtime, templateAccess);
     templateVersions = new TemplateVersions(config.dataDir, templates, runtime);
-    templateBrowser = createTemplateInstallAccess(templateRequests, runtime, `http://127.0.0.1:${config.port}`, req => body(req, 1_100_000));
+    templateBrowser = createTemplateInstallAccess(templateRequests, templateVersions, templates, runtime, `http://127.0.0.1:${config.port}`, req => body(req, 1_100_000));
     workbench = createWorkbenchAccess(runtime, `http://127.0.0.1:${config.port}`, body, {
       workboard: workboard.link, model: projectModels.link, assistants: projectAssistants.link,
       teams: assistantTeams.link, mcp: projectMcp.link,pages:pagesBrowser.link,templates:templateBrowser.link,

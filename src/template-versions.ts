@@ -6,7 +6,9 @@ import type { Assistant } from './assistants.js';
 import { AssistantError } from './assistants.js';
 import type { TemplateLibrary } from './template-library.js';
 import { readTemplateInstall, stagePlaybook } from './template-install.js';
-import { presetPersona, playbookSkillFiles } from './ports/openmaus-share/native-components.js';
+import { presetPersona, playbookSkillFiles, nativeRoutineSchedule } from './ports/openmaus-share/native-components.js';
+import { routineInputValue, type Routine, type RoutineInput } from './routines.js';
+import { threadTitle } from './task-threads.js';
 import { pair, partHash } from './ports/openmaus-share/package-parts.js';
 import { takesRelease } from './ports/openmaus-share/release-merge.js';
 import type { PackageDefinition } from './ports/openmaus-share/package-format.js';
@@ -29,7 +31,19 @@ const roleSchema = z.object({ kind: z.enum(['agent', 'preset']), key, id: z.stri
 }).strict();
 const skillSchema = z.object({ kind: z.enum(['skill', 'playbook']), key, name: skillName, version: digest, part: pairSchema }).strict();
 const sourceSchema = z.object({ slug: z.string().regex(TEAM_TEMPLATE_SLUG), digest, path: z.string(), packageId: z.string(), release: z.string() }).strict();
-const snapshotSchema = z.object({ source: sourceSchema, roles: z.record(z.string(), roleSchema), skills: z.record(z.string(), skillSchema), head: digest.nullable() }).strict();
+const memberSchema = z.object({ id: z.string().uuid(), revision: z.number().int().positive(), workspace: z.string().optional() }).strict();
+const memberStepSchema = memberSchema.extend({ roleItem: z.string().optional() }).strict();
+const roomValuesSchema = z.object({ title: z.string(), members: z.array(memberSchema).max(8) }).strict();
+const roomSchema = z.object({ id: z.string().uuid(), key: key.optional(), revision: z.number().int().positive(), values: roomValuesSchema,
+  titlePart: pairSchema, customTitle: z.boolean() }).strict();
+const routineTargetSchema = z.object({ assistant: z.object({ id: z.string().uuid(), revision: z.number().int().positive() }).strict().optional(),
+  room: z.object({ id: z.string().uuid(), revision: z.number().int().positive(), memberId: z.string() }).strict().optional() }).strict();
+const routineValuesSchema = z.object({ objective: z.string(), schedule: z.record(z.string(), z.unknown()), target: routineTargetSchema }).strict();
+const routineSchema = z.object({ id: z.string(), key, revision: z.number().int().positive(), values: routineValuesSchema,
+  parts: z.object({ objective: pairSchema, schedule: pairSchema, target: pairSchema }).strict(), custom: z.array(z.enum(['objective', 'schedule'])),
+  reference: z.object({ agent: key, room: key.optional() }).strict() }).strict();
+const snapshotSchema = z.object({ source: sourceSchema, roles: z.record(z.string(), roleSchema), skills: z.record(z.string(), skillSchema),
+  rooms: z.record(z.string(), roomSchema).optional(), routines: z.record(z.string(), routineSchema).optional(), head: digest.nullable() }).strict();
 const keptSchema = z.object({ item: z.string(), reason: z.string() }).strict();
 const roleStepSchema = z.object({ kind: z.literal('role'), item: z.string(), id: z.string().uuid(), revision: z.number().int().positive(),
   before: valuesSchema, patch: patchSchema, released: valuesSchema, started: z.boolean().optional(),
@@ -38,11 +52,22 @@ const roleStepSchema = z.object({ kind: z.literal('role'), item: z.string(), id:
 const skillStepSchema = z.object({ kind: z.literal('skill'), item: z.string(), name: skillName, beforeVersion: digest, version: digest,
   sourcePath: z.string().optional(), disabled: z.boolean(), started: z.boolean().optional(), done: pin.optional(),
 }).strict();
-const stepSchema = z.discriminatedUnion('kind', [roleStepSchema, skillStepSchema]);
+const roomStepSchema = z.object({ kind: z.literal('room'), item: z.string(), id: z.string().uuid(), revision: z.number().int().positive(),
+  before: roomValuesSchema, title: z.string().optional(), members: z.array(memberStepSchema).min(2).max(8).optional(),
+  started: z.boolean().optional(), done: z.object({ revision: z.number().int().positive(), values: roomValuesSchema }).strict().optional() }).strict();
+const routinePatchSchema = z.object({ objective: z.string().optional(), schedule: z.record(z.string(), z.unknown()).optional(), ...routineTargetSchema.shape }).strict();
+const routineStepSchema = z.object({ kind: z.literal('routine'), item: z.string(), id: z.string(), revision: z.number().int().positive(),
+  beforeStatus: z.enum(['scheduled', 'paused']), before: z.record(z.string(), z.unknown()), patch: routinePatchSchema,
+  sourceFingerprint: digest.optional(),
+  targetAccess: z.object({ name: z.string(), model: z.object({ provider: z.string(), modelId: z.string() }).strict().nullable(), tools: z.array(z.string()), browserProfile: z.string().optional() }).strict().optional(),
+  roleItem: z.string().optional(), roomItem: z.string().optional(), releasedSchedule: z.record(z.string(), z.unknown()).optional(), started: z.boolean().optional(),
+  done: z.object({ revision: z.number().int().positive(), values: routineValuesSchema }).strict().optional() }).strict();
+const stepSchema = z.discriminatedUnion('kind', [roleStepSchema, skillStepSchema, roomStepSchema, routineStepSchema]);
 const draftSchema = z.object({ direction: z.enum(['upgrade', 'rollback']), before: snapshotSchema, next: snapshotSchema,
   steps: z.array(stepSchema), kept: z.array(keptSchema), revision: z.number().int().positive() }).strict();
 const targetSchema = z.object({ direction: z.enum(['upgrade', 'rollback']), slug: z.string().regex(TEAM_TEMPLATE_SLUG).optional(), digest: digest.optional(),
-  force: z.array(z.string().regex(/^(?:agent|preset):[a-z0-9][a-z0-9_-]{0,63}:(?:name|description|instructions|skills)$/)).max(256).default([]) }).strict();
+  force: z.array(z.string().regex(/^(?:(?:agent|preset):[a-z0-9][a-z0-9_-]{0,63}:(?:name|description|instructions|skills)|room:[a-z0-9][a-z0-9_-]{0,63}:title|team:title|routine:[a-z0-9][a-z0-9_-]{0,63}:(?:objective|schedule))$/)).max(256).default([]),
+  refreshTargets: z.boolean().optional(), timeZones: z.record(key, z.string().min(1).max(128)).optional() }).strict();
 const applySchema = targetSchema.extend({ requestId, revision: z.number().int().positive(), previewDigest: digest }).strict();
 const operationSchema = draftSchema.extend({ id: digest, requestId, fingerprint: digest, input: applySchema, status: z.enum(['pending', 'complete', 'cancelled']),
   createdAt: z.number().int(), completedAt: z.number().int().optional(), error: z.string().optional(), after: snapshotSchema.optional(),
@@ -56,10 +81,15 @@ type Store = z.output<typeof storeSchema>;
 type Draft = z.output<typeof draftSchema>;
 type Operation = z.output<typeof operationSchema>;
 type Target = z.output<typeof targetSchema>;
+type VersionRoom = z.output<typeof roomSchema>;
+type VersionRoutine = z.output<typeof routineSchema>;
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const clone = <T>(value: T): T => structuredClone(value);
 const roleValues = (role: Pick<Assistant, 'name' | 'description' | 'instructions' | 'skills'>): Values => ({ name: role.name, description: role.description, instructions: role.instructions,
   ...(role.skills === undefined ? {} : { skills: clone(role.skills) }) });
+const memberRefs = (members: { id: string; revision: number; workspace?: string }[]) => members.map(({ id, revision, workspace }) => ({ id, revision, ...(workspace ? { workspace } : {}) }));
+const routineValues = (rule: RoutineInput): z.output<typeof routineValuesSchema> => ({ objective: rule.objective, schedule: clone(rule.schedule) as unknown as Record<string, unknown>,
+  target: { ...(rule.assistant ? { assistant: clone(rule.assistant) } : {}), ...(rule.room ? { room: clone(rule.room) } : {}) } });
 function persona(pkg: PackageDefinition, role: Pick<Role, 'kind' | 'key'>) {
   if (role.kind === 'agent') {
     const source = pkg.agents.find(row => row.key === role.key);
@@ -96,6 +126,47 @@ export class TemplateVersions {
       return current;
     } catch (error) { if (!(error instanceof AssistantError) || error.status !== 404) throw error; }
   }
+  private async currentRoom(room: VersionRoom, workspace: string) {
+    try {
+      const meta = await this.runtime.metadata(room.id);
+      if (!meta.room || meta.remotePolicy || meta.workspace !== workspace || meta.room.length < 2 || meta.room.length > 8) throw new ShareError('The original installed team or its project changed.', 409);
+      return { revision: meta.roomRevision ?? 1, control: meta.control, pins: meta.room, values: { title: meta.objective, members: memberRefs(meta.room) } };
+    } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+  }
+  private async entityBaselines(root: Workspace, receipt: Awaited<ReturnType<typeof readTemplateInstall>>, state: Store) {
+    if (state.snapshot.rooms && state.snapshot.routines) return;
+    const original = this.templates.snapshotFolder(await root.path('.kada/template-imports/' + receipt.fingerprint));
+    if (original.digest !== receipt.digest) throw new ShareError('The original installed entity source changed.', 409);
+    const pkg = original.document.package;
+    if (!state.snapshot.rooms) {
+      state.snapshot.rooms = {};
+      const entries = [...Object.entries(receipt.rooms ?? {}).map(([key, ref]) => ({ item: 'room:' + key, key, ref, baseline: receipt.baseline?.rooms?.[key] })),
+        ...(receipt.team ? [{ item: 'team', key: undefined, ref: { id: receipt.team.id, revision: receipt.baseline?.team?.revision ?? 1 }, baseline: receipt.baseline?.team }] : [])];
+      for (const entry of entries) {
+        const released = entry.key ? pkg.rooms?.find(row => row.key === entry.key)?.name : pkg.team?.name;
+        const current = await this.currentRoom({ ...entry.ref, key: entry.key, values: { title: '', members: [] }, titlePart: pair('', ''), customTitle: true }, root.root);
+        const known = !!entry.baseline || current?.revision === entry.ref.revision;
+        const values = entry.baseline ? { title: entry.baseline.title, members: memberRefs(entry.baseline.members) } : current?.values ?? { title: released ?? '', members: [] };
+        state.snapshot.rooms[entry.item] = { ...entry.ref, ...(entry.key ? { key: entry.key } : {}), values, titlePart: pair(released ?? values.title, values.title),
+          customTitle: !known || released === undefined || partHash(released.trim()) !== partHash(values.title) };
+      }
+    }
+    if (!state.snapshot.routines) {
+      state.snapshot.routines = {}; const current = await this.runtime.routines.list();
+      for (const [key, ref] of Object.entries(receipt.routines ?? {})) {
+        const released = pkg.routines?.find(row => row.key === key); if (!released) throw new ShareError('An original installed routine is missing from its package.', 409);
+        const baseline = receipt.baseline?.routines?.[key], rule = current.find(row => row.id === ref.id);
+        if (rule && (!rule.workspace || (await Workspace.open(rule.workspace, { create: false })).root !== root.root)) throw new ShareError('The original routine project changed.', 409);
+        const known = !!baseline || rule?.revision === ref.revision;
+        const definition = baseline ? routineInputValue(baseline.definition as unknown as RoutineInput) : rule ? routineInputValue(rule) : undefined;
+        const values = definition ? routineValues(definition) : { objective: released.prompt.trim(), schedule: clone(released.schedule) as unknown as Record<string, unknown>, target: {} };
+        const custom: VersionRoutine['custom'] = []; if (!known || values.objective !== released.prompt.trim()) custom.push('objective'); if (!known) custom.push('schedule');
+        state.snapshot.routines['routine:' + key] = { id: ref.id, key, revision: baseline?.revision ?? ref.revision, values, custom,
+          parts: { objective: pair(released.prompt.trim(), values.objective), schedule: pair(released.schedule, values.schedule), target: pair({ agent: released.agent, room: released.room ?? null }, values.target) },
+          reference: { agent: released.agent, ...(released.room ? { room: released.room } : {}) } };
+      }
+    }
+  }
   private async context(workspace: string, installation: string) {
     const root = await Workspace.open(workspace, { create: false }), receipt = await readTemplateInstall(this.dataDir, root.root, installation);
     if (receipt.status !== 'complete') throw new ShareError('Finish the original component installation before changing its source version.', 409);
@@ -130,6 +201,7 @@ export class TemplateVersions {
       }
       state = { version: 1, workspace: root.root, installationRequestId: installation, installationFingerprint: receipt.fingerprint, revision: 1, snapshot, operations: [] };
     }
+    await this.entityBaselines(root, receipt, state);
     return { root, receipt, state, file };
   }
   private target(input: unknown) {
@@ -139,8 +211,121 @@ export class TemplateVersions {
     return parsed.data;
   }
   private force(snapshot: Snapshot, target: Target) {
-    for (const value of target.force) if (!snapshot.roles[value.slice(0, value.lastIndexOf(':'))]) throw new ShareError('Choose conflict fields from this original installation.');
+    for (const value of target.force) { const item = value.slice(0, value.lastIndexOf(':'));
+      if (!snapshot.roles[item] && !snapshot.rooms?.[item] && !snapshot.routines?.[item]) throw new ShareError('Choose conflict fields from this original installation.'); }
     return new Set(target.force);
+  }
+  private roleRevision(step: z.output<typeof roleStepSchema>) {
+    const after = { ...step.before, ...step.patch };
+    after.name = after.name.trim().normalize('NFC'); after.description = after.description.trim();
+    if (after.skills) after.skills = [...after.skills].sort((a, b) => a.name.localeCompare(b.name));
+    return step.revision + Number(partHash(after) !== partHash(step.before));
+  }
+  private async refreshedMembers(context: Awaited<ReturnType<TemplateVersions['context']>>, room: NonNullable<Awaited<ReturnType<TemplateVersions['currentRoom']>>>, draft: Draft, target: Target) {
+    const roleSteps = draft.steps.filter((step): step is z.output<typeof roleStepSchema> => step.kind === 'role'), catalog = await this.runtime.skillCatalog(context.root.root);
+    const members: z.output<typeof memberStepSchema>[] = [];
+    for (const member of room.values.members) {
+      const entry = Object.entries(draft.next.roles).find(([, role]) => role.id === member.id);
+      if (!entry) { members.push(member); continue; }
+      const [item, role] = entry, step = roleSteps.find(step => step.id === member.id), live = await this.currentRole(role, context.receipt.project);
+      if (!live || live.archived) { members.push(member); draft.kept.push({ item: 'member:' + member.id, reason: 'The current installed assistant is missing or archived.' }); continue; }
+      const revision = step ? this.roleRevision(step) : live.revision;
+      if (revision === member.revision) { members.push(member); continue; }
+      if (!target.refreshTargets && (!step || member.revision !== step.revision)) { members.push(member); draft.kept.push({ item: 'member:' + member.id, reason: 'This member was already pinned to another revision; explicit target refresh is required.' }); continue; }
+      const selectedSkills = step ? ({ ...step.before, ...step.patch }).skills : live.skills, oldSkills = room.pins.find(pin => pin.id === member.id)?.skills;
+      if (selectedSkills !== undefined && partHash(selectedSkills) !== partHash(oldSkills) && selectedSkills.some(pin => !catalog.some(row => row.name === pin.name && row.enabled))) {
+        members.push(member); draft.kept.push({ item: 'member:' + member.id, reason: 'Changed Skill bindings are disabled or unavailable; existing member access is retained.' }); continue;
+      }
+      members.push({ ...member, revision, ...(step ? { roleItem: item } : {}) });
+    }
+    return members;
+  }
+  private async refreshRoutineTarget(context: Awaited<ReturnType<TemplateVersions['context']>>, rule: Routine, draft: Draft, target: Target) {
+    const patch: z.output<typeof routinePatchSchema> = {}; let roleItem: string | undefined, roomItem: string | undefined, valid = true;
+    let targetAccess: z.output<typeof routineStepSchema>['targetAccess'];
+    if (rule.assistant) {
+      const entry = Object.entries(draft.next.roles).find(([, role]) => role.id === rule.assistant!.id);
+      if (entry) {
+        const [item, role] = entry, live = await this.currentRole(role, context.receipt.project);
+        const step = draft.steps.find((step): step is z.output<typeof roleStepSchema> => step.kind === 'role' && step.id === role.id);
+        if (!live || live.archived) valid = false;
+        else {
+          const revision = step ? this.roleRevision(step) : live.revision;
+          if (revision !== rule.assistant.revision) {
+            if (target.refreshTargets || step && step.revision === rule.assistant.revision) { patch.assistant = { id: rule.assistant.id, revision }; if (step) roleItem = item;
+              targetAccess = { name: live.name, model: live.model, tools: [...live.tools], ...(live.browserProfile ? { browserProfile: live.browserProfile } : {}) }; }
+            else valid = false;
+          }
+        }
+      } else {
+        const live = await this.runtime.assistants.get(rule.assistant.id).catch(error => { if (!(error instanceof AssistantError) || error.status !== 404) throw error; });
+        valid = !!live && !live.archived && live.project === context.receipt.project && live.revision === rule.assistant.revision;
+      }
+    }
+    if (rule.room) {
+      const entry = Object.entries(draft.next.rooms ?? {}).find(([, room]) => room.id === rule.room!.id);
+      const placeholder: VersionRoom = { id: rule.room.id, revision: rule.room.revision, values: { title: '', members: [] }, titlePart: pair('', ''), customTitle: true };
+      const live = await this.currentRoom(entry?.[1] ?? placeholder, context.root.root);
+      const step = draft.steps.find((step): step is z.output<typeof roomStepSchema> => step.kind === 'room' && step.id === rule.room!.id);
+      if (!live || live.control !== 'active' || !live.values.members.some(member => member.id === rule.room!.memberId)) valid = false;
+      else {
+        const revision = step ? step.revision + 1 : live.revision;
+        if (revision !== rule.room.revision) {
+          if (entry && (target.refreshTargets || step && step.revision === rule.room.revision)) { patch.room = { ...rule.room, revision }; if (step) roomItem = entry[0]; }
+          else valid = false;
+        }
+      }
+    }
+    return { patch, roleItem, roomItem, valid, targetAccess };
+  }
+  private async upgradeEntities(context: Awaited<ReturnType<TemplateVersions['context']>>, pkg: PackageDefinition, draft: Draft, target: Target) {
+    const forced = this.force(draft.before, target), currentRules = await this.runtime.routines.list();
+    for (const [item, room] of Object.entries(draft.before.rooms ?? {})) {
+      const current = await this.currentRoom(room, context.root.root);
+      if (!current || current.control !== 'active') { draft.kept.push({ item, reason: 'The installed team is missing or inactive.' }); continue; }
+      const released = room.key ? pkg.rooms?.find(row => row.key === room.key)?.name : pkg.team?.name;
+      let title: string | undefined;
+      if (released !== undefined && (forced.has(item + ':title') || !room.customTitle && takesRelease(room.titlePart, released, current.values.title))) {
+        try { title = threadTitle(released); } catch (error) { draft.kept.push({ item: item + ':title', reason: 'The source title exceeds the native team contract: ' + errorText(error) }); }
+      } else if (released !== undefined && partHash(released) !== room.titlePart.r) draft.kept.push({ item: item + ':title', reason: 'The original team title override or later edit is retained.' });
+      if (released === undefined) draft.kept.push({ item, reason: 'The source team was removed or has no managed title; native members are retained.' });
+      const members = await this.refreshedMembers(context, current, draft, target), changeMembers = partHash(memberRefs(members)) !== partHash(current.values.members);
+      if (title === current.values.title) title = undefined;
+      if (title !== undefined || changeMembers) {
+        if (currentRules.some(rule => rule.room?.id === room.id && rule.workflow) || (await this.runtime.roomWorkflows(room.id)).length) { draft.kept.push({ item, reason: 'A saved workflow pins this team revision; migrate the workflow in its original controls first.' }); continue; }
+        draft.steps.push({ kind: 'room', item, id: room.id, revision: current.revision, before: current.values, ...(title === undefined ? {} : { title }), ...(changeMembers ? { members } : {}) });
+        if (title !== undefined) { draft.next.rooms![item]!.titlePart = pair(released, title); draft.next.rooms![item]!.customTitle = false; }
+      }
+    }
+    for (const [item, routine] of Object.entries(draft.before.routines ?? {})) {
+      const rule = currentRules.find(rule => rule.id === routine.id), released = pkg.routines?.find(row => row.key === routine.key);
+      if (!rule || !['paused', 'scheduled'].includes(rule.status)) { draft.kept.push({ item, reason: 'The original routine is missing, completed or cancelled.' }); continue; }
+      if (!rule.workspace || (await Workspace.open(rule.workspace, { create: false })).root !== context.root.root) throw new ShareError('The original routine project changed.', 409);
+      const patch: z.output<typeof routinePatchSchema> = {}, values = routineValues(rule), next = draft.next.routines![item]!;
+      if (released) {
+        if (forced.has(item + ':objective') || !routine.custom.includes('objective') && takesRelease(routine.parts.objective, released.prompt.trim(), values.objective)) {
+          if (rule.action !== 'room' || released.prompt.trim().length <= 8000) { patch.objective = released.prompt.trim(); next.parts.objective = pair(released.prompt.trim(), patch.objective); next.custom = next.custom.filter(field => field !== 'objective'); }
+          else draft.kept.push({ item: item + ':objective', reason: 'The source prompt exceeds the native team routine message limit.' });
+        } else if (partHash(released.prompt.trim()) !== routine.parts.objective.r) draft.kept.push({ item: item + ':objective', reason: 'The local routine objective is retained.' });
+        if (forced.has(item + ':schedule') || !routine.custom.includes('schedule') && takesRelease(routine.parts.schedule, released.schedule, values.schedule)) {
+          try {
+            const zone = target.timeZones?.[routine.key] ?? ('timeZone' in rule.schedule ? rule.schedule.timeZone : undefined);
+            const schedule = this.runtime.routines.previewSchedule(nativeRoutineSchedule(released.schedule, zone), rule.status as 'scheduled' | 'paused');
+            patch.schedule = clone(schedule) as unknown as Record<string, unknown>; next.parts.schedule = pair(released.schedule, schedule); next.custom = next.custom.filter(field => field !== 'schedule');
+          } catch (error) { draft.kept.push({ item: item + ':schedule', reason: 'The source schedule needs native timing or an explicit time zone: ' + errorText(error) }); }
+        } else if (partHash(released.schedule) !== routine.parts.schedule.r) draft.kept.push({ item: item + ':schedule', reason: 'The local routine schedule is retained.' });
+        if (released.agent !== routine.reference.agent || released.room !== routine.reference.room) draft.kept.push({ item: item + ':target', reason: 'Source assignee or team changes do not replace the current native target.' });
+      } else draft.kept.push({ item, reason: 'The source routine was removed; the native rule is retained.' });
+      const refreshed = await this.refreshRoutineTarget(context, rule, draft, target);
+      if (rule.workflow && (refreshed.patch.room || refreshed.patch.assistant)) { draft.kept.push({ item: item + ':target', reason: 'The saved workflow needs its original revision migration before target refresh.' }); draft.next.routines![item] = clone(routine); continue; }
+      if (!refreshed.valid) { draft.kept.push({ item: item + ':target', reason: 'The target revision was already stale or unavailable; explicitly review target refresh.' }); draft.next.routines![item] = clone(routine); continue; }
+      Object.assign(patch, refreshed.patch);
+      const watch = Object.keys(patch).length ? await this.runtime.routines.watchSource(rule.id) : null;
+      if (Object.keys(patch).length) draft.steps.push({ kind: 'routine', item, id: rule.id, revision: rule.revision, beforeStatus: rule.status as 'scheduled' | 'paused', ...(watch ? { sourceFingerprint: watch.fingerprint } : {}),
+        before: { ...routineInputValue(rule) }, patch, ...(refreshed.roleItem ? { roleItem: refreshed.roleItem } : {}), ...(refreshed.roomItem ? { roomItem: refreshed.roomItem } : {}),
+        ...(refreshed.targetAccess ? { targetAccess: refreshed.targetAccess } : {}),
+        ...(released && patch.schedule ? { releasedSchedule: clone(released.schedule) as unknown as Record<string, unknown> } : {}) });
+    }
   }
   private async upgrade(context: Awaited<ReturnType<TemplateVersions['context']>>, target: Target): Promise<Draft> {
     const { root, state } = context, before = clone(state.snapshot), next = clone(before), kept: Draft['kept'] = [], steps: Draft['steps'] = [], forced = this.force(before, target);
@@ -198,7 +383,56 @@ export class TemplateVersions {
       nextRole.references = released.references;
       if (Object.keys(patch).length) steps.push({ kind: 'role', item, id: role.id, revision: current.revision, before: values, patch, released: { ...values, ...patch } });
     }
-    return draftSchema.parse({ direction: 'upgrade', before, next, steps, kept, revision: state.revision });
+    const draft: Draft = { direction: 'upgrade', before, next, steps, kept, revision: state.revision };
+    await this.upgradeEntities(context, pkg, draft, target);
+    return draftSchema.parse(draft);
+  }
+  private async rollbackEntities(context: Awaited<ReturnType<TemplateVersions['context']>>, previous: Operation, draft: Draft, target: Target) {
+    const forced = this.force(draft.before, target), rules = await this.runtime.routines.list();
+    for (const [item, room] of Object.entries(draft.before.rooms ?? {})) {
+      const current = await this.currentRoom(room, context.root.root);
+      if (!current || current.control !== 'active') { draft.kept.push({ item, reason: 'The current team is missing or inactive.' }); continue; }
+      const old = previous.steps.find((step): step is z.output<typeof roomStepSchema> => step.kind === 'room' && step.item === item && !!step.done);
+      let title: string | undefined;
+      if (old?.title !== undefined && old.done) {
+        if (forced.has(item + ':title') || partHash(current.values.title) === partHash(old.done.values.title)) {
+          title = threadTitle(old.before.title); const baseline = previous.before.rooms?.[item];
+          if (!baseline) throw new ShareError('The original team rollback snapshot is missing.', 409);
+          draft.next.rooms![item]!.titlePart = clone(baseline.titlePart); draft.next.rooms![item]!.customTitle = baseline.customTitle;
+        } else draft.kept.push({ item: item + ':title', reason: 'The team title changed after this version operation and is retained.' });
+      }
+      const members = await this.refreshedMembers(context, current, draft, target), changeMembers = partHash(memberRefs(members)) !== partHash(current.values.members);
+      if (title === current.values.title) title = undefined;
+      if (title !== undefined || changeMembers) {
+        if (rules.some(rule => rule.room?.id === room.id && rule.workflow) || (await this.runtime.roomWorkflows(room.id)).length) { draft.kept.push({ item, reason: 'The saved workflow needs its original team revision migration.' });
+          draft.next.rooms![item] = clone(room); continue; }
+        draft.steps.push({ kind: 'room', item, id: room.id, revision: current.revision, before: current.values, ...(title === undefined ? {} : { title }), ...(changeMembers ? { members } : {}) });
+      }
+    }
+    for (const [item, routine] of Object.entries(draft.before.routines ?? {})) {
+      const current = rules.find(rule => rule.id === routine.id);
+      if (!current || !['paused', 'scheduled'].includes(current.status)) { draft.kept.push({ item, reason: 'The current rule is missing, completed or cancelled.' }); continue; }
+      if (!current.workspace || (await Workspace.open(current.workspace, { create: false })).root !== context.root.root) throw new ShareError('The original routine project changed.', 409);
+      const values = routineValues(current), patch: z.output<typeof routinePatchSchema> = {}, next = draft.next.routines![item]!;
+      const old = previous.steps.find((step): step is z.output<typeof routineStepSchema> => step.kind === 'routine' && step.item === item && !!step.done);
+      if (old?.done) {
+        const original = routineInputValue(old.before as unknown as RoutineInput), baseline = previous.before.routines?.[item];
+        if (!baseline) throw new ShareError('The original routine rollback snapshot is missing.', 409);
+        for (const field of ['objective', 'schedule'] as const) if (Object.hasOwn(old.patch, field)) {
+          if (!forced.has(item + ':' + field) && partHash(values[field]) !== partHash(old.done.values[field])) { draft.kept.push({ item: item + ':' + field, reason: 'The routine field changed after this version operation and is retained.' }); continue; }
+          if (field === 'objective') patch.objective = original.objective;
+          else { try { patch.schedule = clone(this.runtime.routines.previewSchedule(original.schedule, current.status as 'paused' | 'scheduled')) as unknown as Record<string, unknown>; }
+            catch (error) { draft.kept.push({ item: item + ':schedule', reason: 'The original schedule is no longer admissible: ' + errorText(error) }); continue; } }
+          next.parts[field] = clone(baseline.parts[field]); next.custom = next.custom.filter(value => value !== field); if (baseline.custom.includes(field)) next.custom.push(field);
+        }
+      }
+      const refreshed = await this.refreshRoutineTarget(context, current, draft, target);
+      if (!refreshed.valid || current.workflow && (refreshed.patch.room || refreshed.patch.assistant)) { draft.kept.push({ item: item + ':target', reason: 'The original target or saved workflow needs explicit revision review.' }); draft.next.routines![item] = clone(routine); continue; }
+      Object.assign(patch, refreshed.patch);
+      const watch = Object.keys(patch).length ? await this.runtime.routines.watchSource(current.id) : null;
+      if (Object.keys(patch).length) draft.steps.push({ kind: 'routine', item, id: current.id, revision: current.revision, beforeStatus: current.status as 'paused' | 'scheduled', ...(watch ? { sourceFingerprint: watch.fingerprint } : {}),
+        before: { ...routineInputValue(current) }, patch, ...(refreshed.roleItem ? { roleItem: refreshed.roleItem } : {}), ...(refreshed.roomItem ? { roomItem: refreshed.roomItem } : {}), ...(refreshed.targetAccess ? { targetAccess: refreshed.targetAccess } : {}) });
+    }
   }
   private async rollback(context: Awaited<ReturnType<TemplateVersions['context']>>, target: Target): Promise<Draft> {
     const { state } = context, before = clone(state.snapshot), next = clone(before), steps: Draft['steps'] = [], kept: Draft['kept'] = [], forced = this.force(before, target);
@@ -215,6 +449,7 @@ export class TemplateVersions {
         if (head.version !== original.version) steps.push({ kind: 'skill', item: step.item, name: step.name, beforeVersion: head.version, version: original.version, disabled: head.disabled });
         next.skills[step.item] = clone(original); continue;
       }
+      if (step.kind !== 'role') continue;
       const role = before.roles[step.item]!, original = previous.before.roles[step.item]!;
       const current = await this.currentRole(role, context.receipt.project);
       if (!current || current.archived) { kept.push({ item: step.item, reason: 'The current native assistant is missing or archived.' }); continue; }
@@ -230,7 +465,9 @@ export class TemplateVersions {
       }
       if (Object.keys(patch).length) steps.push({ kind: 'role', item: step.item, id: role.id, revision: current.revision, before: values, patch, released: { ...values, ...patch } });
     }
-    return draftSchema.parse({ direction: 'rollback', before, next, steps, kept, revision: state.revision });
+    const draft: Draft = { direction: 'rollback', before, next, steps, kept, revision: state.revision };
+    await this.rollbackEntities(context, previous, draft, target);
+    return draftSchema.parse(draft);
   }
   private build(context: Awaited<ReturnType<TemplateVersions['context']>>, target: Target) { return target.direction === 'upgrade' ? this.upgrade(context, target) : this.rollback(context, target); }
   preview(workspace: string, installation: string, input: unknown) {
@@ -239,13 +476,13 @@ export class TemplateVersions {
       const context = await this.context(workspace, installation);
       if (context.state.pending) throw new ShareError('Resume or explicitly cancel the original pending version operation first: ' + context.state.pending, 409);
       const draft = await this.build(context, target);
-      return { workspace: context.root.root, installationRequestId: installation, scope: 'roles-and-skills', revision: draft.revision, previewDigest: hash(draft),
+      return { workspace: context.root.root, installationRequestId: installation, scope: 'components', componentTypes: ['assistants', 'skills', 'teams', 'routines'], revision: draft.revision, previewDigest: hash(draft),
         source: draft.next.source, changes: draft.steps, kept: draft.kept, target };
     });
   }
   apply(workspace: string, installation: string, input: unknown) {
     const parsed = applySchema.safeParse(input); if (!parsed.success) throw new ShareError('Provide the original reviewed version plan, state revision and stable request ID.');
-    const value = parsed.data, target = this.target({ direction: value.direction, slug: value.slug, digest: value.digest, force: value.force });
+    const value = parsed.data, target = this.target({ direction: value.direction, slug: value.slug, digest: value.digest, force: value.force, refreshTargets: value.refreshTargets, timeZones: value.timeZones });
     return this.changes.run(async () => {
       const context = await this.context(workspace, installation), { state, file, root } = context;
       const id = hash([root.root, installation, value.requestId]), fingerprint = hash(value);
@@ -270,7 +507,7 @@ export class TemplateVersions {
           if (step.kind === 'skill') {
             if (step.sourcePath) await this.runtime.importSkill(root.root, step.sourcePath, step.beforeVersion, step.version);
             step.done = await this.runtime.selectManagedSkillVersion({ name: step.name, version: step.version }, step.beforeVersion);
-          } else {
+          } else if (step.kind === 'role') {
             const result = await this.runtime.assistants.update(step.id, { revision: step.revision, ...step.patch }, {
               workspace: root.root, project: context.receipt.project, requestId: 'template-version-' + hash([id, step.item]),
             });
@@ -278,6 +515,28 @@ export class TemplateVersions {
             const role = operation.next.roles[step.item]!;
             role.revision = result.revision; role.values = step.done.values;
             if (operation.direction === 'upgrade') for (const field of fields) if (Object.hasOwn(step.patch, field)) role.parts[field] = pair(step.released[field], step.done.values[field]);
+          } else if (step.kind === 'room') {
+            const members = step.members?.map(({ roleItem, ...member }) => {
+              if (!roleItem) return member;
+              const role = operation!.next.roles[roleItem]; if (!role || role.id !== member.id) throw new ShareError('The original deferred team member changed.', 409);
+              return { ...member, revision: role.revision };
+            });
+            const result = await this.runtime.updateRoom(step.id, { revision: step.revision, ...(step.title === undefined ? {} : { title: step.title }), ...(members ? { members } : {}) },
+              { workspace: root.root, requestId: 'template-version-' + hash([id, step.item]) }, true);
+            step.done = { revision: result.revision, values: { title: result.title, members: memberRefs(result.members) } };
+            const room = operation.next.rooms![step.item]!; room.revision = result.revision; room.values = step.done.values;
+            if (step.title !== undefined) room.titlePart = operation.direction === 'upgrade' ? pair(step.title, result.title) : { ...room.titlePart, w: partHash(result.title) };
+          } else {
+            const patch = clone(step.patch);
+            if (step.roleItem && patch.assistant) { const role = operation.next.roles[step.roleItem]; if (!role || role.id !== patch.assistant.id) throw new ShareError('The original deferred routine assistant changed.', 409); patch.assistant.revision = role.revision; }
+            if (step.roomItem && patch.room) { const room = operation.next.rooms?.[step.roomItem]; if (!room || room.id !== patch.room.id) throw new ShareError('The original deferred routine team changed.', 409); patch.room.revision = room.revision; }
+            const definition = routineInputValue({ ...step.before, ...patch } as unknown as RoutineInput);
+            const result = await this.runtime.routines.update(step.id, definition, { expectedRevision: step.revision, expectedStatus: step.beforeStatus, requestId: 'template-version-' + hash([id, step.item]) }, step.sourceFingerprint);
+            step.done = { revision: result.revision, values: routineValues(result) };
+            const rule = operation.next.routines![step.item]!; rule.revision = result.revision; rule.values = step.done.values;
+            if (step.patch.objective !== undefined) rule.parts.objective = { ...rule.parts.objective, w: partHash(result.objective) };
+            if (step.patch.schedule !== undefined) rule.parts.schedule = { r: operation.direction === 'upgrade' ? partHash(step.releasedSchedule) : rule.parts.schedule.r, w: partHash(result.schedule) };
+            if (patch.assistant || patch.room) rule.parts.target = { ...rule.parts.target, w: partHash(step.done.values.target) };
           }
           await atomicJson(file, state);
         }
@@ -292,7 +551,7 @@ export class TemplateVersions {
   }
   history(workspace: string, installation: string) {
     return this.changes.run(async () => { const { state } = await this.context(workspace, installation);
-      return { workspace: state.workspace, installationRequestId: installation, scope: 'roles-and-skills', revision: state.revision, source: state.snapshot.source, head: state.snapshot.head,
+      return { workspace: state.workspace, installationRequestId: installation, scope: 'components', componentTypes: ['assistants', 'skills', 'teams', 'routines'], revision: state.revision, source: state.snapshot.source, head: state.snapshot.head,
         pending: state.pending ?? null, operations: state.operations.map(publicOperation) }; });
   }
   operation(workspace: string, installation: string, id: string) {
@@ -309,7 +568,12 @@ export class TemplateVersions {
       if (state.revision !== parsed.data.revision || state.pending !== operation.id || operation.status !== 'pending') throw new ShareError('The original pending version operation changed.', 409);
       const partial = clone(operation.before), done = operation.steps.filter(step => step.done);
       if (done.length) partial.source = clone(operation.next.source);
-      for (const step of done) if (step.kind === 'skill') partial.skills[step.item] = clone(operation.next.skills[step.item]!); else partial.roles[step.item] = clone(operation.next.roles[step.item]!);
+      for (const step of done) {
+        if (step.kind === 'skill') partial.skills[step.item] = clone(operation.next.skills[step.item]!);
+        else if (step.kind === 'role') partial.roles[step.item] = clone(operation.next.roles[step.item]!);
+        else if (step.kind === 'room') { partial.rooms ??= {}; partial.rooms[step.item] = clone(operation.next.rooms![step.item]!); }
+        else { partial.routines ??= {}; partial.routines[step.item] = clone(operation.next.routines![step.item]!); }
+      }
       partial.head = operation.id; state.snapshot = partial; state.revision++; delete state.pending;
       operation.status = 'cancelled'; operation.completedAt = Date.now(); operation.after = clone(partial); await atomicJson(file, state);
       return publicOperation(operation);

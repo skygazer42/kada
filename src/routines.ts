@@ -149,7 +149,7 @@ export type RoutineHistoryRecord = RoutineOccurrenceRecord & {
   roomSummary?: string;
 };
 const occurrenceEntryKind='local.routine.occurrence';
-type RoutineUpdate = { expectedRevision: number; requestId: string;inputFingerprint?:string };
+type RoutineUpdate = { expectedRevision: number; requestId: string;inputFingerprint?:string;expectedStatus?:'scheduled'|'paused' };
 
 function checkRoutineSource(binding:{gmailMailbox?:RoutineGmailBinding;calendarSource?:{fingerprint:string}},expected?:string) {
   if(expected!==undefined&&(binding.gmailMailbox??binding.calendarSource)?.fingerprint!==expected)throw new RoutineError(409,'The original application source changed. Read its current source and explicitly select it again.');
@@ -170,7 +170,8 @@ async function updateReceipt(tx: Tx, conversationId: ConversationId, routineId: 
 
 function validateMutation(request?: RoutineUpdate) {
   if (request && (!Number.isSafeInteger(request.expectedRevision) || request.expectedRevision < 1 ||
-    typeof request.requestId !== 'string' || !/^[A-Za-z0-9_-]{1,120}$/.test(request.requestId)||request.inputFingerprint!==undefined&&!/^[a-f0-9]{64}$/.test(request.inputFingerprint))) {
+    typeof request.requestId !== 'string' || !/^[A-Za-z0-9_-]{1,120}$/.test(request.requestId)||request.inputFingerprint!==undefined&&!/^[a-f0-9]{64}$/.test(request.inputFingerprint)||
+    request.expectedStatus!==undefined&&!['scheduled','paused'].includes(request.expectedStatus))) {
     throw new RoutineError(400, 'Provide an expected revision and valid update request ID.');
   }
 }
@@ -541,6 +542,10 @@ function definition(input: RoutineInput): RoutineDefinition {
       },
     } : {}),
   };
+}
+
+export function routineInputValue(input: RoutineInput): RoutineInput {
+  return { ...definition(input), ...(input.id === undefined ? {} : { id: input.id }) };
 }
 
 function firstTime(schedule: RoutineSchedule, now: number): number {
@@ -1123,6 +1128,11 @@ export class LocalRoutines {
       return Object.values(snapshot(rules)).map(toRoutine);
     }, context);
   }
+  previewSchedule(schedule: RoutineSchedule, status: 'scheduled' | 'paused'): RoutineSchedule {
+    const normalized = normalizeRoutineSchedule(schedule);
+    if (status === 'scheduled' && normalized.kind !== 'event') firstTime(normalized, this.now());
+    return normalized;
+  }
 
   async watchSource(id:string) {
     const key=keyFor(inputId(id)),{harness}=await this.open();
@@ -1270,13 +1280,14 @@ export class LocalRoutines {
     validateMutation(request);
     const { harness, conversationId, timer } = await this.open();
     // Scoped forms hash the original body before inheriting settings that later edits may change.
-    if(request?.inputFingerprint) {
+    const inputFingerprint=request?.inputFingerprint&&request.expectedStatus?createHash('sha256').update(JSON.stringify([request.inputFingerprint,request.expectedStatus])).digest('hex'):request?.inputFingerprint;
+    if(inputFingerprint&&request) {
       const replay=await harness.commit(tx=>updateReceipt(tx,conversationId,id,request.requestId),context);
-      if(replay){if(replay.fingerprint!==request.inputFingerprint)throw new RoutineError(409,'This update request already has different content.');return replay.result;}
+      if(replay){if(replay.fingerprint!==inputFingerprint)throw new RoutineError(409,'This update request already has different content.');return replay.result;}
     }
     const details = definition(input);
-    const fingerprint = request ? request.inputFingerprint??createHash('sha256').update(JSON.stringify([request.expectedRevision, details,...(sourceFingerprint?[sourceFingerprint]:[])])).digest('hex') : undefined;
-    if(sourceFingerprint!==undefined&&request&&!request.inputFingerprint) {
+    const fingerprint = request ? inputFingerprint??createHash('sha256').update(JSON.stringify([request.expectedRevision, details,...(sourceFingerprint?[sourceFingerprint]:[]),...(request.expectedStatus?[{status:request.expectedStatus}]:[])])).digest('hex') : undefined;
+    if(sourceFingerprint!==undefined&&request&&!inputFingerprint) {
       const replay=await harness.commit(tx=>updateReceipt(tx,conversationId,id,request.requestId),context);
       if(replay){if(replay.fingerprint!==fingerprint)throw new RoutineError(409,'This update request already has different content.');return replay.result;}
     }
@@ -1296,11 +1307,11 @@ export class LocalRoutines {
       }
       if (!previous) throw new RoutineError(404, "Routine not found.");
       if (request && previous.revision !== request.expectedRevision) throw new RoutineError(409, 'The reminder changed. Read the current reminder before editing it.');
+      if (request?.expectedStatus && previous.status !== request.expectedStatus) throw new RoutineError(409, 'The original routine pause or run state changed after review.');
       if (previous.status === "cancelled") throw new RoutineError(409, "This routine was cancelled.");
       checkRoutineSource(binding,sourceFingerprint);
       await this.validateTarget(details);
       const keepPaused = request !== undefined && previous.status === 'paused';
-      if (keepPaused && details.schedule.kind === 'once') throw new RoutineError(409, 'Resume the paused reminder before changing it to a single reminder.');
       const receipt = async (routine: Routine) => {
         if (request) await tx.appendEntry(conversationId, { kind: 'local.routine.update', data: {
           routineId: id, requestId: request.requestId, fingerprint: fingerprint!, result: routine,
@@ -1325,14 +1336,12 @@ export class LocalRoutines {
           lastStarted: priorClaim ? { occurrenceId: priorClaim.id, ...executionRef(priorClaim) } : previous.lastStarted,
         } : {}),
       };
-      if (details.schedule.kind !== "event") {
+      if (!keepPaused && details.schedule.kind !== "event") {
         const firstAt = firstTime(details.schedule, this.now());
-        if (!keepPaused) {
-          next.nextRunAt = new Date(firstAt).toISOString();
-          next.timerId = await tx.createTask(timer, { routineId: id, revision, firstAt }, {
-            ownership: { kind: "conversation" }, conversationId,
-          });
-        }
+        next.nextRunAt = new Date(firstAt).toISOString();
+        next.timerId = await tx.createTask(timer, { routineId: id, revision, firstAt }, {
+          ownership: { kind: "conversation" }, conversationId,
+        });
       }
       await interruptManual(tx, conversationId, previous, this.now());
       await interruptWatchClaim(tx, conversationId, previous, this.now());

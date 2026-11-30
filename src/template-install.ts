@@ -43,6 +43,9 @@ const refSchema = z.object({ id: uuid, revision: z.number().int().positive(), na
 const skillSchema = z.object({ name: skillName, version: digest }).strict();
 const roleBaselineSchema = z.object({ name: z.string(), description: z.string(), instructions: z.string(),
   skills: z.array(skillSchema).optional() }).strict();
+const memberRefSchema = z.object({ id: uuid, revision: z.number().int().positive(), workspace: z.string().optional() }).strict();
+const roomBaselineSchema = z.object({ title: z.string(), revision: z.number().int().positive(), members: z.array(memberRefSchema) }).strict();
+const routineBaselineSchema = z.object({ revision: z.number().int().positive(), definition: z.record(z.string(), z.unknown()) }).strict();
 const receiptSchema = z.object({
   version: z.literal(1), workspace: z.string(), project: z.string(), requestId, slug: z.string(), digest, fingerprint: digest,
   status: z.enum(['pending', 'complete']), agents: z.record(key, refSchema), skills: z.record(skillName, skillSchema),
@@ -52,7 +55,8 @@ const receiptSchema = z.object({
   routines: z.record(key, z.object({ id: requestId, revision: z.number().int().positive(), name: z.string(), status: z.enum(['scheduled', 'paused', 'completed', 'cancelled']) }).strict()).optional(),
   connections: z.record(connectionKey, z.object({ id: connectionId, revision: uuid, enabled: z.boolean() }).strict()).optional(),
   presets: z.record(key, refSchema).optional(),
-  baseline: z.object({ agents: z.record(key, roleBaselineSchema), presets: z.record(key, roleBaselineSchema) }).strict().optional(),
+  baseline: z.object({ agents: z.record(key, roleBaselineSchema), presets: z.record(key, roleBaselineSchema), rooms: z.record(key, roomBaselineSchema).optional(),
+    team: roomBaselineSchema.optional(), routines: z.record(key, routineBaselineSchema).optional() }).strict().optional(),
   adaptations: z.array(z.object({ part: z.string(), detail: z.string() }).strict()).optional(),
   notInstalled: z.record(z.string(), z.number().int().nonnegative()),
 }).strict();
@@ -86,6 +90,20 @@ export async function readTemplateInstall(dataDir: string, workspace: unknown, i
   const receipt = await savedReceipt(receiptFile(dataDir, root.root, id as string));
   if (!receipt) throw new ShareError('Template installation not found.', 404);
   return receipt;
+}
+export async function listTemplateInstalls(dataDir: string, workspace: string) {
+  const root = await Workspace.open(workspace, { create: false }), directory = join(dataDir, 'template-library', 'installations');
+  const names = await readdir(directory).catch(error => { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []; throw error; });
+  const rows = [];
+  for (const name of names) {
+    if (!/^[a-f0-9]{64}\.json$/.test(name)) continue;
+    const receipt = await savedReceipt(join(directory, name));
+    if (receipt?.workspace !== root.root) continue;
+    rows.push({ requestId: receipt.requestId, slug: receipt.slug, digest: receipt.digest, status: receipt.status, completedAt: receipt.completedAt,
+      counts: { assistants: Object.keys(receipt.agents).length + Object.keys(receipt.presets ?? {}).length, skills: Object.keys(receipt.skills).length + Object.keys(receipt.playbooks ?? {}).length,
+        teams: Object.keys(receipt.rooms ?? {}).length + Number(!!receipt.team), routines: Object.keys(receipt.routines ?? {}).length } });
+  }
+  return rows.sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0));
 }
 
 /** Persona mapping follows OpenMaus package-import.ts; mutations remain native Kada/Pi operations. */
@@ -188,6 +206,7 @@ export async function installTemplate(dataDir: string, library: TemplateLibrary,
   receipt.playbooks ??= {}; receipt.rooms ??= {}; receipt.routines ??= {};
   receipt.connections ??= {}; receipt.presets ??= {};
   const baselines = receipt.baseline ??= { agents: {}, presets: {} };
+  baselines.rooms ??= {}; baselines.routines ??= {};
   // shortcut: source room bulletin/responders stay in the package until native room settings support them.
   receipt.adaptations ??= [
     ...rooms.map(room => ({ part: 'rooms[' + room.key + ']', detail: 'Native Kada team and explicit member dispatch; source bulletin/defaultResponder remain in the reviewed source, without changing native team behavior.' })),
@@ -226,6 +245,7 @@ export async function installTemplate(dataDir: string, library: TemplateLibrary,
         members: plan.team.members.map(key => { const role = receipt!.agents[key]!; return { id: role.id, revision: role.revision, workspace: workspace.root }; }),
       }));
       receipt.team = { id: room.id }; await save();
+      baselines.team = { title: room.title, revision: room.revision, members: room.members.map(({ id, revision, workspace }) => ({ id, revision, ...(workspace ? { workspace } : {}) })) }; await save();
     }
     for (const selected of rooms) {
       const members = selected.source.members.map(key => { const role = receipt!.agents[key]!; return { id: role.id, revision: role.revision, workspace: workspace.root }; });
@@ -234,6 +254,7 @@ export async function installTemplate(dataDir: string, library: TemplateLibrary,
       if (current.workspace !== workspace.root || current.title !== selected.title || prior && (prior.id !== current.id || prior.revision !== current.revision) ||
         current.members.length !== members.length || members.some((member, index) => current.members[index]?.id !== member.id || current.members[index]?.revision !== member.revision)) throw new ShareError('An imported source room changed. Its current members and history were preserved.', 409);
       receipt.rooms![selected.key] = { id: current.id, revision: current.revision }; await save();
+      baselines.rooms![selected.key] = { title: current.title, revision: current.revision, members }; await save();
     }
     for (const { selected, source, schedule } of routinePlans) {
       const role = receipt.agents[source.agent]!, room = source.room ? receipt.rooms![source.room]! : undefined;
@@ -245,6 +266,7 @@ export async function installTemplate(dataDir: string, library: TemplateLibrary,
       const installed = await apply(() => runtime.routines.create(definition, undefined, 'paused')), prior = receipt.routines![selected.key];
       if (prior && (prior.id !== installed.id || prior.revision !== installed.revision)) throw new ShareError('An imported routine changed after this installation started. Its current configuration was preserved.', 409);
       receipt.routines![selected.key] = { id: installed.id, revision: installed.revision, name: source.name, status: installed.status }; await save();
+      baselines.routines![selected.key] = { revision: installed.revision, definition: { ...definition } }; await save();
     }
     await apply(async () => true);
     delete receipt.error; receipt.status = 'complete'; receipt.completedAt = Date.now(); await save();

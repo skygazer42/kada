@@ -1149,7 +1149,7 @@ export class LocalRuntime {
     });
   }
 
-  async updateRoom(id: string, { revision, title, members }: Record<string, unknown>,caller?:(TeamInvocation&{sourceTaskId:string})|{workspace:string;requestId:string}) {
+  async updateRoom(id: string, { revision, title, members }: Record<string, unknown>,caller?:(TeamInvocation&{sourceTaskId:string})|{workspace:string;requestId:string},preserveMemberAccess=false) {
     if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 1) throw new RoomError(400, 'Provide the displayed room revision.');
     const name = title === undefined ? undefined : threadTitle(title);
     const requestedRefs = members === undefined ? undefined : roomMemberRefs(members);
@@ -1168,7 +1168,7 @@ export class LocalRuntime {
           source={id:caller.workspace,workspace:caller.workspace,chatTeams:'projects'};key='browser:'+createHash('sha256').update(caller.workspace).digest('hex')+':'+caller.requestId;
         }
         if(name===undefined&&refs===undefined)throw new RoomError(400,'Provide a team title or the complete desired members.');
-        fingerprint=createHash('sha256').update(JSON.stringify([id,revision,name,requestedRefs])).digest('hex');
+        fingerprint=createHash('sha256').update(JSON.stringify([id,revision,name,requestedRefs,...(preserveMemberAccess?['preserve-member-access']:[])])).digest('hex');
         const receipt=meta.roomEditReceipts?.[key];
         if(receipt){if(receipt.fingerprint!==fingerprint)throw new RoomError(409,'This team edit request already has different content.');return receipt.result;}
         if(refs)refs=await Promise.all(refs.map(async ref=>{
@@ -1183,10 +1183,21 @@ export class LocalRuntime {
         }));
       }
       if (revision !== (meta.roomRevision ?? 1)) throw new RoomError(409, 'The room changed. Read its current revision before editing.');
+      if(preserveMemberAccess&&refs&&(refs.length!==meta.room.length||refs.some((ref,index)=>ref.id!==meta.room[index]?.id||(ref.workspace??meta.workspace)!==(meta.room[index]?.workspace??meta.workspace))))throw new RoomError(409,'A profile revision migration must retain the original member identities, order and projects.');
       const fallback = refs ? await this.providers.selected(this.config.model, meta.workspace) : undefined;
-      const room = refs ? await Promise.all(refs.map(ref =>
-        meta.room.find(pin => pin.id === ref.id && pin.revision === ref.revision && pin.workspace === ref.workspace) ??
-        this.pinParticipant(meta.workspace, ref, fallback, this.directory(id)))) : meta.room;
+      const room = refs ? await Promise.all(refs.map(async ref => {
+        const exact=meta.room.find(pin=>pin.id===ref.id&&pin.revision===ref.revision&&pin.workspace===ref.workspace);if(exact)return exact;
+        const previous=meta.room.find(pin=>pin.id===ref.id&&(pin.workspace??meta.workspace)===(ref.workspace??meta.workspace));
+        if(preserveMemberAccess&&previous){
+          const definition=await this.assistants.select(previous.workspace??meta.workspace,{id:ref.id,revision:ref.revision});
+          const changeSkills=definition.skills!==undefined&&JSON.stringify(definition.skills)!==JSON.stringify(previous.skills);
+          const skillPins=changeSkills?(await this.pinAssistant(previous.workspace??meta.workspace,{id:ref.id,revision:ref.revision},previous.model,this.directory(id))).skillPins:previous.skillPins;
+          const tools=previous.tools.filter(tool=>definition.tools.includes(tool));
+          return {...previous,revision:definition.revision,name:definition.name,description:definition.description,instructions:definition.instructions,
+            tools,...(tools.some(tool=>tool.startsWith('computer_'))?{}:{browser:undefined}),...(changeSkills?{skills:definition.skills,skillPins}:{})};
+        }
+        return this.pinParticipant(meta.workspace,ref,fallback,this.directory(id));
+      })) : meta.room;
       const objective = name ?? meta.objective;
       const changed=objective!==meta.objective||room.length!==meta.room.length||room.some((pin,index)=>pin!==meta.room[index]);
       if(!changed&&!caller)return roomSummary(meta);
