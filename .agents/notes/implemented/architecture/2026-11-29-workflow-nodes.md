@@ -1,0 +1,33 @@
+# Agent Note: 独立工作流节点沿原 Pi 阶段执行
+
+Status: implemented
+
+## Problem
+
+自由画布没有补齐独立 LLM、动作、条件和结束节点。把这些类型只画在页面上，或继续把条件附在成员输出上，不能提供实际的独立节点执行与结果。
+
+## Decision
+
+`WorkflowStep` 增加上游实际 schema 的 `agent`、`action`、`llm`、`condition`、`end` 类型，原无 type 成员及 `approval` 格式保留。来源是 Suparagent 固定提交 `f2ae9d0f5cc40e9acca9133be1b7abe9cb9af4fc` 的 `backend/app/schemas/workflow.py` 与 `backend/app/services/workflow_service.py`；完整原文件、Git blob/SHA-256、许可与修改说明沿 `third_party/Suparagent/WORKFLOW-SOURCES.json` 保留。
+
+上游三个模型节点实际都创建助手线程并等待原回合，没有独立直接工具调用协议。Kada 的 agent/action 选择现有团队成员，沿原 Pi conversation、固定模型/指令/工具和逐次应用审批；action 表示交由助手完成的动作任务，不能绕过审批直接调用工具。LLM 同样使用原成员模型/指令，但每次进入时配置空工具集，不借原同一成员上一次动作阶段的工具。当前不开放单节点 model、effort、system_prompt 或 approval_mode 覆盖。
+
+独立 condition/end 使用原 `local.assistant_room.deliver` 的新增 control phase，不创建任务调度器或第二个执行引擎。条件读取原 input/event/previous 或已提交步骤结果，以已有比较/100 ms 正则决定真实分支；不调用占位模型。结束节点输出原有界 message，completed 成为 answered，failed 明确保存 stopReason 并成为 unanswered。控制节点的结果消息、路由、访问计数与下一 checkpoint 同一 Pi 事务提交。
+
+首节点为条件、结束或人工时，第一位成员只提供原登记身份；其浏览器与应用不被启动，工具不被调用。后续真实成员节点仍需原连接和权限。每个控制节点占原 maxVisits 的一次访问，连续控制/人工、回环、停止、预算及超时沿同一原回合；已受理定义固定，不跟随后续保存。
+
+新本机聊天固定 `chatWorkflowNodes: true` 才能保存或运行新增类型。原普通/路由/审批/context 快照 schema 不增字段；read/run、派活时的 requireAdmission、原来源规则登记均复查原能力。Owner 团队页增加实际类型选择、字段、分支和结束状态，保存、读取与运行继续走现有接口。重排同步调整独立条件目标、结束模板和原布局。
+
+本篇补充[自由画布](2026-11-29-workflow-canvas.md)与[原团队流程](2026-11-28-team-workflow-steps.md)；原 Pi、预算、审批和图形展示决定继续有效。历史笔记检索只发现这些部分重叠，没有过时的重复提案。
+
+## Alternatives considered
+
+- 照搬 Python 工作流服务：保留其轮询/SQL 和外部运行器最直接，但会重复 Pi 的执行、回执与恢复；只移植 schema 和真实分支语义，在原任务阶段适配。
+- 条件和结束伪装成空成员：少改原 union，却增加无意义模型调用，不能保证确定路由和失败语义；明确 control phase 保存实际结果。
+- 模型节点全部沿原成员工具：最接近上游公共执行路径，但不能提供独立无工具 LLM 节点；LLM 明确配置空工具，action/agent 沿原工具范围。
+
+## Consequences
+
+六类核心执行节点（agent/action/llm/condition/approval/end）有真实 schema、页面/聊天入口和原 Pi 执行接线。触发节点及画线/自由绘图/文字形状工具、单节点模型选项仍未移植；G08 保持部分完成，统一验收待做。action 仍由模型完成请求，不等同确定性的原始工具节点。
+
+主程序编译和内嵌团队页脚本语法检查已通过；当前不据此声称节点实际执行验收通过。`test/workflow-nodes.test.ts` 准备条件→无工具 LLM→人工→动作写文件→结束、人工等待后定义编辑/恢复/旧回执、纯控制回环及失败结束、许可覆盖拒绝与旧 schema 场景。按用户要求留到统一阶段执行，没有运行功能、浏览器、真实模型或外部账号测试。独立审查传输不可用，没有独立审查通过结论。

@@ -8,7 +8,7 @@ Status: implemented
 
 ## Decision
 
-流程定义保存为原群组的 Pi 文档，包含名称/修订、群组修订。原格式为 2–8 个明确成员步骤；新格式可为 1–8 个成员/人工混合步骤。保存/编辑复用原 owner 用户输入和宿主变更队列，回执与定义在同一 Pi 事务提交；保存不执行。运行在原工具 memo 固定版本，再经既有 team_send 的项目/scope、群组修订及预算校验受理一个原 room turn。
+流程定义保存为原群组的 Pi 文档，包含名称/修订、群组修订。原格式为 2–8 个明确成员步骤；审批格式可为 1–8 个成员/人工混合步骤，[独立节点](2026-11-29-workflow-nodes.md)另增 agent/action/llm/condition/end 并以新会话能力固定。保存/编辑复用原 owner 用户输入和宿主变更队列，回执与定义在同一 Pi 事务提交；保存不执行。运行在原工具 memo 固定版本，再经既有 team_send 的项目/scope、群组修订及预算校验受理一个原 room turn。
 
 顺序由原 `local.assistant_room.deliver` 持久阶段推进，没有新增调度器、执行器或 Agent 循环。每步实际答复及原 Pi answer 身份成为公开消息和步骤结果，随后在同一提交里固定下一位成员与 stage checkpoint。输入和前步结果作为 JSON 数据与保存的步骤说明分开；大段结果明确标注截断并保留公开源条目。
 

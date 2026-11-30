@@ -18,7 +18,7 @@ import { memberAppKey } from './member-apps.js';
 import { modelAccountRefusal, type AccountRefusal } from './routine-account-backoff.js';
 import { roomBrowserOwner, type BrowserPin, type ComputerBridge, type ComputerTaskBinding } from './computer.js';
 import { ApprovalDoc,type ApprovalMember } from './approvals.js';
-import { isWorkflowApproval,workflowEntryMember,workflowRoute,type TeamWorkflow,type WorkflowRoute,type WorkflowDecision } from './team-workflows.js';
+import { isWorkflowApproval,isWorkflowControl,isWorkflowMember,workflowUsesNodes,workflowEntryMember,workflowRoute,type TeamWorkflow,type WorkflowRoute,type WorkflowDecision } from './team-workflows.js';
 import { renderWorkflowTemplate,workflowObjectInput,WorkflowContextError,type WorkflowContext,type WorkflowInput } from './workflow-context.js';
 import { ChoiceFields,questionChoices } from './questions.js';
 import { toolResultReader } from './tool-results.js';
@@ -58,7 +58,8 @@ type HumanDecision={decision:WorkflowDecision;notes?:string;step:number;visit:nu
 type Forwarded = Handoff & { stage?: number;workflowStep?:number;workflowDecision?:HumanDecision; from?: string; handoffMembers?: { id: string; name: string }[]; attachments?: Attachment[];previousResult?:string;previousResultTruncated?:true };
 type WorkflowApproval={id:string;turnId:string;step:number;visit:number;title:string;prompt:string;template?:string;input:WorkflowInput;event?:EventIdentity;previousRun?:RoutinePreviousRun;previousResult:string;previousResultTruncated?:true;
   workflowId:string;workflowRevision:number;createdAt:number;expiresAt:number;digest:string;status:'pending'|'approved'|'rejected'|'expired'|'cancelled';decision?:HumanDecision&{at:number}};
-type DeliveryState={phase:'deliver';forwarded?:Forwarded}|{phase:'approval';step:number;stage:number;previousResult:string;previousResultTruncated?:true};
+type WorkflowCheckpoint={step:number;stage:number;previousResult:string;previousResultTruncated?:true};
+type DeliveryState={phase:'deliver';forwarded?:Forwarded}|({phase:'approval'}&WorkflowCheckpoint)|({phase:'control'}&WorkflowCheckpoint);
 type Turn = { current: Speaker; memberId: string; candidates: Speaker[]; messageEntryId: EntryId; fingerprint: string; deadlineAt?: number;
   stop?:{requestId:string;version:string;at:number;confirmed:boolean};
   taskId?: TaskId; stage?: number; fileWorkId?: string; attachments?: AssistantFile[]; publications?: Record<string, Attachment>;
@@ -66,7 +67,7 @@ type Turn = { current: Speaker; memberId: string; candidates: Speaker[]; message
   browserQuestions?: Record<string, RoomBrowserQuestion>; continuation?: string;questions?:Record<string,RoomQuestion>;questionContinuation?:string; startedAt?: number; finishedAt?: number;
   budget?: RoutineBudget; budgetExhausted?: true; browserRequest?:string; reportTo?: { sourceTaskId: string; revision: number; reported?: true;questions?:true;approvals?:true };
   workflow?:{definition:TeamWorkflow;speakers:Speaker[];roomId?:string;input?:JsonObject;currentStep?:number;limitReached?:true;stopReason?:string;pending?:string;approvals?:Record<string,WorkflowApproval>;
-    results:{step:number;visit?:number;route?:WorkflowRoute;memberId?:string;type?:'approval';decision?:WorkflowDecision;title:string;summary:string;messageEntryId:EntryId;truncated?:true}[]};
+    results:{step:number;visit?:number;route?:WorkflowRoute;memberId?:string;type?:'approval'|'condition'|'end';decision?:WorkflowDecision;title:string;summary:string;messageEntryId:EntryId;truncated?:true}[]};
   event?:EventIdentity;previousRun?:RoutinePreviousRun;routine?: { occurrenceId: string; budget: RoutineBudget; exhausted?: true; settled?: true } };
 export type RoomWorkAdmission = { occurrenceId?: string; budget: RoutineBudget; requireAdmission(): Promise<void>;
   reportTo?: { sourceTaskId: string; revision: number;questions?:true;approvals?:true };workflow?:TeamWorkflow;workflowInput?:JsonObject;event?:EventIdentity;previousRun?:RoutinePreviousRun;browserRequest?:string };
@@ -96,7 +97,7 @@ const Anchor = defineTask<null, { phase: 'done' }, null>({
   abort: (_task, runtime, context) => runtime.commit(() => ({ status: 'terminal', outcome: { status: 'aborted' } }), context),
 });
 
-type Delivery = { speaker: Speaker; key: string; requestId: string; deadlineAt: number; limits: Limits;firstApproval?:true;
+type Delivery = { speaker: Speaker; key: string; requestId: string; deadlineAt: number; limits: Limits;firstApproval?:true;firstControl?:true;
   content: { room: string; recent: { role: 'user' | 'assistant' | 'handoff' | 'attachment' | 'decision'; member: string; text: string }[];
     message: string; handoffMembers: { id: string; name: string }[]; attachments?: Attachment[];event?:EventIdentity;previousRun?:RoutinePreviousRun;
     workflow?:{id:string;title:string;revision:number;step:number;visit:number;total:number;input:WorkflowInput;template?:string;maxVisits?:number};previousResult?:string;previousResultTruncated?:true } };
@@ -256,7 +257,7 @@ export function decideRoomWorkflow(root:Conversation,turnId:string,id:string,dec
 }
 
 function roomDelivery(options?: RoomBrowserOptions) { return defineTask<Delivery, DeliveryState, null>({
-  name: 'local.assistant_room.deliver', version: 1, initial: input => input.firstApproval?{phase:'approval',step:0,stage:0,previousResult:''}:({ phase: 'deliver' }),
+  name: 'local.assistant_room.deliver', version: 1, initial: input => input.firstControl?{phase:'control',step:0,stage:0,previousResult:''}:input.firstApproval?{phase:'approval',step:0,stage:0,previousResult:''}:({ phase: 'deliver' }),
   phases: { deliver: async (task, runtime, context) => {
     const { input } = task;
     const forwarded = task.state.checkpoint.forwarded, speaker = forwarded?.receiver ?? input.speaker;
@@ -332,14 +333,18 @@ function roomDelivery(options?: RoomBrowserOptions) { return defineTask<Delivery
       }
       if(flow&&route&&route.next!==null&&flow.definition.maxVisits!==undefined&&stage+1>=flow.definition.maxVisits)flow.limitReached=true;
       const step=flow&&!flow.limitReached&&route&&route.next!==null?flow.definition.steps[route.next]:undefined;
-      if(step&&isWorkflowApproval(step)&&runtime.now()<input.deadlineAt&&await canContinue(tx,Object.values(state.seats),input.limits)) {
+      if(step&&!isWorkflowMember(step)) {
         await publishReply(tx,turn,input,forwarded,runtime.conversationId,runtime.now(),route);
+        release=true;
+        if(runtime.now()>=input.deadlineAt||!await canContinue(tx,Object.values(state.seats),input.limits)) {
+          flow!.stopReason='The original workflow budget ended before its next control node.';await finishWorkflow(tx,input.key,runtime.now(),'unanswered');return {status:'terminal',outcome:{status:'completed',result:null}};
+        }
         turn.stage=stage+1;flow!.currentStep=route!.next!;delete turn.handoff;delete turn.continuation;delete turn.questionContinuation;release=true;
-        return {status:'running',checkpoint:{phase:'approval',step:route!.next!,stage:stage+1,previousResult:previous!.slice(0,8000),...(previous!.length>8000?{previousResultTruncated:true as const}:{})}};
+        return {status:'running',checkpoint:{phase:isWorkflowApproval(step)?'approval':'control',step:route!.next!,stage:stage+1,previousResult:previous!.slice(0,8000),...(previous!.length>8000?{previousResultTruncated:true as const}:{})}};
       }
       let handoff:Handoff|undefined;
       if(turn.workflow) {
-        if(step&&!isWorkflowApproval(step))handoff={receiver:turn.workflow.speakers.find(speaker=>speaker.memberId===step.memberId)!,message:step.instructions};
+        if(step&&isWorkflowMember(step))handoff={receiver:turn.workflow.speakers.find(speaker=>speaker.memberId===step.memberId)!,message:step.instructions};
       } else if(accepted&&turn.candidates.some(member=>member.target===accepted.receiver.target))handoff=accepted;
       if (handoff && runtime.now() < input.deadlineAt && await canContinue(tx, Object.values(state.seats), input.limits)) {
         const receiver = copySpeaker(handoff.receiver);
@@ -350,12 +355,12 @@ function roomDelivery(options?: RoomBrowserOptions) { return defineTask<Delivery
           handoffMembers: turn.workflow?[]:remaining.map(member => ({ id: member.memberId, name: member.name })),
           ...(turn.workflow?{workflowStep:route!.next!,previousResult:previous!.slice(0,8000),...(previous!.length>8000?{previousResultTruncated:true as const}:{})}:{}) };
         if(forwarded?.workflowDecision)next.workflowDecision=plain(forwarded.workflowDecision);
-        const browser = receiver.browser ? roomBrowserExtension(options, receiver.browser) : undefined;
-        if (receiver.browser && !browser) return { status: 'sleeping', until: runtime.now() + 500, checkpoint: { phase: 'deliver', ...(forwarded ? { forwarded } : {}) } };
-        const apps = receiver.appExtension ? options?.appsFor?.(receiver.appExtension) : undefined;
-        if (receiver.appExtension && !apps) throw new RoomError(409, 'The original room member application tools are unavailable.');
+        const modelOnly=step?.type==='llm',browser = !modelOnly&&receiver.browser ? roomBrowserExtension(options, receiver.browser) : undefined;
+        if (!modelOnly&&receiver.browser && !browser) return { status: 'sleeping', until: runtime.now() + 500, checkpoint: { phase: 'deliver', ...(forwarded ? { forwarded } : {}) } };
+        const apps = !modelOnly&&receiver.appExtension ? options?.appsFor?.(receiver.appExtension) : undefined;
+        if (!modelOnly&&receiver.appExtension && !apps) throw new RoomError(409, 'The original room member application tools are unavailable.');
         if(apps)receiver.appTools=apps.tools?.map(tool=>tool.name)??[];
-        await configure(tx, receiver.target, { extensions: [assistantRooms, ...(browser ? [browser] : []), ...(apps ? [apps] : [])], tools: speakerTools(receiver, turn.workflow?[]:remaining, turn.attachments ?? [], browser, apps) });
+        await configure(tx, receiver.target, { extensions: [assistantRooms, ...(browser ? [browser] : []), ...(apps ? [apps] : [])], tools: modelOnly?[]:speakerTools(receiver, turn.workflow?[]:remaining, turn.attachments ?? [], browser, apps) });
         if(turn.workflow)await publishReply(tx,turn,input,forwarded,runtime.conversationId,runtime.now(),route);
         await tx.appendEntry(RoomMessage, runtime.conversationId, { data: { role: 'handoff', text: next.message, requestId: input.requestId,
           memberId: speaker.memberId, revision: speaker.revision, name: speaker.name, at: runtime.now(),
@@ -426,21 +431,63 @@ function roomDelivery(options?: RoomBrowserOptions) { return defineTask<Delivery
       const nextStep=flow.definition.steps[nextIndex]!,stage=checkpoint.stage+1;
       flow.currentStep=nextIndex;turn.stage=stage;delete turn.continuation;delete turn.questionContinuation;
       if(isWorkflowApproval(nextStep))return {status:'running',checkpoint:{...checkpoint,step:nextIndex,stage}};
+      if(isWorkflowControl(nextStep))return {status:'running',checkpoint:{...checkpoint,phase:'control',step:nextIndex,stage}};
       const receiver=copySpeaker(flow.speakers.find(speaker=>speaker.memberId===nextStep.memberId)!);
-      const browser=receiver.browser?roomBrowserExtension(options,receiver.browser):undefined,apps=receiver.appExtension?options?.appsFor?.(receiver.appExtension):undefined;
-      if(receiver.browser&&!browser||receiver.appExtension&&!apps)throw new RoomError(409,'The original workflow member tools are unavailable.');
+      const modelOnly=nextStep.type==='llm',browser=!modelOnly&&receiver.browser?roomBrowserExtension(options,receiver.browser):undefined,apps=!modelOnly&&receiver.appExtension?options?.appsFor?.(receiver.appExtension):undefined;
+      if(!modelOnly&&(receiver.browser&&!browser||receiver.appExtension&&!apps))throw new RoomError(409,'The original workflow member tools are unavailable.');
       if(apps)receiver.appTools=apps.tools?.map(tool=>tool.name)??[];
-      await configure(tx,receiver.target,{extensions:[assistantRooms,...(browser?[browser]:[]),...(apps?[apps]:[])],tools:speakerTools(receiver,[],turn.attachments??[],browser,apps)});
+      await configure(tx,receiver.target,{extensions:[assistantRooms,...(browser?[browser]:[]),...(apps?[apps]:[])],tools:modelOnly?[]:speakerTools(receiver,[],turn.attachments??[],browser,apps)});
       turn.current=receiver;
       const forwarded:Forwarded={receiver,message:nextStep.instructions,stage,workflowStep:nextIndex,from:'Owner',handoffMembers:[],previousResult:checkpoint.previousResult,
         ...(checkpoint.previousResultTruncated?{previousResultTruncated:true as const}:{}),workflowDecision:{decision:decision.decision,step:checkpoint.step,visit:checkpoint.stage+1,...(decision.notes?{notes:decision.notes}:{})},
         ...(turn.attachments?.length?{attachments:describeAttachments(turn.attachments)}:{})};
       return {status:'running',checkpoint:{phase:'deliver',forwarded}};
     },context);
+  },control:async(task,runtime,context)=>{
+    const {input}=task,checkpoint=task.state.checkpoint;if(checkpoint.phase!=='control')throw new Error('The original workflow control checkpoint is unavailable.');
+    return runtime.commit(async tx=>{
+      const state=await tx.doc(RoomState),turn=state.turns[input.key]!,flow=turn.workflow!,step=flow.definition.steps[checkpoint.step]!;
+      if(!isWorkflowControl(step))throw new RoomError(409,'The original control node changed.');
+      if(turn.stop)return {status:'sleeping',until:runtime.now()+500,checkpoint};
+      if(turn.outcome)return {status:'terminal',outcome:{status:'completed',result:null}};
+      await roomBudgetBlocked(tx,runtime.now());
+      if(runtime.now()>=input.deadlineAt||!await canContinue(tx,Object.values(state.seats),input.limits)) {
+        flow.stopReason='The original workflow budget ended before its control node.';await finishWorkflow(tx,input.key,runtime.now(),'unanswered');return {status:'terminal',outcome:{status:'completed',result:null}};
+      }
+      let output:string,route:WorkflowRoute;
+      try {
+        if(step.type==='end'){output=flow.definition.context?renderWorkflowTemplate(step.message,await workflowData(tx,turn,input)):step.message;output=output||step.title;route={next:null};}
+        else{route=workflowRoute(flow.definition,checkpoint.step,'',await workflowData(tx,turn,input));output=JSON.stringify({matched:route.matched,next:route.next});}
+      }catch(error){
+        if(!(error instanceof WorkflowContextError))throw error;
+        flow.stopReason=error.message;await finishWorkflow(tx,input.key,runtime.now(),'unanswered');return {status:'terminal',outcome:{status:'completed',result:null}};
+      }
+      const entry=await tx.appendEntry(RoomMessage,runtime.conversationId,{data:{role:'decision',text:output,requestId:input.requestId,memberId:'workflow',revision:flow.definition.revision,name:step.title,at:runtime.now()}});
+      flow.results.push({type:step.type,step:checkpoint.step,visit:checkpoint.stage+1,title:step.title,summary:output.slice(0,8000),messageEntryId:entry.id,route,...(output.length>8000?{truncated:true as const}:{})});
+      flow.currentStep=checkpoint.step;turn.stage=checkpoint.stage;
+      if(step.type==='end'||route.next===null){
+        turn.answerEntryId=entry.id;if(step.type==='end'&&step.status==='failed')flow.stopReason=output;
+        await finishWorkflow(tx,input.key,runtime.now(),step.type==='end'&&step.status==='failed'?'unanswered':'answered');return {status:'terminal',outcome:{status:'completed',result:null}};
+      }
+      if(checkpoint.stage+1>=flow.definition.maxVisits!){flow.limitReached=true;await finishWorkflow(tx,input.key,runtime.now(),'unanswered');return {status:'terminal',outcome:{status:'completed',result:null}};}
+      const nextStep=flow.definition.steps[route.next]!,stage=checkpoint.stage+1;
+      flow.currentStep=route.next;turn.stage=stage;delete turn.continuation;delete turn.questionContinuation;
+      const next={step:route.next,stage,previousResult:output.slice(0,8000),...(output.length>8000?{previousResultTruncated:true as const}:{})};
+      if(isWorkflowApproval(nextStep))return {status:'running',checkpoint:{...next,phase:'approval'}};
+      if(isWorkflowControl(nextStep))return {status:'running',checkpoint:{...next,phase:'control'}};
+      const receiver=copySpeaker(flow.speakers.find(speaker=>speaker.memberId===nextStep.memberId)!);
+      const modelOnly=nextStep.type==='llm',browser=!modelOnly&&receiver.browser?roomBrowserExtension(options,receiver.browser):undefined,apps=!modelOnly&&receiver.appExtension?options?.appsFor?.(receiver.appExtension):undefined;
+      if(!modelOnly&&(receiver.browser&&!browser||receiver.appExtension&&!apps))throw new RoomError(409,'The original workflow member tools are unavailable.');
+      if(apps)receiver.appTools=apps.tools?.map(tool=>tool.name)??[];
+      await configure(tx,receiver.target,{extensions:[assistantRooms,...(browser?[browser]:[]),...(apps?[apps]:[])],tools:modelOnly?[]:speakerTools(receiver,[],turn.attachments??[],browser,apps)});
+      turn.current=receiver;
+      const forwarded:Forwarded={receiver,message:nextStep.instructions,stage,workflowStep:route.next,from:step.title,handoffMembers:[],previousResult:next.previousResult,...(next.previousResultTruncated?{previousResultTruncated:true as const}:{}),...(turn.attachments?.length?{attachments:describeAttachments(turn.attachments)}:{})};
+      return {status:'running',checkpoint:{phase:'deliver',forwarded}};
+    },context);
   } },
   abort: async (task, runtime, context) => {
     await runtime.commit(async tx => {
-      if(task.state.checkpoint.phase==='approval')await finishWorkflow(tx,task.input.key,runtime.now(),'interrupted');
+      if(task.state.checkpoint.phase!=='deliver')await finishWorkflow(tx,task.input.key,runtime.now(),'interrupted');
       else await settle(tx, task.input, task.state.checkpoint.forwarded, runtime.conversationId, runtime.now(), true);
       return { status: 'terminal', outcome: { status: 'aborted' } };
     }, context);
@@ -981,18 +1028,18 @@ async function dispatchNextRoomTurn(tx: Tx, root: ConversationId, room: RoomExec
     }
     const speaker = copySpeaker(turn.current);
     const flow=turn.workflow?.definition;
-    const firstStep=flow?.steps[0],firstApproval=firstStep&&isWorkflowApproval(firstStep);
-    const content = { room: room.title, recent, message: firstStep?(isWorkflowApproval(firstStep)?firstStep.prompt:firstStep.instructions):data.text,
+    const firstStep=flow?.steps[0],firstApproval=firstStep&&isWorkflowApproval(firstStep),firstControl=firstStep&&isWorkflowControl(firstStep),noTools=firstApproval||firstControl||firstStep?.type==='llm';
+    const content = { room: room.title, recent, message: firstStep?(isWorkflowApproval(firstStep)?firstStep.prompt:isWorkflowMember(firstStep)?firstStep.instructions:firstStep.title):data.text,
       ...(turn.event?{event:plain(turn.event)}:{}),...(turn.previousRun?{previousRun:plain(turn.previousRun)}:{}),
       handoffMembers: flow?[]:turn.candidates.map(candidate => ({ id: candidate.memberId, name: candidate.name })),
       ...(flow?{workflow:{id:flow.id,title:flow.title,revision:flow.revision,step:0,visit:1,total:flow.steps.length,input:turn.workflow?.input??data.text,...(flow.maxVisits===undefined?{}:{maxVisits:flow.maxVisits})}}:{}),
       ...(data.attachments?.length ? { attachments: data.attachments } : {}) };
-    const browser = speaker.browser ? room.browserFor?.(speaker.browser) : undefined;
-    if (speaker.browser && !browser&&!firstApproval) throw new RoomError(409, 'Reconnect the original room browser before starting its turn.');
-    const apps = speaker.appExtension ? room.appsFor?.(speaker.appExtension) : undefined;
-    if (speaker.appExtension && !apps&&!firstApproval) throw new RoomError(409, 'The original room member application tools are unavailable.');
+    const browser = !noTools&&speaker.browser ? room.browserFor?.(speaker.browser) : undefined;
+    if (speaker.browser && !browser&&!noTools) throw new RoomError(409, 'Reconnect the original room browser before starting its turn.');
+    const apps = !noTools&&speaker.appExtension ? room.appsFor?.(speaker.appExtension) : undefined;
+    if (speaker.appExtension && !apps&&!noTools) throw new RoomError(409, 'The original room member application tools are unavailable.');
     if(apps)speaker.appTools=apps.tools?.map(tool=>tool.name)??[];
-    await configure(tx, speaker.target, { extensions: [room.extension ?? assistantRooms, ...(browser ? [browser] : []), ...(apps ? [apps] : [])], tools: firstApproval?[]:speakerTools(speaker, flow?[]:turn.candidates, turn.attachments ?? [], browser, apps) });
+    await configure(tx, speaker.target, { extensions: [room.extension ?? assistantRooms, ...(browser ? [browser] : []), ...(apps ? [apps] : [])], tools: noTools?[]:speakerTools(speaker, flow?[]:turn.candidates, turn.attachments ?? [], browser, apps) });
     turn.startedAt = Date.now();
     const budget = turn.budget ?? turn.routine?.budget;
     turn.deadlineAt = turn.startedAt + Math.min(room.durationMs, budget?.maxDurationMs ?? room.durationMs);
@@ -1003,7 +1050,7 @@ async function dispatchNextRoomTurn(tx: Tx, root: ConversationId, room: RoomExec
       if (budget.maxTotalTokens !== undefined) turn.limits.tokenLimit = Math.min(room.limits.tokenLimit ?? Infinity, used.tokens + budget.maxTotalTokens);
     }
     turn.taskId = await tx.createTask(Deliver, { speaker, key, requestId: data.requestId, content,
-      deadlineAt: turn.deadlineAt, limits: turn.limits,...(firstApproval?{firstApproval:true as const}:{}) }, { ownership: { kind: 'conversation' } });
+      deadlineAt: turn.deadlineAt, limits: turn.limits,...(firstApproval?{firstApproval:true as const}:{}),...(firstControl?{firstControl:true as const}:{}) }, { ownership: { kind: 'conversation' } });
     state.active = key;
     return key;
   }
@@ -1052,7 +1099,7 @@ export async function sendRoomMessage(root: Conversation, room: RoomExecution & 
     if (blocked) throw new RoomError(409, blocked);
     if (work) await work.requireAdmission();
     if(work?.workflow&&(work.workflow.steps.length<1||work.workflow.steps.length>8||workflowEntryMember(work.workflow,members[0]!.id)!==input.memberId||
-      work.workflow.steps.some(step=>!isWorkflowApproval(step)&&!members.some(member=>member.id===step.memberId))))throw new RoomError(409,'The saved workflow steps no longer match this original team.');
+      work.workflow.steps.some(step=>isWorkflowMember(step)&&!members.some(member=>member.id===step.memberId))))throw new RoomError(409,'The saved workflow steps no longer match this original team.');
     if ((state.queued?.length ?? 0) >= roomQueueLimit) throw new RoomError(409, 'This room already has eight waiting messages.');
     const fileWorkId = 'room-' + createHash('sha256').update(JSON.stringify([room.id, requestId])).digest('hex');
     const attachments = input.files.length ? await prepareAssistantFiles(workspace, fileWorkId, input.files) : [];
@@ -1066,7 +1113,7 @@ export async function sendRoomMessage(root: Conversation, room: RoomExecution & 
     const attachmentList = describeAttachments(attachments);
     const now = Date.now();
     // Human waits retain original pins; live tool bindings are required only for the selected member.
-    const deferMemberTools=work?.workflow?.steps.some(isWorkflowApproval)===true;
+    const deferMemberTools=work?.workflow&&(work.workflow.steps.some(isWorkflowApproval)||workflowUsesNodes(work.workflow));
     const seatFor = async (pin: AssistantCollaboratorPin): Promise<Speaker> => {
       const scopedFiles = allowWorkspaceTools && pin.workspace !== undefined;
       const readsSkill = allowWorkspaceTools && pin.tools.includes('read') && Boolean(pin.skillPins?.pins.length);

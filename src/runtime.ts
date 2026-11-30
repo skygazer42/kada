@@ -53,7 +53,7 @@ import { modelAccountRefusal, type AccountRefusal } from './routine-account-back
 import { reminderExtension } from './reminders.js';
 import { chatRoutinesExtension } from './chat-routines.js';
 import { chatTeamsExtension, type TeamInvocation } from './chat-teams.js';
-import { isWorkflowApproval,workflowUsesPatterns,workflowEntryMember,parseWorkflowSave,readTeamWorkflows,saveTeamWorkflow,teamWorkflowExtension,type TeamWorkflow,type WorkflowDecision } from './team-workflows.js';
+import { isWorkflowApproval,workflowUsesNodes,workflowUsesPatterns,workflowEntryMember,parseWorkflowSave,readTeamWorkflows,saveTeamWorkflow,teamWorkflowExtension,type TeamWorkflow,type WorkflowDecision } from './team-workflows.js';
 import { workflowObjectInput } from './workflow-context.js';
 import { MemberApplications, memberAppKey,readOnlyAppPin,type MemberAppPin } from './member-apps.js';
 import { historyExtension, historyInstructions, historyMatch, historyQuery, type HistoryMessage } from './history.js';
@@ -144,6 +144,7 @@ export interface TaskMeta {
   chatTeamApprovals?:true;
   chatTeamWorkflows?:true|'routes'|'approvals'|'context';
   chatWorkflowPatterns?:true;
+  chatWorkflowNodes?:true;
   chatWorkItems?: { project: string };
   chatAssistants?: { project: string };
   chatConsultations?:true|'threads';
@@ -998,7 +999,7 @@ export class LocalRuntime {
         ...(this.config.discovery === true && !this.options.legacyResources && localChat ? { discovery: true, userMemory: true as const, memoryTracking: true as const } : {}),
         ...(!room && !options.consultation&&(options.prepare || options.chat) ? { preparation: true } : {}),
         ...(options.chat ? { entrypoint: "chat" as const } : {}),
-        ...(options.chat && localChat ? { chatReminders: 'managed' as const, chatRoutines: 'workflows' as const,chatRoutineEvents:true as const,chatRoutineContinuity:true as const,chatRoutineWatch:'mcp' as const, chatTeams: 'projects' as const,chatTeamEdits:true as const,chatTeamQuestions:true as const,chatTeamStops:true as const,chatTeamApprovals:true as const,chatTeamWorkflows:'context' as const,chatWorkflowPatterns:true as const } : {}),
+        ...(options.chat && localChat ? { chatReminders: 'managed' as const, chatRoutines: 'workflows' as const,chatRoutineEvents:true as const,chatRoutineContinuity:true as const,chatRoutineWatch:'mcp' as const, chatTeams: 'projects' as const,chatTeamEdits:true as const,chatTeamQuestions:true as const,chatTeamStops:true as const,chatTeamApprovals:true as const,chatTeamWorkflows:'context' as const,chatWorkflowPatterns:true as const,chatWorkflowNodes:true as const } : {}),
         ...(workItemProject ? { chatWorkItems: { project: workItemProject } } : {}),
         ...(options.chat && gmail ? { chatGmail:gmail.fingerprint } : {}),
         ...(gmail && gmailTools.length ? { gmailWrite:{fingerprint:gmail.fingerprint,tools:gmailTools} } : {}),
@@ -1655,8 +1656,9 @@ export class LocalRuntime {
       if(workflow.steps.some(isWorkflowApproval)&&source.chatTeamWorkflows!=='approvals'&&source.chatTeamWorkflows!=='context')throw new RoomError(409,'Workflow approvals are unavailable in this original chat.');
       if((workflow.context||ref.input!==undefined)&&source.chatTeamWorkflows!=='context')throw new RoomError(409,'Workflow context is unavailable in this original chat.');
       if(workflowUsesPatterns(workflow)&&!source.chatWorkflowPatterns)throw new RoomError(409,'Workflow regular expression patterns are unavailable in this original chat.');
+      if(workflowUsesNodes(workflow)&&!source.chatWorkflowNodes)throw new RoomError(409,'Independent workflow nodes are unavailable in this original chat.');
     }
-    await this.requireRoutineRoom(workspace,room,workflow.steps.some(isWorkflowApproval));
+    await this.requireRoutineRoom(workspace,room,workflow.steps.some(isWorkflowApproval)||workflowUsesNodes(workflow));
     return workflow;
   }
 
@@ -1774,6 +1776,7 @@ export class LocalRuntime {
             if(input.workflow?.steps.some(isWorkflowApproval)&&source.chatTeamWorkflows!=='approvals'&&source.chatTeamWorkflows!=='context')throw new RoomError(409,'Workflow approvals are unavailable in this original chat.');
             if((input.workflow?.context||input.workflowInput!==undefined)&&source.chatTeamWorkflows!=='context')throw new RoomError(409,'Workflow context is unavailable in this original chat.');
             if(input.workflow&&workflowUsesPatterns(input.workflow)&&!source.chatWorkflowPatterns)throw new RoomError(409,'Workflow regular expression patterns are unavailable in this original chat.');
+            if(input.workflow&&workflowUsesNodes(input.workflow)&&!source.chatWorkflowNodes)throw new RoomError(409,'Independent workflow nodes are unavailable in this original chat.');
             if(input.scope!==undefined||!sameTeamWorkspace(roomSummary(target),source.workspace)) {
               const scope=input.scope?.map(assistantCollaboratorRef);
               if(source.chatTeams!=='projects'||!scope||scope.length!==target.room.length||new Set(scope.map(member=>member.id)).size!==scope.length||
@@ -2457,6 +2460,7 @@ export class LocalRuntime {
             if(input.steps.some(isWorkflowApproval)&&source.chatTeamWorkflows!=='approvals'&&source.chatTeamWorkflows!=='context')throw new RoomError(409,'Workflow approvals are unavailable in this original chat.');
             if(input.context&&source.chatTeamWorkflows!=='context')throw new RoomError(409,'Workflow context is unavailable in this original chat.');
             if(workflowUsesPatterns(input)&&!source.chatWorkflowPatterns)throw new RoomError(409,'Workflow regular expression patterns are unavailable in this original chat.');
+            if(workflowUsesNodes(input)&&!source.chatWorkflowNodes)throw new RoomError(409,'Independent workflow nodes are unavailable in this original chat.');
             return saveTeamWorkflow(active.harness,input,team.roomRevision??1,team.room,'chat-'+meta.id+'-workflow-'+caller.taskId,ctx);
           }),
           read:async(id,workflowId,revision,caller)=>{
@@ -2466,6 +2470,7 @@ export class LocalRuntime {
             if(found.steps.some(isWorkflowApproval)&&source.chatTeamWorkflows!=='approvals'&&source.chatTeamWorkflows!=='context')throw new RoomError(409,'Workflow approvals are unavailable in this original chat.');
             if(found.context&&source.chatTeamWorkflows!=='context')throw new RoomError(409,'Workflow context is unavailable in this original chat.');
             if(workflowUsesPatterns(found)&&!source.chatWorkflowPatterns)throw new RoomError(409,'Workflow regular expression patterns are unavailable in this original chat.');
+            if(workflowUsesNodes(found)&&!source.chatWorkflowNodes)throw new RoomError(409,'Independent workflow nodes are unavailable in this original chat.');
             return found;
           },
           run:async(input,workflow,caller)=>{
@@ -2482,7 +2487,7 @@ export class LocalRuntime {
             const receipt=await decideRoomWorkflow(active.root,input.request_id,input.approval_id,input.decision,input.digest,input.notes,()=>team.control==='active',ctx);
             if(team.control==='active'){active.enabled=true;active.harness.resume();}return receipt;
           }),
-        },typeof meta.chatTeamWorkflows==='string',meta.chatTeamWorkflows==='approvals'||meta.chatTeamWorkflows==='context',meta.chatTeamWorkflows==='context',meta.chatWorkflowPatterns===true)]:[]),
+        },typeof meta.chatTeamWorkflows==='string',meta.chatTeamWorkflows==='approvals'||meta.chatTeamWorkflows==='context',meta.chatTeamWorkflows==='context',meta.chatWorkflowPatterns===true,meta.chatWorkflowNodes===true)]:[]),
         ...(credentialManagement ? [credentialManagement] : []),
         ...(questions ? [questions] : []),
         ...(!remote && meta.chatWorkItems ? [chatWorkItemsExtension(this.workItems, meta.workspace, meta.chatWorkItems.project, meta.id)] : []),

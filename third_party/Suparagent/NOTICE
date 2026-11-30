@@ -17,3 +17,9 @@ WorkflowCanvas.tsx and workflow.py sources and byte digests are retained
 in WORKFLOW-SOURCES.json and workflow-source/. The existing Kada/Pi
 workflow document, execution, approvals and receipts remain in use.
 The upstream NOTICES.md is reproduced alongside this adaptation notice.
+
+Original workflow step schemas and workflow_service.py dispatch/control
+transitions are adapted in src/team-workflows.ts and src/assistant-rooms.ts.
+Kada uses existing Pi conversations, budgets, checkpoints and approvals;
+no upstream runtime, database, model/permission override or simulated
+success is included. LLM nodes explicitly have no executable tools.

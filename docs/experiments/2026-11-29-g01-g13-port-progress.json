@@ -68,7 +68,7 @@
     "G05": "core local organization/department/invitation/resource-permission API/CLI/channel paths wired and compiled; unified acceptance and broader project/client/cross-host integration pending",
     "G06": "Existing broker subscription registration/maintenance/revocation, bounded event polling and native routine delivery wired and compiled; real-service/platform-specific renewal, UI and integrated acceptance pending",
     "G07": "protected saved-login storage plus owner-gated original root sign-in fill wired/compiled; current auto-fill stays synthetic local-page only, real/browser/member/room/production/OS acceptance and extension pending",
-    "G08": "Suparagent canvas geometry, original owner editing and Pi metadata persistence wired/compiled; independent execution node types and unified browser/function/recovery acceptance pending",
+    "G08": "Canvas and core agent/action/llm/condition/approval/end node schemas, owner/chat entries and original Pi execution stages wired/compiled; trigger/remaining drawing/per-node settings and unified acceptance pending",
     "G09": "first component/compiler/preview code written; functional acceptance,persistent data,sharing and collaboration pending",
     "G10": "voice source modules located; not ported",
     "G11": "native client source trees located; not ported or built",
@@ -318,10 +318,41 @@
       "test/workflow-editor.test.ts: original API metadata persistence/bounds/model-input isolation/preserved original receipts"
     ],
     "remaining": [
-      "Independent LLM/action/condition/end/trigger execution node contracts on native Pi",
-      "Remaining shape/text/freehand/wire editing experiences",
+      "Trigger nodes, remaining freehand/text/shapes/wire editing",
+      "Per-node model/settings overrides",
       "Actual browser/keyboard/mobile interaction acceptance",
       "Integrated native persistence/recovery/regression acceptance"
+    ]
+  },
+  "batchD_G08_nodes": {
+    "state": "Native core node schema, owner/chat UI and Pi phases wired; compiler/script/prepared-test syntax passed; functional acceptance deferred",
+    "source": "Anil-matcha/suparagent@f2ae9d0f5cc40e9acca9133be1b7abe9cb9af4fc workflow.py and workflow_service.py",
+    "types": [
+      "agent",
+      "action",
+      "llm",
+      "condition",
+      "approval",
+      "end"
+    ],
+    "sourceBoundary": "Actual upstream action/llm/agent all dispatch an assistant task; original native member conversations reused, no Python polling/database/runtime",
+    "contracts": [
+      "No-tool LLM, native member-scoped action/agent with original per-action approvals",
+      "Condition/end call no model; original Deliver control phase writes result/route/checkpoint atomically",
+      "Control nodes count total visits/deadline/cost and failed end stays unanswered",
+      "Admitted original definitions unchanged by future edits",
+      "New chatWorkflowNodes flag and original source/admission checks; old schemas unchanged",
+      "No per-node approval_mode, credentials, system prompt or model override"
+    ],
+    "compiler": "npm run build exit0; embedded team script and prepared tests syntax pass",
+    "functionalTestsRun": false,
+    "browserChecksRun": false,
+    "realModelsOrAccountsUsed": false,
+    "preparedAcceptance": "test/workflow-nodes.test.ts covers condition/LLM/approval/action/end, no-tool/current tool set, original write result, definition edit+reopen and receipt, control loop bounds and failure, old schema/approval override refusal; not executed",
+    "remaining": [
+      "Trigger and remaining drawing node experiences",
+      "Per-node model/settings options",
+      "Unified functional/security/recovery/browser regression acceptance"
     ]
   }
 }
