@@ -9,7 +9,7 @@ import { createClient, type TaskMeta, type TaskStatus } from "./client.js";
 import { loadEnvFile } from "node:process";
 import { readFile } from "node:fs/promises";
 import { assistantText, briefText, usageText, verificationText } from "./presentation.js";
-import { assistantRef } from './assistants.js';
+import { assistantRef,assistantDirectoryScope } from './assistants.js';
 import type { Routine } from "./routines.js";
 
 try { loadEnvFile(".env"); }
@@ -18,12 +18,15 @@ catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw er
 const args = parseArgs({ allowPositionals: true, options: {
   'browser-profile': { type: 'string' },
   thinking: { type: 'string' },
+  'assistant-directory':{type:'string'},
   'manage-sharing': { type: 'boolean' },
   config: { type: "string" }, workspace: { type: "string" }, acceptance: { type: "string" }, skills:{type:'string'}, assistant:{type:'string'}, collaborator:{type:'string',multiple:true}, "room-file":{type:'string',multiple:true}, filter:{type:'string'}, detach: { type: "boolean", default: false }, yes: { type: "boolean", default: false }, refresh: { type: "boolean", default: false }, help: { type: "boolean" }, "task-status": { type: "boolean" },
 } });
 const [command = "chat", id, ...rest] = args.positionals;
 const browserProfile = args.values['browser-profile'];
 const thinkingLevel = parseThinkingLevel(args.values.thinking);
+const directoryScope=assistantDirectoryScope(args.values['assistant-directory']);
+if(directoryScope&&(!['run','chat'].includes(command)||command==='chat'&&id||args.values.collaborator))throw new Error('助手目录仅用于新 chat/run，不能混用 --collaborator 或绑定旧会话。');
 if (thinkingLevel !== undefined && (!['run', 'chat'].includes(command) || command === 'chat' && id)) throw new Error('推理级别仅用于新 chat/run。');
 if (browserProfile !== undefined && (!browserProfilePattern.test(browserProfile) || !['run', 'chat', 'computer'].includes(command))) {
   throw new Error('Use --browser-profile with run, chat or computer and a configured profile name.');
@@ -65,6 +68,7 @@ try {
     console.log('  remote share-assistant-settings|unshare-assistant-settings 项目绝对路径 账户ID 设备ID（管理该项目的助手配置）');
     console.log('work-items edit 的 JSON 可带 revision、title/objective、status（open/parked/done）、archived（布尔值）、priority（low/normal/high/urgent）、dueDate（YYYY-MM-DD）或 dueAt（带 UTC 偏移的 ISO 时刻）及 timeZone（IANA）。截止用 null 清空，切换种类须清空旧字段。保存、完成或设截止不启动/取消原运行，也不创建提醒。');
     console.log('workbench --workspace 路径　获取本机桌面工作台链接。');
+    console.log('新 chat/run 可用 --assistant-directory project|registered 固定当前项目或所有已登记项目的助手目录；不混用 --collaborator，确认后按需派活。');
     console.log('work-items board-link --workspace 路径获取本机浏览器看板链接，--manage-sharing 打开账户授权管理。board 查看 JSON，edit-board 编辑.json 使用原看板版本。');
     console.log('\n应用 API 凭据（仅本机 owner）\n  credentials list --workspace 路径\n  credentials remove 名称 修订 --workspace 路径\n在 chat 中按原问题用 /credential 问题ID 无回显输入，或 /decline-credential 问题ID 拒绝；不要在聊天或命令参数中填写值。');
     console.log('\n命名助手（仅本机 owner，npm run harness -- …）\n  assistants list --workspace 路径\n  assistants add 定义.json | assistants show ID | assistants edit ID 修改.json\n  chat --assistant ID@修订 [--workspace 路径]\n  run "目标" --assistant ID@修订 [--workspace 路径]\n角色工具名单仅收窄原权限；新工作选明确版本，接回已有任务保留原角色。');
@@ -108,8 +112,8 @@ try {
     const { runChat } = await import("./chat.js");
     const daemon = await ensureDaemon(config, args.values.config);
     console.log(daemon.started ? `已启动后台服务（PID ${daemon.pid}），退出聊天后任务仍可继续。` : "已连接本地后台服务。");
-    await runChat(createClient(config), { taskId: id, workspace: args.values.workspace ? resolve(args.values.workspace) : assistant || collaborators ? process.cwd() : undefined,
-      assistant, collaborators, browserProfile, thinkingLevel });
+    await runChat(createClient(config), { taskId: id, workspace: args.values.workspace ? resolve(args.values.workspace) : assistant || collaborators || directoryScope ? process.cwd() : undefined,
+      assistant, collaborators, browserProfile, thinkingLevel,assistantDirectory:directoryScope });
   } else if (command === "telegram" || command === "discord" || command === "slack" || command === "teams") {
     const { ensureDaemon } = await import("./daemon.js");
     if (!config[command]) throw new Error("Configure " + command + " before starting the connector.");
@@ -504,13 +508,14 @@ try {
     const assistant = selectedAssistant(), collaborators = selectedCollaborators();
     if (assistant && !await client.healthy('named-assistants')) throw new Error('后台尚不支持命名助手；角色请求不会降级为普通任务。');
     if (collaborators && !await client.healthy('assistant-collaboration')) throw new Error('请重启到支持助手协作的后台版本。');
+    if(directoryScope&&!await client.healthy('assistant-directory'))throw new Error('请重启到支持助手目录范围的后台版本。');
     if (browserProfile && !await client.healthy('browser-profiles')) throw new Error('请重启到支持浏览器配置的后台版本。');
     if (thinkingLevel && !await client.healthy('thinking-levels')) throw new Error('请重启到支持推理级别选择的后台版本。');
     const objective = [id, ...rest].filter(Boolean).join(" ");
     const acceptance = args.values.acceptance ? JSON.parse(await readFile(args.values.acceptance, "utf8")) : undefined;
     const skills = args.values.skills === undefined ? undefined : args.values.skills.split(',').filter(Boolean).map(ref => { const [name,version] = ref.split('@'); return {name,...(version ? {version} : {})}; });
-    const task = await request<TaskMeta>("/v1/tasks", "POST", { objective, workspace: args.values.workspace ? resolve(args.values.workspace) : assistant || collaborators ? process.cwd() : undefined, acceptance, confirmed: args.values.yes,skills,
-      ...(assistant ? { assistant } : {}), ...(collaborators ? { collaborators } : {}), ...(browserProfile ? { browserProfile } : {}), ...(thinkingLevel ? { thinkingLevel } : {}) });
+    const task = await request<TaskMeta>("/v1/tasks", "POST", { objective, workspace: args.values.workspace ? resolve(args.values.workspace) : assistant || collaborators || directoryScope ? process.cwd() : undefined, acceptance, confirmed: args.values.yes,skills,
+      ...(assistant ? { assistant } : {}), ...(collaborators ? { collaborators } : {}),...(directoryScope?{assistantDirectory:directoryScope}:{}), ...(browserProfile ? { browserProfile } : {}), ...(thinkingLevel ? { thinkingLevel } : {}) });
     console.log(`Task: ${task.id}\nWorkspace: ${task.workspace}`);
     if (task.assistant) console.log(assistantText(task));
     if (task.preparation) console.log(`先整理目标和预算；进入聊天 /attach ${task.id} 后确认。已有明确授权可使用 run --yes。`);

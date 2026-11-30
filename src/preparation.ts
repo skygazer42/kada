@@ -5,6 +5,7 @@ import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 import { acceptanceChecks, CheckSchema, type AcceptanceCheck } from "./checks.js";
 import { changeGoal, goalExtension, plain, type GoalState } from "./goal.js";
 import type { PathSnapshot, Workspace } from "./workspace.js";
+import type {AssistantDirectoryScope} from './assistants.js';
 
 export type TaskBudget = { maxEstimatedCostUsd: number; maxDurationMs: number; maxTotalTokens?: number };
 export type TaskBrief = {
@@ -41,6 +42,7 @@ export function preparationExtension(workspace: Workspace, defaults: TaskBudget|
   /** Ordinary conversations create business goal state only when this tool is used. */
   startGoal?: () => Promise<Pick<GoalState, "objective" | "userMessages" | "tokenLimit" | "costLimit">>;
   remote?: boolean;
+  assistantDirectory?:{scope:AssistantDirectoryScope;count:number};
 } = {}) {
   return defineExtension({ name: options.startGoal ? "local_conversation" : "local_preparation", tools: [
     createReadTool(),
@@ -57,7 +59,7 @@ export function preparationExtension(workspace: Workspace, defaults: TaskBudget|
         criteria: Type.Array(Type.Object({ text, method: Type.Union([Type.Literal("check"), Type.Literal("inspect")]),
           verification: Type.Optional(Type.Object({ command: Type.String({ minLength: 1, maxLength: 16000 }),
             inputs: lines(1), outputs: lines(1) })) }), { minItems: 1, maxItems: 16 }),
-        scope: lines(1), assumptions: lines(), questions: lines(0, 3),
+        scope: lines(1,options.assistantDirectory?15:16), assumptions: lines(), questions: lines(0, 3),
         checks: Type.Optional(Type.Array(CheckSchema, { maxItems: 32 })),
         budget: Type.Optional(Type.Object({ maxEstimatedCostUsd: Type.Number({ exclusiveMinimum: 0 }), maxDurationMs: Type.Integer({ minimum: 1 }), maxTotalTokens: Type.Optional(Type.Integer({ minimum: 1 })) })),
       }), replay: "safe", executionMode: "sequential",
@@ -85,6 +87,7 @@ export function preparationExtension(workspace: Workspace, defaults: TaskBudget|
               record("created", state.objective);
             }
             state.brief = { ...args, revision: (state.brief?.revision ?? 0) + 1, checks, budget: budgetValues({ ...currentDefaults, ...args.budget }) };
+            if(options.assistantDirectory)state.brief.scope=[...args.scope,`助手目录：${options.assistantDirectory.scope==='project'?'当前项目':'所有已登记项目'}，本会话固定 ${options.assistantDirectory.count} 位同事；确认后按需选择，仍共用本任务总预算。`];
             state.phase = args.questions.length ? "clarifying" : "awaiting_confirmation";
             state.question = args.questions.length ? args.questions.join("\n") : null;
             state.reason = args.questions.length ? "Material information is missing; no execution has been authorized." : "Review the task brief and total budget before execution.";

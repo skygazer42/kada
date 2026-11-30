@@ -62,7 +62,7 @@ import { Questions, QuestionError, currentQuestion, questionExtension, recordQue
 import { ApplicationCredentials, CredentialError, type CredentialNetwork } from './application-credentials.js';
 import { credentialTools, credentialExecution } from './credential-tools.js';
 import { Assistants, AssistantError, assistantCollaboratorRef, assistantProject, assistantRef,
-  type AssistantRef, type AssistantPin, type AssistantCollaboratorRef, type AssistantCollaboratorPin } from './assistants.js';
+  type AssistantRef, type AssistantPin, type AssistantCollaboratorRef, type AssistantCollaboratorPin,assistantDirectoryScope,type AssistantDirectoryScope } from './assistants.js';
 import { assistantPolicy, assistantTools } from './assistant-policy.js';
 import { chatAssistantsExtension } from './chat-assistants.js';
 import { chatConsultationsExtension,consultationExtension,consultationInstructions,type ConsultationRequest,type ConsultationCaller } from './chat-consultations.js';
@@ -97,6 +97,7 @@ export interface TaskMeta {
   id: string;
   assistant?: AssistantPin;
   collaborators?: AssistantCollaboratorPin[];
+  assistantDirectory?:AssistantDirectoryScope;
   assistantConsultationApplications?:true;
   assistantConsultationQuestions?:true;
   collaborationProject?: string;
@@ -763,7 +764,7 @@ export class LocalRuntime {
 
   async create(objective: string, workspace?: string, acceptance: unknown = [], options: {
     prepare?: boolean; chat?: boolean; id?: string; budget?: TaskBudget; skills?: SkillSelection[]; thinkingLevel?: ModelThinkingLevel;consultation?:true;consultationApplications?:true;
-    assistant?: AssistantRef; collaborators?: AssistantCollaboratorRef[]; room?: AssistantCollaboratorRef[];
+    assistant?: AssistantRef; collaborators?: AssistantCollaboratorRef[]; assistantDirectory?:AssistantDirectoryScope; room?: AssistantCollaboratorRef[];
     routineOccurrenceId?: string; routineIssue?: GithubIssue; routinePullRequest?: GithubPullRequest; routineGmail?: RoutineGmailMatch;routineCalendar?:RoutineCalendarMatch;routineFiles?:RoutineFilesChange;routineToolWatch?:McpWatchChange;routineWebhook?:EventIdentity['webhook'];routinePreviousRun?:RoutinePreviousRun;
     notifyOnChange?: boolean; remote?: boolean; signal?: AbortSignal; requireRoutineAdmission?: () => Promise<void>; requireAdmission?:()=>Promise<void>;
     images?: InputImage[]; workItem?: WorkItemLink; openedThread?: ThreadOrigin; sourceInput?: SubmissionId; browserProfile?: string;
@@ -796,6 +797,8 @@ export class LocalRuntime {
       if (assistant && (options.remote || workspace === undefined)) throw new AssistantError(400, 'Select an assistant only for a new local task with its existing project workspace.');
       if(assistant&&thread&&!options.consultation&&(!source?.chatAssistantThreads||source.entrypoint!=='chat'||source.control!=='active'||source.thread?.archivedAt||!options.prepare||!options.budget||thread.modelSelection||(await Workspace.open(source.workspace,{create:false})).root!==source.workspace))throw new TaskConflictError('Selecting an assistant for independent work requires its original local chat capability, preparation and explicit budget, without a model override.');
       let collaboratorRefs: AssistantCollaboratorRef[] | undefined;
+      const directoryScope=assistantDirectoryScope(options.assistantDirectory);
+      if(directoryScope&&(options.collaborators!==undefined||options.remote||options.workItem||options.routineOccurrenceId||options.room||options.consultation||options.openedThread||workspace===undefined||this.config.maxSubagents<1))throw new AssistantPeerError(400,'Choose an assistant directory only for a new direct local project chat/run with workers, without an explicit collaborator list.');
       if (options.collaborators !== undefined) {
         if (options.remote || options.workItem || options.routineOccurrenceId || workspace === undefined || this.config.maxSubagents < 1 ||
           !Array.isArray(options.collaborators) || !options.collaborators.length || options.collaborators.length > 16) {
@@ -831,7 +834,7 @@ export class LocalRuntime {
         ...(options.routineWebhook?{routineWebhook:options.routineWebhook}:{}),
         ...(options.routinePreviousRun?{routinePreviousRun:options.routinePreviousRun}:{}),
         ...(options.workItem ? { workItem: options.workItem } : {}), ...(assistant ? { assistant } : {}),
-        ...(collaboratorRefs ? { collaborators: collaboratorRefs } : {}), ...(thread ? { thread } : {}),
+        ...(collaboratorRefs ? { collaborators: collaboratorRefs } : {}),...(directoryScope?{assistantDirectory:directoryScope}:{}), ...(thread ? { thread } : {}),
         ...(options.room ? { room: options.room } : {}) })).digest("hex");
       if (options.id) try {
         const saved = await this.metadata(id);
@@ -843,6 +846,11 @@ export class LocalRuntime {
         await this.assertThreadInput(source, options.sourceInput);
       }
       const projectWorkspace = workspace === undefined || options.remote ? undefined : requestedWorkspace;
+      if(directoryScope){
+        const project=await assistantProject(requestedWorkspace),directory=await this.assistants.directory();
+        collaboratorRefs=directory.filter(role=>role.id!==assistant?.id&&(directoryScope==='registered'||role.workspace===project)).map(({id,revision,workspace})=>({id,revision,workspace}));
+        if(!collaboratorRefs.length)throw new AssistantPeerError(409,'No other available assistants exist in the requested original directory.');
+      }
       if(thread?.workspace){const registered=await this.assistants.get(assistant!.id);if(registered.project!==thread.workspace||requestedWorkspace!==thread.workspace)throw new TaskConflictError('Choose the exact registered assistant project workspace from the directory.');}
       const selectedModel = thread?.modelSelection;
       const inherited = !options.consultation&&!assistant&&(thread?.openedBy === 'assistant' || selectedModel) ? source : undefined;
@@ -926,6 +934,7 @@ export class LocalRuntime {
       const meta: TaskMeta = { id, objective, workspace: files.root, model, creationHash,
         ...(thread ? { thread: { ...thread, revision: 1 } } : {}),
         ...(collaborators ? { collaborators } : {}),
+        ...(directoryScope?{assistantDirectory:directoryScope}:{}),
         ...(collaborators&&localChat?{assistantConsultationApplications:true as const,assistantConsultationQuestions:true as const}:{}),
         ...(collaborationProject ? { collaborationProject } : {}),
         ...(room ? { room } : {}),
@@ -2357,9 +2366,10 @@ export class LocalRuntime {
       const questions = meta.structuredQuestions ? questionExtension(!!meta.preparation, remote) : undefined;
       const credentialManagement = !remote && meta.credentialProject ? credentialTools(this.credentials, meta.credentialProject, !!meta.preparation) : undefined;
       const credentialRequests = !remote && meta.credentialProject ? credentialExecution(this.credentials, meta.credentialProject, !!meta.preparation) : undefined;
-      const preparation = preparationExtension(workspace, async()=>(await this.goalState(this.active.get(meta.id)!))?.assignment?.budget??this.defaultBudget(meta), { remote });
+      const assistantDirectory=meta.assistantDirectory?{scope:meta.assistantDirectory,count:meta.collaborators!.length}:undefined;
+      const preparation = preparationExtension(workspace, async()=>(await this.goalState(this.active.get(meta.id)!))?.assignment?.budget??this.defaultBudget(meta), { remote,assistantDirectory });
       const preparationExtensions = [...(localContext ? [preparation, readObserver, ...(memory ? [memory] : [])] : [preparation]),...posts,...(questions ? [questions] : []),...(credentialManagement ? [credentialManagement] : []),...(history ? [history] : []),...(recalled?[recalled]:[]),...(projectTasks ? [projectTasks] : []),...(memoryUse ? [memoryUse] : []),...(policy ? [policy] : []), ...(imagePolicy ? [imagePolicy] : []), ...(rolePolicy ? [rolePolicy] : [])];
-      const conversation = preparationExtension(workspace, this.defaultBudget(meta), { remote, startGoal: async () => {
+      const conversation = preparationExtension(workspace, this.defaultBudget(meta), { remote,assistantDirectory, startGoal: async () => {
         const messages = await statements();
         return { objective: messages.at(-1) ?? meta.objective, userMessages: messages.slice(0, -1),
           tokenLimit: meta.chatBudget?.tokenLimit ?? meta.maxTotalTokens ?? null,

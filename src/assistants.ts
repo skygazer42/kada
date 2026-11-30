@@ -10,6 +10,12 @@ import { validateModel, validateThinkingLevel } from './models.js';
 import { atomicJson, readJson, SerialQueue } from './util.js';
 
 export type AssistantRef = { id: string; revision: number };
+export type AssistantDirectoryScope='project'|'registered';
+export function assistantDirectoryScope(value:unknown):AssistantDirectoryScope|undefined {
+  if(value===undefined)return;
+  if(value!=='project'&&value!=='registered')throw new AssistantError(400,'Choose assistant directory scope project or registered.');
+  return value;
+}
 export type AssistantSkill = { name: string; version: string };
 type Definition = { name: string; description: string; instructions: string; model: ModelRef | null; tools: string[];
   memoryScope?: 'shared' | 'isolated'; skills?: AssistantSkill[]; browserProfile?: string; thinkingLevel?: ModelThinkingLevel };

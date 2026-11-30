@@ -1,0 +1,39 @@
+{
+  "date": "2026-11-29",
+  "reference": "OpenMausBot@3aec210054cd agents-call.ts:353 actual list_bots request and bot/role/model/department result, agents-catalog.ts:169 real teammate and assignment parameters, bot-cwd.ts:58 receiver directory, runtime-coordinator.ts:263 standing ownership. Adapts an explicitly selected original snapshot, not a claim that later live catalog edits authorize old work. Reuses Pi1.4.0 native tools/conversations/ownership/submit/recovery and original Kada pinParticipant/AssistantPeers.",
+  "environment": "Actual local HTTP, ChatSession and CLI with original Pi and native tools; actual project/foreign files and fixed attachment copies. Scripted provider only, no paid generation or real external app account.",
+  "redAndCorrections": [
+    "Before implementation new chat did not forward/record directory scope, CLI did not recognize its flag, and runtime ignored unknown scope instead of applying its admission contract",
+    "After parser/API/client wiring, actual clients correctly refused the missing server capability; the matching server health advertisement was then added. Older fake daemons still refuse the request before any create POST",
+    "The initial cross-project attachment flow ended needs_attention with original model_error. Diagnostic showed five peer turns, attachmentAllowed=false and no assistant_attach in the original coordinator tools. Added only the missing original permission to the synthetic coordinator; production source ceilings and refusal were not relaxed"
+  ],
+  "implemented": [
+    "Explicit assistantDirectory project|registered on new direct local chat/run. Source workspace and workers are required; remote/routine/work-item/room/consultation/existing-thread and mixed manual-list requests reject",
+    "After exact saved-ID replay, original directory enumerates unarchived eligible roles and excludes the coordinating assistant. Original pinParticipant fixes full role/model/thinking/tools/Skills/apps/browser snapshots in original collaborators. Directory does not truncate to the manual16 limit; empty or unpinnable scope fails without recreating a target",
+    "Only explicit scope enters creationHash; resolved current members do not redefine the request. Original role snapshot, names/versions and work identity remain after later catalog edits, additions, request replay and restart",
+    "CLI and ChatSession/runChat expose the same mode and require assistant-directory daemon capability. Preparation reserves one of the original scope entries for an authoritative directory/count statement, included in the original briefDigest and existing plan views",
+    "No new scheduler, database, registry algorithm, work/seat field or budget ledger. Existing directory pagination, assign/consult/rework, role/source tools, source ownership, file handback and Goal budget/lifecycle apply; candidate availability does not start an Agent"
+  ],
+  "verification": {
+    "coreCommand": "npx tsx --test --test-concurrency=1 test/assistant-directory-scope.test.ts",
+    "corePassed": 4,
+    "command": "npx tsx --test --test-concurrency=1 test/assistant-directory-scope.test.ts test/preparation.test.ts test/preparation-recovery.test.ts test/chat.test.ts test/server.test.ts test/runtime.test.ts test/named-assistant-entry.test.ts test/assistant-peer-entry.test.ts test/assistant-peer-project.test.ts test/assistant-peer-recovery.test.ts test/assistant-peer-lifecycle.test.ts test/assistant-peer-state.test.ts",
+    "passed": 81,
+    "failed": 0,
+    "skipped": 0,
+    "exitCode": 0,
+    "build": "npm run build exit0 after final production code",
+    "checks": "20 active Notes passed tree/format,0 archived seals; git diff --check, experiment JSON and the original890-file candidate private-path/credential/conflict-marker scan passed",
+    "actualEffects": "Real ChatSession opens project scope with17 current colleagues. Greeting has no Goal and no peer assignment. Catalog edit/new-role creation and exact runtime ID replay retain17 original pins; changed scope under that ID rejects. Goal scope and terminal plan show the original count, then pagination selects the17th role by returned ID/revision; only that colleague has two model turns, original native read returns PROJECT_ORIGINAL_17, parent writes its real final file and total budget matches. A fresh ordinary chat without scope does not gain peers, and manual17-ref selection still rejects. Real CLI registered scope excludes its coordinator and archived role, keeps two original colleagues across server close/reopen, uses the old foreign pin after global edits, reads FOREIGN_SEED_29 in its own project, rejects bash, writes/attaches FOREIGN_DIRECTORY_FILE_29, then parent reads the returned fixed copy and writes a verified final file. Empty/self-only/mixed/unknown/nonlocal/missing-workspace/missing-project requests refuse with zero model calls or accepted tasks; missing project is not recreated. Actual CLI and ChatSession against old daemon issue zero create writes",
+    "recoveryScope": "Directory-specific recovery is server close/reopen before confirmation. Original preparation and peer SIGKILL scenarios run in the affected suite; no new directory-specific process-kill or live-provider conclusion",
+    "privateLogs": [".harness/assistant-directory-scope-red.log",".harness/assistant-directory-scope-registered-diagnostic.log",".harness/assistant-directory-scope-core.log",".harness/assistant-directory-scope-regression.log",".harness/assistant-directory-scope-build.log"],
+    "cleanup": "Core/regression helpers close their original runtimes and local HTTP listeners; no E:/kada change"
+  },
+  "review": "Author checked input scope versus expanded snapshot identity, replay before catalog lookup, unchanged manual limit/default metadata, complete pagination/self/archive exclusion, original parent tool ceiling (including its observed refusal), source canonical paths/no recreation, plan digest binding, old-daemon capability and reuse of native work/lifecycle. No independent review success claim; known reviewer payload/scanner failures were not retried.",
+  "limits": [
+    "Scope is a new-session current-directory snapshot, not live access to later-added roles. Existing-session roster authorization refresh is a separate remaining capability",
+    "Explicit directory mode fixes all candidate configurations/Skills up front, with startup and storage cost. No large-directory load test or claim of lower model cost/completion benefit",
+    "No full suite, real-model/app-account or new directory-specific SIGKILL. Current provider balance remains unknown; no paid probe or retired account endpoint repeated",
+    "Whole reference-capability goal remains active"
+  ]
+}

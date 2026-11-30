@@ -8,6 +8,10 @@ Status: implemented
 
 ## Decision
 
+新本机 chat/run 可明确 assistantDirectory=project|registered，把当前项目或所有已登记项目的未归档同事转为原 collaborators 完整快照，排除协调者自己。原 assistant_directory 分页后按需选择，目录模式不受手工16位输入限制，但原并发/工作总量/深度和总预算继续约束实际派活；省略仍保持原名单合同。所有角色沿原 pinParticipant 固定模型、工具、Skills、应用及已有浏览器，不增动态角色运行时或第二个名单。
+
+creationHash 只增加实际指定的目录枚举，不把当时展开的成员列表作为请求参数；原精确 ID 重放先于新目录读取，避免后来目录修改使同一原请求变参。原 TaskMeta.collaborators 是执行唯一名单，恢复和目录新建/改版不重选。目录范围与数量由原准备工具加到 brief.scope，并进入原确认摘要，正常视图无需另一个授权界面。CLI/ChatSession 对旧 daemon 检查 assistant-directory capability，不能静默丢选择。[目录范围及固定执行源码](../../../../docs/superpowers/specs/2026-11-29-assistant-directory-scope-design.md)
+
 本机及手机项目助手入口共用原 project-assistants-access 的 state/role/save 与同一编辑器；手机使用明确项目配置 grant 和原配对会话，本机继续原短期项目令牌。模型/推理、工具、记忆范围、固定 Skills、已有浏览器配置及归档均写原 Assistants 修订。原 operations 保存回执；手机成功后重新读取当前角色，不能让较早成功回执覆盖后来配置。409 保留草稿，含保护值的配置禁止手机覆盖。配置不创建 Goal；已建任务保留原 pin，新任务引用手机保存的明确修订。[手机配置及固定源码](../../../../docs/superpowers/specs/2026-11-29-phone-assistant-settings-design.md)；配对及项目授权由[服务边界](2026-11-23-personal-assistant-services.md)负责。
 
 新普通聊天的 chatConsultationContext 开放 workspace 与初始 applications:true，目标 consultationContext 固定原项目和应用选择。workspace 只选目录里助手自己的 canonical project；不填写仍按原同项目合同，默认只读文件。新来源和目标缺标记时不扩权，文件咨询不能在续问时变成应用咨询，也不能更换项目/角色。受理回执、查询和逐问题建议带固定项目及应用模式，模式不代表实际查询成功；终端跨目录建议注明原项目。[原咨询目录/快速核对及代码契约](../../../../docs/superpowers/specs/2026-11-29-consultation-context-design.md)
@@ -100,6 +104,8 @@ root dispatchOutbox 明确返回原输入是否已排空。后续普通消息先
 
 ## Alternatives considered
 
+运行中每次从实时目录选角色能看到新配置，也减少预先固定包的开销，却会让既有任务得到后来角色/工具，还要处理新应用/浏览器扩展恢复。把目录展开后直接加入 creationHash 最像手选名单，却使丢回执后的同一请求因后来目录编辑而冲突。以明确范围作为输入、原名单作为已受理快照，复用原静态注册和恢复；代价是创建时要固定全部候选，超大目录的启动/磁盘开销尚未验证，后来角色需新的授权会话。
+
 另写一套手机表单可以迅速接 API，却会复制模型/推理、Skill、浏览器和字段保留规则。复用同一编辑器及原服务，只调整已认证的请求入口，能保留本机合同。直接显示并写回远程脱敏结果会破坏原保护值，因此此类角色在手机隐藏编辑区，保留本机修改。手机保存后使用旧回执作为当前角色最省一次读取，却会退回已被 owner 编辑的新修订，故重新读取原权威对象。
 
 直接为每个咨询注入问题工具能让所有角色提问，却绕过既有角色/父来源工具名单。保留原 assistant_ask 交集并给新 Goal 一个 capability，能复用完整问题生命周期而不改变旧任务。另加 work/seat 提问模式字段方便标示，但有效 tools 已参与原兼容 key，重复记录会增加返工与恢复的一致性负担。
@@ -139,6 +145,8 @@ OpenMausBot 在活动回合或用户接管期间拒绝就地换 profile；Kada �
 只依赖Pi工具回执能少存一次操作结果，但无法跨过文件已提交、工具尚未回执的崩溃窗口；用名称查重又会丢失原修订结果并与后来改名冲突，因此原子存储历史回执。回执不按数量裁剪，以免旧Pi任务恢复丢失身份；文件增长和后续清理须测量后设计。完整指令一次读回保留16,000字符上限，工具原生输出设256KiB，避免多字节内容和50条元数据被默认50KiB切成无效JSON；若模型上下文不足应显式说明，不能缩短后覆盖。
 
 ## Consequences
+
+目录范围4项核心及准备、聊天/API、原运行/具名助手、同事状态/跨项目/生命周期/恢复组合共81项通过，构建通过。实际 ChatSession 先问候不建Goal，再由17位固定目录跨页选一个原同事，编辑/新建角色后原ID重放不重选，确认后仅该同事两次模型回合并实际交付；CLI registered 在重启后从原不同项目读写并回交附件，协调者不自派。首次附件回交场景缺原父角色 assistant_attach，实际被原工具上限拒绝；仅补齐夹具授权，生产限制保留。默认/历史不获得目录、未知/混用/禁止来源/缺目录拒绝，旧后台不接创建。真实模型收益、超大目录开销及中途刷新角色授权仍未验证/接入。[事实记录](../../../../docs/experiments/2026-11-29-assistant-directory-scope.json)
 
 手机助手配置已通过原服务和实际页面；先建立的任务继续 PHONE_OLD_CONFIGURATION 并真实写旧文件，手机保存的 revision 4 新任务使用新工具/模型/私有记忆/Skill 选择并真实写新文件。创建和配置编辑本身保持零新增 Goal/模型请求。手机借用原本机编辑器，增加一个配对入口而不维护第二套字段；代价是含保护值角色仍需本机编辑，项目授权同时覆盖今后新角色。详细回归、实际 390px 操作及未验项在[同一验收记录](../../../../docs/experiments/2026-11-29-phone-assistant-settings.json)。
 
