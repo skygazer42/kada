@@ -16,7 +16,11 @@
       "Verified .jsx artifacts up to256KiB enter the existing artifactTarget/hash/token/iframe preview; original HTML1MiB path remains. Boot data escapes less-than characters and components have no host/network bridge",
       "Fresh local task jsxPageDelivery adds page_kit_help on demand instead of adding the whole kit guide to each model request; original role tool scopes apply"
     ],
-    "compilerChecks": {"typescript":"npm run build exit0","componentBundle":"Original React/component runtime bundles successfully,435706bytes","sourceGitBlobs":"51/51 byte-identical"},
+    "compilerChecks": {
+      "typescript": "npm run build exit0",
+      "componentBundle": "Original React/component runtime bundles successfully,435706bytes",
+      "sourceGitBlobs": "51/51 byte-identical"
+    },
     "functionalTestsRun": false,
     "browserChecksRun": false,
     "modelsOrExternalAccountsInvoked": false,
@@ -26,13 +30,75 @@
   "batchB_G01": {
     "state": "code connected and TypeScript compiler passes; no functional acceptance run yet",
     "sourceBoundary": "OpenMausBot actual live list_bots behavior reuses Kada original directory/pin mechanism. Its HTTP call cannot be copied as Kada's Goal authorization transaction; only the required existing-Pi/metadata/owner adaptation is written",
-    "entrances": ["owner GET/POST /v1/tasks/:id/assistant-directory","terminal /refresh-assistants project|registered","CLI assistants task-directory TASK and refresh-task TASK CHANGE.json"],
-    "contracts": ["current state version and stable original operation receipt","real full-role roster digest binds updated original brief and rejects old confirmation","idle/paused boundary, no active work or protected credential/browser handoff may be silently changed","completed delivery remains, other original work/seat pins are not rewritten","metadata change intent reconciles through original Goal.appliedTools before restoring tool scope","no extra total cost/tokens/deadline from refresh, paused/exhausted tasks do not start execution","actual original deadline bound applies on reconfirmation, explicit existing host resume may grant new budget","existing callback/client errors carry HTTP status so unknown-response requests can retain identity"],
+    "entrances": [
+      "owner GET/POST /v1/tasks/:id/assistant-directory",
+      "terminal /refresh-assistants project|registered",
+      "CLI assistants task-directory TASK and refresh-task TASK CHANGE.json"
+    ],
+    "contracts": [
+      "current state version and stable original operation receipt",
+      "real full-role roster digest binds updated original brief and rejects old confirmation",
+      "idle/paused boundary, no active work or protected credential/browser handoff may be silently changed",
+      "completed delivery remains, other original work/seat pins are not rewritten",
+      "metadata change intent reconciles through original Goal.appliedTools before restoring tool scope",
+      "no extra total cost/tokens/deadline from refresh, paused/exhausted tasks do not start execution",
+      "actual original deadline bound applies on reconfirmation, explicit existing host resume may grant new budget",
+      "existing callback/client errors carry HTTP status so unknown-response requests can retain identity"
+    ],
     "compiler": "npm run build exit0",
     "functionalTestsRun": false,
     "preparedAcceptance": "test/assistant-directory-refresh.test.ts covers same-chat refresh/no new model/Goal, receipt replay, metadata-before-Goal interruption/reopen/old confirmation rejection/new-pin file delivery and paused/expired grant boundaries. Not executed yet"
   },
-  "G12CompatibleSource": {"repository":"HKUDS/nanobot","commit":"7379c99f71413bdf13bc6644d5a478fda6be990b","license":"MIT, exact license fetched","modules":["nanobot/channels/feishu/runtime.py","nanobot/channels/dingtalk/runtime.py","nanobot/channels/wecom/runtime.py"],"state":"actual sources fetched; original channel transport must be adapted without its Agent loop or MessageBus; not yet ported"},
-  "remaining": {"G01":"code wired and compiled; final integrated functionality/security/recovery acceptance pending","G02":"source trees located; desktop/cloud transport not ported","G03":"device/relay sources located; not ported","G04":"Pots channel/role sources located; not ported","G05":"organization/team sources located; not ported","G06":"existing signed ingress/filter retained; automatic subscription not ported","G07":"login/vault source modules located; not ported","G08":"canvas/schema sources located; not ported","G09":"first component/compiler/preview code written; functional acceptance,persistent data,sharing and collaboration pending","G10":"voice source modules located; not ported","G11":"native client source trees located; not ported or built","G12":"MIT nanobot connector sources fetched and license checked; Kada transport adaptation still pending","G13":"team-template source located; not ported"},
-  "constraints": ["No E:/kada modifications","No driver install/system authorization/cloud provisioning","No external sign-in or credential exposure","No whole parity-complete claim"]
+  "G12CompatibleSource": {
+    "repository": "HKUDS/nanobot",
+    "commit": "7379c99f71413bdf13bc6644d5a478fda6be990b",
+    "license": "MIT, exact license fetched",
+    "modules": [
+      "nanobot/channels/feishu/runtime.py",
+      "nanobot/channels/dingtalk/runtime.py",
+      "nanobot/channels/wecom/runtime.py"
+    ],
+    "state": "actual sources fetched; original channel transport must be adapted without its Agent loop or MessageBus; not yet ported"
+  },
+  "remaining": {
+    "G01": "code wired and compiled; final integrated functionality/security/recovery acceptance pending",
+    "G02": "source trees located; desktop/cloud transport not ported",
+    "G03": "device/relay sources located; not ported",
+    "G04": "core channel binding adapter wired and compiled; original platform/recovery/authorization/delivery acceptance still pending",
+    "G05": "organization/team sources located; not ported",
+    "G06": "existing signed ingress/filter retained; automatic subscription not ported",
+    "G07": "login/vault source modules located; not ported",
+    "G08": "canvas/schema sources located; not ported",
+    "G09": "first component/compiler/preview code written; functional acceptance,persistent data,sharing and collaboration pending",
+    "G10": "voice source modules located; not ported",
+    "G11": "native client source trees located; not ported or built",
+    "G12": "MIT nanobot connector sources fetched and license checked; Kada transport adaptation still pending",
+    "G13": "team-template source located; not ported"
+  },
+  "constraints": [
+    "No E:/kada modifications",
+    "No driver install/system authorization/cloud provisioning",
+    "No external sign-in or credential exposure",
+    "No whole parity-complete claim"
+  ],
+  "batchB_G04": {
+    "state": "Original named-chat channel binding, history, messages, questions, uploads and verified delivery wired; TypeScript build passes; functional acceptance deferred",
+    "source": "Crokily/pi-durable-bot@38486add7c1f8fbd017e7674fa366f61a672010c core/channel.ts, gateway/channels.ts, bot/definition.ts; existing Kada paired-channel relay reused; no Effect/Fiber runtime copied",
+    "entrances": [
+      "owner POST /v1/remote/assistant-chat",
+      "CLI remote bind-assistant-chat ACCOUNT DEVICE TASK and unbind-assistant-chat ACCOUNT DEVICE",
+      "paired /remote/api/assistant-threads/:id"
+    ],
+    "boundaries": [
+      "explicit original direct local named chat only",
+      "current pairing and view/replies/binding rechecked under original device mutex",
+      "downloads and confirmation require separate files/controls grants",
+      "revocation/rebinding never falls back to a private or anonymous assistant",
+      "native original history, role, tools, workspace and budget retained",
+      "per-pairing receipts use original native request ledger, never prior unrelated user history"
+    ],
+    "compiler": "npm run build exit0",
+    "functionalTestsRun": false,
+    "preparedAcceptance": "test/assistant-channel-binding.test.ts: same named history from two devices, receipt replay/conflict, original workspace attachment, separate file access and current revocation; not run"
+  }
 }

@@ -91,7 +91,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       const url = new URL(req.url ?? "/", `http://127.0.0.1:${config.port}`);
       if (chartPreviews.handle(req, res, url)) return;
       if(pagePreviews.handle(req,res,url))return;
-      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops'] });
+      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops'] });
       const eventHook=await eventWebhook(req,url.pathname,config.eventWebhooks??[],runtime.routines);
       if(eventHook)return send(eventHook.status,eventHook.data);
       const hook = await githubWebhook(req, url.pathname, config.githubWebhooks ?? [], runtime.routines);
@@ -346,6 +346,12 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       }
       const device = /^\/v1\/remote\/devices\/([^/]+)\/([^/]+)$/.exec(url.pathname);
       if (device && req.method === 'DELETE') return send(200,await devices.revoke(decodeURIComponent(device[1]!),decodeURIComponent(device[2]!)));
+      if(url.pathname==='/v1/remote/assistant-chat'&&req.method==='POST'){
+        const input=await body(req);
+        if(Object.keys(input).some(key=>!['accountId','deviceId','taskId'].includes(key))||typeof input.accountId!=='string'||typeof input.deviceId!=='string'||input.taskId!==null&&typeof input.taskId!=='string')throw new Error('Provide the paired account/device and original chat ID, or null to unbind.');
+        if(typeof input.taskId==='string')await runtime.namedAssistantChat(input.taskId);
+        return send(200,await devices.bindAssistantChat(input.accountId,input.deviceId,input.taskId as string|null));
+      }
       const assistantShare=/^\/v1\/remote\/((?:un)?share)-assistant-settings$/.exec(url.pathname);
       if(assistantShare&&req.method==='POST'){
         const input=await body(req);
@@ -353,7 +359,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         const shared=assistantShare[1]==='share',project=shared?await assistantProject(input.workspace):resolve(input.workspace);
         return send(200,await devices.setSharedAssistantProject(input.accountId,input.deviceId,project,shared));
       }
-      const threadShare = /^\/v1\/tasks\/([a-f0-9-]{36})\/((?:un)?share-thread(?:-replies|-controls|-queue)?)$/.exec(url.pathname);
+      const threadShare = /^\/v1\/tasks\/([a-f0-9-]{36})\/((?:un)?share-thread(?:-replies|-controls|-files|-queue)?)$/.exec(url.pathname);
       if (threadShare && req.method === 'POST') {
         const [, id, action] = threadShare;
         const { accountId, deviceId } = await body(req);
@@ -365,7 +371,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
           if (task.room) return send(409, { error: 'Assistant rooms are available from the local host.' });
           if(action!.endsWith('-queue'))await runtime.ownerWorkQueue(id!);
         }
-        const access = action!.endsWith('-queue')?'queue':action!.endsWith('-controls') ? 'controls' : action!.endsWith('-replies') ? 'replies' : 'view';
+        const access = action!.endsWith('-queue')?'queue':action!.endsWith('-files')?'files':action!.endsWith('-controls') ? 'controls' : action!.endsWith('-replies') ? 'replies' : 'view';
         return send(200, await devices.setSharedThread(accountId, deviceId, id!, shared, access));
       }
       const mailbox = /^\/v1\/gmail\/(source|search|message|attachments|attachment)$/.exec(url.pathname)?.[1];

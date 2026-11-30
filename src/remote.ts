@@ -41,6 +41,7 @@ export interface RemoteDevice {
   sharedWorkItemEdits?: string[];
   sharedThreads?: { taskId: string; replies?: true; controls?: true; files?: true; queue?:true }[];
   sharedAssistantProjects?:string[];
+  assistantChatTaskId?:string;
 }
 
 export interface RemoteOptions {
@@ -98,6 +99,7 @@ type Conversation = Scope & {
   updatedAt: number;
   receipts: Receipt[];
   uploads: Upload[];
+  assistantChat?:true;
 };
 
 type TaskStatus = Awaited<ReturnType<LocalRuntime["status"]>>;
@@ -119,7 +121,7 @@ function sharedThreadBrief(status: TaskStatus) {
 }
 
 function piMessageRequest(conversation: Conversation, receipt: Receipt) {
-  return conversation.receipts[0] === receipt ? "initial" : "user:" + receipt.requestId;
+  return !conversation.assistantChat&&conversation.receipts[0] === receipt ? "initial" : "user:" + receipt.requestId;
 }
 
 function remoteOrigin(input: string): URL {
@@ -427,7 +429,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
     if (state === "submitted" && !status) {
       state = "interrupted";
     } else if (state !== "submitted" && !dispatching.has(receipt.requestId)) {
-      const first = conversation.receipts[0]?.requestId === receipt.requestId;
+      const first = !conversation.assistantChat&&conversation.receipts[0]?.requestId === receipt.requestId;
       const submitted = status && (first
         ? status.messages.some((message) => message.role === "user")
         : await runtime.hasRequest(conversation.taskId, receipt.requestId));
@@ -473,14 +475,17 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       b.updatedAt - a.updatedAt || a.conversationId.localeCompare(b.conversationId));
   }
 
-  async function history(conversation: Conversation, cursors: string[]) {
+  async function history(conversation: Conversation, cursors: string[], bound?: { status: TaskStatus; basePath: string; files: boolean; controls: boolean }) {
     const raw = cursors[0];
     const after = raw === undefined ? undefined : Number(raw) as EntryId;
     if (cursors.length > 1 || raw !== undefined && (!/^[1-9][0-9]*$/.test(raw) || !Number.isSafeInteger(after))) {
       throw new HttpError(400, "Invalid history cursor.");
     }
-    const status = await taskStatus(conversation);
+    const status = bound?.status ?? await taskStatus(conversation);
     const view = status ? taskView(status) : undefined;
+    const basePath = bound?.basePath ?? "/remote/api/conversations/" + conversation.conversationId;
+    const files = !bound || bound.files, controls = !bound || bound.controls;
+    const protectedQuestion = !!(view?.userQuestion?.credential || view?.userQuestion?.browserSignIn);
     const originals = new Map(conversation.receipts.flatMap((receipt) => receipt.original ?
       [[piMessageRequest(conversation, receipt), receipt] as const] : []));
     const history = status ? await runtime.conversationHistory(conversation.taskId, after, [...originals.keys()]) :
@@ -489,30 +494,33 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
     const { messages, messageEntries, ...historyView } = history;
     const delivery = status && view?.delivery ? {
       ...view.delivery,
-      artifacts: verifiedArtifacts(status, "/remote/api/conversations/" + conversation.conversationId).map(({ snapshot: _snapshot,storage:_storage, ...artifact }) => artifact),
+      artifacts: files ? verifiedArtifacts(status, basePath).map(({ snapshot: _snapshot,storage:_storage, ...artifact }) => artifact) : [],
     } : null;
-    return {
+    const result = {
       channel: conversation.channel, accountId: conversation.accountId, deviceId: conversation.deviceId,
       conversationId: conversation.conversationId, taskId: conversation.taskId, title: conversation.title,
       ...historyView,
       messages: messages.map((message) => {
         const receipt = originals.get(messageEntries.get(message.sequence) ?? "");
         if (!receipt?.original) return message;
-        return { ...message, text: receipt.original.text, attachments: receipt.original.attachments.map((attachment) => ({
-          ...attachment, href: "/remote/api/conversations/" + conversation.conversationId + "/attachments/" + receipt.messageId + "/" + attachment.id,
-        })) };
+        return { ...message, text: receipt.original.text, attachments: files ? receipt.original.attachments.map((attachment) => ({
+          ...attachment, href: basePath + "/attachments/" + receipt.messageId + "/" + attachment.id,
+        })) : [] };
       }),
       receipts: await Promise.all(conversation.receipts.map((receipt) => receiptView(conversation, receipt, status))),
       task: status && view ? {
-        status: view.status, reason: view.reason, question: view.question, userQuestion: view.userQuestion, brief: view.brief,
-        briefDigest: view.briefDigest, confirmed: view.confirmed, progress: view.progress, delivery, budget:view.budget,
-        controls: status.remoteControls, controlVersion: status.remoteControlVersion,
+        status: view.status, reason: bound && protectedQuestion ? null : view.reason,
+        question: bound && protectedQuestion ? null : view.question, userQuestion: bound && protectedQuestion ? null : view.userQuestion,
+        brief: controls ? view.brief : null, briefDigest: controls ? view.briefDigest : null,
+        confirmed: view.confirmed, progress: view.progress, delivery, budget:view.budget,
+        controls: controls ? status.remoteControls : [], controlVersion: controls ? status.remoteControlVersion : null,
         childQuestions: status.status === "running" ? status.delegations.flatMap(child => child.question
           ? [{ childId: child.conversationId, questionId: child.question.id, name: child.name, text: child.question.text,
             ...(child.question.options ? { options: child.question.options } : {}), ...(child.question.detail ? { detail: child.question.detail } : {}) }] : []) : [],
-        stoppableChildren: view.stoppableChildren, interruptibleChildTools: view.interruptibleChildTools,
+        stoppableChildren: controls ? view.stoppableChildren : [], interruptibleChildTools: controls ? view.interruptibleChildTools : [],
       } : null,
     };
+    return bound ? JSON.parse(JSON.stringify(result, (_key, value) => typeof value === 'string' ? redactCredentials(value) : value)) : result;
   }
 
   async function upload(request: IncomingMessage, scope: Scope, conversationId: string, path: string) {
@@ -595,7 +603,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
     return paths;
   }
 
-  async function submit(request: IncomingMessage, scope: Scope, conversationId: string, path: string) {
+  async function submit(request: IncomingMessage, scope: Scope, conversationId: string, path: string, boundWorkspace?: string) {
     const value = await json(request);
     const { messageId, text, attachmentIds = [] } = value;
     if (
@@ -604,21 +612,26 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       attachmentIds.some((id) => typeof id !== "string" || !idPattern.test(id)) ||
       new Set(attachmentIds).size !== attachmentIds.length || (!text.trim() && !attachmentIds.length)
     ) throw new HttpError(400, "Enter a message or choose up to four attachments.");
-    const fingerprint = digest(JSON.stringify([text, attachmentIds]));
+    const answerCursor = value.answerCursor;
+    if (boundWorkspace && (text.length > 32000 || text.includes('\0') || answerCursor !== undefined &&
+      (typeof answerCursor !== 'number' || !Number.isSafeInteger(answerCursor) || answerCursor < 1))) throw new HttpError(400, 'Provide a valid message and original question cursor.');
+    const fingerprint = digest(JSON.stringify(boundWorkspace ? [text, attachmentIds, answerCursor] : [text, attachmentIds]));
     return exclusive(path, async () => {
       const prior = await readConversation(path);
       const conversation = prior ? requireConversation(prior, scope) : freshConversation(scope, conversationId);
+      const currentStatus = () => boundWorkspace ? runtime.status(conversation.taskId) : taskStatus(conversation);
       const existing = conversation.receipts.find((item) => item.messageId === messageId);
       if (existing) {
         if (existing.fingerprint !== fingerprint) throw new HttpError(409, "This message ID already has different content.");
-        return { duplicate: true, receipt: await receiptView(conversation, existing, await taskStatus(conversation)) };
+        return { duplicate: true, receipt: await receiptView(conversation, existing, await currentStatus()) };
       }
-      const first = !conversation.receipts.length;
-      const task = await taskStatus(conversation);
+      const first = !conversation.assistantChat && !conversation.receipts.length;
+      const task = await currentStatus();
       if (!first && !task) throw new HttpError(409, "The original task is unavailable. Start a new conversation.");
       if (task?.control === "paused" || task?.control === "cancelled") {
         throw new HttpError(409, "This task is " + task.control + ".");
       }
+      if (boundWorkspace && (task?.userQuestion?.credential || task?.userQuestion?.browserSignIn)) throw new HttpError(409, 'Complete the protected input on the original host.');
       const attachments = attachmentIds.map((id) => {
         const item = conversation.uploads.find((upload) => upload.id === id);
         if (!item || item.used || item.expiresAt <= Date.now()) {
@@ -632,7 +645,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
           throw new HttpError(413, "This conversation has reached its 50 MiB original attachment limit. Start a new conversation to attach more files.");
         }
       }
-      const workspace = await privateWorkspace(conversation, true);
+      const workspace = boundWorkspace ? await Workspace.open(boundWorkspace, { create: false }) : await privateWorkspace(conversation, true);
       if (task && task.workspace !== workspace.root) throw new HttpError(409, "The original workspace is unavailable.");
       const files = await stageAttachments(workspace, attachments);
       const prompt = files.length ? text + "\n\nAttached files in this workspace:\n" + files.map((file) => "- " + file).join("\n") : text;
@@ -650,7 +663,8 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       try {
         await saveConversation(path, conversation);
         try {
-          if (first) await runtime.create(prompt, workspace.root, undefined, { chat: true, prepare: false, remote: true, id: conversation.taskId, images });
+          if (boundWorkspace) await runtime.inputNamedAssistantChat(conversation.taskId, prompt, receipt.requestId, answerCursor as number | undefined);
+          else if (first) await runtime.create(prompt, workspace.root, undefined, { chat: true, prepare: false, remote: true, id: conversation.taskId, images });
           else await runtime.followUp(conversation.taskId, prompt, receipt.requestId, images);
           receipt.state = "submitted";
         } catch {
@@ -660,17 +674,17 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       } finally {
         dispatching.delete(receipt.requestId);
       }
-      return { duplicate: false, receipt: await receiptView(conversation, receipt, await taskStatus(conversation)) };
+      return { duplicate: false, receipt: await receiptView(conversation, receipt, await currentStatus()) };
     });
   }
 
-  async function downloadAttachment(response: ServerResponse, conversation: Conversation, messageId: string, id: string) {
+  async function downloadAttachment(response: ServerResponse, conversation: Conversation, messageId: string, id: string, bound = false) {
     const receipt = conversation.receipts.find((item) => item.messageId === messageId);
     const attachment = receipt?.original?.attachments.find((item) => item.id === id);
     if (!receipt || !attachment) throw new HttpError(404, "Original attachment not found.");
     const requestId = piMessageRequest(conversation, receipt);
     try {
-      await conversationTask(conversation);
+      if (!bound) await conversationTask(conversation);
       if (!await runtime.hasRequest(conversation.taskId, requestId, "placed")) throw new HttpError(404, "Original attachment not found.");
     } catch (error) {
       if (isMissing(error)) throw new HttpError(404, "Original attachment not found.");
@@ -759,12 +773,83 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       const workItem = /^\/remote\/api\/work-items(?:\/([a-f0-9-]{36})(?:\/runs\/([a-f0-9-]{36})(?:\/(answers|child-answers|control))?)?)?$/.exec(route);
       const sharedThread = /^\/remote\/api\/shared-threads(?:\/([a-f0-9-]{36})(?:\/(answers|confirm|control|queue\/(?:initial|work-\d+)\/(?:cancel|retry|edit|up|down|stop)|artifacts\/[0-9]+\/[a-f0-9]{64}))?)?$/.exec(route);
       const sharedRoom = /^\/remote\/api\/shared-rooms(?:\/([a-f0-9-]{36})(?:\/(messages)|\/attachments\/(\d+)\/(\d+))?)?$/.exec(route);
+      const assistantThread = /^\/remote\/api\/assistant-threads\/([a-f0-9-]{36})(?:\/(messages|uploads|confirm|question-answers|child-answers|attachments\/[A-Za-z0-9_-]{1,80}\/[a-f0-9-]{36}|artifacts\/[0-9]+\/[a-f0-9]{64}))?$/.exec(route);
       const assistantSettings=/^\/remote\/api\/assistant-projects(?:\/([a-f0-9]{64})\/(state|roles)(?:\/([a-f0-9-]{36}))?)?$/.exec(route);
       if (method === "GET" && route === "/remote/api/session") {
+        const binding = options.sharedDevices ? await options.sharedDevices.withPairedDevice(tokenHash, async device => ({
+          assistantChatTaskId: device.assistantChatTaskId ?? null,
+        })) : {};
+        if (!binding) throw new HttpError(401, 'This device is no longer paired.');
         send(response, 200, { ...scope, pairingId, ...(runtime.voiceInputAvailable ? { voiceInput: true } : {}),
+          ...binding,
           ...(runtime.voiceOutputAvailable ? { voiceOutput: true } : {}),
           ...(options.computers?.length ? { computers: options.computers } : {}),
           ...(options.sharedDevices ? { actionApprovals: true, workItems: true, sharedThreads: true, sharedRooms: true,...(options.assistantSettings?{assistantSettings:true}:{}) } : {}) });
+      } else if (options.sharedDevices && assistantThread) {
+        const id = assistantThread[1]!, action = assistantThread[2], basePath = '/remote/api/assistant-threads/' + id;
+        let code = 200;
+        const result = await options.sharedDevices.withPairedDevice(tokenHash, async device => {
+          const grant = device.sharedThreads?.find(item => item.taskId === id);
+          if (device.assistantChatTaskId !== id || !grant?.replies) throw new HttpError(404, 'The original assistant channel binding was withdrawn or changed.');
+          const meta = await runtime.namedAssistantChat(id);
+          // Keep channel receipts separate from private conversations and from a later re-pairing.
+          const path = join(options.directory, 'assistant-channels', digest(JSON.stringify([scope, pairingId])), id + '.json');
+          await exclusive(path, async () => {
+            const prior = await readConversation(path);
+            if (prior) {
+              const row = requireConversation(prior, scope);
+              if (!row.assistantChat || row.taskId !== id) throw new HttpError(409, 'The original channel receipt binding changed.');
+            } else await saveConversation(path, { ...scope, assistantChat: true, conversationId: 'assistant:' + id,
+              taskId: id, title: meta.thread?.title ?? meta.objective.slice(0, 88), updatedAt: Date.now(), receipts: [], uploads: [] });
+          });
+          if (method === 'POST' && action === 'messages') {
+            const submitted = await submit(request, scope, 'assistant:' + id, path, meta.workspace);
+            code = submitted.duplicate ? 200 : 202;
+            return submitted.receipt;
+          }
+          if (method === 'POST' && action === 'uploads') { code = 201; return upload(request, scope, 'assistant:' + id, path); }
+          const row = requireConversation(await readConversation(path), scope);
+          const status = await runtime.status(id, grant.controls ? 'shared-thread' : undefined);
+          if (method === 'GET' && !action) {
+            const messageId = url.searchParams.get('messageId');
+            if (messageId !== null) {
+              if (!idPattern.test(messageId)) throw new HttpError(400, 'Invalid message ID.');
+              const receipt = row.receipts.find(item => item.messageId === messageId);
+              return receipt ? receiptView(row, receipt, status) : { ...scope, conversationId: row.conversationId, messageId, state: 'unknown' };
+            }
+            return history(row, url.searchParams.getAll('after'), { status, basePath, files: !!grant.files, controls: !!grant.controls });
+          }
+          if (method === 'GET' && (action?.startsWith('artifacts/') || action?.startsWith('attachments/'))) {
+            if (!grant.files) throw new HttpError(403, 'The host has not shared file downloads for this assistant channel.');
+            if (action.startsWith('artifacts/')) await download(response, status, basePath, route, url.searchParams.get('file'));
+            else { const [, message, attachment] = action.split('/'); await downloadAttachment(response, row, message!, attachment!, true); }
+            return true;
+          }
+          if (method === 'POST' && action === 'confirm') {
+            if (!grant.controls) throw new HttpError(403, 'The host has not shared confirmation for this assistant channel.');
+            const input = await json(request), { revision, digest: shownDigest } = input;
+            if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 1 || typeof shownDigest !== 'string' ||
+              !shaPattern.test(shownDigest) || Object.keys(input).some(key => !['revision', 'digest'].includes(key))) throw new HttpError(400, 'Provide the displayed brief revision and digest.');
+            try { await runtime.confirm(id, revision, shownDigest); }
+            catch { throw new HttpError(409, 'The original brief changed or cannot be confirmed. Read the current brief.'); }
+            return { confirmed: true };
+          }
+          if (method === 'POST' && (action === 'question-answers' || action === 'child-answers')) {
+            const input = await json(request), { questionId, requestId, answer, childId } = input;
+            if (typeof questionId !== 'string' || typeof requestId !== 'string' || !idPattern.test(requestId) || typeof answer !== 'string' ||
+              !answer.trim() || answer.length > 32000 || answer.includes('\0') || Object.keys(input).some(key => !['questionId', 'requestId', 'answer', 'childId'].includes(key))) throw new HttpError(400, 'Provide the original question, request ID and answer.');
+            const requestKey = digest(JSON.stringify(['assistant-channel', pairingId, requestId]));
+            if (action === 'child-answers') {
+              if (typeof childId !== 'number' || !Number.isSafeInteger(childId) || childId < 1) throw new HttpError(400, 'Provide the original child conversation ID.');
+              return runtime.answerChildQuestion(id, childId, questionId, requestKey, answer);
+            }
+            await runtime.answerQuestion(id, questionId, requestKey, answer);
+            return { questionId, requestId };
+          }
+          throw new HttpError(404, 'Assistant channel endpoint not found.');
+        });
+        if (result === undefined) throw new HttpError(401, 'This device is no longer paired.');
+        if (result !== true) send(response, code, result);
       } else if(options.sharedDevices&&options.assistantSettings&&assistantSettings){
         const [,projectId,action,id]=assistantSettings,write=method==='POST'&&action==='roles'&&!id||method==='PATCH'&&action==='roles'&&!!id;
         if(method!=='GET'&&!write)throw new HttpError(405,'This method is unavailable for assistant settings.');

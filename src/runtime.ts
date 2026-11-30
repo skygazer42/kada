@@ -2063,6 +2063,24 @@ export class LocalRuntime {
       return { before: null, messages: messages.reverse() };
     });
   }
+  async namedAssistantChat(id:string){
+    const meta=await this.metadata(id);
+    if(!meta.assistant||meta.entrypoint!=='chat'||meta.remotePolicy||meta.room||meta.consultation||meta.thread?.sourceTaskId||meta.thread?.archivedAt||(await Workspace.open(meta.workspace,{create:false})).root!==meta.workspace)throw new TaskConflictError('Choose an original direct local named-assistant chat.');
+    return meta;
+  }
+  async inputNamedAssistantChat(id:string,message:string,requestId:string,questionCursor?:number){
+    await this.changes.run(async()=>{
+      const meta=await this.namedAssistantChat(id),active=await this.open(meta,false);
+      if(questionCursor!==undefined){
+        if(!Number.isSafeInteger(questionCursor)||questionCursor<1)throw new QuestionError(400,'Provide the original question cursor.');
+        const accepted=await active.harness.commit(async tx=>!!await tx.submissionByRequest(active.root.id,'user:'+requestId)||(await tx.doc(GoalDoc)).outbox?.requestId==='user:'+requestId,ctx);
+        if(!accepted){const state=await this.taskState(active,meta),entries=await active.root.entries({order:'descending'},1,undefined,ctx);
+          if(state.status!=='waiting_user'||entries.items[0]?.id!==questionCursor)throw new QuestionError(409,'This original question changed; read its current reply before answering.');
+        }
+      }
+      await this.followUpTask(id,message,requestId);
+    });
+  }
   private async historyProject(callerId: string) {
     const caller = await this.metadata(callerId);
     const project = !caller.remotePolicy && caller.historyRecall ? await memoryProject(caller.workspace) : undefined;

@@ -33,7 +33,7 @@ export class RemoteDevices {
     try { return await readJson<RemoteDevice[]>(this.path); }
     catch(error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []; throw error; }
   }
-  async list() { return (await this.credentials()).map(({accountId,deviceId}) => ({accountId,deviceId})); }
+  async list() { return (await this.credentials()).map(({accountId,deviceId,assistantChatTaskId}) => ({accountId,deviceId,...(assistantChatTaskId?{assistantChatTaskId}:{})})); }
   async setSharedApproval(accountId: string, deviceId: string, approval: SharedApproval, shared: boolean) {
     this.validate(accountId, deviceId);
     return this.changes.run(async () => {
@@ -67,8 +67,21 @@ export class RemoteDevices {
         if (Boolean(grant) === shared) return { shared };
         device.sharedThreads = shared ? [...threads, { taskId }] : threads.filter(item => item !== grant);
       }
+      if(!shared&&(access==='view'||access==='replies')&&device.assistantChatTaskId===taskId)delete device.assistantChatTaskId;
       await atomicJson(this.path, devices);
       return { shared };
+    });
+  }
+
+  async bindAssistantChat(accountId:string,deviceId:string,taskId:string|null){
+    this.validate(accountId,deviceId);
+    if(taskId!==null&&!/^[a-f0-9-]{36}$/.test(taskId))throw Object.assign(new Error('Provide an original named assistant chat ID.'),{status:400});
+    return this.changes.run(async()=>{
+      const devices=await this.credentials(),device=devices.find(item=>item.accountId===accountId&&item.deviceId===deviceId);
+      if(!device)throw Object.assign(new Error('Device pairing not found.'),{status:404});
+      if(taskId&&!device.sharedThreads?.some(grant=>grant.taskId===taskId&&grant.replies))throw Object.assign(new Error('Share the original chat for viewing and replies before binding this channel.'),{status:409});
+      if(taskId===null)delete device.assistantChatTaskId;else device.assistantChatTaskId=taskId;
+      await atomicJson(this.path,devices);return {taskId};
     });
   }
 

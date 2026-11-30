@@ -64,7 +64,7 @@ try {
     console.log("\n手机工作项权限（本机授权）\n  work-items share|unshare 工作项ID 账户ID 设备ID\n  work-items share-replies|unshare-replies 工作项ID 账户ID 设备ID\n  work-items share-controls|unshare-controls 工作项ID 账户ID 设备ID\n  work-items share-edits|unshare-edits 工作项ID 账户ID 设备ID\n先分享查看，再分别授予答复、控制或编辑权限。撤回查看会同时撤回这些权限。");
     console.log('  work-items accounts 工作项ID\n  work-items grant-account 工作项ID 账户ID viewer|participant [edits] [controls]\n  work-items revoke-account 工作项ID 账户ID');
     console.log("\n手机共享会话（本机授权）\n  remote share-thread|unshare-thread 会话ID 账户ID 设备ID\n  remote share-thread-replies|unshare-thread-replies 会话ID 账户ID 设备ID\n  remote share-thread-controls|unshare-thread-controls 会话ID 账户ID 设备ID\n  remote share-thread-queue|unshare-thread-queue 会话ID 账户ID 设备ID（编辑预算、排序、取消/重试和停止当前；执行确认需单独 controls）");
-    console.log('  remote thread-accounts 会话ID\n  remote grant-thread-account 会话ID 账户ID viewer|participant [files] [controls]\n  remote revoke-thread-account 会话ID 账户ID');
+    console.log('  remote thread-accounts 会话ID\n  remote grant-thread-account 会话ID 账户ID viewer|participant [files] [controls]\n  remote revoke-thread-account 会话ID 账户ID\n  remote bind-assistant-chat 账户ID 设备ID 原具名会话ID\n  remote unbind-assistant-chat 账户ID 设备ID\n  remote share-thread-files|unshare-thread-files 会话ID 账户ID 设备ID');
     console.log('  remote share-assistant-settings|unshare-assistant-settings 项目绝对路径 账户ID 设备ID（管理该项目的助手配置）');
     console.log('work-items edit 的 JSON 可带 revision、title/objective、status（open/parked/done）、archived（布尔值）、priority（low/normal/high/urgent）、dueDate（YYYY-MM-DD）或 dueAt（带 UTC 偏移的 ISO 时刻）及 timeZone（IANA）。截止用 null 清空，切换种类须清空旧字段。保存、完成或设截止不启动/取消原运行，也不创建提醒。');
     console.log('workbench --workspace 路径　获取本机桌面工作台链接。');
@@ -444,6 +444,12 @@ try {
       if (action === 'list') result = {url:(config.remoteOrigin ?? `http://127.0.0.1:${config.port}`)+'/remote',devices:await request('/v1/remote/devices')};
       else if (action === 'pair') result = await request('/v1/remote/devices','POST',{accountId:rest[0],deviceId:rest[1]});
       else if (action === 'revoke') result = await request('/v1/remote/devices/'+segment(rest[0])+'/'+segment(rest[1]),'DELETE');
+      else if (action === 'bind-assistant-chat' || action === 'unbind-assistant-chat') {
+        const [accountId, deviceId, taskId] = rest;
+        if (rest.length !== (action === 'bind-assistant-chat' ? 3 : 2)) throw new Error('Use remote bind-assistant-chat ACCOUNT DEVICE TASK, or remote unbind-assistant-chat ACCOUNT DEVICE.');
+        if (!await client.healthy('assistant-channel-binding')) throw new Error('Restart the daemon with assistant-channel-binding support.');
+        result = await request('/v1/remote/assistant-chat', 'POST', { accountId, deviceId, taskId: taskId ?? null });
+      }
       else if (action === 'thread-accounts' && rest.length === 1) {
         result = await request('/v1/tasks/' + segment(rest[0]) + '/accounts');
       } else if (action === 'grant-thread-account') {
@@ -463,7 +469,7 @@ try {
         if(rest.length!==3)throw new Error('Use remote '+action+' <project-workspace> <account-id> <device-id>.');
         result=await request('/v1/remote/'+action,'POST',{workspace:resolve(workspace!),accountId,deviceId});
       }
-      else if (action && /^(?:un)?share-thread(?:-replies|-controls|-queue)?$/.test(action)) {
+      else if (action && /^(?:un)?share-thread(?:-replies|-controls|-files|-queue)?$/.test(action)) {
         const [taskId, accountId, deviceId] = rest;
         if (rest.length !== 3) throw new Error('Use remote ' + action + ' <task-id> <account-id> <device-id>.');
         result = await request('/v1/tasks/' + segment(taskId) + '/' + action, 'POST', { accountId, deviceId });
@@ -474,7 +480,7 @@ try {
         const route = action === 'share-approval' ? '/share' : '/unshare';
         result = await request('/v1/tasks/'+segment(taskId)+'/approvals/'+segment(approvalId)+route,'POST',{accountId,deviceId,digest});
       }
-      else throw new Error('Use remote list, pair, revoke, share-approval, unshare-approval, share-assistant-settings, unshare-assistant-settings, or a share-thread command.');
+      else throw new Error('Use remote list, pair, revoke, bind-assistant-chat, unbind-assistant-chat, share-approval, unshare-approval, share-assistant-settings, unshare-assistant-settings, or a share-thread command.');
     } else if (command === 'computer') {
       if ((browserProfile || action === 'profiles') && !await client.healthy('browser-profiles')) throw new Error('请重启到支持浏览器配置的后台版本。');
       if (action === 'profiles') result = await request('/v1/computer/profiles');

@@ -8,6 +8,8 @@ Status: implemented
 
 ## Decision
 
+具名聊天现在可通过显式设备绑定接回原渠道，仍使用这里的角色快照、工具和 Pi 历史；旧共享回答权限不自动扩大。[渠道绑定决定与待验范围](2026-11-29-assistant-channel-binding.md)
+
 用户现已批准G01–G13整批移植，并要求收齐后统一功能测试。G01新增owner显式目录刷新：原stateVersion/稳定requestId绑定输入，重读目录后再次检查原任务，固定新角色快照；仅空闲/暂停边界修改，不静默改变活跃工作或受保护交接。原TaskMeta保存变更意图及必要回执，重开先沿Goal.appliedTools协调原Goal/问题/确认，再恢复工具。未完成目标的新名册完整digest进入原brief，原确认失效；已完成交付和旧同事seat不重写。角色模型与应用仍用原pinParticipant/原服务，不能把上游list_bots的HTTP请求当作可直接复用的Kada确认事务。
 
 刷新本身不补原总费用/token和截止；此前已执行的截止在新确认中继续取上界，原暂停/额度耗尽不自动派发。只有原host显式resume能给予新预算。CLI、API与终端共用同一服务，未知响应保留原请求并回读当前状态；原metadata内部意图和回执不进入公开投影。该增量代码编译通过，功能用例已写但按用户时序未执行，不能视为G01已验收。[整批计划及接口](../../../../docs/superpowers/plans/2026-11-29-g01-g13-source-port.md)

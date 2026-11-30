@@ -9,6 +9,7 @@ import { attachmentLimit, maxAttachments, supportedTypes } from "./remote.js";
 import { atomicJson, readJson, redactCredentials, SerialQueue } from "./util.js";
 
 type Peer = { accountId: string; deviceId: string };
+type ChannelSession = Peer & { assistantChatTaskId?: string | null };
 type MessageId = number | string;
 type ChannelName = "Telegram" | "Discord" | "Slack" | "Teams";
 type Action = { kind: "confirm"; revision: number; digest: string } |
@@ -57,7 +58,8 @@ export class TransportError extends Error {
 }
 
 export const hash = (value: string) => createHash("sha256").update(value).digest("hex");
-const route = (conversation: string) => "/remote/api/conversations/" + conversation;
+const route = (conversation: string) => conversation.startsWith('assistant:')
+  ? '/remote/api/assistant-threads/' + conversation.slice('assistant:'.length) : "/remote/api/conversations/" + conversation;
 const outboxKey = (conversation: string, source: string) => hash(JSON.stringify([conversation, source]));
 
 function briefText(brief: TaskBrief) {
@@ -151,7 +153,7 @@ export async function withPairedChannel<State extends PairedState>(
   const anchor = (id?: MessageId) => id === undefined ? undefined : Object.values(state.outbox).find(post => post.messageId === id);
   const keepOpen = (conversation: string) => { if (!state.open.includes(conversation)) state.open.push(conversation); };
   async function readArtifact(href: string) {
-    if (!/^\/remote\/api\/conversations\/[A-Za-z0-9_-]+\/artifacts\/\d+\/[a-f0-9]{64}(?:\?file=[^\s#]+)?$/.test(href)) {
+    if (!/^\/remote\/api\/(?:conversations\/[A-Za-z0-9_-]+|assistant-threads\/[a-f0-9-]{36})\/artifacts\/\d+\/[a-f0-9]{64}(?:\?file=[^\s#]+)?$/.test(href)) {
       throw new Error("Invalid verified artifact link.");
     }
     const response = await portal(href);
@@ -247,7 +249,13 @@ export async function withPairedChannel<State extends PairedState>(
     }
   }
   async function sync(conversation: string) {
-    const snapshot = await view(conversation);
+    const snapshot = await view(conversation).catch(async error => {
+      if (!(error instanceof TransportError) || !conversation.startsWith('assistant:') || ![403, 404].includes(error.status ?? 0)) throw error;
+      await say(conversation, 'binding-withdrawn', 'This original assistant channel binding or access was withdrawn. Ask the host to review the binding.');
+      state.open = state.open.filter(id => id !== conversation);
+      await save();
+    });
+    if (!snapshot) return;
     const { messages, task, cursor } = snapshot;
     for (const message of messages) {
       if (message.role === "assistant" && message.text) await say(conversation, "reply:" + message.sequence, message.text);
@@ -265,9 +273,17 @@ export async function withPairedChannel<State extends PairedState>(
     const post = replyKey ? state.outbox[replyKey] : anchor(replyTo);
     if (post?.action?.kind !== "confirm") return false;
     const { conversation, action } = post;
-    const task = (await view(conversation)).task;
+    const snapshot = await view(conversation).catch(error => {
+      if (!(error instanceof TransportError) || !conversation.startsWith('assistant:') || ![403, 404].includes(error.status ?? 0)) throw error;
+    });
+    const task = snapshot?.task;
     if (task?.briefDigest !== action.digest) return false;
-    if (!task.confirmed) await portal(route(conversation) + "/confirm", { revision: action.revision, digest: action.digest });
+    if (!task.confirmed) {
+      const response = await portal(route(conversation) + "/confirm", { revision: action.revision, digest: action.digest }).catch(error => {
+        if (!(error instanceof TransportError) || !conversation.startsWith('assistant:') || ![403, 404].includes(error.status ?? 0)) throw error;
+      });
+      if (!response) return false;
+    }
     return true;
   }
   async function consume(message: ChannelMessage) {
@@ -278,6 +294,8 @@ export async function withPairedChannel<State extends PairedState>(
     const command = hasFiles ? "" : text.trim();
     const commandPrefix = transport.commandPrefix;
     const post = message.replyKey ? state.outbox[message.replyKey] : anchor(message.replyTo);
+    const binding = await currentBinding();
+    if (!post && binding && state.current !== binding) { state.current = binding; await save(); }
     const conversation = post?.conversation ?? state.current;
 
     if (message.confirmation) {
@@ -292,7 +310,12 @@ export async function withPairedChannel<State extends PairedState>(
       return;
     }
     if (command === commandPrefix + "new") {
+      if (binding) {
+        await say(binding, source, 'This channel continues the original named assistant chat. The host can change or remove its binding.');
+        return;
+      }
       state.current = prefix + message.id;
+      await save();
       await say(state.current, source, "New Kada conversation. Send a message to begin.");
       return;
     }
@@ -303,7 +326,7 @@ export async function withPairedChannel<State extends PairedState>(
     }
     if (command === commandPrefix + "status" || command === commandPrefix + "delivery") {
       const response = await portal(route(conversation)).catch(error => {
-        if (error instanceof TransportError && error.status === 404) return undefined;
+        if (error instanceof TransportError && error.status === 404 && !conversation.startsWith('assistant:')) return undefined;
         throw error;
       });
       const snapshot = response ? await response.json() as PortalView : undefined;
@@ -367,7 +390,9 @@ export async function withPairedChannel<State extends PairedState>(
         }
         attachmentIds.add(attachment);
       }
-      const response = await portal(route(conversation) + "/messages", { messageId, text, attachmentIds: [...attachmentIds] }).catch(error => {
+      const response = await portal(route(conversation) + "/messages", { messageId, text, attachmentIds: [...attachmentIds],
+        ...(conversation.startsWith('assistant:') && post?.action?.kind === 'answer' ? { answerCursor: post.action.cursor } : {}),
+      }).catch(error => {
         if (!(error instanceof TransportError) || ![400, 409, 413, 422].includes(error.status ?? 0)) throw error;
         return undefined;
       });
@@ -384,10 +409,18 @@ export async function withPairedChannel<State extends PairedState>(
     keepOpen(conversation);
   }
 
+  async function currentBinding(session?: ChannelSession) {
+    const current = session ?? await (await portal('/remote/api/session')).json() as ChannelSession;
+    if (current.accountId !== state.peer.accountId || current.deviceId !== state.peer.deviceId) throw new Error('The channel pairing identity changed.');
+    if (!current.assistantChatTaskId) return;
+    if (!/^[a-f0-9-]{36}$/.test(current.assistantChatTaskId)) throw new Error('Kada returned an invalid original assistant chat binding.');
+    return 'assistant:' + current.assistantChatTaskId;
+  }
+
   await mkdir(dirname(file), { recursive: true, mode: 0o700 });
   const release = await lockfile.lock(file, { realpath: false });
   try {
-    const peer = await (await portal("/remote/api/session")).json() as Peer;
+    const peer = await (await portal("/remote/api/session")).json() as ChannelSession;
     state = await readJson<State>(file).catch(async error => {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
       const initial = await settings.initial({ accountId: peer.accountId, deviceId: peer.deviceId });
@@ -397,7 +430,17 @@ export async function withPairedChannel<State extends PairedState>(
     if (state.peer.accountId !== peer.accountId || state.peer.deviceId !== peer.deviceId) {
       throw new Error("The " + transport.name + " relay is already bound to another paired device.");
     }
-    await run(state, { consume, confirm, save, restore, readArtifact, async sync() {
+    const binding = await currentBinding(peer);
+    if (binding) { state.current = binding; keepOpen(binding); await save(); }
+    await run(state, { async consume(message) {
+      try { await consume(message); }
+      catch (error) {
+        const post = message.replyKey ? state.outbox[message.replyKey] : anchor(message.replyTo);
+        const conversation = post?.conversation ?? state.current;
+        if (!(error instanceof TransportError) || error.service !== 'Kada' || !conversation.startsWith('assistant:') || ![403, 404].includes(error.status ?? 0)) throw error;
+        await say(conversation, 'binding-denied:' + message.id, 'This original assistant channel binding or access was withdrawn. Ask the host to review the binding.');
+      }
+    }, confirm, save, restore, readArtifact, async sync() {
       for (const conversation of state.open) await sync(conversation);
     } });
   } finally { await release(); }
