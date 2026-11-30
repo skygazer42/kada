@@ -75,7 +75,9 @@
     "Host token mint and original send_to_bot/status/recent tools adapted to existing owner browser sessions/Pi conversation",
     "No voice approval/stop tool delegation; application approvals continue through original owner UI",
     "Browser bundle constructed only at normal runtime requests, not executed during migration",
-    "GeminiLiveEngine, Gemini WebSocket/PCM capture/playback ports and SearchTurn copied with local host/import adapters; configured host session controls provider/model/voice and tool-call identity"
+    "GeminiLiveEngine, Gemini WebSocket/PCM capture/playback ports and SearchTurn copied with local host/import adapters; configured host session controls provider/model/voice and tool-call identity",
+    "Paired native portal start/lines/tools/state/end reuses original native Pi voice calls and current exact named-assistant device/organization gate. Original call records bind to pairing generation, token fingerprint, device/account/task; owner records and old request IDs retained.",
+    "Empty-line end permits original still-paired actor cleanup after shared binding withdrawal without reading context or executing work; no provider/account calls or source verification performed."
   ],
   "verification": "Not run: explicit user forbids tests, builds and all checks until requested"
 }

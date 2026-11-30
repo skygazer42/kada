@@ -25,6 +25,7 @@ import {AssistantError,assistantProject} from './assistants.js';
 import type {ProjectAssistantSettings} from './project-assistants-access.js';
 import {sharedProjectAssistantsPage} from './project-assistants-page.js';
 import { OrganizationError, type Organizations } from './organizations.js';
+import { VoiceCallError } from './voice-calls.js';
 import type { TemplateLibrary } from './template-library.js';
 import type { TemplateInstallRequests } from './template-install-requests.js';
 import type { NativeMobile } from './native-mobile.js';
@@ -841,6 +842,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       const sharedThread = /^\/remote\/api\/shared-threads(?:\/([a-f0-9-]{36})(?:\/(answers|confirm|control|queue\/(?:initial|work-\d+)\/(?:cancel|retry|edit|up|down|stop)|artifacts\/[0-9]+\/[a-f0-9]{64}))?)?$/.exec(route);
       const sharedRoom = /^\/remote\/api\/shared-rooms(?:\/([a-f0-9-]{36})(?:\/(messages)|\/attachments\/(\d+)\/(\d+))?)?$/.exec(route);
       const assistantThread = /^\/remote\/api\/assistant-threads\/([a-f0-9-]{36})(?:\/(messages|uploads|confirm|question-answers|child-answers|attachments\/[A-Za-z0-9_-]{1,80}\/[a-f0-9-]{36}|artifacts\/[0-9]+\/[a-f0-9]{64}))?$/.exec(route);
+      const voiceCall = /^\/remote\/api\/voice-calls\/([a-f0-9-]{36})\/([a-f0-9-]{36})\/(start|lines|tools|state|end)$/.exec(route);
       const assistantSettings=/^\/remote\/api\/assistant-projects(?:\/([a-f0-9]{64})\/(state|roles)(?:\/([a-f0-9-]{36}))?)?$/.exec(route);
       const organization = /^\/remote\/api\/organizations(?:\/([a-f0-9-]{36})(?:\/(changes|accept))?)?$/.exec(route);
       const organizationInvitations = route === '/remote/api/organization-invitations';
@@ -858,11 +860,33 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
         send(response, 200, { ...scope, pairingId, ...(runtime.voiceInputAvailable ? { voiceInput: true } : {}),
           ...binding,
           ...(runtime.voiceOutputAvailable ? { voiceOutput: true } : {}),
+          ...(runtime.config.realtimeVoice ? { realtimeVoice: true } : {}),
           ...(options.computers?.length ? { computers: options.computers.map(({name,origin})=>({name,origin})) } : {}),
           ...(options.organizations ? { organizations: true } : {}), ...(options.templates ? { sharedTemplates: true } : {}),...(options.templateRequests?{templateInstalls:true}:{}),...(options.pages?{sharedPages:true}:{}),computerDispatch:true,computerDispatchQueue:true,
           ...(options.sharedDevices ? { actionApprovals: true, workItems: true, sharedThreads: true, sharedRooms: true,...(options.assistantSettings?{assistantSettings:true}:{}) } : {}) });
       } else if(options.nativeClients&&route==='/remote/api/native-clients'&&method==='POST'){
         send(response,200,await options.nativeClients.bindClient(tokenHash,await json(request)));
+      } else if(options.sharedDevices&&voiceCall){
+        const [,taskId,callId,action]=voiceCall;
+        if(method!==(action==='state'?'GET':'POST'))throw new HttpError(405,'This voice-call method is unavailable.');
+        const input=action==='state'?undefined:await json(request,700000),cleanup=action==='end'&&Array.isArray(input?.lines)&&input.lines.length===0;
+        const result=await options.sharedDevices.withPairedDevice(tokenHash,async device=>{
+          if(!cleanup){const grant=device.sharedThreads?.find(row=>row.taskId===taskId);
+            if(device.assistantChatTaskId!==taskId||!grant?.replies)throw new HttpError(404,'The original voice assistant binding was withdrawn or changed.');
+            await runtime.namedAssistantChat(taskId!);
+          }
+          const binding=digest(JSON.stringify(['kada/paired-voice/v1',pairingId,tokenHash,device.accountId,device.deviceId,taskId]));
+          if(action==='state'){
+            const after=url.searchParams.has('after')?Number(url.searchParams.get('after')):undefined;
+            if(after!==undefined&&(!Number.isSafeInteger(after)||after<1))throw new HttpError(400,'Use the original voice cursor.');
+            return runtime.realtimeVoiceState(taskId!,callId,after,binding);
+          }
+          if(action==='start'){if(Object.keys(input!).length)throw new HttpError(400,'The call uses the original host voice settings.');return runtime.startRealtimeVoice(taskId!,callId,binding);}
+          if(action==='tools')return runtime.realtimeVoiceTool(taskId!,callId,input,binding);
+          if(Object.keys(input!).some(key=>key!=='lines'))throw new HttpError(400,'Provide only original voice lines.');
+          return action==='end'?runtime.endRealtimeVoice(taskId!,callId,input!.lines,binding):runtime.recordRealtimeVoice(taskId!,callId,input!.lines,binding);
+        },cleanup?'identity':'shared-threads');
+        if(result===undefined)throw new HttpError(401,'This device is no longer paired.');send(response,200,result);
       } else if (options.sharedDevices && options.organizations && (organization || organizationInvitations || organizationOperation || organizationAccess)) {
         const action = organization?.[2];
         if (method !== (action ? 'POST' : 'GET')) throw new HttpError(405, 'This organization method is unavailable.');
@@ -1426,7 +1450,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
     } catch (error) {
       if (response.destroyed) return true;
       if (response.headersSent) response.destroy();
-      else if (error instanceof HttpError || error instanceof RemotePushError || error instanceof NativePushError || error instanceof DelegationInputError || error instanceof ApprovalError || error instanceof TaskConflictError || error instanceof QuestionError || error instanceof RoomError || error instanceof WorkItemError || error instanceof VoiceNoteError || error instanceof AssistantError || error instanceof OrganizationError || error instanceof ShareError||error instanceof SavedPageError) send(response, error.status, { error: error.message });
+      else if (error instanceof HttpError || error instanceof RemotePushError || error instanceof NativePushError || error instanceof DelegationInputError || error instanceof ApprovalError || error instanceof TaskConflictError || error instanceof QuestionError || error instanceof RoomError || error instanceof WorkItemError || error instanceof VoiceNoteError || error instanceof VoiceCallError || error instanceof AssistantError || error instanceof OrganizationError || error instanceof ShareError||error instanceof SavedPageError) send(response, error.status, { error: error.message });
       else send(response, 500, { error: "The portal could not complete this request." });
     }
     return true;
