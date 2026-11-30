@@ -104,6 +104,7 @@ export const remotePage = String.raw`<!doctype html>
         <button type="button" id="refresh-conversations" aria-label="Refresh conversations">Refresh</button>
         <button type="button" id="new">New chat</button>
         <a href="/remote/pages">共享页面与小应用</a>
+        <a href="/remote/templates">模板与安装请求</a>
       </div>
       <button type="button" id="task-notifications" hidden>Enable task notifications</button>
       <section id="pending-work" class="panel" hidden aria-labelledby="pending-heading">

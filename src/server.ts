@@ -35,6 +35,9 @@ import { createWorkspaceSnapshotAccess } from './workspace-snapshot-access.js';
 import { createMcpConnectionsAccess } from './mcp-connections-access.js';
 import { runMcpConnectionAction, type McpConnectionAction } from './mcp-connection-actions.js';
 import { TemplateLibrary } from './template-library.js';
+import { TemplateInstallRequests, type TemplateRequestAccess } from './template-install-requests.js';
+import { createTemplateInstallAccess } from './template-install-access.js';
+import { ShareError } from './ports/openmaus-share/folder-disk.js';
 import { Organizations, OrganizationError } from './organizations.js';
 import { SavedPages, SavedPageError,ownerPageActor } from './saved-pages.js';
 import { createSavedPagesAccess } from './saved-pages-access.js';
@@ -87,6 +90,8 @@ export async function serve(config: Config, options?: RuntimeOptions) {
   let mcpConnections: ReturnType<typeof createMcpConnectionsAccess>;
   let voiceCalls:ReturnType<typeof createVoiceCallAccess>;
   let pagesBrowser:ReturnType<typeof createSavedPagesAccess>;
+  let templateRequests: TemplateInstallRequests;
+  let templateBrowser: ReturnType<typeof createTemplateInstallAccess>;
   let pushRun: Promise<void> | undefined;
   let pushTimer: NodeJS.Timeout | undefined;
   const githubAbort = new AbortController();
@@ -126,7 +131,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         const preview=await savedPagePreview(savedPages,pagePreviews,source.id,{kind:'link',token:shareToken},undefined,source.version);
         res.writeHead(302,{'Location':preview.url,'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow'});res.end();return;
       }
-      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops','template-library','template-install','template-components','organizations','organization-sharing','saved-browser-logins','app-event-subscriptions','saved-pages','remote-computer-work','http-computer','realtime-voice','native-mobile','page-data','page-collaboration','saved-pages-browser'] });
+      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops','template-library','template-install','template-components','template-install-requests','organizations','organization-sharing','saved-browser-logins','app-event-subscriptions','saved-pages','remote-computer-work','http-computer','realtime-voice','native-mobile','page-data','page-collaboration','saved-pages-browser'] });
       const eventHook=await eventWebhook(req,url.pathname,config.eventWebhooks??[],runtime.routines);
       if(eventHook)return send(eventHook.status,eventHook.data);
       const hook = await githubWebhook(req, url.pathname, config.githubWebhooks ?? [], runtime.routines);
@@ -142,6 +147,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       if(await assistantTeams.handle(req,res,url))return;
       if(await voiceCalls.handle(req,res,url))return;
       if(await pagesBrowser.handle(req,res,url))return;
+      if(await templateBrowser.handle(req,res,url))return;
       if (url.pathname === '/v1/settings/mcp/oauth/callback' && req.method === 'GET') {
         if (req.headers.host !== new URL(`http://127.0.0.1:${config.port}`).host) return send(403, { error: 'Use the local OAuth callback address.' });
         res.setHeader('Referrer-Policy', 'no-referrer');
@@ -247,6 +253,27 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       if (url.pathname === '/v1/templates' && req.method === 'GET') return send(200, await templates.list());
       if (url.pathname === '/v1/template-presets' && req.method === 'GET') return send(200, await templates.presets());
       if (url.pathname === '/v1/template-installs' && req.method === 'GET') return send(200, await templates.installation(url.searchParams.get('workspace'), url.searchParams.get('requestId')));
+      if (url.pathname === '/v1/template-install-requests' && req.method === 'GET') {
+        const workspace = url.searchParams.get('workspace'); if (!workspace) throw new ShareError('Choose the original project.');
+        return send(200, await templateRequests.list(workspace));
+      }
+      if (url.pathname === '/v1/template-install-requests/link' && req.method === 'POST') {
+        if (req.headers.host !== `127.0.0.1:${config.port}`) return send(403, { error: 'Use the local installation address.' });
+        return send(200, await templateBrowser.link((await body(req)).workspace));
+      }
+      const templateRequest = /^\/v1\/template-install-requests\/([a-f0-9]{64})(?:\/(decision))?$/.exec(url.pathname);
+      if (templateRequest) {
+        if (req.method === 'GET' && !templateRequest[2]) {
+          const workspace = url.searchParams.get('workspace'); if (!workspace) throw new ShareError('Choose the original project.');
+          return send(200, await templateRequests.read(workspace, templateRequest[1]!));
+        }
+        if (req.method === 'POST' && templateRequest[2] === 'decision') {
+          const { workspace, ...decision } = await body(req, 1_100_000);
+          if (typeof workspace !== 'string') throw new ShareError('Choose the original installation project.');
+          return send(200, await templateRequests.decide(workspace, templateRequest[1]!, decision));
+        }
+        return send(405, { error: 'Method not allowed' });
+      }
       if (url.pathname === '/v1/templates/preview' && req.method === 'POST') {
         const input = await body(req);
         if (Object.keys(input).some(key => key !== 'folder')) throw new Error('Provide only the chosen source template folder.');
@@ -913,12 +940,25 @@ export async function serve(config: Config, options?: RuntimeOptions) {
     assistantTeams=createAssistantTeamsAccess(runtime,`http://127.0.0.1:${config.port}`,body);
     voiceCalls=createVoiceCallAccess(runtime,`http://127.0.0.1:${config.port}`,body);
     pagesBrowser=createSavedPagesAccess(savedPages,runtime,pagePreviews,`http://127.0.0.1:${config.port}`,req=>body(req,280000),organizations);
+    const templateAccess: TemplateRequestAccess = async (peer, slug, expected, work) => {
+      const admitted = await devices.withPairedDevice(peer.tokenHash, async device => {
+        if (device.accountId !== peer.accountId || device.deviceId !== peer.deviceId) throw new ShareError('The original requesting device changed.', 403);
+        if (!device.sharedTemplates?.some(grant => grant.slug === slug && grant.files === true)) throw new ShareError('A current template files grant is required for installation requests.', 403);
+        const source = await templates.read(slug);
+        if (expected !== undefined && source.digest !== expected) throw new ShareError('The original requested template version changed or was withdrawn.', 409);
+        return { value: await work(source) };
+      });
+      if (!admitted) throw new ShareError('The original installation requester is no longer paired.', 401);
+      return admitted.value;
+    };
+    templateRequests = new TemplateInstallRequests(config.dataDir, templates, runtime, templateAccess);
+    templateBrowser = createTemplateInstallAccess(templateRequests, runtime, `http://127.0.0.1:${config.port}`, req => body(req, 1_100_000));
     workbench = createWorkbenchAccess(runtime, `http://127.0.0.1:${config.port}`, body, {
       workboard: workboard.link, model: projectModels.link, assistants: projectAssistants.link,
-      teams: assistantTeams.link, mcp: projectMcp.link,pages:pagesBrowser.link,
+      teams: assistantTeams.link, mcp: projectMcp.link,pages:pagesBrowser.link,templates:templateBrowser.link,
     }, pagePreviews.issue);
     remote = createRemoteHandler(runtime,{directory:join(config.dataDir,'remote'),origin:config.remoteOrigin ?? `http://127.0.0.1:${config.port}`,
-      computers:config.remoteComputers,devices:()=>devices.credentials(),sharedDevices:devices,assistantSettings:projectAssistants.settings,organizations,templates,pages:savedPages,...(config.nativeMobile?.pushRelayOrigin?{nativePush:{relayOrigin:config.nativeMobile.pushRelayOrigin,computerId:String((await nativeMobile.status()).id)}}:{}),push:config.remotePush && Boolean(config.remoteOrigin)});
+      computers:config.remoteComputers,devices:()=>devices.credentials(),sharedDevices:devices,assistantSettings:projectAssistants.settings,organizations,templates,templateRequests,pages:savedPages,...(config.nativeMobile?.pushRelayOrigin?{nativePush:{relayOrigin:config.nativeMobile.pushRelayOrigin,computerId:String((await nativeMobile.status()).id)}}:{}),push:config.remotePush && Boolean(config.remoteOrigin)});
     await nativeMobile.attach(server);
     await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(config.port, "127.0.0.1", resolve); });
     await quarantineLegacyRemoteTasks(runtime,join(config.dataDir,'remote'));

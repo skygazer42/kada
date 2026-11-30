@@ -112,4 +112,34 @@ CLI：`templates list`、`templates preview FOLDER`、`templates inspect SLUG`�
 
 Preset 沿原 `Assistants.previewCreate/create` 创建新具名助手，名称/工具由计划明确指定，使用项目默认模型。省略 `skills/playbooks` 时采用该 Preset 的建议清单，但每个依赖仍须明确选入根安装计划；空数组明确不采用建议。正文缺少时须提供 `instructions`，超过原字段限制时拒绝，不截断。外观/种子记忆留在原包与回执差异说明，不导入审批、浏览器、电脑、MCP 授权或模型设置；`presets` 回执单独记录助手 ID/修订，避免与 agent key 混淆。
 
-新实例通过原助手/会话/团队入口使用，来源团队及日程仍引用源 agents，不自动用 Preset 实例替换成员。本增量未执行测试、编译、检查、真实安装、服务重启或部署；远程安装、升级/回滚、默认人设设置和外观/记忆迁移仍待做。
+新实例通过原助手/会话/团队入口使用，来源团队及日程仍引用源 agents，不自动用 Preset 实例替换成员。本增量未执行测试、编译、检查、真实安装、服务重启或部署；远程申请及宿主批准见下节，升级/回滚、默认人设设置和外观/记忆迁移仍待做。
+
+## 远程申请、本机批准和原生安装
+
+代码参考同一固定提交的 `server/package-import.ts` 组件/依赖映射，以及 `server/org-library.ts` 的固定发布版本、`adding` 意图和受理后继续安装流程。后者完整源码另保留，未计算或核对新文件摘要。Kada 的配对身份、一次宿主批准、目标项目和原生写入入口属于协议适配，不复制上游云目录、数据库、同步调度器或 Agent host。
+
+配对门户增加 `/remote/templates`，从已共享模板选择助手、Skills、作业说明、来源团队、暂停任务、禁用连接槽或 Preset。提交只包含原 key、稳定请求 ID 和原 digest；团队全体成员、任务负责人以及角色/预设的 Skill、playbook、连接依赖沿原引用补齐，再交宿主审阅。来源团队超出原生 2–8 人或依赖超出单次安装范围时明确拒绝，不裁剪成员。申请人不能指定本机目录、审批模式、工具权限、变量取值或模型。
+
+当前配对设备必须继续拥有该模板的 files 授权；仅目录预览不能申请安装。来源变更或撤回时，旧 digest 的申请不能创建或继续写入。请求同时绑定账户、设备、原配对世代及来源，设备重配不会接走旧请求；配对端只能读自己的请求、创建结果及取消仍待批准的原申请。
+
+原工作台增加“模板安装”；`templates browser --workspace ROOT` 可生成同一项目入口。本机选择来源申请，审阅原组件，明确设置新助手名称和工具、同名 Skill 更新、连接环境变量名，以及每次任务预算和时区，再“批准一次并安装到当前项目”。安装设置沿同一 `templateInstallPlanSchema`，和原 installer/Assistants/Skills/MCP/团队/日程回执共用；配对端不会直接调用 owner 安装接口。
+
+宿主 CLI：`templates requests`、`templates request ID`、`templates decide ID DECISION.json`，目标项目沿原 `--workspace`。GET `/v1/template-install-requests?workspace=ROOT` 列出待处理及该项目的申请，GET `/:id?workspace=ROOT` 读取原申请和当前来源，POST `/:id/decision` 提交一次决定。决定示意：
+
+```json
+{
+  "action": "approve", "revision": 1, "requestId": "approve-install-1",
+  "plan": {
+    "agents": [{ "key": "researcher", "name": "我的研究员", "tools": ["read"], "skills": [] }],
+    "skills": []
+  }
+}
+```
+
+`plan` 必须恰好包含原申请及其依赖；原 `workspace/requestId/digest` 由宿主项目、原申请和来源固定，不能塞入内层 plan 覆盖。拒绝请求使用 `action: decline`、原 revision 和稳定 requestId。先保存完整批准意图，再逐项原生写入；断线或部分失败按同一批准请求继续，不另起 ID、删改部分实例或清除后来授权。owner 读取保留原决定 ID/修订与计划，页面重开也可继续原请求。
+
+配对 API：POST `/remote/api/shared-templates/:slug/install-requests` 申请，GET `/remote/api/template-install-requests` 或 `/:id` 读取，POST `/:id/cancel` 取消仍待批准的请求。每次原生写入通过当前 `withPairedDevice` 和组织绑定重新受理，并核对来源 digest；安装准备、副本和最后状态也沿相同门禁。请求队列先于配对/组织门禁，配对路由不反向持锁等待请求队列。
+
+必要意图和进度保存在 dataDir 的 `template-library/install-requests.json`，上限 200 条，满时保留原历史并拒绝新记录。owner 浏览器用原一次票据、项目会话、Host/Origin 和 CSP；配对页用原设备会话。返回配对端的结果不含宿主路径、完整计划、凭据引用或内部错误，不自动赋予新实例访问权。日程仍暂停，连接首次登记仍禁用，原有回执重放时不重置后来的授权。
+
+本批只写入源码和入口，未运行测试、编译、检查、真实账号/模型调用、服务重启或部署。跨主机目录自动同步、无人批准的远程管理、升级/回滚、默认人设和完整外观/记忆迁移仍未提供，完整 G13 未验收。

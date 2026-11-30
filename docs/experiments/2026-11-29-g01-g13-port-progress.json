@@ -571,7 +571,7 @@
     "deploymentRun": false,
     "acceptance": "Only after the user explicitly requests testing; current sources are not claimed to compile or work"
   },
-  "latestWrittenBatch": "batchI_G13_connections_presets",
+  "latestWrittenBatch": "batchJ_G13_remote_install_requests",
   "batchI_G13_connections_presets": {
     "date": "2026-11-30",
     "previousCheckpoint": "64b7a46",
@@ -615,6 +615,44 @@
     "automaticReviewRun": false,
     "realAccountsUsed": false,
     "credentialValuesRead": false,
+    "serverRestarted": false,
+    "deploymentRun": false
+  },
+  "batchJ_G13_remote_install_requests": {
+    "date": "2026-11-30",
+    "previousCheckpoint": "a42218d",
+    "state": "Source implementation and normal paired/owner/browser/CLI entry wiring written; completely unverified",
+    "source": "OpenMausBot@3aec210054cdbafec0701100796335f0de1a5b8e package-import.ts/org-library.ts (Apache-2.0)",
+    "implementation": [
+      "Shared-template source component selection and exact source dependency closure",
+      "Pairing-generation/account/device/release-bound durable request; original request and cancellation receipts",
+      "One host decision with current project, tool selection, Skill update, header environment references and per-run routine budgets",
+      "Original installer export/preparation/native writes and final state use the current pairing/organization/template-version gate per action",
+      "Original Pi/Assistants/Skill/MCP/team/paused routine install receipts reused on partial resume",
+      "Paired portal /remote/templates; owner workbench template installation page; request/decision CLI and APIs",
+      "Unknown results retain their original intent, IDs and settings; requester results omit host paths/plans/credential references and do not grant new instance access"
+    ],
+    "entryPoints": [
+      "Paired /remote/templates",
+      "Paired /remote/api/shared-templates/:slug/install-requests",
+      "Paired /remote/api/template-install-requests[/ID[/cancel]]",
+      "Owner workbench templates link and /template-installs",
+      "Owner /v1/template-install-requests and /ID/decision",
+      "templates requests/request/decide/browser"
+    ],
+    "remaining": [
+      "Cross-host template catalogue synchronization",
+      "Installation-aware upgrades and rollback",
+      "Preset defaults, complete appearance and seed-memory migration",
+      "All integrated functional/platform acceptance"
+    ],
+    "testsRun": false,
+    "compilationRun": false,
+    "checksRun": false,
+    "sourceIntegrityChecksRun": false,
+    "automaticReviewRun": false,
+    "realAccountsUsed": false,
+    "realModelsInvoked": false,
     "serverRestarted": false,
     "deploymentRun": false
   }

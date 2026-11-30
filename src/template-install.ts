@@ -24,7 +24,7 @@ const roleSelection = z.object({ key, name: z.string().min(1).max(80), tools: z.
 const connectionId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/);
 const connectionKey = z.string().regex(/^[a-z][a-z0-9_-]{0,27}$/);
 const headerEnv = z.record(z.string().regex(/^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,128}$/), z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/));
-const planSchema = z.object({
+export const templateInstallPlanSchema = z.object({
   workspace: z.string().max(8192), requestId, digest,
   agents: z.array(roleSelection).max(32).default([]),
   skills: z.array(z.object({ name: skillName, expectedVersion: digest.optional() }).strict()).max(32).default([]),
@@ -37,6 +37,8 @@ const planSchema = z.object({
   connections: z.array(z.object({ key: connectionKey, id: connectionId, headers: headerEnv }).strict()).max(50).optional(),
   presets: z.array(roleSelection.extend({ skills: z.array(skillName).max(16).optional() })).max(32).optional(),
 }).strict();
+export type TemplateInstallPlan = z.output<typeof templateInstallPlanSchema>;
+export type TemplateMutationAccess = <T>(work: () => Promise<T>) => Promise<T>;
 const refSchema = z.object({ id: uuid, revision: z.number().int().positive(), name: z.string() }).strict();
 const skillSchema = z.object({ name: skillName, version: digest }).strict();
 const receiptSchema = z.object({
@@ -84,8 +86,9 @@ export async function readTemplateInstall(dataDir: string, workspace: unknown, i
 }
 
 /** Persona mapping follows OpenMaus package-import.ts; mutations remain native Kada/Pi operations. */
-export async function installTemplate(dataDir: string, library: TemplateLibrary, runtime: LocalRuntime, slug: string, input: Record<string, unknown>) {
-  const parsed = planSchema.safeParse(input);
+export async function installTemplate(dataDir: string, library: TemplateLibrary, runtime: LocalRuntime, slug: string, input: Record<string, unknown>, access?: TemplateMutationAccess) {
+  const parsed = templateInstallPlanSchema.safeParse(input);
+  const apply: TemplateMutationAccess = access ?? (work => work());
   if (!parsed.success || !TEAM_TEMPLATE_SLUG.test(slug)) throw new ShareError('Provide the original template digest, workspace, stable request ID and explicit component selections.');
   const plan = parsed.data;
   const selectedPlaybooks = plan.playbooks ?? [], selectedRooms = plan.rooms ?? [], selectedRoutines = plan.routines ?? [];
@@ -105,7 +108,7 @@ export async function installTemplate(dataDir: string, library: TemplateLibrary,
   if (receipt && (receipt.workspace !== workspace.root || receipt.project !== project || receipt.requestId !== plan.requestId || receipt.slug !== slug || receipt.digest !== plan.digest)) throw new ShareError('The original installation project or source binding changed.', 409);
   if (receipt?.status === 'complete') return receipt;
   const staging = '.kada/template-imports/' + fingerprint, stage = await workspace.path(staging);
-  if (!receipt) await library.export(slug, { workspace: workspace.root, path: staging, digest: plan.digest });
+  if (!receipt) await apply(() => library.export(slug, { workspace: workspace.root, path: staging, digest: plan.digest }));
   const snapshot = library.snapshotFolder(stage);
   if (snapshot.digest !== plan.digest) throw new ShareError('The original reviewed template files changed.', 409);
   const pkg = snapshot.document.package, sourceAgents = new Map(pkg.agents.map(agent => [agent.key, agent]));
@@ -145,7 +148,7 @@ export async function installTemplate(dataDir: string, library: TemplateLibrary,
   }
   const playbooks = new Map<string, { name: string; version: string }>();
   for (const selected of selectedPlaybooks) {
-    const path = await stagePlaybook(workspace, '.kada/template-playbooks/' + fingerprint + '/' + selected.name, playbookSkillFiles(sourcePlaybooks.get(selected.key)!, selected.name));
+    const path = await apply(() => stagePlaybook(workspace, '.kada/template-playbooks/' + fingerprint + '/' + selected.name, playbookSkillFiles(sourcePlaybooks.get(selected.key)!, selected.name)));
     const pin = await runtime.previewSkillImport(workspace.root, path, selected.expectedVersion);
     if (pin.name !== selected.name) throw new ShareError('The native playbook Skill name changed.', 409);
     skills.set(selected.name, pin); playbooks.set(selected.key, pin);
@@ -193,13 +196,13 @@ export async function installTemplate(dataDir: string, library: TemplateLibrary,
   await save();
   try {
     for (const connection of connections) {
-      const installed = await runtime.mcp.configure(connection.definition, connection.requestId), prior = receipt.connections![connection.key];
+      const installed = await apply(() => runtime.mcp.configure(connection.definition, connection.requestId)), prior = receipt.connections![connection.key];
       if (prior && (prior.id !== installed.id || prior.revision !== installed.revision)) throw new ShareError('An imported connection changed. Its current settings and authorization were preserved.', 409);
       receipt.connections![connection.key] = { id: installed.id, revision: installed.revision, enabled: installed.enabled }; await save();
     }
     for (const selected of imports) {
       const expected = skills.get(selected.name)!;
-      const installed = await runtime.importSkill(workspace.root, selected.path, selected.expectedVersion, expected.version);
+      const installed = await apply(() => runtime.importSkill(workspace.root, selected.path, selected.expectedVersion, expected.version));
       if (installed.name !== expected.name || installed.version !== expected.version) throw new ShareError('The original Skill source changed during installation.', 409);
       const available = (await runtime.skillCatalog(workspace.root)).find(row => row.name === installed.name);
       if (!available?.enabled || !available.versions.includes(installed.version)) throw new ShareError('The installed Skill is disabled, shadowed or unavailable. Review it in the original Skill controls.', 409);
@@ -208,19 +211,19 @@ export async function installTemplate(dataDir: string, library: TemplateLibrary,
       await save();
     }
     for (const role of roles) {
-      const installed = await runtime.assistants.create(role.definition, role.request), current = await runtime.assistants.get(installed.id);
+      const installed = await apply(() => runtime.assistants.create(role.definition, role.request)), current = await runtime.assistants.get(installed.id);
       if (current.revision !== installed.revision || current.archived) throw new ShareError('An imported assistant changed after this installation started. Its current settings were preserved.', 409);
       (role.kind === 'agent' ? receipt.agents : receipt.presets!)[role.key] = { id: installed.id, revision: installed.revision, name: installed.name }; await save();
     }
     if (plan.team) {
-      const room = await runtime.createBrowserRoom(workspace.root, { requestId: 'template-team-' + hash([workspace.root, plan.requestId]).slice(0, 64), title,
+      const room = await apply(() => runtime.createBrowserRoom(workspace.root, { requestId: 'template-team-' + hash([workspace.root, plan.requestId]).slice(0, 64), title,
         members: plan.team.members.map(key => { const role = receipt!.agents[key]!; return { id: role.id, revision: role.revision, workspace: workspace.root }; }),
-      });
+      }));
       receipt.team = { id: room.id }; await save();
     }
     for (const selected of rooms) {
       const members = selected.source.members.map(key => { const role = receipt!.agents[key]!; return { id: role.id, revision: role.revision, workspace: workspace.root }; });
-      const room = await runtime.createBrowserRoom(workspace.root, { requestId: 'template-room-' + hash([workspace.root, plan.requestId, selected.key]), title: selected.title, members });
+      const room = await apply(() => runtime.createBrowserRoom(workspace.root, { requestId: 'template-room-' + hash([workspace.root, plan.requestId, selected.key]), title: selected.title, members }));
       const current = await runtime.roomDetails(room.id), prior = receipt.rooms![selected.key];
       if (current.workspace !== workspace.root || current.title !== selected.title || prior && (prior.id !== current.id || prior.revision !== current.revision) ||
         current.members.length !== members.length || members.some((member, index) => current.members[index]?.id !== member.id || current.members[index]?.revision !== member.revision)) throw new ShareError('An imported source room changed. Its current members and history were preserved.', 409);
@@ -233,10 +236,11 @@ export async function installTemplate(dataDir: string, library: TemplateLibrary,
         ...(room ? { room: { id: room.id, revision: room.revision, memberId: role.id } } : { assistant: { id: role.id, revision: role.revision } }),
         ...(source.schedule.type === 'once' ? {} : { overlapPolicy: selected.overlapPolicy, ...(source.continuity && !room ? { continuity: true } : {}) }),
       };
-      const installed = await runtime.routines.create(definition, undefined, 'paused'), prior = receipt.routines![selected.key];
+      const installed = await apply(() => runtime.routines.create(definition, undefined, 'paused')), prior = receipt.routines![selected.key];
       if (prior && (prior.id !== installed.id || prior.revision !== installed.revision)) throw new ShareError('An imported routine changed after this installation started. Its current configuration was preserved.', 409);
       receipt.routines![selected.key] = { id: installed.id, revision: installed.revision, name: source.name, status: installed.status }; await save();
     }
+    await apply(async () => true);
     delete receipt.error; receipt.status = 'complete'; receipt.completedAt = Date.now(); await save();
     return receipt;
   } catch (error) {

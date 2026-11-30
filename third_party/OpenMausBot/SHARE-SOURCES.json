@@ -96,7 +96,8 @@
     "team-templates.ts uses local adapters and exact team-files/templates path constants; malformed existing index fails instead of appearing empty",
     "memberFromAgent is extracted for persona-only import; store/Agent installer is adapted to native Kada Assistants/SkillStore/room APIs",
     "G13 component additions adapt package-import playbookByKey/group member mapping/enabled:false routines to native Pi Skills, Kada rooms and transactionally paused LocalRoutines; original sources retained, no new integrity checks run",
-    "G13 connection slots adapt original disabled MCP registration to native environment-reference configuration and creation receipts; presets adapt portable allowlist/dependencies to the existing template catalogue and native assistant creation, without copying donor store or host"
+    "G13 connection slots adapt original disabled MCP registration to native environment-reference configuration and creation receipts; presets adapt portable allowlist/dependencies to the existing template catalogue and native assistant creation, without copying donor store or host",
+    "G13 paired installation requests adapt source component/dependency mapping, reviewed release identity and org-library adding/recovery intent to current Kada pairing/organization gates, one-time host decision and original native installer receipts; no donor host/sync/database"
   ],
   "adapters": {
     "src/ports/openmaus-share/native-components.ts": [
@@ -111,6 +112,13 @@
     ],
     "src/template-library.ts": [
       "Original preset metadata and reference dependencies projected from the same original package catalogue"
+    ],
+    "src/ports/openmaus-share/install-selection.ts": [
+      "package-import.ts original agent/room/routine/Skill/playbook/connection reference mapping, adapted to an explicit bounded source selection"
+    ],
+    "src/template-install-requests.ts": [
+      "org-library.ts reviewed release and adding intent/recovery flow adapted to current paired requester and one host decision",
+      "Original Kada native install actions and receipts retained; every mutation uses current native authority"
     ]
   },
   "additionalSourceFiles": [
@@ -125,6 +133,12 @@
       "saved": "share-source/server/routes/bots-create.ts",
       "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
       "sourceMethod": "Original fixed-commit git show bytes retained; no blob/hash or source-integrity verification run in this batch"
+    },
+    {
+      "path": "server/org-library.ts",
+      "saved": "share-source/server/org-library.ts",
+      "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+      "sourceMethod": "Original fixed-commit git show bytes retained; no blob/hash or source-integrity verification run"
     }
   ]
 }

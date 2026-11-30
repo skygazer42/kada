@@ -26,6 +26,8 @@ import type {ProjectAssistantSettings} from './project-assistants-access.js';
 import {sharedProjectAssistantsPage} from './project-assistants-page.js';
 import { OrganizationError, type Organizations } from './organizations.js';
 import type { TemplateLibrary } from './template-library.js';
+import type { TemplateInstallRequests } from './template-install-requests.js';
+import { templateInstallDocument } from './template-install-page.js';
 import { ShareError } from './ports/openmaus-share/folder-disk.js';
 import { NativePush,NativePushError } from './native-push.js';
 import { SavedPages,SavedPageError,type PageActor } from './saved-pages.js';
@@ -66,6 +68,7 @@ export interface RemoteOptions {
   assistantSettings?:ProjectAssistantSettings;
   organizations?: Organizations;
   templates?: TemplateLibrary;
+  templateRequests?: TemplateInstallRequests;
   nativePush?:{relayOrigin:string;computerId:string};
   pages?:SavedPages;
 }
@@ -765,7 +768,8 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       if(await sharedPagePreviews.handle(request,response,url))return true;
       const assistantDocument=method==='GET'&&route==='/remote/assistant-settings';
       const pagesDocumentRequest=method==='GET'&&route==='/remote/pages'&&!!options.pages;
-      const portalDocument = method === "GET" && (route === "/remote" || route === "/remote/" || assistantDocument||pagesDocumentRequest);
+      const templatesDocumentRequest=method==='GET'&&route==='/remote/templates'&&!!options.templateRequests;
+      const portalDocument = method === "GET" && (route === "/remote" || route === "/remote/" || assistantDocument||pagesDocumentRequest||templatesDocumentRequest);
       const topLevelNavigation = portalDocument && request.headers["sec-fetch-mode"] === "navigate" &&
         request.headers["sec-fetch-dest"] === "document";
       if (url.origin !== origin.origin || request.headers.host?.toLowerCase() !== origin.host ||
@@ -793,6 +797,10 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
         const nonce=randomBytes(18).toString('base64url');response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',
           'Content-Security-Policy':`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; connect-src 'self'; frame-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`});response.end(pagesDocument(false,nonce));return true;
       }
+      if(templatesDocumentRequest){
+        const nonce=randomBytes(18).toString('base64url');response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',
+          'Content-Security-Policy':`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`});response.end(templateInstallDocument(false,nonce));return true;
+      }
       if (portalDocument || method === "GET" && route === "/remote/app.js") {
         const script = route.endsWith(".js");
         response.writeHead(200, { "Content-Type": script ? "text/javascript; charset=utf-8" : "text/html; charset=utf-8" });
@@ -808,6 +816,8 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       const assistantSettings=/^\/remote\/api\/assistant-projects(?:\/([a-f0-9]{64})\/(state|roles)(?:\/([a-f0-9-]{36}))?)?$/.exec(route);
       const organization = /^\/remote\/api\/organizations(?:\/([a-f0-9-]{36})(?:\/(changes|accept))?)?$/.exec(route);
       const sharedTemplate = /^\/remote\/api\/shared-templates(?:\/([a-z0-9][a-z0-9-]{0,47}))?$/.exec(route);
+      const templateSubmission = /^\/remote\/api\/shared-templates\/([a-z0-9][a-z0-9-]{0,47})\/install-requests$/.exec(route);
+      const templateRequest = /^\/remote\/api\/template-install-requests(?:\/([a-f0-9]{64})(?:\/(cancel))?)?$/.exec(route);
       const sharedPage=/^\/remote\/api\/shared-pages(?:\/([a-f0-9-]{36})(?:\/(preview|comments|data|source)(?:\/([a-f0-9]{64}))?)?)?$/.exec(route);
       if (method === "GET" && route === "/remote/api/session") {
         const binding = options.sharedDevices ? await options.sharedDevices.withPairedDevice(tokenHash, async device => ({
@@ -818,7 +828,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
           ...binding,
           ...(runtime.voiceOutputAvailable ? { voiceOutput: true } : {}),
           ...(options.computers?.length ? { computers: options.computers.map(({name,origin})=>({name,origin})) } : {}),
-          ...(options.organizations ? { organizations: true } : {}), ...(options.templates ? { sharedTemplates: true } : {}),...(options.pages?{sharedPages:true}:{}),computerDispatch:true,
+          ...(options.organizations ? { organizations: true } : {}), ...(options.templates ? { sharedTemplates: true } : {}),...(options.templateRequests?{templateInstalls:true}:{}),...(options.pages?{sharedPages:true}:{}),computerDispatch:true,
           ...(options.sharedDevices ? { actionApprovals: true, workItems: true, sharedThreads: true, sharedRooms: true,...(options.assistantSettings?{assistantSettings:true}:{}) } : {}) });
       } else if (options.sharedDevices && options.organizations && organization) {
         const [, id, action] = organization;
@@ -868,16 +878,23 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
             throw new HttpError(405,'This shared page action is unavailable.');
           });send(response,200,result);
         }
+      } else if (options.templateRequests && (templateSubmission || templateRequest)) {
+        const peer = { accountId: scope.accountId, deviceId: scope.deviceId, pairingId, tokenHash };
+        // The request service acquires its own queue before the current device/organization gate.
+        if(templateSubmission&&method==='POST')send(response,200,await options.templateRequests.submit(peer,templateSubmission[1]!,await json(request,65536)));
+        else if(templateRequest&&method==='GET'&&!templateRequest[2])send(response,200,templateRequest[1]?await options.templateRequests.readFor(peer,templateRequest[1]):await options.templateRequests.listFor(peer));
+        else if(templateRequest?.[1]&&templateRequest[2]==='cancel'&&method==='POST')send(response,200,await options.templateRequests.cancel(peer,templateRequest[1],await json(request)));
+        else throw new HttpError(405,'This template installation request method is unavailable.');
       } else if (options.sharedDevices && options.templates && sharedTemplate) {
         if (method !== 'GET') throw new HttpError(405, 'Shared templates are read-only; install selected components on the host.');
         const slug = sharedTemplate[1];
         const result = await options.sharedDevices.withPairedDevice(tokenHash, async device => {
           const grants = device.sharedTemplates ?? [];
-          if (!slug) return options.templates!.list(grants.map(row => row.slug));
+          if (!slug) return (await options.templates!.list(grants.map(row => row.slug))).map(row => ({...row,canRequestInstall:grants.some(grant=>grant.slug===row.slug&&grant.files===true)}));
           const grant = grants.find(row => row.slug === slug); if (!grant) throw new HttpError(404, 'Shared template not found.');
           const template = await options.templates!.read(slug);
-          if (grant.files) return template;
-          const { document: _document, ...preview } = template; return preview;
+          if (grant.files) return {...template,canRequestInstall:true};
+          const { document: _document, ...preview } = template; return {...preview,canRequestInstall:false};
         });
         if (result === undefined) throw new HttpError(401, 'This device is no longer paired.');
         send(response, 200, JSON.parse(JSON.stringify(result, (_key, value) => typeof value === 'string' ? redactCredentials(value) : value)));
