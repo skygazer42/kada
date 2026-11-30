@@ -24,6 +24,7 @@ const roleSelection = z.object({ key, name: z.string().min(1).max(80), tools: z.
 const connectionId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/);
 const connectionKey = z.string().regex(/^[a-z][a-z0-9_-]{0,27}$/);
 const headerEnv = z.record(z.string().regex(/^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,128}$/), z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/));
+export const templateConnectionDefinitionSchema=z.object({id:connectionId,transport:z.enum(['http','sse']),url:z.string().min(1).max(8192),headers:headerEnv.optional()}).strict();
 export const templateInstallPlanSchema = z.object({
   workspace: z.string().max(8192), requestId, digest,
   agents: z.array(roleSelection).max(32).default([]),
@@ -56,7 +57,7 @@ const receiptSchema = z.object({
   connections: z.record(connectionKey, z.object({ id: connectionId, revision: uuid, enabled: z.boolean() }).strict()).optional(),
   presets: z.record(key, refSchema).optional(),
   baseline: z.object({ agents: z.record(key, roleBaselineSchema), presets: z.record(key, roleBaselineSchema), rooms: z.record(key, roomBaselineSchema).optional(),
-    team: roomBaselineSchema.optional(), routines: z.record(key, routineBaselineSchema).optional() }).strict().optional(),
+    team: roomBaselineSchema.optional(), routines: z.record(key, routineBaselineSchema).optional(),connections:z.record(connectionKey,z.object({definition:templateConnectionDefinitionSchema,revision:uuid,creationRequest:requestId}).strict()).optional() }).strict().optional(),
   adaptations: z.array(z.object({ part: z.string(), detail: z.string() }).strict()).optional(),
   notInstalled: z.record(z.string(), z.number().int().nonnegative()),
 }).strict();
@@ -206,7 +207,7 @@ export async function installTemplate(dataDir: string, library: TemplateLibrary,
   receipt.playbooks ??= {}; receipt.rooms ??= {}; receipt.routines ??= {};
   receipt.connections ??= {}; receipt.presets ??= {};
   const baselines = receipt.baseline ??= { agents: {}, presets: {} };
-  baselines.rooms ??= {}; baselines.routines ??= {};
+  baselines.rooms ??= {}; baselines.routines ??= {};baselines.connections??={};
   // shortcut: source room bulletin/responders stay in the package until native room settings support them.
   receipt.adaptations ??= [
     ...rooms.map(room => ({ part: 'rooms[' + room.key + ']', detail: 'Native Kada team and explicit member dispatch; source bulletin/defaultResponder remain in the reviewed source, without changing native team behavior.' })),
@@ -222,6 +223,9 @@ export async function installTemplate(dataDir: string, library: TemplateLibrary,
       const installed = await apply(() => runtime.mcp.configure(connection.definition, connection.requestId)), prior = receipt.connections![connection.key];
       if (prior && (prior.id !== installed.id || prior.revision !== installed.revision)) throw new ShareError('An imported connection changed. Its current settings and authorization were preserved.', 409);
       receipt.connections![connection.key] = { id: installed.id, revision: installed.revision, enabled: installed.enabled }; await save();
+      const current=await runtime.mcp.templateState(installed.id);
+      if(!current||current.revision!==installed.revision||current.creationRequest!==connection.requestId)throw new ShareError('The original installed connection changed before its baseline was saved.',409);
+      baselines.connections![connection.key]={definition:current.definition,revision:current.revision,creationRequest:current.creationRequest};await save();
     }
     for (const selected of imports) {
       const expected = skills.get(selected.name)!;

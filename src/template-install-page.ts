@@ -151,8 +151,9 @@ async function applyVersion(installation,body){
 }
 function renderVersionChanges(preview,parent,force,onChange){
   el('h3','本次写入',parent);if(!preview.changes.length)el('p','没有需要改写的原生字段。',parent);
-  for(const step of preview.changes){const box=el('details',undefined,parent);el('summary',step.item+' · '+({role:'助手字段',skill:'Skill 版本',room:'团队',workflow:'流程版本引用',routine:'日程'})[step.kind],box);
-    if(step.kind==='skill')el('pre',(step.added?'新增依赖：'+step.name:'原版本 '+step.beforeVersion)+'\n目标版本 '+step.version+'\n'+(step.added?'按所列助手绑定导入；原同名 Skill 不覆盖':'禁用状态保留'),box);
+  for(const step of preview.changes){const box=el('details',undefined,parent);el('summary',step.item+' · '+({connection:'连接配置',role:'助手字段',skill:'Skill 版本',room:'团队',workflow:'流程版本引用',routine:'日程'})[step.kind],box);
+    if(step.kind==='connection'){el('p','原连接 '+step.id+' · 修订 '+step.before.revision,box);el('pre','原配置：\n'+JSON.stringify(step.before.definition,null,2)+'\n目标配置：\n'+JSON.stringify(step.definition,null,2),box);el('p','保持停用，工具须在原 MCP 管理页重新审阅；现有逐动作审批要求保留。此处仅映射环境变量名称，不读取凭据值。',box);}
+    else if(step.kind==='skill')el('pre',(step.added?'新增依赖：'+step.name:'原版本 '+step.beforeVersion)+'\n目标版本 '+step.version+'\n'+(step.added?'按所列助手绑定导入；原同名 Skill 不覆盖':'禁用状态保留'),box);
     else if(step.kind==='role'){for(const [field,value]of Object.entries(step.patch)){el('h4',field,box);el('pre','原值：\n'+(typeof step.before[field]==='string'?step.before[field]:JSON.stringify(step.before[field]))+'\n目标值：\n'+(typeof value==='string'?value:JSON.stringify(value)),box);}}
     else if(step.kind==='room'){if(step.title!==undefined)el('p',step.before.title+' → '+step.title,box);if(step.members)el('pre','成员修订：'+JSON.stringify(step.members.map(({roleItem,...member})=>member),null,2),box);el('p','原成员名单及工具、模型、浏览器和应用访问范围保留；已有权限只能收窄。',box);}
     else if(step.kind==='workflow'){el('p',step.before.title+' · 原流程版本 '+step.before.revision+' · 原团队版本 '+step.before.roomRevision,box);el('p','保留 '+step.before.stepCount+' 个节点的流程正文，仅同步团队版本引用。',box);el('p','依赖团队：'+step.roomItem,box);el('pre','正文摘要：'+step.before.contentHash,box);}
@@ -160,7 +161,7 @@ function renderVersionChanges(preview,parent,force,onChange){
   }
   el('h3','保留与未采用',parent);if(!preview.kept.length)el('p','没有额外保留项。',parent);
   const offered=new Set();for(const row of preview.kept){el('p',row.item+' · '+row.reason,parent);
-    if(/^(?:(?:agent|preset):[a-z0-9_-]+:(?:name|description|instructions|skills)|room:[a-z0-9_-]+:title|team:title|routine:[a-z0-9_-]+:(?:objective|schedule))$/.test(row.item)&&!offered.has(row.item)){
+    if(/^(?:(?:agent|preset):[a-z0-9_-]+:(?:name|description|instructions|skills)|room:[a-z0-9_-]+:title|team:title|routine:[a-z0-9_-]+:(?:objective|schedule)|connection:[a-z][a-z0-9_-]{0,27}:definition)$/.test(row.item)&&!offered.has(row.item)){
       offered.add(row.item);const control=check(parent,'明确采用来源值：'+row.item+'（仍受原生限制）',force.has(row.item));control.addEventListener('change',()=>{if(control.checked)force.add(row.item);else force.delete(row.item);onChange();});}
   }
 }
@@ -186,6 +187,7 @@ async function openVersions(installation){
   const refresh=check(fields,'同步此前已失配的已安装目标：任务采用当前助手设置，团队保留原访问范围');
   const migrateWorkflows=check(fields,'同步所改团队的已保存流程与任务版本引用（保留流程正文；运行中或排队的团队需先结束工作）');
   const dependencies=el('details',undefined,fields);el('summary','选择新增 Skill / playbook 依赖',dependencies);const dependencyChoices=el('div',undefined,dependencies);let selectedDependencies=[];
+  const connections=el('details',undefined,fields);el('summary','选择已安装连接的来源配置',connections);const connectionChoices=el('div',undefined,connections);let selectedConnections=[];
   const zone=input(fields,'来源未标注时区的任务统一使用（留空沿用原任务）','');zone.placeholder=Intl.DateTimeFormat().resolvedOptions().timeZone;
   const previewButton=el('button','预览具体变更',fields);previewButton.type='submit';const changes=el('section',undefined,form),apply=el('button','采用此计划',form);apply.type='button';apply.disabled=true;
   const force=new Set();let accepted=null,sequence=0;
@@ -201,12 +203,24 @@ async function openVersions(installation){
       choice.addEventListener('change',()=>{name.disabled=!choice.checked;name.required=choice.checked;invalidate();});name.addEventListener('input',invalidate);selectedDependencies.push({choice,value:()=>({kind:'playbook',key:playbook.key,name:name.value.trim()})});}
     if(!selectedDependencies.length)el('p','此来源没有尚未纳入的 Skill / playbook。',dependencyChoices);
   }
-  for(const control of [direction,source,refresh,migrateWorkflows,zone])control.addEventListener('change',()=>{invalidate();source.disabled=direction.value==='rollback';zone.disabled=direction.value==='rollback';if(control===direction||control===source)renderDependencyChoices();});
-  renderDependencyChoices();
+  function renderConnectionChoices(){
+    connectionChoices.replaceChildren();selectedConnections=[];connections.hidden=direction.value==='rollback';if(connections.hidden)return;
+    const selected=candidates.find(row=>row.slug===source.value),managed=history.connections??[];
+    el('p','只迁移原安装的已停用连接。启用中的连接需先在原 MCP 管理页停用，再重新打开此页面。',connectionChoices);
+    for(const connection of selected?.connections??[]){const original=managed.find(row=>row.key===connection.key);if(!original)continue;
+      const box=el('div',undefined,connectionChoices),choice=check(box,connection.label+' · '+original.id+(original.enabled?'（已启用）':original.current?'（已停用）':'（原配置已被替换或移除）'));
+      choice.disabled=original.enabled!==false||!original.current;el('p',connection.transport+' · '+connection.url,box);const headers=[];
+      for(const header of connection.valueNames){const ref=Object.entries(original.current?.headers??{}).find(([name])=>name.toLowerCase()===header.toLowerCase())?.[1]??'',field=input(box,header+' 对应的环境变量名',ref);field.pattern='[A-Za-z_][A-Za-z0-9_]*';field.disabled=true;field.addEventListener('input',invalidate);headers.push([header,field]);}
+      choice.addEventListener('change',()=>{for(const [,field]of headers){field.disabled=!choice.checked;field.required=choice.checked;}invalidate();});selectedConnections.push({choice,value:()=>({key:connection.key,headers:Object.fromEntries(headers.map(([name,field])=>[name,field.value.trim()]))})});}
+    if(!selectedConnections.length)el('p','此来源没有原安装已登记的连接。',connectionChoices);
+  }
+  for(const control of [direction,source,refresh,migrateWorkflows,zone])control.addEventListener('change',()=>{invalidate();source.disabled=direction.value==='rollback';zone.disabled=direction.value==='rollback';if(control===direction||control===source){renderDependencyChoices();renderConnectionChoices();}});
+  renderDependencyChoices();renderConnectionChoices();
   form.addEventListener('submit',async event=>{event.preventDefault();if(busy)return;const requestVersion=++sequence;
     const target={direction:direction.value,force:[...force],...(refresh.checked?{refreshTargets:true}:{}),...(migrateWorkflows.checked?{migrateWorkflows:true}:{})};
     if(target.direction==='upgrade'){const selected=candidates.find(row=>row.slug===source.value);if(!selected){notice('先在原模板库保存同一包的来源版本。',true);return;}target.slug=selected.slug;target.digest=selected.digest;
       const added=selectedDependencies.filter(row=>row.choice.checked).map(row=>row.value());if(added.length)target.dependencies=added;
+      const migrated=selectedConnections.filter(row=>row.choice.checked).map(row=>row.value());if(migrated.length)target.connections=migrated;
       if(zone.value.trim())target.timeZones=Object.fromEntries((selected.routines??[]).filter(row=>['daily','interval'].includes(row.schedule.type)).map(row=>[row.key,zone.value.trim()]));}
     previewButton.disabled=true;apply.disabled=true;try{const preview=await api('/versions/'+encodeURIComponent(installation)+'/preview',target);if(version!==openVersion||requestVersion!==sequence)return;
       accepted=preview;changes.replaceChildren();renderVersionChanges(preview,changes,force,invalidate);apply.disabled=false;notice('已列出具体写入和保留项，尚未应用。');

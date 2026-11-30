@@ -1304,5 +1304,41 @@
     "dependencyInstallRun": false,
     "serverRestarted": false,
     "deploymentRun": false
+  },
+  "batchAB_G13_connection_version_migration": {
+    "date": "2026-11-30",
+    "previousCheckpoint": "60fde36",
+    "state": "Explicit existing connection definition/header-env upgrade/rollback, native guarded receipts and owner version page source written; completely unverified",
+    "sources": [
+      "OpenMausBot@3aec210054cdbafec0701100796335f0de1a5b8e server/package-parts.ts connectionReleaseValue/connectionLocalValue/r-w and package-import.ts disabled connection registration (Apache-2.0)",
+      "Original org-library-releases.ts excludes automatic connection updates; explicit owner connection versioning is a necessary Kada native adapter",
+      "Existing Kada MCP configuration queue/atomic file/call cancellation and original version/creation receipts"
+    ],
+    "implementation": [
+      "Optional original normalized connection baselines preserve old immutable installation receipts and recover only matching known old creation/revision identities",
+      "Explicit installed connection selection and source header to environment-name mapping, reviewed current/target definitions, local conflict adoption and same CLI/API target",
+      "Same native queue compares original creation identity/revision/definition and disabled state; enabled/replaced/stdio/OAuth connections retained, no automatic takeover or interruption",
+      "Original MCP atomic file stores bounded 256 template edit receipts; lost responses replay original result without overwriting later owner edits, old array/proposal config remains readable",
+      "Definition change stays disabled, resets discovery/tool grants and preserves existing explicit approval requirements; no env value resolution, provider/network calls or auth grants",
+      "Rollback uses original definitions/new native revisions with same gates and current approval requirements; partial/cancelled/unknown operations retain original receipts",
+      "Owner selection/mapping/current-vs-target preview and deferred native/API acceptance source written only"
+    ],
+    "remaining": [
+      "New assistant/Preset/team/routine components and new connection dependency closure",
+      "Appearance/seed memory/cross-host catalogue and all other G01-G13 core gaps",
+      "All compilation/native service/browser/provider/account/recovery/integrated acceptance"
+    ],
+    "testsRun": false,
+    "compilationRun": false,
+    "checksRun": false,
+    "sourceIntegrityChecksRun": false,
+    "automaticReviewRun": false,
+    "browserRun": false,
+    "realModelsInvoked": false,
+    "realAccountsUsed": false,
+    "realServicesInvoked": false,
+    "dependencyInstallRun": false,
+    "serverRestarted": false,
+    "deploymentRun": false
   }
 }

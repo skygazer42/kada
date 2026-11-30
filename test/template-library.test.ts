@@ -172,6 +172,35 @@ test('explicit new Skill/playbook dependencies resume the same native import and
   assert.equal(f.generations(), 0);
 });
 
+test('explicit connection upgrades and rollback keep the original identity disabled and resume a lost native response', async t => {
+  const f = await installFixture(t), original = structuredClone((await f.library.read('portable-research')).document);
+  original.package.connections = [{ key: 'evidence', label: 'Evidence endpoint', reason: 'Read original evidence.', mcp: { transport: 'http', url: 'https://example.invalid/original', valueNames: ['Authorization'] } }];
+  const source = join(f.directory, 'connection-source'); writeFolder(source, writeShareFolder(original, 'department'));
+  const first = f.library.preview(source); await f.library.add('connection-research', { folder: source, digest: first.digest });
+  const plan = { ...f.plan, digest: first.digest, connections: [{ key: 'evidence', id: 'evidence', headers: { Authorization: 'ORIGINAL_ENV_REF' } }] };
+  const installed = await f.library.install('connection-research', plan, f.runtime), initial = (await f.runtime.mcp.templateState('evidence'))!;
+  const revised = structuredClone(original); revised.package.release = '1.1.0'; revised.package.connections![0]!.mcp.url = 'https://example.invalid/revised';
+  revised.package.connections![0]!.mcp.valueNames = ['Authorization', 'X-Workspace'];
+  const nextSource = join(f.directory, 'connection-revised'); writeFolder(nextSource, writeShareFolder(revised, 'department'));
+  const next = f.library.preview(nextSource); await f.library.add('connection-research-v2', { folder: nextSource, digest: next.digest });
+  const versions = new TemplateVersions(f.settings.dataDir, f.library, f.runtime);
+  const preview = await versions.preview(f.workspace, plan.requestId, { direction: 'upgrade', slug: 'connection-research-v2', digest: next.digest,
+    connections: [{ key: 'evidence', headers: { Authorization: 'ORIGINAL_ENV_REF', 'X-Workspace': 'WORKSPACE_ENV_REF' } }] });
+  assert.equal(preview.changes.filter(step => step.kind === 'connection').length, 1);
+  const input = { ...preview.target, revision: preview.revision, previewDigest: preview.previewDigest, requestId: 'connection-upgrade' };
+  const replace = f.runtime.mcp.replaceTemplateConnection.bind(f.runtime.mcp); let interrupted = false;
+  const mock = t.mock.method(f.runtime.mcp, 'replaceTemplateConnection', async (...args: Parameters<typeof replace>) => { const result = await replace(...args); if (!interrupted) { interrupted = true; throw new Error('Synthetic lost native connection response.'); } return result; });
+  await assert.rejects(versions.apply(f.workspace, plan.requestId, input), /incomplete/); mock.mock.restore();
+  assert.equal((await versions.apply(f.workspace, plan.requestId, input)).status, 'complete');
+  const migrated = (await f.runtime.mcp.templateState('evidence'))!; assert.equal(migrated.enabled, false); assert.equal(migrated.creationRequest, initial.creationRequest);
+  assert.equal(migrated.definition.url, 'https://example.invalid/revised'); assert.deepEqual(migrated.definition.headers, { Authorization: 'ORIGINAL_ENV_REF', 'X-Workspace': 'WORKSPACE_ENV_REF' });
+  const rollback = await versions.preview(f.workspace, plan.requestId, { direction: 'rollback' });
+  await versions.apply(f.workspace, plan.requestId, { ...rollback.target, revision: rollback.revision, previewDigest: rollback.previewDigest, requestId: 'connection-rollback' });
+  const restored = (await f.runtime.mcp.templateState('evidence'))!; assert.equal(restored.enabled, false); assert.equal(restored.creationRequest, initial.creationRequest); assert.deepEqual(restored.definition, initial.definition);
+  assert.equal((await f.library.installation(f.workspace, plan.requestId)).connections!.evidence!.revision, installed.connections!.evidence!.revision);
+  assert.equal(f.generations(), 0);
+});
+
 test('explicit selected template installation creates native roles, pinned Skills and the original team without a model turn; replay never reinstalls', async t => {
   const f = await installFixture(t), result = await f.library.install('portable-research', f.plan, f.runtime);
   assert.equal(result.status, 'complete'); assert.equal(Object.keys(result.agents).length, 2); assert.equal(f.generations(), 0);

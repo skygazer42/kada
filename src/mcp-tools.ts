@@ -17,6 +17,8 @@ export { stableJson } from './routine-fingerprint.js';
 
 export type McpRemoteTransport = 'http' | 'sse';
 type McpUrlDefinition = { id: string; transport: McpRemoteTransport; url: string; headers?: Record<string, string>; oauth?: McpOAuthSetting };
+export type TemplateMcpDefinition=Omit<McpUrlDefinition,'oauth'>;
+export type TemplateMcpState={definition:TemplateMcpDefinition;revision:string;creationRequest:string;enabled:boolean};
 export type McpDefinition = { id: string; transport: 'stdio'; command: string; args?: string[]; env?: Record<string, string> } | McpUrlDefinition;
 export type McpConnectionProposalInput = { connectionId: string; endpoint: string; transport?: McpRemoteTransport };
 export type McpPin = { id: string; revision: string; tools: string[]; discovery?: FoundTool[]; approvalTools?: string[] };
@@ -40,7 +42,8 @@ export type McpConnectionProposal = { id: string; sourceTaskId: string; connecti
   state: 'pending' | 'registered' | 'declined'; createdAt: string; settledAt?: string; connectionRevision?: string };
 export type McpProposalDecision = 'apply' | 'decline';
 type StoredMcpProposal = Omit<McpConnectionProposal, 'transport'> & { project: string; transport?: McpRemoteTransport };
-type McpConfiguration = { connections: SavedConnection[]; proposals?: StoredMcpProposal[] };
+type TemplateMcpReceipt={requestId:string;fingerprint:string;result:McpConnection};
+type McpConfiguration = { connections: SavedConnection[]; proposals?: StoredMcpProposal[];templateEdits?:TemplateMcpReceipt[] };
 export type McpProjectToolProposal = { id: string; sourceTaskId: string; tools: ProjectMcpTool[] | null; previous: ProjectMcpTool[] | null;
   effective: ProjectMcpTool[]; state: 'pending' | 'applied' | 'declined'; createdAt: string; settledAt?: string };
 export type McpSettingsProposal = McpConnectionProposal | McpProjectToolProposal;
@@ -160,6 +163,12 @@ function resolveEnv(refs: Record<string, string> | undefined): Record<string, st
   }));
 }
 
+export function templateConnectionDefinition(definition:TemplateMcpDefinition):TemplateMcpDefinition{
+  const normalized=normalize(definition);
+  if(normalized.transport==='stdio'||normalized.oauth)throw new McpProposalError(409,'Template connection versions require the original environment-backed HTTP/SSE slot.');
+  return normalized;
+}
+
 function hasCredential(value: unknown, credentials: string[]): boolean {
   if (typeof value === 'string') return credentials.some(credential =>
     value === credential || (credential.length >= 8 && value.includes(credential)));
@@ -232,6 +241,7 @@ export class McpTools {
       const data = await readJson<SavedConnection[] | McpConfiguration>(this.path);
       if (Array.isArray(data)) return { connections: data };
       if (!Array.isArray(data?.connections)) throw new Error('MCP connection configuration must contain a connection list.');
+      if(data.templateEdits!==undefined&&(!Array.isArray(data.templateEdits)||data.templateEdits.length>256||data.templateEdits.some(row=>!row||typeof row.requestId!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(row.requestId)||typeof row.fingerprint!=='string'||!/^[a-f0-9]{64}$/.test(row.fingerprint)||!row.result||row.result.enabled!==false||!Array.isArray(row.result.allowedTools)||row.result.allowedTools.some(tool=>typeof tool!=='string')||!['http','sse'].includes(row.result.transport)||typeof row.result.id!=='string'||typeof row.result.revision!=='string')))throw new Error('The original MCP template version receipts are invalid; preserve this configuration.');
       return data;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { connections: [] };
@@ -242,7 +252,7 @@ export class McpTools {
   private async read(): Promise<SavedConnection[]> { return (await this.readConfiguration()).connections; }
 
   private async writeConfiguration(data: McpConfiguration) {
-    await atomicJson(this.path, data.proposals?.length ? data : data.connections);
+    await atomicJson(this.path, data.proposals?.length||data.templateEdits?.length ? data : data.connections);
   }
 
   private async update(id: string, change: (old?: SavedConnection) => SavedConnection | Promise<SavedConnection>, after?: (next: SavedConnection, old?: SavedConnection) => Promise<void>): Promise<McpConnection> {
@@ -268,6 +278,30 @@ export class McpTools {
 
   async list(): Promise<McpConnection[]> {
     return Promise.all((await this.read()).sort((a, b) => a.definition.id.localeCompare(b.definition.id)).map(connection => this.summary(connection)));
+  }
+
+  async templateState(id:string):Promise<TemplateMcpState|undefined>{
+    const current=(await this.read()).find(row=>row.definition.id===id);
+    if(!current||current.definition.transport==='stdio'||current.definition.oauth||!current.creationRequest)return;
+    return {definition:structuredClone(templateConnectionDefinition(current.definition)),revision:current.revision,creationRequest:current.creationRequest,enabled:current.enabled};
+  }
+
+  replaceTemplateConnection(input:{before:TemplateMcpState;definition:TemplateMcpDefinition;requestId:string}):Promise<McpConnection>{
+    const definition=templateConnectionDefinition(input.definition),before=templateConnectionDefinition(input.before.definition);
+    if(!/^[A-Za-z0-9_-]{1,100}$/.test(input.requestId)||!input.before.creationRequest||input.before.enabled!==false||before.id!==definition.id)throw new McpProposalError(400,'Provide the exact disabled template connection, original creation identity and version request.');
+    const fingerprint=createHash('sha256').update(stableJson({before:{...input.before,definition:before},definition})).digest('hex');
+    return this.changes.run(async()=>{
+      const data=await this.readConfiguration(),receipts=data.templateEdits??[],receipt=receipts.find(row=>row.requestId===input.requestId);
+      if(receipt){if(receipt.fingerprint!==fingerprint)throw new McpProposalError(409,'This connection version request already has different content.');return structuredClone(receipt.result);}
+      if(receipts.length>=256)throw new McpProposalError(409,'The original connection version history is full; all receipts were retained.');
+      const previous=data.connections.find(row=>row.definition.id===definition.id);
+      if(!previous||previous.enabled||previous.creationRequest!==input.before.creationRequest||previous.revision!==input.before.revision||stableJson(previous.definition)!==stableJson(before))throw new McpProposalError(409,'The original template connection changed or is enabled. Disable and review it in its original manager.');
+      const next:SavedConnection=stableJson(before)===stableJson(definition)?previous:{definition,revision:randomUUID(),enabled:false,allowedTools:[],creationRequest:previous.creationRequest,...(previous.approvalTools?.length?{approvalTools:[...previous.approvalTools]}:{})};
+      const result=JSON.parse(JSON.stringify(status(next))) as McpConnection;
+      await this.writeConfiguration({...data,connections:data.connections.map(row=>row===previous?next:row),templateEdits:[...receipts,{requestId:input.requestId,fingerprint,result}]});
+      if(next.revision!==previous.revision)this.cancel(definition.id);
+      return structuredClone(result);
+    });
   }
 
   configure(definition: McpDefinition, creationRequest?: string): Promise<McpConnection> {
