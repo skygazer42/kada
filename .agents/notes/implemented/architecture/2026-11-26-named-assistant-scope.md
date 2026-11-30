@@ -8,6 +8,10 @@ Status: implemented
 
 ## Decision
 
+用户现已批准G01–G13整批移植，并要求收齐后统一功能测试。G01新增owner显式目录刷新：原stateVersion/稳定requestId绑定输入，重读目录后再次检查原任务，固定新角色快照；仅空闲/暂停边界修改，不静默改变活跃工作或受保护交接。原TaskMeta保存变更意图及必要回执，重开先沿Goal.appliedTools协调原Goal/问题/确认，再恢复工具。未完成目标的新名册完整digest进入原brief，原确认失效；已完成交付和旧同事seat不重写。角色模型与应用仍用原pinParticipant/原服务，不能把上游list_bots的HTTP请求当作可直接复用的Kada确认事务。
+
+刷新本身不补原总费用/token和截止；此前已执行的截止在新确认中继续取上界，原暂停/额度耗尽不自动派发。只有原host显式resume能给予新预算。CLI、API与终端共用同一服务，未知响应保留原请求并回读当前状态；原metadata内部意图和回执不进入公开投影。该增量代码编译通过，功能用例已写但按用户时序未执行，不能视为G01已验收。[整批计划及接口](../../../../docs/superpowers/plans/2026-11-29-g01-g13-source-port.md)
+
 新本机 chat/run 可明确 assistantDirectory=project|registered，把当前项目或所有已登记项目的未归档同事转为原 collaborators 完整快照，排除协调者自己。原 assistant_directory 分页后按需选择，目录模式不受手工16位输入限制，但原并发/工作总量/深度和总预算继续约束实际派活；省略仍保持原名单合同。所有角色沿原 pinParticipant 固定模型、工具、Skills、应用及已有浏览器，不增动态角色运行时或第二个名单。
 
 creationHash 只增加实际指定的目录枚举，不把当时展开的成员列表作为请求参数；原精确 ID 重放先于新目录读取，避免后来目录修改使同一原请求变参。原 TaskMeta.collaborators 是执行唯一名单，恢复和目录新建/改版不重选。目录范围与数量由原准备工具加到 brief.scope，并进入原确认摘要，正常视图无需另一个授权界面。CLI/ChatSession 对旧 daemon 检查 assistant-directory capability，不能静默丢选择。[目录范围及固定执行源码](../../../../docs/superpowers/specs/2026-11-29-assistant-directory-scope-design.md)

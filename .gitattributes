@@ -1,0 +1,2 @@
+# Keep vendored source bytes identical to the recorded upstream blobs on Windows.
+third_party/** -text

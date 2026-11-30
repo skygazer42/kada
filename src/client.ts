@@ -30,7 +30,7 @@ export function createClient(config: Config): HarnessClient {
         body: data === undefined ? undefined : JSON.stringify(data), signal: AbortSignal.timeout(timeout),
       });
       const result: unknown = await response.json();
-      if (!response.ok) throw new Error((result as { error?: string }).error ?? `HTTP ${response.status}`);
+      if (!response.ok) throw Object.assign(new Error((result as { error?: string }).error ?? `HTTP ${response.status}`),{status:response.status});
       return result as T;
     },
   };

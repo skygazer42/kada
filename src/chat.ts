@@ -35,10 +35,11 @@ export class ChatSession {
   private shownApprovals = new Map<string, string>();
   private shownAssistantWork = new Map<string, string>();
   private pendingThread?: { source: string; title: string; message: string; reportBack: boolean; modelId?: string; requestId: string };
+  private pendingDirectory?:{taskId:string;scope:AssistantDirectoryScope;stateVersion:string;requestId:string};
   constructor(private client: HarnessClient, private emit: (event: ChatEvent) => void, private workspace?: string, private protectedInput?: () => Promise<string>,
     private assistant?: AssistantRef, private collaborators?: AssistantCollaboratorRef[], private browserProfile?: string, private thinkingLevel?: ModelThinkingLevel,private assistantDirectory?:AssistantDirectoryScope) {}
   private info(text: string): void { this.emit({ kind: "info", text }); }
-  private select(id?: string): void { this.taskId = id; this.printed.clear(); this.activity = ""; this.shownBrief = undefined; this.shownThreadPlans.clear();this.shownApprovals.clear(); this.shownAssistantWork.clear(); }
+  private select(id?: string): void { this.taskId = id; this.printed.clear(); this.activity = ""; this.shownBrief = undefined; this.shownThreadPlans.clear();this.shownApprovals.clear(); this.shownAssistantWork.clear();this.pendingDirectory=undefined; }
   async attach(id: string): Promise<void> {
     const status = await this.client.request<TaskStatus>(`/v1/tasks/${id}`);
     this.select(id);
@@ -66,6 +67,23 @@ export class ChatSession {
       if (!match) throw new Error("未知命令，输入 /help 查看帮助。");
       const command = match[1], argument = match[2]?.trim();
       if (command === "/quit" || command === "/exit") return false;
+      if(command==='/refresh-assistants'){
+        if(!this.taskId||(argument!=='project'&&argument!=='registered'))throw new Error('用法：/refresh-assistants project|registered；先选择当前会话。');
+        if(!await this.client.healthy('assistant-directory-refresh'))throw new Error('请连接支持会话内助手名单刷新的后台版本。');
+        const path='/v1/tasks/'+this.taskId+'/assistant-directory',scope=argument;
+        if(this.pendingDirectory?.taskId!==this.taskId||this.pendingDirectory.scope!==scope){
+          const state=await this.client.request<Awaited<ReturnType<LocalRuntime['taskAssistantDirectory']>>>(path);
+          this.pendingDirectory={taskId:this.taskId,scope,stateVersion:state.stateVersion,requestId:randomUUID()};
+        }
+        try{
+          const {taskId:_task,...input}=this.pendingDirectory;
+          await this.client.request(path,'POST',input);
+          const state=await this.client.request<Awaited<ReturnType<LocalRuntime['taskAssistantDirectory']>>>(path);
+          this.pendingDirectory=undefined;this.shownBrief=undefined;
+          this.info(`当前助手名单已刷新 · ${state.scope==='project'?'当前项目':'所有已登记项目'} · v${state.revision} · ${state.members.length} 位同事。\n仍使用原任务预算；已有方案须核对最新范围后重新确认。`);
+          await this.poll();return true;
+        }catch(error){if([400,401,403,404,409].includes((error as {status?:number}).status??0))this.pendingDirectory=undefined;throw error;}
+      }
       if (command === '/mcp-proposals' || command === '/apply-mcp' || command === '/decline-mcp') {
         if (!this.taskId) throw new Error('先用 /attach 选择会话。');
         const path = `/v1/tasks/${this.taskId}/mcp-proposals`;

@@ -98,6 +98,10 @@ export interface TaskMeta {
   assistant?: AssistantPin;
   collaborators?: AssistantCollaboratorPin[];
   assistantDirectory?:AssistantDirectoryScope;
+  assistantDirectoryRevision?:number;
+  assistantDirectoryDeadline?:number;
+  assistantDirectoryChange?:{requestId:string;fingerprint:string;digest:string;replacedScope?:string[]};
+  assistantDirectoryReceipts?:Record<string,{fingerprint:string;result:{taskId:string;scope:AssistantDirectoryScope;revision:number;digest:string;count:number;confirmationRequired:boolean}}>;
   jsxPageDelivery?:true;
   assistantConsultationApplications?:true;
   assistantConsultationQuestions?:true;
@@ -225,7 +229,7 @@ function stagedOptionalTools(extensions: Extension[]) {
   return extensions.flatMap(extension => extension.tools ?? []).filter(tool => optionalHostTool(tool.name));
 }
 
-function publicTaskMeta({ threadEditReceipts: _receipts, roomEditReceipts:_roomEdits, room: _room, roomQuestions:_roomQuestionCapability, roomRevision: _roomRevision, chatGmail: _chatGmail, gmailWrite: _gmailWrite, gmailFiles: _gmailFiles,
+function publicTaskMeta({ threadEditReceipts: _receipts, roomEditReceipts:_roomEdits, assistantDirectoryChange:_directoryChange,assistantDirectoryReceipts:_directoryReceipts,room: _room, roomQuestions:_roomQuestionCapability, roomRevision: _roomRevision, chatGmail: _chatGmail, gmailWrite: _gmailWrite, gmailFiles: _gmailFiles,
   browserDriver: _browserDriver, browserSession: _browserSession,
   routineGmail: _routineGmail,routineCalendar:_routineCalendar,routineToolWatch:_routineToolWatch,routineWebhook:_routineWebhook,routinePreviousRun:_routinePreviousRun, chatCalendar: _chatCalendar, calendarWrite: _calendarWrite, calendarAvailability: _calendarAvailability, ...meta }: TaskMeta) { return meta; }
 
@@ -935,7 +939,7 @@ export class LocalRuntime {
       const meta: TaskMeta = { id, objective, workspace: files.root, model, creationHash,
         ...(thread ? { thread: { ...thread, revision: 1 } } : {}),
         ...(collaborators ? { collaborators } : {}),
-        ...(directoryScope?{assistantDirectory:directoryScope}:{}),
+        ...(directoryScope?{assistantDirectory:directoryScope,assistantDirectoryRevision:1}:{}),
         ...(collaborators&&localChat?{assistantConsultationApplications:true as const,assistantConsultationQuestions:true as const}:{}),
         ...(collaborationProject ? { collaborationProject } : {}),
         ...(room ? { room } : {}),
@@ -2648,6 +2652,7 @@ export class LocalRuntime {
           state.checks = (meta.acceptance ?? []).map(check => ({ source: "user", check }));
           record("created", meta.objective);
         });
+        await this.reconcileAssistantDirectory(active);
         if(!meta.initializationError) await this.configureStage(active);
       } catch (error) { this.active.delete(meta.id);if(harness) await harness.close(ctx);else await storage.close(ctx);throw error; }
     }
@@ -3670,6 +3675,84 @@ export class LocalRuntime {
       return result;
     });
   }
+  private assistantDirectoryDigest(meta:TaskMeta){return createHash('sha256').update(JSON.stringify(meta.collaborators??[])).digest('hex');}
+  private assistantDirectoryVersion(meta:TaskMeta,goal?:GoalState){
+    return createHash('sha256').update(JSON.stringify([meta.id,meta.workspace,meta.assistantDirectory,meta.assistantDirectoryRevision,this.assistantDirectoryDigest(meta),meta.control,meta.thread?.archivedAt,goal?.revision,goal?.epoch,goal?.phase,goal?.brief,goal?.confirmation])).digest('hex');
+  }
+  private async requireDirectoryTask(meta:TaskMeta){
+    if(meta.remotePolicy||meta.room||meta.consultation||meta.routineOccurrenceId||meta.workItem||meta.thread?.sourceTaskId||meta.thread?.archivedAt||meta.control==='cancelled'||this.config.maxSubagents<1||(await Workspace.open(meta.workspace,{create:false})).root!==meta.workspace)throw new AssistantPeerError(409,'Refresh the assistant directory only in an original direct local project task with workers.');
+  }
+  async taskAssistantDirectory(id:string){
+    return this.changes.run(async()=>{
+      const meta=await this.metadata(id);await this.requireDirectoryTask(meta);const active=await this.open(meta,false),goal=await this.goalState(active);
+      return {taskId:id,scope:meta.assistantDirectory??null,revision:meta.assistantDirectoryRevision??0,digest:this.assistantDirectoryDigest(meta),stateVersion:this.assistantDirectoryVersion(meta,goal),
+        members:(meta.collaborators??[]).map(({id,revision,name,workspace,project,model,tools})=>({id,revision,name,workspace:workspace??project,model,toolCount:tools.length}))};
+    });
+  }
+  async refreshTaskAssistantDirectory(id:string,input:Record<string,unknown>){
+    if(Object.keys(input).some(key=>!['scope','stateVersion','requestId'].includes(key))||typeof input.requestId!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(input.requestId)||typeof input.stateVersion!=='string'||!/^[a-f0-9]{64}$/.test(input.stateVersion))throw new AssistantPeerError(400,'Provide the original directory state version, request ID and project/registered scope.');
+    const scope=assistantDirectoryScope(input.scope);if(!scope)throw new AssistantPeerError(400,'Choose project or registered assistant directory scope.');
+    return this.changes.run(async()=>{
+      const meta=await this.metadata(id);await this.requireDirectoryTask(meta);
+      const requestId='directory:'+input.requestId,fingerprint=createHash('sha256').update(JSON.stringify([id,scope,input.stateVersion])).digest('hex'),saved=meta.assistantDirectoryReceipts?.[requestId];
+      if(saved){if(saved.fingerprint!==fingerprint)throw new AssistantPeerError(409,'This assistant directory request already has different content.');const current=await this.open(meta,false);await this.dispatchDirectoryPreparation(current,requestId);return saved.result;}
+      const active=await this.open(meta,false),goal=await this.goalState(active),inspection=await active.harness.inspect(ctx);
+      if(this.assistantDirectoryVersion(meta,goal)!==input.stateVersion)throw new AssistantPeerError(409,'The original task or assistant directory changed. Read it before refreshing.');
+      const work=await active.harness.snapshot(AssistantPeers,ctx);
+      if(inspection.tasks.length||inspection.submissions.length||Object.values(work?.work??{}).some(row=>!row.result&&!row.stop?.confirmed))throw new AssistantPeerError(409,'Wait for the original work to settle, or pause it before refreshing the directory.');
+      const pending=await currentQuestion(active.harness,active.root.id,(await this.latestInput(active))?.id,goal);
+      if(pending?.credential||pending?.browserSignIn)throw new AssistantPeerError(409,'Finish the original protected credential or browser handoff before refreshing the directory.');
+      const project=await assistantProject(meta.workspace),catalog=await this.assistants.directory(),fallback=await this.providers.selected(this.config.model,meta.workspace);
+      const refs=catalog.filter(role=>role.id!==meta.assistant?.id&&(scope==='registered'||role.workspace===project));
+      if(!refs.length)throw new AssistantPeerError(409,'No other available assistants exist in the requested original directory.');
+      const collaborators=await Promise.all(refs.map(ref=>this.pinParticipant(meta.workspace,{id:ref.id,revision:ref.revision,workspace:ref.workspace},fallback,this.directory(id))));
+      const latestMeta=await this.metadata(id),latestGoal=await this.goalState(active),latestWork=await active.harness.inspect(ctx);
+      if(this.assistantDirectoryVersion(latestMeta,latestGoal)!==input.stateVersion||latestWork.tasks.length||latestWork.submissions.length)throw new AssistantPeerError(409,'The original work changed while its new assistant directory was being fixed. Read it again.');
+      const changed=scope!==meta.assistantDirectory||JSON.stringify(collaborators)!==JSON.stringify(meta.collaborators)||!meta.assistantConsultationApplications||!meta.assistantConsultationQuestions;
+      const next:TaskMeta={...meta,collaborators,collaborationProject:project,assistantDirectory:scope,assistantDirectoryRevision:(meta.assistantDirectoryRevision??0)+Number(changed),assistantConsultationApplications:true,assistantConsultationQuestions:true};
+      const digest=this.assistantDirectoryDigest(next),result={taskId:id,scope,revision:next.assistantDirectoryRevision!,digest,count:collaborators.length,confirmationRequired:changed&&!!goal&&goal.phase!=='completed'};
+      next.assistantDirectoryReceipts={...meta.assistantDirectoryReceipts,[requestId]:{fingerprint,result}};
+      if(!changed){await atomicJson(this.metaFile(id),next);active.meta=next;return result;}
+      next.assistantDirectoryChange={requestId,fingerprint,digest};
+      if(meta.assistantDirectory){
+        const name=meta.assistantDirectory==='project'?'当前项目':'所有已登记项目',count=meta.collaborators!.length;
+        next.assistantDirectoryChange.replacedScope=[`助手目录：${name}，本会话固定 ${count} 位同事；确认后按需选择，仍共用本任务总预算。`,`助手目录：${name}，固定 ${count} 位同事；名册 ${this.assistantDirectoryDigest(meta)}。原总预算不增加。`];
+      }
+      if(goal&&goal.phase!=='completed'&&(goal.confirmation||!meta.preparation))next.assistantDirectoryDeadline=this.deadline(active,goal);
+      if(goal&&goal.phase!=='completed')next.preparation=true;
+      await this.closeTask(id);
+      await atomicJson(this.metaFile(id),next);
+      const reopened=await this.open(next,false);await this.dispatchDirectoryPreparation(reopened,requestId);
+      return result;
+    });
+  }
+  private async dispatchDirectoryPreparation(active:Active,requestId:string){
+    if(active.meta.control!=='active'||active.meta.assistantDirectoryChange?.requestId!==requestId)return;
+    const goal=await this.goalState(active);if(goal?.outbox?.requestId!==requestId)return;
+    const exhausted=await this.budgetReason(active,goal);
+    if(exhausted||Date.now()>=this.deadline(active,goal))await this.limit(active,exhausted??'The original task time budget expired.');
+    else{active.enabled=true;await this.dispatchOutbox(active);active.harness.resume();}
+  }
+  private async reconcileAssistantDirectory(active:Active){
+    const change=active.meta.assistantDirectoryChange;if(!change)return;
+    await this.updateGoal(active,async(goal,record,tx)=>{
+      if(goal.appliedTools[change.requestId])return;
+      if(goal.initialized&&goal.phase!=='completed'){
+        goal.revision++;goal.epoch++;goal.confirmation=undefined;goal.candidate=null;goal.review=null;goal.mechanical=null;goal.verification=null;goal.proofs=undefined;
+        const questions=await tx.doc(Questions,active.root.id);for(const question of Object.values(questions.questions))if(!question.answer)question.retired=true;delete questions.outbox;
+        if(goal.brief){
+          goal.brief.revision++;goal.brief.scope=goal.brief.scope.filter(line=>!change.replacedScope?.includes(line));
+          goal.brief.scope.push(`助手目录：${active.meta.assistantDirectory==='project'?'当前项目':'所有已登记项目'}，固定 ${active.meta.collaborators!.length} 位同事；名册 ${change.digest}。原总预算不增加。`);
+          goal.phase=goal.brief.questions.length?'clarifying':'awaiting_confirmation';goal.outbox=null;
+        }else{
+          goal.phase='working';goal.outbox={requestId:change.requestId,content:'The owner refreshed the original assistant directory. Prepare an updated task brief and request confirmation before any execution. Preserve the original total budget.'};
+        }
+        goal.reason='The owner changed the assistant directory; review and confirm the current scope before execution.';
+        record('assistant_directory_refreshed',change.digest);
+      }
+      goal.appliedTools[change.requestId]=true;
+    });
+  }
   async interruptChild(id: string, childId: number, options: { workspace?: string; toolTaskId?: number } = {}) {
     return this.changes.run(async () => {
       const meta = await this.metadata(id);
@@ -3823,6 +3906,7 @@ export class LocalRuntime {
         return;
       }
       if (goal.phase !== "awaiting_confirmation" || goal.brief.questions.length) throw new Error("请先补齐任务说明中的必要信息，再确认执行。");
+      if(meta.assistantDirectoryDeadline!==undefined&&Date.now()>=meta.assistantDirectoryDeadline)throw new TaskConflictError('The original task time budget expired; an explicit host resume grant is required.');
       const inspection = await active.harness.inspect(ctx);
       if (inspection.tasks.length || inspection.submissions.length) throw new Error("任务说明仍在保存，请稍后确认。");
       const used = taskUsage(await active.harness.usage(ctx)), budget = goal.brief.budget;
@@ -3837,7 +3921,7 @@ export class LocalRuntime {
         const brief = plain(state.brief!);
         if(skills) state.skills=skills;
         const at = Date.now();
-        state.confirmation = { revision, digest, at, deadlineAt: at + brief.budget.maxDurationMs, requestId: `confirm:${revision}`,
+        state.confirmation = { revision, digest, at, deadlineAt: Math.min(at + brief.budget.maxDurationMs,meta.assistantDirectoryDeadline??Infinity), requestId: `confirm:${revision}`,
           ...(Object.keys(verificationInputs).length ? { verificationInputs } : {}) };
         state.costLimit = costBase+brief.budget.maxEstimatedCostUsd;
         state.tokenLimit = brief.budget.maxTotalTokens===undefined?null:tokenBase+brief.budget.maxTotalTokens;
@@ -4427,6 +4511,7 @@ export class LocalRuntime {
       const meta = await this.metadata(id);
       if (meta.control === "cancelled") throw new Error("Cancelled tasks cannot be paused");
       delete meta.remotePaused;
+      delete meta.assistantDirectoryDeadline;
       await this.pauseTask(meta);
     });
   }

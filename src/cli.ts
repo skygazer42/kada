@@ -200,10 +200,15 @@ try {
         result = await request(path + '/browser-link', 'POST', { workspace });
       }
       else if (action === 'show') result = await request(path + '/' + segment(rest[0]));
+      else if(action==='task-directory'&&rest.length===1)result=await request('/v1/tasks/'+segment(rest[0])+'/assistant-directory');
+      else if(action==='refresh-task'&&rest.length===2){
+        if(!await client.healthy('assistant-directory-refresh'))throw new Error('请连接支持会话内助手名单刷新的后台版本。');
+        result=await request('/v1/tasks/'+segment(rest[0])+'/assistant-directory','POST',await json(rest[1]));
+      }
       else if (action === 'add') {
         const input = await json(rest[0]); result = await request(path, 'POST', { ...input, workspace: input.workspace ?? workspace });
       } else if (action === 'edit') result = await request(path + '/' + segment(rest[0]), 'PATCH', await json(rest[1]));
-      else throw new Error('Use assistants list, browser, add FILE.json, show ID or edit ID FILE.json.');
+      else throw new Error('Use assistants list, browser, add FILE.json, show ID, edit ID FILE.json, task-directory TASK or refresh-task TASK CHANGE.json.');
     }
     else if (command === 'rooms') {
       if (!await client.healthy('assistant-rooms')) throw new Error('请重启到支持助手群组的后台版本。');
