@@ -6,8 +6,9 @@ import { RemoteComputerError } from './remote-computer-work.js';
 import { Workspace } from './workspace.js';
 import { computerWorkDocument } from './computer-work-page.js';
 import type { NativeComputerLinks } from './native-computer-links.js';
+import type { NativeMobile } from './native-mobile.js';
 
-export function createComputerWorkAccess(work: RemoteComputerWork, links:NativeComputerLinks, origin: string, readBody: (request: IncomingMessage) => Promise<Record<string, unknown>>,cloudLink?:(workspace:string)=>Promise<{url:string}>) {
+export function createComputerWorkAccess(work: RemoteComputerWork, links:NativeComputerLinks, origin: string, readBody: (request: IncomingMessage) => Promise<Record<string, unknown>>,cloudLink?:(workspace:string)=>Promise<{url:string}>,native?:NativeMobile) {
   const prefix='/computer-work',host=new URL(origin).host,sessions=createLocalBrowserSessions();
   async function link(input:unknown){if(typeof input!=='string'||!input)throw new RemoteComputerError(400,'Select the original project.');return {url:origin+prefix+'#'+sessions.ticket((await Workspace.open(input,{create:false})).root)};}
   async function handle(req:IncomingMessage,res:ServerResponse,url:URL){
@@ -21,12 +22,16 @@ export function createComputerWorkAccess(work: RemoteComputerWork, links:NativeC
     if(url.pathname===prefix+'/session'&&req.method==='POST'){const token=sessions.exchange((await readBody(req)).ticket);return token?send(200,{token}):send(401,{error:'Open computer work again from the original workbench.'});}
     const workspace=sessions.scope(req.headers.authorization);if(!workspace)return send(401,{error:'Open computer work again from the original workbench.'});
     if((await Workspace.open(workspace,{create:false})).root!==workspace)throw new RemoteComputerError(409,'The original project directory changed.');
-    if(url.pathname===prefix+'/state'&&req.method==='GET')return send(200,{workspace,computers:await work.catalog(),jobs:await work.list(workspace,undefined,true),links:await links.list(),cloud:!!cloudLink});
+    if(url.pathname===prefix+'/state'&&req.method==='GET')return send(200,{workspace,computers:await work.catalog(),jobs:await work.list(workspace,undefined,true),links:await links.list(),roster:await links.roster(),native:native?await native.roster():null,cloud:!!cloudLink});
     if(url.pathname===prefix+'/cloud-link'&&req.method==='POST'&&cloudLink)return send(200,await cloudLink(workspace));
     const enrollment=/^\/computer-work\/computers\/([a-f0-9]{64})(?:\/(enroll))?$/.exec(url.pathname);
     if(enrollment){if(req.method==='GET'&&!enrollment[2])return send(200,await work.describe(enrollment[1]!));if(req.method==='POST'&&enrollment[2])return send(200,await links.enroll(enrollment[1]!,await readBody(req)));return send(405,{error:'This computer connection method is unavailable.'});}
     const linkControl=/^\/computer-work\/links\/([a-f0-9]{64})\/control$/.exec(url.pathname);
     if(linkControl&&req.method==='POST')return send(200,await links.control(linkControl[1]!,await readBody(req)));
+    const keyPrepare=/^\/computer-work\/links\/([a-f0-9]{64})\/key-changes$/.exec(url.pathname);if(keyPrepare&&req.method==='POST')return send(200,await links.prepareKeyChange(keyPrepare[1]!,await readBody(req)));
+    const keyChange=/^\/computer-work\/key-changes\/([a-f0-9]{64})\/(apply|stop)$/.exec(url.pathname);if(keyChange&&req.method==='POST')return send(200,keyChange[2]==='apply'?await links.applyKeyChange(keyChange[1]!):await links.stopKeyChange(keyChange[1]!));
+    if(native&&url.pathname===prefix+'/native/clients/control'&&req.method==='POST')return send(200,await native.clientControl(await readBody(req)));
+    if(native&&url.pathname===prefix+'/native/pairings/revoke'&&req.method==='POST')return send(200,await native.revokePairing(await readBody(req)));
     if(url.pathname===prefix+'/send'&&req.method==='POST'){const input=await readBody(req);if(Object.hasOwn(input,'workspace')||Object.hasOwn(input,'sourceTaskId'))throw new RemoteComputerError(400,'The original project is fixed by this session.');return send(200,await work.dispatch(input,{workspace}));}
     const match=/^\/computer-work\/jobs\/([a-f0-9]{64})(?:\/(delivery|collect))?$/.exec(url.pathname);
     if(match){const scope=await work.scopeForOwner(match[1]!,workspace);

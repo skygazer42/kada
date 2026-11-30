@@ -72,7 +72,7 @@ export interface RemoteOptions {
   organizations?: Organizations;
   templates?: TemplateLibrary;
   templateRequests?: TemplateInstallRequests;
-  nativeClients?: Pick<NativeMobile,'bindClient'>;
+  nativeClients?: Pick<NativeMobile,'bindClient'|'replaceClient'>;
   nativePush?:{relayOrigin:string;computerId:string};
   pages?:SavedPages;
 }
@@ -867,6 +867,8 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
           ...(options.sharedDevices ? { actionApprovals: true, workItems: true, sharedThreads: true, sharedRooms: true,...(options.assistantSettings?{assistantSettings:true}:{}) } : {}) });
       } else if(options.nativeClients&&route==='/remote/api/native-clients'&&method==='POST'){
         send(response,200,await options.nativeClients.bindClient(tokenHash,await json(request)));
+      } else if(options.nativeClients&&route==='/remote/api/native-clients/replace'&&method==='POST'){
+        send(response,200,await options.nativeClients.replaceClient(tokenHash,await json(request)));
       } else if(options.sharedDevices&&currentVoice){
         if(method!=='GET')throw new HttpError(405,'This voice-call method is unavailable.');
         const taskId=currentVoice[1]!,result=await options.sharedDevices.withPairedDevice(tokenHash,async device=>{

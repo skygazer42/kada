@@ -256,10 +256,12 @@ export class RemoteDevices {
       return {accountId,deviceId,token};
     });
   }
-  async revoke(accountId:string,deviceId:string) {
+  async revoke(accountId:string,deviceId:string,expectedPairingId?:string) {
     this.validate(accountId,deviceId);
     return this.changes.run(async () => {
-      await atomicJson(this.path,(await this.credentials()).filter(device => device.accountId !== accountId || device.deviceId !== deviceId));
+      const current=await this.credentials(),device=current.find(row=>row.accountId===accountId&&row.deviceId===deviceId);
+      if(expectedPairingId&&device&&createHash('sha256').update('kada:browser-pairing:'+device.tokenHash).digest('hex')!==expectedPairingId)throw Object.assign(new Error('The original device was paired again. This stale action cannot revoke its new pairing.'),{status:409});
+      await atomicJson(this.path,current.filter(device => device.accountId !== accountId || device.deviceId !== deviceId));
       return {ok:true};
     });
   }
