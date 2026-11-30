@@ -140,7 +140,7 @@ export class NativeMobile{
     if(!this.config)return;await this.changes.run(()=>this.load());
     this.direct=new WebSocketServer({noServer:true,maxPayload:1024*1024});
     server.on('upgrade',(req,socket,head)=>{
-      const url=URL.parse(req.url??'/',this.origin);if(url?.pathname!=='/native/channel'){socket.destroy();return;}
+      const url=URL.parse(req.url??'/',this.origin);if(url?.pathname!=='/native/channel')return;
       if(req.headers.host?.toLowerCase()!==authority(this.origin)||req.headers.origin&&req.headers.origin!==this.origin){socket.destroy();return;}
       this.direct!.handleUpgrade(req,socket,head,ws=>{
         const id=randomUUID();let channel:Channel|undefined;

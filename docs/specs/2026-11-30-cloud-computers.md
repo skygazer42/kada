@@ -1,6 +1,6 @@
 # G02 云电脑移植
 
-当前为源码实现，未测试、编译、检查或连接真实供应商。生命周期、桌面、云终端与文件工具已分别接线；人工远程画面和账号/过期创建找回仍单列，不能称为完整云电脑产品。
+当前为源码实现，未测试、编译、检查或连接真实供应商。生命周期、桌面、云终端、文件与 owner 远程画面已分别接线；账号/过期创建找回和完整运行验收仍单列，不能称为完整云电脑产品已可用。
 
 ## 固定代码来源
 
@@ -15,6 +15,9 @@ OpenMausBot `3aec210054cdbafec0701100796335f0de1a5b8e`，Apache-2.0：
 - `server/boat-command.ts`：原 detached 命令、processId 状态读取和有界前台等待。
 - `server/cloud-computer-background.ts`：原后台命令、状态/丢失/非零退出、Unicode 日志尾部和等待合同。
 - `server/cloud-computer-files.ts`：原 2 GiB 流传输、签名 GET/PUT、300 秒链接、256 MiB 磁盘余量和临时文件发布；适配原 Workspace、私密数据目录和相同内容复用，保留不同的已有本地文件。
+- `server/routes/desktop-viewer.ts`、`server/browser/desktop/views.ts`、`rfb-filter.ts`：同源 owner 画面、原目标/控制归属、RFB 分片解析/按键释放、双向流与背压。RFB 原始 MIT 来源和许可证一并保留。
+- `src/lib/desktop-connection.ts`、`src/components/DesktopViewer.tsx`、`computer-takeover.ts`、`remote-desktop-panel.tsx`：真实 noVNC、Unicode 按键/粘贴、移动输入、页面生命周期、唯一接管及失败回交。
+- 与 donor 相同的 noVNC `v1.7.0`：原 `core/` 与 `vendor/` ES 模块保存在 `third_party/noVNC`，MPL-2.0 及各组件许可证/原文件头保留；没有安装依赖或改仓库整体许可。
 
 原文件保存在 `third_party/OpenMausBot/computer-source/server/`。没有移植其 Agent、调度器、账号服务或数据库，不使用受额外限制的 enterprise 代码。
 
@@ -36,7 +39,7 @@ owner 在原资源选择“将原桌面连接给本项目助手”，固定原�
 
 每次原生调用固定 Pi tool task ID、owner、原驱动身份和工具名；变更动作在远端持久目录原子认领后执行，丢失答复或再次认领均不重做。原租约、控制代次、接管等待、预算、unsafe replay 和未知结果约束继续生效；必须截图才算新观察，读取屏幕尺寸不能解锁点击。截图为原生尺寸 JPEG，单帧最多 8 MiB，复用固定临时路径，不累计每步图片。提供的环境不含供应商钥匙。
 
-页面可暂停助手的桌面操作或交回控制，经过原 Runtime.computerControl 队列与固定 driver 摘要；实际人工远程画面仍需供应商入口。空闲停止/删除先停用本机桌面连接，活动租约/用户控制不被抢走。原电脑重连沿同一 ComputerBridge 实例和静态身份；重启仅恢复先前明确启用的本机 MCP 接线，不启动供应商命令。普通未配置状态仍关闭。
+页面可暂停助手的桌面操作或交回控制，经过原 Runtime.computerControl 队列与固定 driver 摘要；人工远程画面经同一持有者进入宿主代理。空闲停止/删除先停用本机桌面连接，活动租约/用户控制不被抢走。原电脑重连沿同一 ComputerBridge 实例和静态身份；重启仅恢复先前明确启用的本机 MCP 接线和未回交的 user 控制，不启动供应商命令。普通未配置状态仍关闭。
 
 CLI `computers cloud-desktop PROVIDER CHANGE.json` 和 POST `/v1/cloud-computers/providers/:id/desktop?workspace=...` 接收 `{enabled,revision,machineId}`。本机原项目页另有 `providers/:id/control`，控制只暂停/回交同一电脑，不提交或批准任务。
 
@@ -56,8 +59,24 @@ CLI `computers cloud-desktop PROVIDER CHANGE.json` 和 POST `/v1/cloud-computers
 
 owner 页面展示原命令、文件和未知记录，可只读查询同一进程。CLI `computers cloud-work WORK_ID` / POST `/v1/cloud-computers/work/:id/status?workspace=...` 共用原状态。停止/删除预览列出未结束或未知的原工作，原确认仍是唯一生命周期写入；停止保留完成未确认状态，删除保留丢失记录，均不自动重跑工作。
 
+## 人工远程画面
+
+项目云电脑页提供“接管并打开远程画面”。`machineId/revision/requestId` 固定同一项目和电脑，先沿原 Runtime/ComputerBridge 获取属于该页面的人工控制，再领取同源一次性票据。打开响应丢失时沿原请求续办，弹窗关闭、join 失败或页面退出只释放该页面的原 hold；不能交回另一页面后来取得的控制。
+
+`src/ports/boat-viewer.ts` 只对原 ready 电脑请求 `desktop?vnc=1`，有界等待 VNC provisioning；不 create/resume，不自动切换 WebRTC。`src/cloud-desktop-viewer.ts` 将标准 noVNC `vnc.html` 的原 path/`_token` 或直接 WSS 接到固定宿主 WebSocket 代理。只允许 HTTPS/WSS，显式 loopback 测试 provider 才接受同主机 HTTP/WS。provider URL/token 留在宿主，不放页面、模型、日志或业务 JSON，不向上游转发本机 bearer/Cookie。只有画面协议跨边界，云端页面脚本不在本机 origin 执行。
+
+`/cloud-computers/viewer` 直接加载与 donor 相同的原 noVNC 1.7.0 ES 源码，支持真实画面、缩放/鼠标/触控、Unicode 文字、Tab/Esc/Ctrl+Alt+Delete、Ctrl/⌘V、显式剪贴板、全屏和同一电脑重连。远端剪贴板只显示在该页，不自动读取本机系统剪贴板或申请权限。没有安装系统驱动、CuaDriver、依赖或启动本机服务。
+
+RFB 分片按原消息边界解析，支持 3.7/3.8 None/VNC-password 握手，输入每次仍核对原 holder/driver/账号与来源会话。画面归属失效即停止转发。关闭前释放该连接按住的键和鼠标按钮，`ComputerBridge.returnControl` 等待注册画面关闭屏障后才允许 Agent 重新拿租约。旧票据和迟到旧页面不能接回或释放新 holder。
+
+同一 cloud 业务记录只增加原 `humanHold`。重启仅恢复本机桥和原 user 控制，不连接 provider 或自动回交；明确交回才清除同一 holder/driver。关闭失败或原回交未知时如实保留，由 owner 从原项目处理。64 项短期视图、16 条 Socket、心跳/存活重查、背压及有限断线宽限只负责 UI 资源。原手机通道和画面按路径共享现有 HTTP server，不新增监听端口或 Agent 调度器。
+
+CLI `computers cloud-viewer PROVIDER VIEW.json` / POST `/v1/cloud-computers/providers/:id/viewer-link?workspace=...` 使用 `{machineId,revision,requestId}`，只返回本机票据链接。noVNC `core/` 与 `vendor/` 原文件、MPL-2.0 和组件许可证保存在 `third_party/noVNC`；RFB 原 MIT 来源许可证亦保留，不改变整个仓库许可。
+
+标准 noVNC URL/path/token 映射、真实 RFB/音频外的画面、触控、剪贴板、断线与原手机通道共存均未运行验证。WebRTC-only 页面及非标准 provider 私有 Socket 不能算已支持。
+
 ## 保留范围
 
-尚需原账号更换/重绑定、创建过期的显式库存找回及云端人工远程画面。命令启动答复丢失且没有 provider processId 时，保留原回执未知，由 owner 查看原机器/实际文件；没有猜测 PID、盲目再启动或自动替换。不得把钥匙送进沙箱或新增第二个执行内核。全部工具和接线尚无运行可用结论。
+尚需原账号更换/重绑定、创建过期的显式库存找回及全部实际运行验收。命令启动答复丢失且没有 provider processId 时，保留原回执未知，由 owner 查看原机器/实际文件；没有猜测 PID、盲目再启动或自动替换。不得把钥匙送进沙箱或新增第二个执行内核。全部工具和接线尚无运行可用结论。
 
-只保存 `test/cloud-computers.test.ts`、`test/boat-desktop.test.ts`、`test/boat-desktop-work.test.ts` 验收源码，覆盖丢失创建/命名/删除答复、原 key/body/ID、换凭据拒绝、不可变回执、原租约/截图要求/控制代次、原 Pi claim/同一电脑重连、额外能力授权、原 actor/进程状态、丢失启动/上传答复不重发、无凭据链接传输及已有本地文件保留；本轮不运行，没有调用真实服务或启动 App。
+只保存 `test/cloud-computers.test.ts`、`test/boat-desktop.test.ts`、`test/boat-desktop-work.test.ts`、`test/cloud-desktop-viewer.test.ts` 验收源码，涉及原创建/命名/删除回执、账号/项目/actor、进程与文件、VNC 链接/分片/按键释放、原画面关闭屏障、迟到 holder 和未回交状态恢复；本轮不运行，没有调用真实服务或启动 App。

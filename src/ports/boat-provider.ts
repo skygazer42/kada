@@ -20,6 +20,7 @@ export class BoatProvider{
     const token=process.env[config.tokenEnv];if(!token||token.length>8192||/[^\x21-\x7e]/.test(token))throw new BoatError(503,'The original configured cloud provider credential is unavailable.');
     this.token=token;this.credentialHash=createHash('sha256').update(token).digest('hex');
   }
+  credentialCurrent(){return process.env[this.config.tokenEnv]===this.token;}
   async request(path:string,init:RequestInit={},signal?:AbortSignal,maxBytes=1024*1024){
     const base=this.config.api.replace(/\/$/,''),url=new URL(base+path),origin=new URL(base).origin;
     if(!path.startsWith('/')||url.origin!==origin)throw new BoatError(400,'The original cloud provider endpoint changed.');

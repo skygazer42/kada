@@ -1552,5 +1552,44 @@
     "dependencyInstallRun": false,
     "serverRestarted": false,
     "deploymentRun": false
+  },
+  "batchAI_G02_human_cloud_viewer": {
+    "date": "2026-11-30",
+    "previousCheckpoint": "9f40bc4",
+    "state": "Original owner human cloud desktop rendering/input/control handoff, host-only VNC proxy/noVNC sources and persisted original hold source written; completely unverified",
+    "sources": [
+      "OpenMausBot@3aec210054cdbafec0701100796335f0de1a5b8e server/routes/desktop-viewer.ts, browser/desktop/views.ts, desktop-viewer-targets.ts, shared/desktop-viewer.ts (Apache-2.0)",
+      "Same fixed DesktopViewer.tsx/desktop-connection.ts/computer-takeover.ts/remote-desktop-panel.tsx and Boat VNC mint protocol",
+      "Same fixed RfbClientFilter with original NousResearch/hermes-agent MIT license retained; native framing/keys/barriers adaptation",
+      "Unmodified noVNC v1.7.0 core/vendor ES modules, MPL-2.0/full original component licenses retained separately; provider public Boat v1 schema consulted for standard secret noVNC URL contract"
+    ],
+    "implementation": [
+      "Owner project page/CLI/API fixed native target/revision/request ID, same original holder before URL mint and one-use same-origin page/socket tickets; source/credential/driver changes refused",
+      "Standard Boat VNC-only provisioning bound to original ready machine, no create/resume/fallback driver; provider token/socket URL remain host-only, native noVNC renders raw desktop bytes",
+      "Original Unicode typing/paste/clipboard/fullscreen/scale/phone input/reconnect/page-close UI; cloud scripts never execute on local app origin, no host authentication forwarded",
+      "Original RFB split-frame/input/held-key/button logic and bounded clipboard/backpressure/ping/liveness; close original stream before native bridge allows Agent control",
+      "Unique holder identity and stale release refusal through original Runtime/ComputerBridge; same-file original humanHold persistence and local-only restore retain manual pause across restart",
+      "Original project request continuation, popup/failed join cleanup, actual hand-back unknown/current mode reported; no new Agent/runtime/DB/daemon/listening port",
+      "Shared native and viewer WebSocket upgrades routed on original HTTP server; shutdown closes original viewers and joins setup before cloud/runtime record release",
+      "One deferred endpoint/framing/None+password/held-key/control-close/stale-owner/persisted-hold acceptance source written only"
+    ],
+    "remaining": [
+      "Original provider account rebind and expired unknown-create inventory adoption",
+      "Real standard provider VNC URL/path/token, WebSocket/RFB/keyboard/clipboard/touch/reconnect/native-channel coexistence and all integrated acceptance",
+      "WebRTC-only or nonstandard private provider viewer formats are not claimed supported; all other documented G01-G13 scopes remain"
+    ],
+    "testsRun": false,
+    "compilationRun": false,
+    "checksRun": false,
+    "sourceIntegrityChecksRun": false,
+    "automaticReviewRun": false,
+    "browserRun": false,
+    "realModelsInvoked": false,
+    "realAccountsUsed": false,
+    "realServicesInvoked": false,
+    "dependencyInstallRun": false,
+    "driverInstallRun": false,
+    "serverRestarted": false,
+    "deploymentRun": false
   }
 }

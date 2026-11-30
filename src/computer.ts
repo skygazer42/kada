@@ -79,6 +79,9 @@ export class ComputerBridge {
   private activeTool?: string;
   private uncertain = false;
   private cloudCallAbort?:AbortController;
+  private controlOwner?:string;
+  private readonly controlViewers=new Map<symbol,()=>Promise<void>>();
+  private controlPersistence?:{take:(owner?:string)=>Promise<void>;returned:(owner?:string)=>Promise<void>};
   constructor(private readonly namedProfile = false) {}
 
   async connect(config: ComputerConfig): Promise<Extension> {
@@ -205,19 +208,28 @@ export class ComputerBridge {
     };
   }
 
-  async takeover() {
+  ownsControl(owner:string){return this.ready&&this.mode==='user'&&!this.takingOver&&this.controlOwner===owner;}
+  persistControl(persistence:{take:(owner?:string)=>Promise<void>;returned:(owner?:string)=>Promise<void>}){this.controlPersistence=persistence;}
+  restoreUserControl(owner?:string){this.mode='user';this.controlOwner=owner;this.cloudCallAbort?.abort();this.generation++;this.lease=undefined;}
+  registerControlViewer(owner:string,close:()=>Promise<void>){if(!this.ownsControl(owner))throw new Error('The original viewer no longer owns computer control.');const id=Symbol();this.controlViewers.set(id,close);return ()=>{this.controlViewers.delete(id);};}
+  private async closeControlViewers(){await Promise.all([...this.controlViewers.values()].map(close=>close()));}
+  async takeover(controlOwner?:string) {
+    if(controlOwner&&this.mode==='user'&&this.controlOwner!==controlOwner)throw new Error('Another view already holds this computer. Return that original hold first.');
     this.mode = "user";
+    const changed=this.controlOwner!==controlOwner;this.controlOwner=controlOwner;
     this.cloudCallAbort?.abort();
     this.generation++;
     this.lease = undefined;
-    this.takingOver = this.activeTool !== undefined;
+    this.takingOver = true;
     return this.handoff.run(async () => {
       this.mode = "user";
       this.generation++;
       this.lease = undefined;
       try {
+        if(changed)await this.closeControlViewers();
         // An MCP cancellation can discard the reply while the driver still acts.
         await this.queue.run(async () => {});
+        await this.controlPersistence?.take(controlOwner);
       } finally {
         this.takingOver = false;
       }
@@ -225,11 +237,12 @@ export class ComputerBridge {
     });
   }
 
-  async returnControl() {
+  async returnControl(controlOwner?:string) {
     return this.handoff.run(async () => {
-      this.generation++;
-      this.lease = undefined;
-      this.mode = "agent";
+      if(controlOwner&&this.controlOwner!==controlOwner)throw new Error('The original viewer hold changed; it cannot return another view’s control.');
+      this.takingOver=true;
+      try{await this.closeControlViewers();await this.controlPersistence?.returned(controlOwner);this.generation++;this.lease=undefined;this.mode='agent';this.controlOwner=undefined;}
+      finally{this.takingOver=false;}
       return this.status();
     });
   }
@@ -419,6 +432,7 @@ export class ComputerBridge {
     this.ready = false;
     this.lease = undefined;
     this.generation++;
+    await this.closeControlViewers();this.controlOwner=undefined;
     await client?.close();
   }
 }

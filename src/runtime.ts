@@ -323,7 +323,7 @@ async function catalogStorageVersion(path: string) {
   return database === undefined ? undefined : database + '/' + (wal ?? '');
 }
 export type ComputerRuntime = Pick<ComputerBridge, 'forTask' | 'release'> &
-  Partial<Pick<ComputerBridge, 'status' | 'takeover' | 'returnControl' | 'browserKey' | 'browserSession' | 'savedLoginOrigin' | 'fillSavedLogin' | 'scopeWorkspace'>>;
+  Partial<Pick<ComputerBridge, 'status' | 'takeover' | 'returnControl' | 'browserKey' | 'browserSession' | 'savedLoginOrigin' | 'fillSavedLogin' | 'scopeWorkspace' | 'ownsControl' | 'registerControlViewer'>>;
 export interface RuntimeOptions { models: Models; extensions?: Extension[]; computer?: ComputerRuntime; browserProfiles?: ReadonlyMap<string, ComputerRuntime>;pages?:SavedPages;
   remoteComputerRequest?:(peer:RemoteComputerPeer,path:string,body:unknown,signal:AbortSignal)=>Promise<Response|undefined>;
   remoteComputerRouteInfo?:(peer:RemoteComputerPeer)=>Promise<unknown>;
@@ -4404,9 +4404,9 @@ export class LocalRuntime {
       await computer?.takeover?.();
     }
   }
-  private async returnBrowserHold(session: string | undefined, computer: ComputerRuntime | undefined) {
+  private async returnBrowserHold(session: string | undefined, computer: ComputerRuntime | undefined,controlOwner?:string) {
     session ??= computer?.browserSession?.();
-    const status = await computer?.returnControl?.();
+    const status = await computer?.returnControl?.(controlOwner);
     if (this.browserHolds.has(session)) await this.saveBrowserHold(null, session);
     if (session !== undefined && session === this.options.computer?.browserSession?.() && this.browserHolds.has(undefined)) await this.saveBrowserHold(null);
     return status;
@@ -4419,7 +4419,7 @@ export class LocalRuntime {
   computerProfiles(workspace?:string) {
     return [...(this.options.browserProfiles?.keys() ?? [])].filter(name=>this.computerFor(name,workspace)).map(name => ({ name, ...this.computerStatus(name) }));
   }
-  computerControl(action: 'takeover' | 'return', profile?: string,expectedDriver?:string) {
+  computerControl(action: 'takeover' | 'return', profile?: string,expectedDriver?:string,controlOwner?:string) {
     return this.computerCommands.run(async () => {
       const computer = this.computerFor(profile);
       if (profile !== undefined && !computer) throw new QuestionError(404, 'Browser profile not found.');
@@ -4427,8 +4427,8 @@ export class LocalRuntime {
       if (!computer?.takeover || !computer.returnControl) throw new Error('Computer control is disabled. Select an existing driver before taking control.');
       const session = computer.browserSession?.();
       if (profile !== undefined && !session) throw new QuestionError(409, 'The selected browser profile is unavailable.');
-      if (action === 'takeover') return computer.takeover();
-      return this.returnBrowserHold(session, computer);
+      if (action === 'takeover') return computer.takeover(controlOwner);
+      return this.returnBrowserHold(session, computer,controlOwner);
     });
   }
   async fillBrowserLogin(id: string, questionId: string, input: Record<string, unknown>) {

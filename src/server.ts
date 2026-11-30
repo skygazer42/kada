@@ -7,6 +7,7 @@ import { browserProfilePattern, thinkingLevel, type Config } from "./config.js";
 import { ComputerBridge } from "./computer.js";
 import { CloudComputers,CloudComputerError } from './cloud-computers.js';
 import { createCloudComputerAccess } from './cloud-computers-access.js';
+import { createCloudDesktopViewer } from './cloud-desktop-viewer.js';
 import { VERSION } from "./version.js";
 import { LocalRuntime, type RuntimeOptions,type ComputerRuntime } from "./runtime.js";
 import { AssistantError,assistantProject,assistantDirectoryScope, type AssistantRef, type AssistantCollaboratorRef } from './assistants.js';
@@ -93,7 +94,9 @@ export async function serve(config: Config, options?: RuntimeOptions) {
     if(bridge){if(Object.hasOwn(config.browserProfiles??{},profile)||runtimeProfiles.has(profile)&&runtimeProfiles.get(profile)!==browserProfiles.get(profile))throw new CloudComputerError(409,'The original cloud desktop profile name is already owned by another driver.');browserProfiles.set(profile,bridge);runtimeProfiles.set(profile,bridge);}
     else{const original=browserProfiles.get(profile);if(original&&runtimeProfiles.get(profile)===original)runtimeProfiles.delete(profile);browserProfiles.delete(profile);}
   }});
-  const cloudComputerBrowser=createCloudComputerAccess(cloudComputers,`http://127.0.0.1:${config.port}`,body,async(profile,driver,action)=>{if(!runtime)throw new CloudComputerError(503,'The original runtime is not ready.');return runtime.computerControl(action,profile,driver);});
+  const cloudViewerControl=async(profile:string,driver:string,action:'takeover'|'return',controlOwner?:string)=>{if(!runtime)throw new CloudComputerError(503,'The original runtime is not ready.');return runtime.computerControl(action,profile,driver,controlOwner);};
+  const cloudDesktopViewer=createCloudDesktopViewer(cloudComputers,`http://127.0.0.1:${config.port}`,body,cloudViewerControl);
+  const cloudComputerBrowser=createCloudComputerAccess(cloudComputers,`http://127.0.0.1:${config.port}`,body,cloudViewerControl,cloudDesktopViewer);
   let remote: ReturnType<typeof createRemoteHandler>;
   let workboard: ReturnType<typeof createWorkboardAccess>;
   let workbench: ReturnType<typeof createWorkbenchAccess>;
@@ -150,7 +153,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         const preview=await savedPagePreview(savedPages,pagePreviews,source.id,{kind:'link',token:shareToken},undefined,source.version);
         res.writeHead(302,{'Location':preview.url,'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow'});res.end();return;
       }
-      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','workflow-triggers','workflow-message-triggers','room-questions','room-work-stops','template-library','template-install','template-components','template-install-requests','template-versions','template-version-browser','organizations','organization-sharing','organization-browser','saved-browser-logins','app-event-subscriptions','app-event-subscriptions-browser','saved-pages','remote-computer-work','computer-delivery-outbox','computer-work-browser','native-computer-routing','http-computer','cloud-computers','cloud-desktop','cloud-desktop-work','realtime-voice','native-mobile','page-data','page-collaboration','saved-pages-browser'] });
+      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','workflow-triggers','workflow-message-triggers','room-questions','room-work-stops','template-library','template-install','template-components','template-install-requests','template-versions','template-version-browser','organizations','organization-sharing','organization-browser','saved-browser-logins','app-event-subscriptions','app-event-subscriptions-browser','saved-pages','remote-computer-work','computer-delivery-outbox','computer-work-browser','native-computer-routing','http-computer','cloud-computers','cloud-desktop','cloud-desktop-work','cloud-desktop-viewer','realtime-voice','native-mobile','page-data','page-collaboration','saved-pages-browser'] });
       const eventHook=await eventWebhook(req,url.pathname,config.eventWebhooks??[],runtime.routines);
       if(eventHook)return send(eventHook.status,eventHook.data);
       const hook = await githubWebhook(req, url.pathname, config.githubWebhooks ?? [], runtime.routines);
@@ -168,6 +171,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       if(await pagesBrowser.handle(req,res,url))return;
       if(await templateBrowser.handle(req,res,url))return;
       if(await computerWorkBrowser.handle(req,res,url))return;
+      if(await cloudDesktopViewer.handle(req,res,url))return;
       if(await cloudComputerBrowser.handle(req,res,url))return;
       if(await organizationBrowser.handle(req,res,url))return;
       if(await subscriptionBrowser.handle(req,res,url))return;
@@ -189,7 +193,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       if(voiceCallLink&&req.method==='POST')return send(200,await voiceCalls.link(voiceCallLink[1]!));
       if(url.pathname==='/v1/computers'&&req.method==='GET')return send(200,await runtime.remoteComputerWork.catalog());
       if(url.pathname==='/v1/cloud-computers/browser-link'&&req.method==='POST')return send(200,await cloudComputerBrowser.link((await body(req)).workspace));
-      if(url.pathname==='/v1/cloud-computers'&&req.method==='GET')return send(200,await cloudComputers.state(url.searchParams.get('workspace')??''));
+      if(url.pathname==='/v1/cloud-computers'&&req.method==='GET'){const state=await cloudComputers.state(url.searchParams.get('workspace')??'');return send(200,{...state,viewers:cloudDesktopViewer.state(state.workspace)});}
       const cloudAction=/^\/v1\/cloud-computers\/(preview|apply)$/.exec(url.pathname);
       if(cloudAction&&req.method==='POST'){const {workspace,...input}=await body(req);if(typeof workspace!=='string')throw new CloudComputerError(400,'Choose the original project.');return send(200,cloudAction[1]==='preview'?await cloudComputers.preview(workspace,input):await cloudComputers.apply(workspace,input));}
       const cloudResume=/^\/v1\/cloud-computers\/operations\/([a-f0-9]{64})\/resume$/.exec(url.pathname);
@@ -200,6 +204,8 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       if(cloudDesktop&&req.method==='POST')return send(200,await cloudComputers.desktop(url.searchParams.get('workspace')??'',cloudDesktop[1]!,await body(req)));
       const cloudWork=/^\/v1\/cloud-computers\/work\/([a-f0-9]{64})\/status$/.exec(url.pathname);
       if(cloudWork&&req.method==='POST')return send(200,await cloudComputers.workStatus(url.searchParams.get('workspace')??'',cloudWork[1]!));
+      const cloudViewer=/^\/v1\/cloud-computers\/providers\/([a-z][a-z0-9_-]{0,31})\/viewer-link$/.exec(url.pathname);
+      if(cloudViewer&&req.method==='POST')return send(200,await cloudDesktopViewer.open(url.searchParams.get('workspace')??'',cloudViewer[1]!,await body(req),()=>ready));
       if(url.pathname==='/v1/computers/native-links'&&req.method==='GET')return send(200,await nativeComputerLinks.list());
       const nativeComputerEnroll=/^\/v1\/computers\/([a-f0-9]{64})\/native-enroll$/.exec(url.pathname);
       if(nativeComputerEnroll&&req.method==='POST')return send(200,await nativeComputerLinks.enroll(nativeComputerEnroll[1]!,await body(req)));
@@ -1035,7 +1041,9 @@ export async function serve(config: Config, options?: RuntimeOptions) {
     }, pagePreviews.issue);
     remote = createRemoteHandler(runtime,{directory:join(config.dataDir,'remote'),origin:config.remoteOrigin ?? `http://127.0.0.1:${config.port}`,
       computers:config.remoteComputers,devices:()=>devices.credentials(),sharedDevices:devices,nativeClients:nativeMobile,assistantSettings:projectAssistants.settings,organizations,templates,templateRequests,pages:savedPages,...(config.nativeMobile?.pushRelayOrigin?{nativePush:{relayOrigin:config.nativeMobile.pushRelayOrigin,computerId:String((await nativeMobile.status()).id)}}:{}),push:config.remotePush && Boolean(config.remoteOrigin)});
+    cloudDesktopViewer.attach(server);
     await nativeMobile.attach(server);
+    server.on('upgrade',(request,socket)=>{const path=URL.parse(request.url??'/',`http://127.0.0.1:${config.port}`)?.pathname;if(path!==cloudDesktopViewer.channel&&!(config.nativeMobile&&path==='/native/channel'))socket.destroy();});
     await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(config.port, "127.0.0.1", resolve); });
     await quarantineLegacyRemoteTasks(runtime,join(config.dataDir,'remote'));
     await runtime.recover();
@@ -1056,6 +1064,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
   } catch (error) {
     server.close();
     await nativeComputerLinks.close();
+    await cloudDesktopViewer.close();
     await cloudComputers.close();
     await runtime?.close();
     await nativeMobile.close();
@@ -1073,6 +1082,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       clearInterval(pushTimer);
       githubAbort.abort();
       await nativeComputerLinks.close();
+      await cloudDesktopViewer.close();
       await cloudComputers.close();
       await nativeMobile.close();
       server.closeAllConnections();
