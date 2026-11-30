@@ -10,7 +10,7 @@ Status: implemented
 
 `WorkflowStep` 增加上游实际 schema 的 `agent`、`action`、`llm`、`condition`、`end` 类型，原无 type 成员及 `approval` 格式保留。来源是 Suparagent 固定提交 `f2ae9d0f5cc40e9acca9133be1b7abe9cb9af4fc` 的 `backend/app/schemas/workflow.py` 与 `backend/app/services/workflow_service.py`；完整原文件、Git blob/SHA-256、许可与修改说明沿 `third_party/Suparagent/WORKFLOW-SOURCES.json` 保留。
 
-上游三个模型节点实际都创建助手线程并等待原回合，没有独立直接工具调用协议。Kada 的 agent/action 选择现有团队成员，沿原 Pi conversation、固定模型/指令/工具和逐次应用审批；action 表示交由助手完成的动作任务，不能绕过审批直接调用工具。LLM 同样使用原成员模型/指令，但每次进入时配置空工具集，不借原同一成员上一次动作阶段的工具。当前不开放单节点 model、effort、system_prompt 或 approval_mode 覆盖。
+上游三个模型节点实际都创建助手线程并等待原回合，没有独立直接工具调用协议。Kada 的 agent/action 选择现有团队成员，沿原 Pi conversation、固定模型/指令/工具和逐次应用审批；action 表示交由助手完成的动作任务，不能绕过审批直接调用工具。LLM 每次进入时配置空工具集，不借原同一成员上一次动作阶段的工具。2026-11-30 的追加源码开放 Agent/LLM 的模型及 LLM 的推理/补充系统指令，沿新的能力快照与原生配置席位，见下文；approval_mode 继续不接受。
 
 独立 condition/end 使用原 `local.assistant_room.deliver` 的新增 control phase，不创建任务调度器或第二个执行引擎。条件读取原 input/event/previous 或已提交步骤结果，以已有比较/100 ms 正则决定真实分支；不调用占位模型。结束节点输出原有界 message，completed 成为 answered，failed 明确保存 stopReason 并成为 unanswered。控制节点的结果消息、路由、访问计数与下一 checkpoint 同一 Pi 事务提交。
 
@@ -28,8 +28,10 @@ Status: implemented
 
 ## Consequences
 
-六类核心执行节点（agent/action/llm/condition/approval/end）有真实 schema、页面/聊天入口和原 Pi 执行接线。触发节点及画线/自由绘图/文字形状工具、单节点模型选项仍未移植；G08 保持部分完成，统一验收待做。action 仍由模型完成请求，不等同确定性的原始工具节点。
+六类核心执行节点（agent/action/llm/condition/approval/end）有真实 schema、页面/聊天入口和原 Pi 执行接线。画布连线与单节点模型追加源码已接线但全未验证，触发节点及其余自由绘图/文字形状工具仍待移植；G08 保持部分完成，统一验收待做。action 仍由模型完成请求，不等同确定性的原始工具节点。
 
 早期主程序编译和内嵌页面语法记录仅属于旧批次；2026-11-30 连线追加源码全部未测试、未编译、未检查或运行，不能把旧记录作为当前通过结论。`test/workflow-nodes.test.ts` 的统一场景仍未运行。
 
-2026-11-30 补入原 Suparagent 端口/BFS/接线交互的原生草稿适配，见[连线 spec](../../../../docs/specs/2026-11-30-workflow-wires.md)。单输出、条件和人工分支直接修改原 next/onTrue/onFalse/onApprove/onReject，断开必须写 null，避免隐式顺序复活。输入允许多来源，取消手势不移除旧边；回环沿既有显式总访问上限和原执行预算。只展示现有文字结果端口，不复制另一个 graph 存储或执行器。单节点模型设置、完整触发与自由绘图范围继续保留。
+2026-11-30 补入原 Suparagent 端口/BFS/接线交互的原生草稿适配，见[连线 spec](../../../../docs/specs/2026-11-30-workflow-wires.md)。单输出、条件和人工分支直接修改原 next/onTrue/onFalse/onApprove/onReject，断开必须写 null，避免隐式顺序复活。输入允许多来源，取消手势不移除旧边；回环沿既有显式总访问上限和原执行预算。只展示现有文字结果端口，不复制另一个 graph 存储或执行器。
+
+节点设置追加见[节点配置 spec](../../../../docs/specs/2026-11-30-workflow-node-settings.md)。原 Suparagent create_thread 的模型/effort/system_prompt 适配为原 RoomState/Anchor/Pi configure，配置不同的成员席位隔离，配置相同可复用历史。避免在每次交接覆盖唯一成员会话并依赖恢复，原角色和旧席位不会受到节点设置影响。保存与实际受理核对本机模型/推理；首步与三类交接复用同一固定席位选择，已声明配置缺失不降级。新 `chatWorkflowNodeConfig` 快照把新增字段隔离于旧聊天，原权限/审批/预算不增加。此批同样未测试、编译、检查或执行，完整触发与其余绘图继续保留。

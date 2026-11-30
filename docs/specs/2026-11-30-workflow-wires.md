@@ -22,4 +22,4 @@
 
 连线只编辑当前草稿，随后使用原 `saveBrowserRoomWorkflow` 的团队修订、流程修订和请求回执保存。已受理的原流程定义、成员权限、Pi 会话、人工决定、预算和历史不跟随草稿修改。此批没有自动运行工作流。
 
-`test/workflow-connections.test.ts` 仅保留之后统一验收的场景，没有执行。单节点模型/effort/system prompt、完整触发节点及其余自由绘图/文字形状仍待移植；G08 与完整 G01–G13 均未完成统一验收。
+`test/workflow-connections.test.ts` 仅保留之后统一验收的场景，没有执行。单节点模型/effort/system prompt 追加源码见同日 `2026-11-30-workflow-node-settings.md`，全未验证；完整触发节点及其余自由绘图/文字形状仍待移植。G08 与完整 G01–G13 均未完成统一验收。

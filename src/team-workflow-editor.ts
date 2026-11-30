@@ -46,7 +46,7 @@ export const workflowEditorMarkup=String.raw`
 </fieldset></form></section>
 `;
 export const workflowEditorScript=workflowCanvasGeometryScript+workflowConnectionScript+String.raw`
-let workflowEditing,workflowPending,wfNode=0,wfAnnotation,wfDrag,wfWire,wfConnecting;
+let workflowEditing,workflowPending,wfNode=0,wfAnnotation,wfDrag,wfWire,wfConnecting,wfModels=[];
 const wfOperators=[['contains','包含'],['not_contains','不包含'],['equals','相等'],['not_equals','不等'],['is_empty','为空'],['is_not_empty','非空'],['matches_regex','正则匹配（忽略大小写）']];
 function renderWorkflowCatalog(){
   const selected=el('workflow-list').value;el('workflow-list').replaceChildren();
@@ -85,12 +85,27 @@ function syncWorkflowControls(){
   el('wf-unlink').disabled=!wfWire||!workflowPorts(workflowEditing.steps,wfWire.source).some(row=>row.port===wfWire.port&&typeof row.target==='number');
   el('wf-cancel-wire').disabled=!wfConnecting;
 }
+function wfModelSettings(step,parent){
+  if(!['agent','llm'].includes(step.type))return;
+  const box=node('details'),summary=node('summary','节点模型设置');box.append(summary);parent.append(box);
+  const ref=step.model,selected=ref?JSON.stringify({provider:ref.provider,modelId:ref.modelId}):'';
+  box.append(wfSelect('节点模型','wf-node-model',[['','沿用成员模型'],...wfModels.map(model=>[JSON.stringify({provider:model.provider,modelId:model.modelId}),model.provider+' / '+model.name+' · '+model.modelId])],selected,value=>{
+    if(value)step.model=JSON.parse(value);else delete step.model;renderWorkflowNode();drawWorkflowGraph();el('wf-node-model')?.focus();
+  }));
+  if(step.type==='llm'){
+    const inherited=current.members.find(member=>member.id===step.memberId)?.model,chosen=step.model??inherited,model=wfModels.find(model=>model.provider===chosen?.provider&&model.modelId===chosen?.modelId);
+    box.append(wfSelect('推理强度','wf-node-effort',[['',step.model?'模型默认（off）':'沿用成员推理设置'],...(model?.thinkingLevels??[]).map(level=>[level,level])],step.effort??'',value=>{if(value)step.effort=value;else delete step.effort;}),
+      wfText('节点补充系统指令（可选）','wf-node-system',step.systemPrompt,value=>{if(value.trim())step.systemPrompt=value;else delete step.systemPrompt;},{area:true,max:16000}));
+  }
+  box.append(node('p','只影响此节点配置，保留成员原人设、项目和权限；每次运行仍共用原预算，LLM 节点无可执行工具。','muted'));
+  if(step.model||step.effort||step.systemPrompt)box.open=true;
+}
 function renderWorkflowNode(){
   el('wf-node-editor').hidden=false;el('wf-node-editor').disabled=false;el('wf-annotation-editor').hidden=true;el('wf-annotation-editor').disabled=true;
   const step=workflowEditing.steps[wfNode],container=el('wf-node-editor');container.replaceChildren();
   container.append(node('h3','第 '+(wfNode+1)+' 步'),wfSelect('节点类型','wf-node-type',[['member','成员步骤'],['agent','Agent 节点'],['llm','LLM · 无工具'],['action','动作 · 成员执行'],['condition','独立条件'],['approval','人工决定'],['end','结束']],step.type||'member',value=>{
     wfCancelConnection();wfWire=undefined;
-    if(wfMemberStep(step)&&['member','agent','llm','action'].includes(value)){const next={...step};if(value==='member')delete next.type;else next.type=value;workflowEditing.steps[wfNode]=next;}
+    if(wfMemberStep(step)&&['member','agent','llm','action'].includes(value)){const next={...step};if(value==='member')delete next.type;else next.type=value;if(!['agent','llm'].includes(value))delete next.model;if(value!=='llm'){delete next.effort;delete next.systemPrompt;}workflowEditing.steps[wfNode]=next;}
     else workflowEditing.steps[wfNode]=wfNewStep(value,step.title);
     if(value==='condition'){workflowEditing.context=true;el('wf-context').checked=true;}
     renderWorkflowNode();drawWorkflowGraph();
@@ -112,12 +127,13 @@ function renderWorkflowNode(){
   }else{
     container.append(wfSelect('执行成员','wf-node-member',current.members.map(member=>[member.id,member.name+' · 修订 '+member.revision]),step.memberId,value=>{step.memberId=value;drawWorkflowGraph();}),
       wfText('步骤指令','wf-node-text',step.instructions,value=>{step.instructions=value;},{area:true,required:true}),
-      ...(step.type==='llm'?[node('p','沿用所选成员的模型与指令；本节点不提供任何可执行工具。','muted')]:step.type==='action'?[node('p','交给所选成员执行此动作任务，沿用其原工具、应用范围及每次审批。','muted')]:[]),
+      ...(step.type==='llm'?[node('p','使用节点或成员的模型，保留成员原指令；本节点不提供可执行工具。','muted')]:step.type==='action'?[node('p','交给所选成员执行此动作任务，沿用其原工具、应用范围及每次审批。','muted')]:[]),
       wfSelect('后续规则','wf-route-mode',[['next','顺序或明确跳转'],['condition','按输出/字段条件分支']],step.when?'condition':'next',value=>{
         wfCancelConnection();wfWire=undefined;
         if(value==='condition'){delete step.next;step.when={operator:'contains',value:'',onTrue:null,onFalse:null};}else delete step.when;
         renderWorkflowNode();drawWorkflowGraph();
       }));
+    wfModelSettings(step,container);
     if(step.when){const condition=step.when;container.append(
       wfSelect('比较方式','wf-op',wfOperators,condition.operator,value=>{condition.operator=value;renderWorkflowNode();drawWorkflowGraph();}),
       wfText('字段路径（留空用当前完整输出）','wf-target',condition.target,value=>{if(value)condition.target=value;else delete condition.target;},{max:200}));
@@ -313,7 +329,7 @@ function remapWorkflowNodes(order){
 }
 async function beginWorkflow(id){
   if(editing||workflowEditing||routineEditing)throw new Error('先保存或取消当前编辑。');
-  const definition=id?await request(roomPath()+'/workflows/'+encodeURIComponent(id)):{id:'flow-'+crypto.randomUUID().slice(0,8),revision:0,title:'',maxVisits:8,steps:[{memberId:current.members[0].id,title:'成员步骤',instructions:''}]};
+  const [definition,models]=await Promise.all([id?request(roomPath()+'/workflows/'+encodeURIComponent(id)):Promise.resolve({id:'flow-'+crypto.randomUUID().slice(0,8),revision:0,title:'',maxVisits:8,steps:[{memberId:current.members[0].id,title:'成员步骤',instructions:''}]}),request('/workflow-models')]);wfModels=models;
   workflowEditing={...structuredClone(definition),roomRevision:current.revision};workflowPending=undefined;wfNode=0;wfAnnotation=undefined;wfDrag=undefined;wfWire=undefined;wfConnecting=undefined;
   workflowEditing.canvas??={positions:workflowEditing.steps.map((_step,index)=>({x:25,y:index*100+35})),viewport:{x:10,y:10,zoom:1},annotations:[]};
   el('wf-heading').textContent=id?'编辑原流程':'新建流程';el('wf-version').textContent='标识 '+definition.id+' · 流程修订 '+definition.revision+' · 当前团队修订 '+current.revision+(id&&definition.roomRevision!==current.revision?'。团队已变化，请核对全部节点成员。':'');

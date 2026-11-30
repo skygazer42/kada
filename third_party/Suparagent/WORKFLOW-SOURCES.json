@@ -36,6 +36,8 @@
     "workflow.py action/llm/agent/condition/end contracts and workflow_service.py actual dispatch/control transitions adapted to original Pi member/delivery/approval stages; no Python polling, database, engine, permissive approval modes or simulated success copied",
     "LLM nodes deliberately disable native executable tools; action nodes retain original member approvals and account/tool scope; old chat node schema/capability does not expand",
     "src/ports/workflow-connections.ts adapts original hasPathInWorkflow/validateConnection and port routing to the existing native WorkflowStep indices. All edits require explicit 1-64 maxVisits; native bounded cycles remain supported rather than donor blanket cycle refusal.",
-    "Existing SVG editor adds output/input/reverse/click/keyboard wire gestures, pointer-cancel retention, selected-branch rewire and explicit-null disconnect. One shared native field mapping, text-result ports only, no donor graph/runtime. No source integrity or execution checks run."
+    "Existing SVG editor adds output/input/reverse/click/keyboard wire gestures, pointer-cancel retention, selected-branch rewire and explicit-null disconnect. One shared native field mapping, text-result ports only, no donor graph/runtime. No source integrity or execution checks run.",
+    "workflow.py AgentStep.model/LLMStep.model,effort,system_prompt and workflow_service.py create_thread/send_turn mapped to native Pi configuration-specific member seats. Models/thinking come from the installed Pi catalog; original member instructions and scopes remain.",
+    "Source canvas availableModels/node editors adapted to existing owner page; new-chat chatWorkflowNodeConfig schema, bounded team_workflow_models, save/read/run/routine gates and original native stage transitions connected. No approval_mode/permission/tool/account/budget overrides. No source verification or runtime checks performed."
   ]
 }
