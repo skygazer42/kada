@@ -5,6 +5,7 @@ mcp-oauth/
 application-credentials/
 browser-logins/
 app-event-subscriptions.json
+saved-pages/
 harness.config.json
 .env
 .env.*

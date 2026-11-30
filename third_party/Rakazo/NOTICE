@@ -30,3 +30,12 @@ Better Auth identity service and billing runtime are not included.
 
 The original UI kit and its internal module/global names identify its source;
 the surrounding product is Kada. No trademark rights are claimed.
+
+Page title/source/share-link contracts and the bounded request window counter
+are also extracted/copied into src/ports/saved-page-contracts.ts and
+src/ports/page-share-window-counter.ts. Original saved-page/version/share
+semantics are adapted by src/saved-pages.ts to verified native artifacts,
+the existing owner API, atomic JSON and isolated preview. Exact originals
+and changes are in SAVED-PAGE-SOURCES.json and saved-page-source/.
+No original Prisma/identity/collaboration runtime is included; writable
+interactive application data and collaborative editing are not ported.

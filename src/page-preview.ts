@@ -45,7 +45,16 @@ function previewShell(name: string, token: string) {
 }
 
 export function createPagePreviews(origin:string) {
-  const host=new URL(origin).host,snapshots=new Map<string,{name:string;source:string;expiresAt:number}>();
+  const host=new URL(origin).host,snapshots=new Map<string,{name:string;source:string;expiresAt:number;available?:()=>Promise<boolean>}>();
+  async function issueSource(name:string,text:string,jsx:boolean,available?:()=>Promise<boolean>) {
+    if(!text.trim()||Buffer.byteLength(text)>(jsx?256*1024:1_048_576))throw new ArtifactError(400,'Choose a nonblank page within the original preview limits.');
+    let source=text;
+    if(jsx)try{source=await renderJsxPage(text);}catch(error){throw new ArtifactError(400,'The JSX page could not compile: '+(error as Error).message);}
+    const now=Date.now();for(const [token,snapshot]of snapshots)if(snapshot.expiresAt<=now)snapshots.delete(token);
+    while(snapshots.size>=16)snapshots.delete(snapshots.keys().next().value!);
+    const token=randomBytes(24).toString('base64url'),expiresAt=now+lifetimeMs;snapshots.set(token,{name,source,expiresAt,...(available?{available}:{})});
+    return {url:origin+'/page-preview/'+token,expiresAt};
+  }
   async function issue(status:TaskStatus,index:number,deliveryId?:string) {
     const artifact=await artifactTarget(status,index,deliveryId);
     const jsx=/\.jsx$/i.test(artifact.name);
@@ -53,17 +62,12 @@ export function createPagePreviews(origin:string) {
     const {file,text}=await(await Workspace.open(artifact.workspace,{create:false})).readSnapshot(artifact.path);
     if(file.sha256!==artifact.sha256)throw new ArtifactError(409,'This artifact changed after verification.');
     if(!text.trim())throw new ArtifactError(400,'Choose a nonblank HTML page.');
-    const now=Date.now();for(const [token,snapshot] of snapshots)if(snapshot.expiresAt<=now)snapshots.delete(token);
-    while(snapshots.size>=16)snapshots.delete(snapshots.keys().next().value!);
-    let source=text;
-    if(jsx)try{source=await renderJsxPage(text);}catch(error){throw new ArtifactError(400,'The JSX page could not compile: '+(error as Error).message);}
-    const token=randomBytes(24).toString('base64url'),expiresAt=now+lifetimeMs;snapshots.set(token,{name:artifact.name,source,expiresAt});
-    return {url:origin+'/page-preview/'+token,expiresAt};
+    return issueSource(artifact.name,text,jsx);
   }
-  function handle(request:IncomingMessage,response:ServerResponse,url:URL) {
+  async function handle(request:IncomingMessage,response:ServerResponse,url:URL) {
     const match=/^\/page-preview\/([A-Za-z0-9_-]{32})(\/document)?$/.exec(url.pathname);if(!match)return false;
     const snapshot=snapshots.get(match[1]!),document=!!match[2];
-    if(!snapshot||snapshot.expiresAt<=Date.now()||request.method!=='GET'||request.headers.host!==host||document&&(request.headers['sec-fetch-dest']!=='iframe'||request.headers['sec-fetch-site']!=='same-origin')) {
+    if(!snapshot||snapshot.expiresAt<=Date.now()||request.method!=='GET'||request.headers.host!==host||document&&(request.headers['sec-fetch-dest']!=='iframe'||request.headers['sec-fetch-site']!=='same-origin')||snapshot.available&&!await snapshot.available()) {
       response.writeHead(404,{'Cache-Control':'no-store'});response.end('This page preview is unavailable. Open it again from Kada.');return true;
     }
     response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-DNS-Prefetch-Control':'off',
@@ -72,5 +76,5 @@ export function createPagePreviews(origin:string) {
     response.end(document ? '<!doctype html><meta charset="utf-8">' + guard + snapshot.source : previewShell(snapshot.name, match[1]!));
     return true;
   }
-  return {issue,handle};
+  return {issue,issueSource,handle};
 }

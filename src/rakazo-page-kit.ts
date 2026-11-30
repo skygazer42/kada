@@ -20,7 +20,7 @@ export function buildPageKitRuntime():Promise<string>{
 
 export function pageKitGuide(){
   return 'Kada JSX delivery: use native write/edit to save a .jsx file, then submit and verify it as an ordinary artifact. '+
-    'Imports may use react and rakazo/page. Save/read/update examples below use files and native tools in Kada; there is no save_page tool, public share or persistent app store in this first port. '+
+    'Imports may use react and rakazo/page. Save/read/update examples below use files and native tools in Kada; there is no model save_page tool or writable app store. The owner can explicitly retain verified artifacts as versioned pages with the pages CLI and separately enable or revoke a local bearer share link; do not invent these links or claim internet publication. '+
     'The preview remains isolated with no network, host storage or action bridge.\n\n'+PAGE_KIT_GUIDE;
 }
 

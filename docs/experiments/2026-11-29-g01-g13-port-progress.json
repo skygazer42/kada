@@ -69,7 +69,7 @@
     "G06": "Existing broker subscription registration/maintenance/revocation, bounded event polling and native routine delivery wired and compiled; real-service/platform-specific renewal, UI and integrated acceptance pending",
     "G07": "protected saved-login storage plus owner-gated original root sign-in fill wired/compiled; current auto-fill stays synthetic local-page only, real/browser/member/room/production/OS acceptance and extension pending",
     "G08": "Canvas and core agent/action/llm/condition/approval/end node schemas, owner/chat entries and original Pi execution stages wired/compiled; trigger/remaining drawing/per-node settings and unified acceptance pending",
-    "G09": "first component/compiler/preview code written; functional acceptance,persistent data,sharing and collaboration pending",
+    "G09": "Original page-kit plus verified page source/version storage, owner CLI/API, private/link visibility and revocable local preview/share wired and compiled; writable app state, organization grants, comments/collaboration/UI and unified acceptance pending",
     "G10": "voice source modules located; not ported",
     "G11": "native client source trees located; not ported or built",
     "G12": "three private-user adapters and CLI wired/compiled; real-platform and unified acceptance pending; groups/remaining media types/automatic setup remain",
@@ -354,5 +354,46 @@
       "Per-node model/settings options",
       "Unified functional/security/recovery/browser regression acceptance"
     ]
+  },
+  "batchD_G09_saved": {
+    "state": "Verified source/version store and owner CLI/API/local sharing wired; build passed; functional/browser acceptance not run",
+    "source": "elie222/rakazo@e64d73292179c16b29e4282b4ce6255e6e05d8be",
+    "originalSourceFiles": 7,
+    "directPort": [
+      "Title/source UTF-8/visibility/share URL/token contracts",
+      "Original bounded windowCounter/throttleKey"
+    ],
+    "nativeAdapters": [
+      "Verified artifact digest and original project task required before copy",
+      "Native immutable page versions/current revision/request receipt via atomic JSON",
+      "Original daemon token domain-separated HMAC sharing identity and only token hash stored",
+      "Existing sandbox/CSP preview with current version/share recheck"
+    ],
+    "entrances": [
+      "Owner /v1/pages and /:id/source|preview|changes|link",
+      "CLI pages",
+      "Local read-only /p/<slug>-<token>"
+    ],
+    "contracts": [
+      "Private default; original requests preserve replay identity",
+      "Explicit enable and separate actual link retrieval; no capability in list/receipts",
+      "Current shared version only, no owner/internal source identifiers in shared render",
+      "Revoke/archive/key rotation invalidates new link and managed preview requests",
+      "Archive retains original source/version history; restore does not re-enable old link",
+      "128 pages/64 versions each/256 KiB verified UTF-8 sources; no iframe host/network bridge"
+    ],
+    "compiler": "npm run build exit0; generated page and prepared test syntax checked",
+    "functionalTestsRun": false,
+    "browserChecksRun": false,
+    "modelsOrAccountsInvoked": false,
+    "preparedAcceptance": "test/saved-pages.test.ts covers original digest/source persistence and reopen, changed source/stale receipts, CSP, bearer visibility/revocation/managed preview, key rotation and archive/restore; not executed",
+    "remaining": [
+      "Persistent writable interactive app data",
+      "Organization/paired-user grants",
+      "Comments/review/revision collaboration and UI",
+      "Model-facing saved-page management",
+      "Unified functionality/security/recovery/browser acceptance"
+    ],
+    "limits": "Local daemon-reachable links only; already loaded browser memory cannot be recalled"
   }
 }

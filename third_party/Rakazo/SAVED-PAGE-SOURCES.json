@@ -1,0 +1,57 @@
+{
+  "repository": "https://github.com/elie222/rakazo",
+  "commit": "e64d73292179c16b29e4282b4ce6255e6e05d8be",
+  "license": "Apache-2.0; root LICENSE and NOTICE already retained",
+  "files": [
+    {
+      "path": "apps/api/src/content/pages.ts",
+      "saved": "saved-page-source/apps/api/src/content/pages.ts",
+      "gitBlob": "32dd30fa769cb176d0a89516fbce5041ee2e6186",
+      "sha256": "a632442b210be67cbcd86fa16b22cf64546b3da6f9ebe2a6cebf36fc1e7129fc"
+    },
+    {
+      "path": "apps/api/src/content/page-collaboration.ts",
+      "saved": "saved-page-source/apps/api/src/content/page-collaboration.ts",
+      "gitBlob": "b1702d08fca71095e51fac07470166f6e003f213",
+      "sha256": "55de4d74953257e90e6fc2f266f5b11926cb7098847a64621dc71865e7031f56"
+    },
+    {
+      "path": "apps/api/src/content/page-revisions.ts",
+      "saved": "saved-page-source/apps/api/src/content/page-revisions.ts",
+      "gitBlob": "379984af8b914fb3cb182f4acfe4e54cfa83060a",
+      "sha256": "8da6d487831867fa29fe4dc9ac8ed06749db09444fd390d91aa96f0450c6774a"
+    },
+    {
+      "path": "apps/api/src/content/shared-pages.ts",
+      "saved": "saved-page-source/apps/api/src/content/shared-pages.ts",
+      "gitBlob": "8967fe326686e9de5459953e040fbe623afb2620",
+      "sha256": "3d0259884c3f64d666c5b5c8cbb3e9df9a41b98eaaa6ab69571b8b5eb81023cc"
+    },
+    {
+      "path": "packages/contracts/src/artifacts/pages.ts",
+      "saved": "saved-page-source/packages/contracts/src/artifacts/pages.ts",
+      "gitBlob": "952f50d80a47696f125dc6a85ae4d8042c7d1f8a",
+      "sha256": "8c79312318571c3883caad7a7bcab2f52a09e79b2d1c71966350de0aceac5624"
+    },
+    {
+      "path": "packages/core/src/pages/review.ts",
+      "saved": "saved-page-source/packages/core/src/pages/review.ts",
+      "gitBlob": "c6fcf65877d182222808399afe0b8651bf8b1241",
+      "sha256": "05b7dca75230fef87be5f357eab9d26924c9f0a5f1ea739c95ad3ee3bd205908"
+    },
+    {
+      "path": "apps/api/src/http/window-counter.ts",
+      "saved": "saved-page-source/apps/api/src/http/window-counter.ts",
+      "gitBlob": "0a9e8c266a188371f25556e740d03ae51ea2e936",
+      "sha256": "c84416d3596e7920f38cb0374c0c95ae6e377ab669e6e581462d6ec722059f46"
+    }
+  ],
+  "changes": [
+    "Original title/source/visibility/share URL/token contracts extracted unchanged; no upstream IDs or data service imported",
+    "Native verified artifact bytes copied to bounded local saved versions; existing atomic JSON and request/revision gates replace Prisma locks/database",
+    "Explicit owner-only link visibility reuses cryptographic hash/token concepts with domain-separated HMAC of existing daemon token for replay; no raw share capability saved to model or list",
+    "Existing isolated preview reused with current sharing/source authorization recheck; no host/network/application bridge",
+    "Collaboration/revision service sources reviewed and retained; reviewer grants/comments and persistent interactive application state not implemented in this checkpoint",
+    "Original bounded per-network windowCounter/throttleKey copied; unauthenticated local page-link entry keeps original 120/minute address limit"
+  ]
+}

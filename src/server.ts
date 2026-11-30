@@ -36,6 +36,9 @@ import { createMcpConnectionsAccess } from './mcp-connections-access.js';
 import { runMcpConnectionAction, type McpConnectionAction } from './mcp-connection-actions.js';
 import { TemplateLibrary } from './template-library.js';
 import { Organizations, OrganizationError } from './organizations.js';
+import { SavedPages, SavedPageError } from './saved-pages.js';
+import { pageShareTokenFromSlug } from './ports/saved-page-contracts.js';
+import { throttleKey, windowCounter } from './ports/page-share-window-counter.js';
 
 async function body(request: IncomingMessage): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
@@ -91,6 +94,8 @@ export async function serve(config: Config, options?: RuntimeOptions) {
   let ready = false;
   const chartPreviews = createChartPreviews(`http://127.0.0.1:${config.port}`);
   const pagePreviews=createPagePreviews(`http://127.0.0.1:${config.port}`);
+  const savedPages=new SavedPages(config.dataDir,id=>{if(!runtime)throw new SavedPageError(503,'The local runtime is not ready.');return runtime.status(id);},token);
+  const sharedPageReads=windowCounter(60_000);
   const server = createServer(async (req, res) => {
     const send = (status: number, data: unknown) => {
       res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
@@ -100,8 +105,21 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       if (!ready || !runtime) return send(503, { error: "Runtime is starting" });
       const url = new URL(req.url ?? "/", `http://127.0.0.1:${config.port}`);
       if (chartPreviews.handle(req, res, url)) return;
-      if(pagePreviews.handle(req,res,url))return;
-      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops','template-library','template-install','organizations','organization-sharing','saved-browser-logins','app-event-subscriptions'] });
+      if(await pagePreviews.handle(req,res,url))return;
+      const sharedPage=/^\/p\/([A-Za-z0-9_-]{43,104})$/.exec(url.pathname);
+      if(sharedPage){
+        if(req.method!=='GET'||req.headers.host!==new URL(`http://127.0.0.1:${config.port}`).host)return send(404,{error:'Shared page unavailable.'});
+        if(sharedPageReads(throttleKey(req.socket.remoteAddress))>120){res.setHeader('Retry-After','60');return send(429,{error:'Too many page requests.'});}
+        const shareToken=pageShareTokenFromSlug(sharedPage[1]!);if(!shareToken)return send(404,{error:'Shared page unavailable.'});
+        let source:Awaited<ReturnType<SavedPages['shared']>>;
+        try{source=await savedPages.shared(shareToken);}catch{return send(404,{error:'Shared page unavailable.'});}
+        const preview=await pagePreviews.issueSource(source.title,source.source,source.kind==='jsx',async()=>{
+          try{const current=await savedPages.shared(shareToken);return current.id===source.id&&current.version===source.version&&current.sha256===source.sha256;}
+          catch{return false;}
+        });
+        res.writeHead(302,{'Location':preview.url,'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow'});res.end();return;
+      }
+      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops','template-library','template-install','organizations','organization-sharing','saved-browser-logins','app-event-subscriptions','saved-pages'] });
       const eventHook=await eventWebhook(req,url.pathname,config.eventWebhooks??[],runtime.routines);
       if(eventHook)return send(eventHook.status,eventHook.data);
       const hook = await githubWebhook(req, url.pathname, config.githubWebhooks ?? [], runtime.routines);
@@ -126,6 +144,30 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       const expected = Buffer.from(token);
       if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) return send(401, { error: "Unauthorized" });
       if (req.headers.origin && req.headers.origin !== `http://127.0.0.1:${config.port}`) return send(403, { error: "Cross-origin requests are not allowed" });
+      if(url.pathname==='/v1/pages'){
+        if(req.method==='GET')return send(200,await savedPages.list(url.searchParams.get('workspace')??''));
+        if(req.method==='POST')return send(200,await savedPages.save(await body(req)));
+        return send(405,{error:'Method not allowed'});
+      }
+      const savedPage=/^\/v1\/pages\/([a-f0-9-]{36})(?:\/(source|preview|link|changes))?$/.exec(url.pathname);
+      if(savedPage){
+        const [,id,action]=savedPage,workspace=url.searchParams.get('workspace')??'';
+        if(req.method==='GET'&&!action)return send(200,await savedPages.inspect(workspace,id!));
+        if(req.method==='GET'&&action==='source')return send(200,await savedPages.read(workspace,id!,url.searchParams.has('version')?Number(url.searchParams.get('version')):undefined));
+        if(req.method==='POST'&&action==='changes')return send(200,await savedPages.change(workspace,id!,await body(req)));
+        if(req.method==='POST'&&action==='link'){
+          const input=await body(req);if(Object.keys(input).some(key=>key!=='revision')||!Number.isSafeInteger(input.revision))throw new SavedPageError(400,'Provide the displayed page revision.');
+          return send(200,await savedPages.link(workspace,id!,Number(input.revision),`http://127.0.0.1:${config.port}`));
+        }
+        if(req.method==='POST'&&action==='preview'){
+          const input=await body(req);if(Object.keys(input).some(key=>key!=='version')||input.version!==undefined&&!Number.isSafeInteger(input.version))throw new SavedPageError(400,'Choose an original saved version.');
+          const source=await savedPages.read(workspace,id!,input.version as number|undefined);
+          return send(200,await pagePreviews.issueSource(source.title,source.source,source.kind==='jsx',async()=>{
+            try{const current=await savedPages.read(workspace,id!,source.version);return current.sha256===source.sha256;}catch(error){if(error instanceof SavedPageError)return false;throw error;}
+          }));
+        }
+        return send(405,{error:'Method not allowed'});
+      }
       if (url.pathname === '/v1/app-event-subscriptions') {
         if (req.method === 'GET') return send(200, await runtime.appEventSubscriptions.list());
         if (req.method === 'POST') return send(200, await runtime.appEventSubscriptions.save(await body(req).catch(() => { throw new Error('Invalid app-event subscription settings.'); })));
