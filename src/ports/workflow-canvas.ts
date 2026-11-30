@@ -2,14 +2,34 @@
 // WorkflowCanvas.tsx: handleZoom, handleFitToScreen, pointer drag/resize and curve geometry.
 // Hook/state/DOM adapters and bounded native metadata: third_party/Suparagent/WORKFLOW-SOURCES.json.
 export type CanvasPoint = { x: number; y: number };
-export type CanvasAnnotation = CanvasPoint & { id: string; type: 'note' | 'section'; text: string; width: number; height: number };
+export const canvasShapeKinds=['rectangle','circle','diamond','triangle','inverted','oval','star'] as const;
+export const canvasFontSizes=['small','medium','large','h1'] as const;
+type CanvasAnnotationBox=CanvasPoint & {id:string;text:string;width:number;height:number};
+export type CanvasAnnotation = CanvasAnnotationBox & (
+  {type:'note'|'section'} | {type:'shape';shape:typeof canvasShapeKinds[number];color?:string} |
+  {type:'text';font_size?:typeof canvasFontSizes[number];color?:string} | {type:'draw';points:CanvasPoint[];color:string});
 export type WorkflowCanvas = { positions: CanvasPoint[]; viewport: CanvasPoint & { zoom: number }; annotations: CanvasAnnotation[] };
 
 export const workflowCanvasGeometryScript = String.raw`
 const wfAnnotationSizes={
   note:{defaultWidth:240,defaultHeight:240,minWidth:160,maxWidth:640,minHeight:140,maxHeight:640},
-  section:{defaultWidth:500,defaultHeight:340,minWidth:260,maxWidth:1600,minHeight:180,maxHeight:1200}
+  section:{defaultWidth:500,defaultHeight:340,minWidth:260,maxWidth:1600,minHeight:180,maxHeight:1200},
+  shape:{defaultWidth:208,defaultHeight:128,minWidth:48,maxWidth:960,minHeight:48,maxHeight:960},
+  text:{defaultWidth:280,defaultHeight:70,minWidth:160,maxWidth:800,minHeight:40,maxHeight:400},
+  draw:{minWidth:1,maxWidth:200000,minHeight:1,maxHeight:200000}
 };
+const wfShapeSizes={rectangle:{width:208,height:128},circle:{width:144,height:144},diamond:{width:160,height:160},triangle:{width:160,height:144},inverted:{width:160,height:144},oval:{width:208,height:128},star:{width:160,height:152}};
+const wfStarPoints=Array.from({length:10},(_,index)=>{const reach=index%2===0?1:0.4,angle=-Math.PI/2+(index*Math.PI)/5;return (50+50*reach*Math.cos(angle)).toFixed(1)+','+(55+55*reach*Math.sin(angle)).toFixed(1);}).join(' ');
+const wfShapePolygons={diamond:'50,0 100,50 50,100 0,50',triangle:'50,0 100,100 0,100',inverted:'0,0 100,0 50,100',star:wfStarPoints};
+const wfFontSizes={small:12,medium:14,large:18,h1:24};
+function wfStrokePath(points){const path=points.map((p,index)=>(index===0?'M ':'L ')+p.x+' '+p.y).join(' ');return points.length===1?path+' L '+points[0].x+' '+points[0].y:path;}
+function wfStrokeAnnotation(stroke){
+  const x=Math.min(...stroke.points.map(p=>p.x)),y=Math.min(...stroke.points.map(p=>p.y));
+  const width=Math.max(1,Math.max(...stroke.points.map(p=>p.x))-x),height=Math.max(1,Math.max(...stroke.points.map(p=>p.y))-y);
+  return {id:stroke.id,type:'draw',text:'',x,y,width,height,color:stroke.color,points:stroke.points.map(p=>({x:(p.x-x)/width,y:(p.y-y)/height}))};
+}
+// shortcut: donor eraser hits sampled points; use segment intersection if sparse imported strokes need continuous hit testing.
+function wfEraseDrawings(annotations,point){return annotations.filter(item=>item.type!=='draw'||!item.points.some(p=>Math.hypot(item.x+p.x*item.width-point.x,item.y+p.y*item.height-point.y)<22));}
 function wfWorldPoint(x,y,view){return {x:(x-view.x)/view.zoom,y:(y-view.y)/view.zoom};}
 function wfZoomAt(view,delta,mouseX,mouseY){
   const nextZoom=Math.min(2.0,Math.max(0.25,Math.round((view.zoom+delta)*100)/100));

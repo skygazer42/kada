@@ -10,7 +10,7 @@ import type { ModelRef } from './config.js';
 import { validateModel,validateThinkingLevel } from './models.js';
 import type { RoutineBudget,RoutineInput } from './routines.js';
 import { WorkflowContextError,validateWorkflowTemplate,workflowPath,workflowValue,workflowValueText,type WorkflowContext,type WorkflowInput } from './workflow-context.js';
-import type { WorkflowCanvas } from './ports/workflow-canvas.js';
+import { canvasShapeKinds,canvasFontSizes,type WorkflowCanvas } from './ports/workflow-canvas.js';
 
 // Native schema/control adaptation of Suparagent; fixed sources and changes in third_party/Suparagent/WORKFLOW-SOURCES.json.
 type Operator='contains'|'not_contains'|'equals'|'not_equals'|'is_empty'|'is_not_empty'|'matches_regex';
@@ -57,11 +57,19 @@ export function rebaseTeamWorkflow(harness:Harness,input:RebaseWorkflow,roomRevi
 }
 const operators:Operator[]=['contains','not_contains','equals','not_equals','is_empty','is_not_empty','matches_regex'];
 const canvasCoordinate=()=>Type.Number({minimum:-100000,maximum:100000});
+const canvasColor=()=>Type.Union([Type.Literal('ink'),Type.String({pattern:'^#[a-fA-F0-9]{6}$'})]);
+const canvasAnnotationFields={id:Type.String({pattern:'^[A-Za-z0-9_-]{1,64}$'}),text:Type.String({maxLength:2000}),x:canvasCoordinate(),y:canvasCoordinate()};
+const canvasAnnotations=Type.Union([
+  Type.Object({...canvasAnnotationFields,type:Type.Literal('note'),width:Type.Number({minimum:160,maximum:640}),height:Type.Number({minimum:140,maximum:640})},{additionalProperties:false}),
+  Type.Object({...canvasAnnotationFields,type:Type.Literal('section'),width:Type.Number({minimum:260,maximum:1600}),height:Type.Number({minimum:180,maximum:1200})},{additionalProperties:false}),
+  Type.Object({...canvasAnnotationFields,type:Type.Literal('shape'),shape:Type.Union(canvasShapeKinds.map(value=>Type.Literal(value))),color:Type.Optional(canvasColor()),width:Type.Number({minimum:48,maximum:960}),height:Type.Number({minimum:48,maximum:960})},{additionalProperties:false}),
+  Type.Object({...canvasAnnotationFields,type:Type.Literal('text'),font_size:Type.Optional(Type.Union(canvasFontSizes.map(value=>Type.Literal(value)))),color:Type.Optional(canvasColor()),width:Type.Number({minimum:160,maximum:800}),height:Type.Number({minimum:40,maximum:400})},{additionalProperties:false}),
+  Type.Object({...canvasAnnotationFields,type:Type.Literal('draw'),text:Type.Literal(''),color:canvasColor(),width:Type.Number({minimum:1,maximum:200000}),height:Type.Number({minimum:1,maximum:200000}),points:Type.Array(Type.Object({x:Type.Number({minimum:0,maximum:1}),y:Type.Number({minimum:0,maximum:1})},{additionalProperties:false}),{minItems:1,maxItems:512})},{additionalProperties:false}),
+]);
 const workflowCanvasSchema=Type.Object({
   positions:Type.Array(Type.Object({x:canvasCoordinate(),y:canvasCoordinate()},{additionalProperties:false}),{minItems:1,maxItems:8}),
   viewport:Type.Object({x:canvasCoordinate(),y:canvasCoordinate(),zoom:Type.Number({minimum:0.25,maximum:2})},{additionalProperties:false}),
-  annotations:Type.Array(Type.Object({id:Type.String({pattern:'^[A-Za-z0-9_-]{1,64}$'}),type:Type.Union([Type.Literal('note'),Type.Literal('section')]),
-    text:Type.String({maxLength:2000}),x:canvasCoordinate(),y:canvasCoordinate(),width:Type.Number({minimum:160,maximum:1600}),height:Type.Number({minimum:140,maximum:1200})},{additionalProperties:false}),{maxItems:32})
+  annotations:Type.Array(canvasAnnotations,{maxItems:32})
 },{additionalProperties:false});
 export function workflowSaveSchema(routing=false,approvals=false,contextual=false,patterns=false,canvas=false,nodes=false,nodeConfig=false,triggers=false) {
   const target=Type.Union([Type.Integer({minimum:0,maximum:7}),Type.Null()]);
@@ -187,7 +195,6 @@ export function saveTeamWorkflow(harness:Harness,input:SaveWorkflow,roomRevision
       validateToolArguments({name:'workflow_canvas',description:'Validate native workflow presentation metadata.',parameters:Type.Object({canvas:workflowCanvasSchema},{additionalProperties:false})},
         {type:'toolCall',id:'workflow-canvas',name:'workflow_canvas',arguments:{canvas:input.canvas as unknown as JsonObject}});
       if(input.canvas.positions.length!==input.steps.length||new Set(input.canvas.annotations.map(item=>item.id)).size!==input.canvas.annotations.length)throw new TeamWorkflowError(400,'Canvas positions must match the original steps and annotation IDs must be unique.');
-      if(input.canvas.annotations.some(item=>item.type==='note'?(item.width>640||item.height>640):item.width<260||item.height<180))throw new TeamWorkflowError(400,'Choose annotation sizes within their original note or section bounds.');
     }
     if(roomRevision!==input.room_revision)throw new TeamWorkflowError(409,'The team changed. Read its current revision before saving a workflow.');
     if(input.steps.some(step=>isWorkflowMember(step)&&!members.some(member=>member.id===step.memberId)))throw new Error('Choose only original members of the selected team.');

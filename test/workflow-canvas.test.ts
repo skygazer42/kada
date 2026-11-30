@@ -7,6 +7,34 @@ import { workflowCanvasGeometryScript } from '../src/ports/workflow-canvas.js';
 import { workflowEditorScript } from '../src/team-workflow-editor.js';
 import { parseWorkflowSave, workflowSaveSchema } from '../src/team-workflows.js';
 
+test('ported drawing survives resizing and erasing at the visible position without erasing other annotations', () => {
+  const canvas = runInNewContext(workflowCanvasGeometryScript + ';({wfStrokeAnnotation,wfStrokePath,wfEraseDrawings,wfResizeAnnotation})');
+  const stroke = canvas.wfStrokeAnnotation({ id: 'original-stroke', color: 'ink', points: [{ x: -40, y: 20 }, { x: 60, y: 70 }] });
+  assert.equal(stroke.x, -40); assert.equal(stroke.y, 20); assert.equal(stroke.width, 100); assert.equal(stroke.height, 50);
+  assert.deepEqual(JSON.parse(JSON.stringify(stroke.points)), [{ x: 0, y: 0 }, { x: 1, y: 1 }]);
+  Object.assign(stroke, canvas.wfResizeAnnotation(stroke, 100, 50), { x: 300, y: 400 });
+  const note = { id: 'note', type: 'note' }, items = [note, stroke];
+  assert.equal(canvas.wfEraseDrawings(items, { x: 60, y: 70 }).length, 2);
+  const remaining = canvas.wfEraseDrawings(items, { x: 500, y: 500 });
+  assert.equal(remaining.length, 1); assert.equal(remaining[0], note);
+  assert.equal(canvas.wfStrokePath([{ x: 1, y: 2 }]), 'M 1 2 L 1 2');
+});
+
+test('native canvas accepts source shapes/text/drawings as bounded data and rejects executable or unbounded additions', () => {
+  const base = { team_id: '11111111-1111-4111-8111-111111111111', room_revision: 1, id: 'drawing', revision: 0, title: 'Drawing',
+    steps: [{ memberId: '22222222-2222-4222-8222-222222222222', title: 'Original member', instructions: 'Original permissions.' }],
+    canvas: { positions: [{ x: 0, y: 0 }], viewport: { x: 0, y: 0, zoom: 1 }, annotations: [
+      { id: 'shape', type: 'shape', shape: 'star', color: 'ink', text: 'Original shape', x: 10, y: 20, width: 160, height: 152 },
+      { id: 'text', type: 'text', font_size: 'h1', color: '#74b9ff', text: '<script>display only</script>', x: 30, y: 40, width: 280, height: 70 },
+      { id: 'stroke', type: 'draw', text: '', color: 'ink', x: 0, y: 0, width: 100, height: 50, points: [{ x: 0, y: 0 }, { x: 1, y: 1 }] },
+    ] } };
+  assert.deepEqual(parseWorkflowSave(base).canvas, base.canvas);
+  for (const patch of [{ shape: 'unknown' }, { color: 'url(https://example.invalid)' }, { model: { provider: 'x', modelId: 'y' } }])
+    assert.throws(() => parseWorkflowSave({ ...base, canvas: { ...base.canvas, annotations: [{ ...base.canvas.annotations[0], ...patch }] } }));
+  for (const points of [[{ x: 2, y: 0 }], Array.from({ length: 513 }, () => ({ x: 0, y: 0 }))])
+    assert.throws(() => parseWorkflowSave({ ...base, canvas: { ...base.canvas, annotations: [{ ...base.canvas.annotations[2], points }] } }));
+});
+
 test('ported zoom keeps the pointer on the same world point, and annotation/curve geometry stays bounded', () => {
   const geometry = runInNewContext(workflowCanvasGeometryScript + ';({wfWorldPoint,wfZoomAt,wfFitView,wfResizeAnnotation,wfCurvePath})');
   const view = { x: -420, y: 83, zoom: 0.85 }, point = { x: 170, y: 220 };

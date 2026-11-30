@@ -1196,5 +1196,40 @@
     "realServicesInvoked": false,
     "serverRestarted": false,
     "deploymentRun": false
+  },
+  "batchY_G08_canvas_drawing": {
+    "date": "2026-11-30",
+    "previousCheckpoint": "9f71a95",
+    "state": "Source shapes/text/freehand/eraser and original native save/gesture/editor integration written; completely unverified",
+    "sources": [
+      "Suparagent@f2ae9d0f5cc40e9acca9133be1b7abe9cb9af4fc frontend/components/workflows/WorkflowCanvas.tsx ShapeKind/size/polygon/font/palette/FreehandStroke/pointer/eraser/path (Apache-2.0)",
+      "Same fixed source backend/app/schemas/workflow.py ShapeStep/TextStep and original Pi TeamWorkflows metadata/receipts"
+    ],
+    "implementation": [
+      "Seven original shape defaults and polygon/star formulas, four text font sizes and source palette/shape-text size limits",
+      "Same bounded native canvas.annotations for shapes/text/drawings; normalized point boxes reuse movement/resize/grouping, no execution slots or new store",
+      "Original pointer drawing and whole-stroke sampled-point eraser; 512-point explicit per-stroke frontier, 32 total drawing/annotation items, cancellation restores original gesture snapshot",
+      "Owner toolbar/side editor/delete-last-stroke/keyboard interaction and same save/unknown-request identity; old chat schemas and native permissions unchanged",
+      "Small deferred geometry and trust-boundary acceptance source written only"
+    ],
+    "entryPoints": [
+      "Original team owner workflow canvas toolbar and side editor",
+      "Original owner native workflow save/read APIs and Pi transaction receipts"
+    ],
+    "remaining": [
+      "Image/file/media execution ports and all browser/touch/recovery/integrated acceptance",
+      "Original sampled-point eraser limitation retained",
+      "Other G01-G13 core gaps"
+    ],
+    "testsRun": false,
+    "compilationRun": false,
+    "checksRun": false,
+    "sourceIntegrityChecksRun": false,
+    "automaticReviewRun": false,
+    "browserRun": false,
+    "realModelsInvoked": false,
+    "realAccountsUsed": false,
+    "serverRestarted": false,
+    "deploymentRun": false
   }
 }
