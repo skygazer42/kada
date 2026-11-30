@@ -40,6 +40,7 @@ import { artifactList,retainArtifacts } from "./artifacts.js";
 import { chartArtifactExtension } from './chart-preview.js';
 import { pageArtifactExtension } from './page-preview.js';
 import { BrowserLogins } from './browser-logins.js';
+import { AppEventSubscriptions } from './app-event-subscriptions.js';
 import { taskHandoff, taskHandoffSummary } from "./task-view.js";
 import { claudeProject, memoryProject } from './memory-sources.js';
 import { imageInput, inputImageExtension, type InputImage } from './input-images.js';
@@ -330,6 +331,7 @@ export class LocalRuntime {
   readonly workItems: WorkItems<TaskMeta>;
   readonly credentials: ApplicationCredentials;
   readonly browserLogins: BrowserLogins;
+  readonly appEventSubscriptions: AppEventSubscriptions;
   readonly assistants: Assistants;
   private readonly snapshots: WorkspaceSnapshots;
   private readonly memberApps: MemberApplications;
@@ -345,6 +347,7 @@ export class LocalRuntime {
   private browserHolds = new Map<string | undefined, BrowserHold>();
   private closing = false;
   private ticking = false;
+  private appEventMaintenanceReady = false;
   private timer: NodeJS.Timeout;
   private methodStore?: Promise<MethodStore>;
   private skillStore?: Promise<SkillStore>;
@@ -433,9 +436,12 @@ export class LocalRuntime {
       if (task.control === 'budget_limited') return {status:'budget_exhausted'};
       return {taskId:task.id,status:'started',startedAt:task.createdAt};
     }});
+    this.appEventSubscriptions = new AppEventSubscriptions(config.dataDir, this.routines, config.appEventBroker);
     this.discovery = new LocalDiscovery(config.dataDir, options.discovery);
     this.timer = setInterval(() => {
-      if (this.closing || this.ticking) return;
+      if (this.closing) return;
+      if (this.appEventMaintenanceReady) this.appEventSubscriptions.tick();
+      if (this.ticking) return;
       this.ticking = true;
       void this.changes.run(async () => {
         if (this.closing) return;
@@ -738,6 +744,7 @@ export class LocalRuntime {
       }
     });
     await this.routines.recover();
+    this.appEventMaintenanceReady = true;
   }
   private async pinAssistant(workspace: string, ref: AssistantRef, fallback: ModelRef | undefined, directory: string): Promise<AssistantPin> {
     const { id, revision, project, name, description, instructions, tools, model, memoryScope, skills, browserProfile, thinkingLevel } = await this.assistants.select(workspace, ref);
@@ -4714,6 +4721,7 @@ export class LocalRuntime {
   }
   async close(): Promise<void> {
     this.closing = true; clearInterval(this.timer);
+    await this.appEventSubscriptions.close();
     await this.routines.close();
     await this.mcp.close();
     await this.changes.run(async () => { await Promise.all([...this.active.keys()].map(id => this.closeTask(id))); });

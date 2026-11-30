@@ -101,7 +101,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       const url = new URL(req.url ?? "/", `http://127.0.0.1:${config.port}`);
       if (chartPreviews.handle(req, res, url)) return;
       if(pagePreviews.handle(req,res,url))return;
-      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops','template-library','template-install','organizations','organization-sharing','saved-browser-logins'] });
+      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops','template-library','template-install','organizations','organization-sharing','saved-browser-logins','app-event-subscriptions'] });
       const eventHook=await eventWebhook(req,url.pathname,config.eventWebhooks??[],runtime.routines);
       if(eventHook)return send(eventHook.status,eventHook.data);
       const hook = await githubWebhook(req, url.pathname, config.githubWebhooks ?? [], runtime.routines);
@@ -126,6 +126,23 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       const expected = Buffer.from(token);
       if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) return send(401, { error: "Unauthorized" });
       if (req.headers.origin && req.headers.origin !== `http://127.0.0.1:${config.port}`) return send(403, { error: "Cross-origin requests are not allowed" });
+      if (url.pathname === '/v1/app-event-subscriptions') {
+        if (req.method === 'GET') return send(200, await runtime.appEventSubscriptions.list());
+        if (req.method === 'POST') return send(200, await runtime.appEventSubscriptions.save(await body(req).catch(() => { throw new Error('Invalid app-event subscription settings.'); })));
+      }
+      if (url.pathname === '/v1/app-event-subscriptions/catalog' && req.method === 'GET') return send(200, await runtime.appEventSubscriptions.types((url.searchParams.get('apps') ?? '').split(',')));
+      if (url.pathname === '/v1/app-event-subscriptions/inventory' && req.method === 'GET') return send(200, await runtime.appEventSubscriptions.inventory());
+      if (url.pathname === '/v1/app-event-subscriptions/sync' && req.method === 'POST') {
+        if (Object.keys(await body(req)).length) throw new Error('Subscription synchronization takes no replacement settings.');
+        await runtime.appEventSubscriptions.synchronize(); return send(200, await runtime.appEventSubscriptions.list());
+      }
+      const appSubscription = /^\/v1\/app-event-subscriptions\/([a-f0-9-]{36})(?:\/(adopt))?$/.exec(url.pathname);
+      if (appSubscription) {
+        if (req.method === 'GET' && !appSubscription[2]) return send(200, await runtime.appEventSubscriptions.inspect(appSubscription[1]!));
+        if (req.method === 'DELETE' && !appSubscription[2]) return send(200, await runtime.appEventSubscriptions.remove(appSubscription[1]!, await body(req)));
+        if (req.method === 'POST' && appSubscription[2]) return send(200, await runtime.appEventSubscriptions.adopt(appSubscription[1]!, await body(req)));
+        return send(405, { error: 'Method not allowed' });
+      }
       if (url.pathname === '/v1/organizations') {
         if (req.method === 'GET') return send(200, await organizations.list());
         if (req.method === 'POST') return send(201, await organizations.create(await body(req)));

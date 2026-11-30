@@ -13,6 +13,13 @@ export function thinkingLevel(value: unknown): ModelThinkingLevel | undefined {
 export interface ModelRef { provider: string; modelId: string }
 export interface RemoteComputer { name: string; origin: string }
 export type GithubWebhookConfig = { routineId: string; secretEnv: string };
+export type AppEventBrokerConfig = { url: string; tokenEnv: string };
+export function appEventBrokerConfig(input: unknown): AppEventBrokerConfig {
+  if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some(key => !['url', 'tokenEnv'].includes(key))) throw new Error('appEventBroker requires an HTTPS service origin and tokenEnv reference.');
+  const { url, tokenEnv } = input as Record<string, unknown>, parsed = typeof url === 'string' ? URL.parse(url) : null;
+  if (!parsed || parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash || typeof tokenEnv !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(tokenEnv)) throw new Error('appEventBroker requires an HTTPS service origin and tokenEnv reference.');
+  return { url: parsed.origin, tokenEnv };
+}
 export type EventWebhookConfig={id:string;routineId:string;revision:number;type:string;secretEnv:string;eventIdPath:string;fields:Record<string,string>;payloadFilter?:Record<string,string>};
 export function eventWebhookPath(value:unknown):string[] {
   if(typeof value!=='string'||!value.startsWith('/')||value.length>200||/~(?:[^01]|$)/.test(value))throw new Error('Webhook fields require JSON Pointer paths of up to 200 characters.');
@@ -74,6 +81,7 @@ export interface Config {
   githubIssueTokenEnv?: string;
   githubWebhooks?: GithubWebhookConfig[];
   eventWebhooks?:EventWebhookConfig[];
+  appEventBroker?: AppEventBrokerConfig;
 }
 
 export function positiveInt(value: unknown, name: string, fallback: number, max = Number.MAX_SAFE_INTEGER): number {
@@ -239,6 +247,7 @@ export async function loadConfig(filename = "harness.config.json"): Promise<Conf
       clientSecretEnv: input.clientSecretEnv, pairingTokenEnv: input.pairingTokenEnv };
   }
   const maxEstimatedCostUsd = raw.maxEstimatedCostUsd ?? 1;
+  const appEventBroker = raw.appEventBroker === undefined ? undefined : appEventBrokerConfig(raw.appEventBroker);
   const domestic: Partial<Record<'feishu' | 'dingtalk' | 'wecom', DomesticChannelConfig>> = {};
   for (const channel of ['feishu', 'dingtalk', 'wecom'] as const) {
     if (raw[channel] === undefined) continue;
@@ -256,6 +265,7 @@ export async function loadConfig(filename = "harness.config.json"): Promise<Conf
   if (typeof maxEstimatedCostUsd !== "number" || !Number.isFinite(maxEstimatedCostUsd) || maxEstimatedCostUsd <= 0) throw new Error("maxEstimatedCostUsd must be a positive number");
   return {
     dataDir: resolve(process.env.HARNESS_DATA_DIR ?? raw.dataDir as string ?? ".harness"),
+    ...(appEventBroker ? { appEventBroker } : {}),
     ...domestic,
     port: positiveInt(process.env.HARNESS_PORT ? Number(process.env.HARNESS_PORT) : raw.port, "port", 4317, 65535),
     model, subagentModel: modelRef(raw.subagentModel, "subagentModel"),

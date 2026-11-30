@@ -90,6 +90,7 @@ try {
     console.log('  remote share-assistant-settings|unshare-assistant-settings 项目绝对路径 账户ID 设备ID（管理该项目的助手配置）');
     console.log('组织与部门：organizations list | create CONFIG.json | inspect 组织ID | change 组织ID CHANGE.json。组织变更携带当前 revision 和稳定 requestId；登记资源及权限上限仅限本机 owner。聊天渠道用 /organizations 查看所属组织，用 /join 组织ID 邀请ID 接受绑定当前账户的邀请。');
     console.log('网页登录资料：logins list | save METADATA.json [--password-stdin] | remove 名称 修订 | fill 任务ID 登录问题ID REQUEST.json | receipt 请求ID。METADATA.json 只放 name/origin/browserProfile/username/expectedRevision/requestId；密码由无回显终端或明确的私有 stdin 提供。当前填充仍限已配置本地测试浏览器和原待处理登录请求，填充不自动回答登录已完成。');
+    console.log('应用事件订阅：subscriptions list | catalog 应用名[,应用名] | inventory | save CONFIG.json | inspect ID | sync | remove ID 修订 请求ID | adopt ID REVIEW.json。appEventBroker 仅配置现有服务 HTTPS origin 与 tokenEnv，凭据不写进事件设置。事件沿原 webhook 类型例行规则和已批准修订受理；创建结果未知需先核对远端清单，不盲目重建。');
     console.log('work-items edit 的 JSON 可带 revision、title/objective、status（open/parked/done）、archived（布尔值）、priority（low/normal/high/urgent）、dueDate（YYYY-MM-DD）或 dueAt（带 UTC 偏移的 ISO 时刻）及 timeZone（IANA）。截止用 null 清空，切换种类须清空旧字段。保存、完成或设截止不启动/取消原运行，也不创建提醒。');
     console.log('workbench --workspace 路径　获取本机桌面工作台链接。');
     console.log('新 chat/run 可用 --assistant-directory project|registered 固定当前项目或所有已登记项目的助手目录；不混用 --collaborator，确认后按需派活。');
@@ -203,7 +204,7 @@ try {
   } else if (command === "models") {
     const models = cloudModels().getModels(id);
     console.log(models.map(m => `${m.provider}/${m.id}`).join("\n"));
-  } else if (['model','skills','mcp','routines','remote','inbox','files','computer','tasks','work-items','credentials','assistants','rooms','voice','snapshots','gmail','templates','organizations','logins'].includes(command)) {
+  } else if (['model','skills','mcp','routines','remote','inbox','files','computer','tasks','work-items','credentials','assistants','rooms','voice','snapshots','gmail','templates','organizations','logins','subscriptions'].includes(command)) {
     const {ensureDaemon} = await import('./daemon.js');
     await ensureDaemon(config,args.values.config);
     const action = id ?? 'list';
@@ -217,7 +218,19 @@ try {
       return JSON.parse(await readFile(file,'utf8'));
     };
     let result:unknown;
-    if (command === 'logins') {
+    if (command === 'subscriptions') {
+      if (!await client.healthy('app-event-subscriptions')) throw new Error('Restart the daemon with app-event subscription support.');
+      const path = '/v1/app-event-subscriptions';
+      if (action === 'list' && !rest.length) result = await request(path);
+      else if (action === 'inspect' && rest.length === 1) result = await request(path + '/' + segment(rest[0]));
+      else if (action === 'catalog' && rest.length === 1) result = await request(path + '/catalog?apps=' + encodeURIComponent(rest[0]!));
+      else if (action === 'inventory' && !rest.length) result = await request(path + '/inventory');
+      else if (action === 'save' && rest.length === 1) result = await request(path, 'POST', await json(rest[0]));
+      else if (action === 'remove' && rest.length === 3) result = await request(path + '/' + segment(rest[0]), 'DELETE', { revision: Number(rest[1]), requestId: rest[2] });
+      else if (action === 'adopt' && rest.length === 2) result = await request(path + '/' + segment(rest[0]) + '/adopt', 'POST', await json(rest[1]));
+      else if (action === 'sync' && !rest.length) result = await request(path + '/sync', 'POST', {});
+      else throw new Error('Use subscriptions list, inspect ID, catalog APP[,APP], inventory, save CONFIG.json, remove ID REVISION REQUEST_ID, adopt ID REVIEW.json, or sync.');
+    } else if (command === 'logins') {
       if (!await client.healthy('saved-browser-logins')) throw new Error('Restart the daemon with saved browser login support.');
       const path = '/v1/browser-logins?workspace=' + encodeURIComponent(workspace);
       if (action === 'list' && !rest.length) result = await request(path);

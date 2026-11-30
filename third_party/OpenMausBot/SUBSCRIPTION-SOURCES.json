@@ -1,0 +1,30 @@
+{
+  "repository": "https://github.com/milind-soni/OpenMausBot",
+  "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+  "license": "Apache-2.0",
+  "files": [
+    {
+      "path": "server/app-trigger-broker.ts",
+      "saved": "subscription-source/server/app-trigger-broker.ts",
+      "gitBlob": "fa55a65097613252092c0865ecc2258720257400",
+      "sha256": "86e1bb0e165a2606adfb7393571fd14c4828e2736bc248532f21f742a635036b"
+    },
+    {
+      "path": "server/app-triggers.ts",
+      "saved": "subscription-source/server/app-triggers.ts",
+      "gitBlob": "86656ec5bd6e26bf9b3cc927371f8f6bcd049427",
+      "sha256": "5e0b0b7e28449b423df0dcb0383241389745e06539a41289e2c00eae96a9c0e3"
+    },
+    {
+      "path": "server/app-trigger-host.ts",
+      "saved": "subscription-source/server/app-trigger-host.ts",
+      "gitBlob": "b46d56403e02a5a68ca0006b4637b9a7dbe34f67",
+      "sha256": "9934f37b7e69a75f154240f76786151b1799153b3aaedf976537c3446112f309"
+    }
+  ],
+  "changes": [
+    "broker client copied into src/ports/app-trigger-broker.ts with response bounds, static error text and integer cursor schemas",
+    "Original app manager registration/reconciliation/poll source reviewed; actual delivery uses native Kada LocalRoutines receipts and the existing runtime tick, not a copied run queue or long-poll runtime",
+    "Original required/unknown trigger config validation extracted without the Gmail-specific filter-to-query rewrite"
+  ]
+}

@@ -5,7 +5,7 @@ import { rawBody,WebhookError } from './github-webhook.js';
 import { RoutineError,type LocalRoutines } from './routines.js';
 import {unmatchedPayloadField} from './webhook-payload-filter.js';
 
-function selected(payload:unknown,path:string):unknown {
+export function selectedWebhookField(payload:unknown,path:string):unknown {
   let value=payload;
   for(const part of eventWebhookPath(path)){
     if(!value||typeof value!=='object'||!Object.hasOwn(value,part)||Array.isArray(value)&&!/^(?:0|[1-9]\d*)$/.test(part))throw new WebhookError(400,'A selected webhook field is missing.');
@@ -28,10 +28,10 @@ export async function eventWebhook(request:IncomingMessage,path:string,grants:re
     if(request.headers['content-type']?.split(';')[0]?.trim().toLowerCase()!=='application/json'||request.headers['content-encoding']&&request.headers['content-encoding']!=='identity')throw new WebhookError(415,'Expected an uncompressed application/json webhook.');
     let payload:unknown;try{payload=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw));}catch{throw new WebhookError(400,'Invalid webhook JSON.');}
     if(!payload||typeof payload!=='object'||Array.isArray(payload))throw new WebhookError(400,'Provide a JSON object webhook.');
-    const deliveryId=selected(payload,grant.eventIdPath);
+    const deliveryId=selectedWebhookField(payload,grant.eventIdPath);
     if(typeof deliveryId!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(deliveryId))throw new WebhookError(400,'Provide the original stable webhook event ID.');
     if(unmatchedPayloadField(grant.payloadFilter,payload)!==null)return {status:200,data:{accepted:false,filtered:true}};
-    const data=Object.fromEntries(Object.entries(grant.fields).map(([name,pointer])=>[name,selected(payload,pointer)]));
+    const data=Object.fromEntries(Object.entries(grant.fields).map(([name,pointer])=>[name,selectedWebhookField(payload,pointer)]));
     const eventId='webhook-'+createHash('sha256').update(JSON.stringify([grant.id,deliveryId])).digest('hex');
     const result=await routines.receiveEvent(grant.routineId,{source:'webhook',type:grant.type,eventId,data},grant.revision,{id:grant.id,deliveryId});
     return {status:result.outcome==='accepted'?202:200,data:{accepted:result.outcome==='accepted'}};
