@@ -220,3 +220,33 @@ owner CLI/API：
 运行中、排队或停止尚未确认的原团队工作阻止人设版本迁移，原已受理工作不被取消。普通 owner 主动编辑团队保持原行为。工作台预览区单列流程原版次、团队版次、节点数量、摘要和原文保留说明，并标出只同步引用的用户任务。
 
 代码参考仍为 OpenMausBot `3aec210054cdbafec0701100796335f0de1a5b8e` 的 `server/org-library-releases.ts` 中 `takesRelease`、`rooms()`、`routines()` 和 `server/package-parts.ts`。Pi 工作流引用迁移是沿该原字段归属规则的必要本项目适配，不声称原项目包含 Pi 流程实现。原始源码、许可和差异清单保留。验收用例源码包含实际原生升级/回滚、非模板暂停任务、原输入/预算、正文摘要不变、原回执重放及后来编辑保留，当前全部未执行。
+
+## 新增 Skill / playbook 依赖
+
+移植同一固定源码 `server/org-library-releases.ts` 的 `InstallUpdate.skills()` 新依赖分支及原 `package-import.ts` 的依赖绑定：新版增加的 Skill 可以加入，但用户已移除的依赖不恢复、原禁用状态不改变。Kada 使用 owner 显式选择代替目录自动采用，原 Pi SkillStore、固定文件字节及角色版本更新继续承担执行。
+
+升级目标增加可选 `dependencies`，仅接受来源中实际存在的 Skill/playbook。例：
+
+```json
+{
+  "direction": "upgrade",
+  "slug": "research-kit-v2",
+  "digest": "替换为已审阅来源的完整摘要",
+  "dependencies": [
+    { "kind": "skill", "key": "new-evidence" },
+    { "kind": "playbook", "key": "new-review", "name": "new-review-guide" }
+  ]
+}
+```
+
+每项来源身份和本机名唯一；原安装已管理的项不重复新增，已有 authored/discovered/managed 同名 Skill 明确拒绝，不接管其字节、head 或禁用状态。playbook 沿原完整正文分片和 TRIGGERS 文件映射，新增的 Skill 及全部辅助文件沿原包导出和版本摘要固定。来源内容变化时旧预览不能写入。
+
+新增依赖在同一原版次中先导入，再更新有来源引用的原助手/Preset；预览列出新增版本和实际角色绑定。原显式 Skill 覆盖保持不变，需要在原冲突字段选择采用才改变绑定。用户移除的原已安装依赖不会因本次新增重新绑定。团队需要新 Skill 时，计划内导入依赖与同一实际角色修订一起传递，成员身份、顺序、模型、工具、浏览器/应用权限不扩大。
+
+导入结果沿原 SkillStore 的已发布版本重放，丢失响应仍使用原 sourceVersion；不因后续 head 或禁用状态变化擅自重新选择或启用。新增步骤记录无 prior head 和原 source path，原请求/原始安装回执不改。取消后的未知导入继续保留原操作标记，不用新安装冒充已完成。
+
+回滚只恢复仍属于原操作的助手绑定及其他受管字段，新建依赖没有“删除前”的版本，文件及当前启用状态保留，并列入保留项；不以删除文件模拟回滚。后续版本仍沿已知 component 身份管理，没有新增另一套包数据库。
+
+owner 版本页面新增依赖选择区，读取原同包目录和当前受管依赖，仅提供尚未纳入的项；playbook 可明确填写原生 Skill 名。切换来源清除原来源选择，任何选择/名称改变都使旧预览失效。CLI 和 API 使用同一目标 JSON。
+
+此增量解决已安装助手的 Skill/playbook 新依赖，不冒充完整新增组件迁移；新增助手/Preset、团队/任务及连接的依赖闭包、连接配置演进、外观/记忆和跨主机目录继续保留。原生导入丢失响应/继续、实际绑定和成员修订、工具不扩大、原创建回执不变及回滚保留文件的验收源码已留下，未运行测试、编译、检查、模型、服务、浏览器或部署。

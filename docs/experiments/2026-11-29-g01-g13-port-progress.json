@@ -1270,5 +1270,39 @@
     "dependencyInstallRun": false,
     "serverRestarted": false,
     "deploymentRun": false
+  },
+  "batchAA_G13_new_skill_playbook_dependencies": {
+    "date": "2026-11-30",
+    "previousCheckpoint": "0d7ad67",
+    "state": "Explicit new Skill/playbook dependency import, native binding/revision migration and owner version UI source written; completely unverified",
+    "sources": [
+      "OpenMausBot@3aec210054cdbafec0701100796335f0de1a5b8e server/org-library-releases.ts InstallUpdate.skills() new-release branch and package-import.ts dependency binding (Apache-2.0)",
+      "Existing native Pi SkillStore import/version replay and Kada Assistants/team mutation receipts"
+    ],
+    "implementation": [
+      "Strict optional dependencies in original reviewed upgrade target, same package/source digest, unique source/native names and no local name takeover",
+      "Original full Skill files and playbook native conversion preview/import in same version operation, bounded existing metadata and no second installer/store",
+      "New dependency pins feed original assistant/Preset changes and planned native member revisions; explicit binding overrides and removed original dependencies retained, tools/access/budgets not expanded",
+      "Native published result replay survives a lost import response; no new head selection or enable on introduced dependency retry",
+      "Rollback restores managed role bindings while retaining introduced files and current enabled state, unknown/cancelled work remains in original journal",
+      "Owner selection/native playbook name/preview and same CLI/API JSON, original install receipts unchanged; deferred native acceptance source written only"
+    ],
+    "remaining": [
+      "New assistant/Preset/team/routine components and connection dependency closure/evolution",
+      "Appearance/seed memory/cross-host catalogue and other G01-G13 core gaps",
+      "All compilation/execution/browser/service/model/recovery/integrated acceptance"
+    ],
+    "testsRun": false,
+    "compilationRun": false,
+    "checksRun": false,
+    "sourceIntegrityChecksRun": false,
+    "automaticReviewRun": false,
+    "browserRun": false,
+    "realModelsInvoked": false,
+    "realAccountsUsed": false,
+    "realServicesInvoked": false,
+    "dependencyInstallRun": false,
+    "serverRestarted": false,
+    "deploymentRun": false
   }
 }

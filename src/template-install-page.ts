@@ -152,7 +152,7 @@ async function applyVersion(installation,body){
 function renderVersionChanges(preview,parent,force,onChange){
   el('h3','本次写入',parent);if(!preview.changes.length)el('p','没有需要改写的原生字段。',parent);
   for(const step of preview.changes){const box=el('details',undefined,parent);el('summary',step.item+' · '+({role:'助手字段',skill:'Skill 版本',room:'团队',workflow:'流程版本引用',routine:'日程'})[step.kind],box);
-    if(step.kind==='skill')el('pre','原版本 '+step.beforeVersion+'\n目标版本 '+step.version+'\n禁用状态保留',box);
+    if(step.kind==='skill')el('pre',(step.added?'新增依赖：'+step.name:'原版本 '+step.beforeVersion)+'\n目标版本 '+step.version+'\n'+(step.added?'按所列助手绑定导入；原同名 Skill 不覆盖':'禁用状态保留'),box);
     else if(step.kind==='role'){for(const [field,value]of Object.entries(step.patch)){el('h4',field,box);el('pre','原值：\n'+(typeof step.before[field]==='string'?step.before[field]:JSON.stringify(step.before[field]))+'\n目标值：\n'+(typeof value==='string'?value:JSON.stringify(value)),box);}}
     else if(step.kind==='room'){if(step.title!==undefined)el('p',step.before.title+' → '+step.title,box);if(step.members)el('pre','成员修订：'+JSON.stringify(step.members.map(({roleItem,...member})=>member),null,2),box);el('p','原成员名单及工具、模型、浏览器和应用访问范围保留；已有权限只能收窄。',box);}
     else if(step.kind==='workflow'){el('p',step.before.title+' · 原流程版本 '+step.before.revision+' · 原团队版本 '+step.before.roomRevision,box);el('p','保留 '+step.before.stepCount+' 个节点的流程正文，仅同步团队版本引用。',box);el('p','依赖团队：'+step.roomItem,box);el('pre','正文摘要：'+step.before.contentHash,box);}
@@ -185,14 +185,28 @@ async function openVersions(installation){
   for(const row of candidates){const option=el('option',row.name+' · '+row.release+' · '+row.slug,source);option.value=row.slug;}
   const refresh=check(fields,'同步此前已失配的已安装目标：任务采用当前助手设置，团队保留原访问范围');
   const migrateWorkflows=check(fields,'同步所改团队的已保存流程与任务版本引用（保留流程正文；运行中或排队的团队需先结束工作）');
+  const dependencies=el('details',undefined,fields);el('summary','选择新增 Skill / playbook 依赖',dependencies);const dependencyChoices=el('div',undefined,dependencies);let selectedDependencies=[];
   const zone=input(fields,'来源未标注时区的任务统一使用（留空沿用原任务）','');zone.placeholder=Intl.DateTimeFormat().resolvedOptions().timeZone;
   const previewButton=el('button','预览具体变更',fields);previewButton.type='submit';const changes=el('section',undefined,form),apply=el('button','采用此计划',form);apply.type='button';apply.disabled=true;
   const force=new Set();let accepted=null,sequence=0;
   function invalidate(){accepted=null;apply.disabled=true;sequence++;}
-  for(const control of [direction,source,refresh,migrateWorkflows,zone])control.addEventListener('change',()=>{invalidate();source.disabled=direction.value==='rollback';zone.disabled=direction.value==='rollback';});
+  function renderDependencyChoices(){
+    dependencyChoices.replaceChildren();selectedDependencies=[];dependencies.hidden=direction.value==='rollback';if(dependencies.hidden)return;
+    const selected=candidates.find(row=>row.slug===source.value),managed=history.managedDependencies??[];
+    el('p','只增加明确选中的依赖。预览会列出实际助手绑定；同名本机内容、被移除或禁用的原依赖保留。',dependencyChoices);
+    for(const skill of selected?.skills??[]){if(managed.some(row=>row.kind==='skill'&&row.key===skill.name))continue;
+      const choice=check(dependencyChoices,'新增 Skill：'+skill.name);choice.addEventListener('change',invalidate);selectedDependencies.push({choice,value:()=>({kind:'skill',key:skill.name})});}
+    for(const playbook of selected?.playbooks??[]){if(managed.some(row=>row.kind==='playbook'&&row.key===playbook.key))continue;
+      const box=el('div',undefined,dependencyChoices),choice=check(box,'新增 playbook：'+playbook.name),name=input(box,'本机 Skill 名称','playbook-'+playbook.key.replaceAll('_','-'));name.maxLength=64;name.pattern='[a-z0-9]+(?:-[a-z0-9]+)*';name.disabled=true;
+      choice.addEventListener('change',()=>{name.disabled=!choice.checked;name.required=choice.checked;invalidate();});name.addEventListener('input',invalidate);selectedDependencies.push({choice,value:()=>({kind:'playbook',key:playbook.key,name:name.value.trim()})});}
+    if(!selectedDependencies.length)el('p','此来源没有尚未纳入的 Skill / playbook。',dependencyChoices);
+  }
+  for(const control of [direction,source,refresh,migrateWorkflows,zone])control.addEventListener('change',()=>{invalidate();source.disabled=direction.value==='rollback';zone.disabled=direction.value==='rollback';if(control===direction||control===source)renderDependencyChoices();});
+  renderDependencyChoices();
   form.addEventListener('submit',async event=>{event.preventDefault();if(busy)return;const requestVersion=++sequence;
     const target={direction:direction.value,force:[...force],...(refresh.checked?{refreshTargets:true}:{}),...(migrateWorkflows.checked?{migrateWorkflows:true}:{})};
     if(target.direction==='upgrade'){const selected=candidates.find(row=>row.slug===source.value);if(!selected){notice('先在原模板库保存同一包的来源版本。',true);return;}target.slug=selected.slug;target.digest=selected.digest;
+      const added=selectedDependencies.filter(row=>row.choice.checked).map(row=>row.value());if(added.length)target.dependencies=added;
       if(zone.value.trim())target.timeZones=Object.fromEntries((selected.routines??[]).filter(row=>['daily','interval'].includes(row.schedule.type)).map(row=>[row.key,zone.value.trim()]));}
     previewButton.disabled=true;apply.disabled=true;try{const preview=await api('/versions/'+encodeURIComponent(installation)+'/preview',target);if(version!==openVersion||requestVersion!==sequence)return;
       accepted=preview;changes.replaceChildren();renderVersionChanges(preview,changes,force,invalidate);apply.disabled=false;notice('已列出具体写入和保留项，尚未应用。');

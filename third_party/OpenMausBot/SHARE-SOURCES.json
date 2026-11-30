@@ -102,7 +102,8 @@
     "Native role/Skill version adapter preserves explicit local overrides, r/w ownership, original creation receipts and disabled Skill state; per-operation metadata uses original Assistants/SkillStore mutations and historical versions",
     "Native team/routine version adaptation follows original rooms/routines r/w update flow: preserve original member capability snapshots, runtime update receipts, paused status, account source and per-run budgets; original workflows stay pinned until their own migration",
     "Owner version browser reuses existing Kada project session/form patterns and the same immutable reviewed version operations; no donor frontend host or runtime",
-    "Explicit native workflow-reference migration extends the original room/routine r/w adaptation: content stays native, only exact reviewed revision pointers move; no donor workflow runtime or definitions are imported"
+    "Explicit native workflow-reference migration extends the original room/routine r/w adaptation: content stays native, only exact reviewed revision pointers move; no donor workflow runtime or definitions are imported",
+    "InstallUpdate.skills() new-release dependency branch and original package-import dependency binding adapted to explicit owner-selected new Skill/playbook native imports within the existing version operation; original source retained, no automatic catalogue updates"
   ],
   "adapters": {
     "src/ports/openmaus-share/native-components.ts": [
@@ -136,7 +137,9 @@
       "Owner-reviewed upgrades and rollback use original native mutation receipts and guarded managed heads; bounded business journal, no donor scheduler/store/Agent runtime",
       "org-library-releases.ts rooms/routines field updates mapped to native title/objective/schedule and deferred original revision targets",
       "Original native team/routine receipts, pause/run status and watch-source fingerprint retained through upgrade/rollback",
-      "migrateWorkflows freezes original content stamps, reuses native TeamWorkflows receipts and migrates installed/unmanaged paused or scheduled rule references without taking ownership of user definitions; active work and source-revision fences remain"
+      "migrateWorkflows freezes original content stamps, reuses native TeamWorkflows receipts and migrates installed/unmanaged paused or scheduled rule references without taking ownership of user definitions; active work and source-revision fences remain",
+      "Explicit dependencies freeze new source/native Skill identities and exact imported bytes; same original SkillStore published-result replay, role bindings and actual member revision migration, no donor Skill registry or extra installer runtime",
+      "Locally occupied names, explicit binding overrides, disabled state and user-removed dependencies retained; rollback restores managed bindings and keeps introduced native files, original installation receipts immutable"
     ],
     "src/team-workflows.ts": [
       "Native Pi transaction/receipt rebase preserves the exact full saved workflow content and rejects a changed preview; this is a Kada adapter, not copied donor workflow code"

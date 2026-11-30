@@ -50,8 +50,8 @@ const roleStepSchema = z.object({ kind: z.literal('role'), item: z.string(), id:
   before: valuesSchema, patch: patchSchema, released: valuesSchema, started: z.boolean().optional(),
   done: z.object({ revision: z.number().int().positive(), values: valuesSchema }).strict().optional(),
 }).strict();
-const skillStepSchema = z.object({ kind: z.literal('skill'), item: z.string(), name: skillName, beforeVersion: digest, version: digest,
-  sourcePath: z.string().optional(), disabled: z.boolean(), started: z.boolean().optional(), done: pin.optional(),
+const skillStepSchema = z.object({ kind: z.literal('skill'), item: z.string(), name: skillName, beforeVersion: digest.nullable(), version: digest,
+  added:z.literal(true).optional(),sourcePath: z.string().optional(), disabled: z.boolean(), started: z.boolean().optional(), done: pin.optional(),
 }).strict();
 const roomStepSchema = z.object({ kind: z.literal('room'), item: z.string(), id: z.string().uuid(), revision: z.number().int().positive(),
   before: roomValuesSchema, title: z.string().optional(), members: z.array(memberStepSchema).min(2).max(8).optional(),
@@ -71,6 +71,7 @@ const draftSchema = z.object({ direction: z.enum(['upgrade', 'rollback']), befor
   steps: z.array(stepSchema), kept: z.array(keptSchema), revision: z.number().int().positive() }).strict();
 const targetSchema = z.object({ direction: z.enum(['upgrade', 'rollback']), slug: z.string().regex(TEAM_TEMPLATE_SLUG).optional(), digest: digest.optional(),
   force: z.array(z.string().regex(/^(?:(?:agent|preset):[a-z0-9][a-z0-9_-]{0,63}:(?:name|description|instructions|skills)|room:[a-z0-9][a-z0-9_-]{0,63}:title|team:title|routine:[a-z0-9][a-z0-9_-]{0,63}:(?:objective|schedule))$/)).max(256).default([]),
+  dependencies:z.array(z.discriminatedUnion('kind',[z.object({kind:z.literal('skill'),key:skillName}).strict(),z.object({kind:z.literal('playbook'),key,name:skillName}).strict()])).max(32).optional(),
   refreshTargets: z.boolean().optional(),migrateWorkflows:z.boolean().optional(), timeZones: z.record(key, z.string().min(1).max(128)).optional() }).strict();
 const applySchema = targetSchema.extend({ requestId, revision: z.number().int().positive(), previewDigest: digest }).strict();
 const operationSchema = draftSchema.extend({ id: digest, requestId, fingerprint: digest, input: applySchema, status: z.enum(['pending', 'complete', 'cancelled']),
@@ -213,6 +214,9 @@ export class TemplateVersions {
     const parsed = targetSchema.safeParse(input);
     if (!parsed.success || parsed.data.direction === 'upgrade' && (!parsed.data.slug || !parsed.data.digest) || parsed.data.direction === 'rollback' && (parsed.data.slug !== undefined || parsed.data.digest !== undefined)) throw new ShareError('Choose upgrade with its exact source digest, or rollback of the current version operation.');
     if (new Set(parsed.data.force).size !== parsed.data.force.length) throw new ShareError('Choose each field conflict once.');
+    const dependencies=parsed.data.dependencies??[];
+    if(parsed.data.direction==='rollback'&&dependencies.length)throw new ShareError('New dependencies belong to an explicitly reviewed upgrade, not rollback.');
+    if(new Set(dependencies.map(row=>row.kind+':'+row.key)).size!==dependencies.length||new Set(dependencies.map(row=>row.kind==='skill'?row.key:row.name)).size!==dependencies.length)throw new ShareError('Choose each new dependency and native Skill name once.');
     return parsed.data;
   }
   private force(snapshot: Snapshot, target: Target) {
@@ -238,7 +242,7 @@ export class TemplateVersions {
       if (revision === member.revision) { members.push(member); continue; }
       if (!target.refreshTargets && (!step || member.revision !== step.revision)) { members.push(member); draft.kept.push({ item: 'member:' + member.id, reason: 'This member was already pinned to another revision; explicit target refresh is required.' }); continue; }
       const selectedSkills = step ? ({ ...step.before, ...step.patch }).skills : live.skills, oldSkills = room.pins.find(pin => pin.id === member.id)?.skills;
-      if (selectedSkills !== undefined && partHash(selectedSkills) !== partHash(oldSkills) && selectedSkills.some(pin => !catalog.some(row => row.name === pin.name && row.enabled))) {
+      if (selectedSkills !== undefined && partHash(selectedSkills) !== partHash(oldSkills) && selectedSkills.some(pin => !catalog.some(row => row.name === pin.name && row.enabled)&&!draft.steps.some(step=>step.kind==='skill'&&step.name===pin.name&&step.version===pin.version&&!step.disabled))) {
         members.push(member); draft.kept.push({ item: 'member:' + member.id, reason: 'Changed Skill bindings are disabled or unavailable; existing member access is retained.' }); continue;
       }
       members.push({ ...member, revision, ...(step ? { roleItem: item } : {}) });
@@ -387,6 +391,19 @@ export class TemplateVersions {
       steps.push({ kind: 'skill', item, name: skill.name, beforeVersion: head.version, version: pin.version, sourcePath, disabled: head.disabled });
       next.skills[item] = { ...skill, version: pin.version, part: pair(pin.version, pin.version) };
     }
+    // OpenMaus InstallUpdate.skills adds newly released dependencies without restoring a Skill the person removed.
+    for(const selected of target.dependencies??[]){
+      const item=selected.kind+':'+selected.key,name=selected.kind==='skill'?selected.key:selected.name;
+      if(before.skills[item]||Object.values(next.skills).some(skill=>skill.name===name))throw new ShareError('This dependency or native Skill name is already managed by this installation.',409);
+      if(catalog.some(row=>row.name===name)||await this.runtime.managedSkillHead(name))throw new ShareError('The new dependency name already belongs to a local Skill; its content and enabled state were preserved.',409);
+      const entry=selected.kind==='skill'?pkg.skills?.entries.find(row=>row.name===selected.key):pkg.playbooks?.find(row=>row.key===selected.key);
+      if(!entry)throw new ShareError('Choose new dependencies actually present in the reviewed release.');
+      const sourcePath=selected.kind==='skill'?join(path,'skills',selected.key):await stagePlaybook(root,'.kada/template-releases/'+context.receipt.fingerprint+'/'+next.source.digest+'/playbooks/'+name,playbookSkillFiles(entry as NonNullable<PackageDefinition['playbooks']>[number],name));
+      const imported=await this.runtime.previewSkillImport(root.root,sourcePath);
+      if(imported.name!==name)throw new ShareError('The new dependency does not match its reviewed native Skill name.',409);
+      steps.push({kind:'skill',item,name,beforeVersion:null,version:imported.version,added:true,sourcePath,disabled:false});
+      next.skills[item]={kind:selected.kind,key:selected.key,name,version:imported.version,part:pair(imported.version,imported.version)};
+    }
     const roots = new Map(Object.values(next.skills).map(row => [row.name, row]));
     for (const [item, role] of Object.entries(before.roles)) {
       const current = await this.currentRole(role, context.receipt.project), released = persona(pkg, role);
@@ -408,6 +425,7 @@ export class TemplateVersions {
         bindings[pin.name] = managed.version; return [{ name: pin.name, version: managed.version }];
       });
       for (const name of desired) if (!oldAssigned.has(name) && !(values.skills ?? []).some(pin => pin.name === name)) {
+        if(role.custom.includes('skills')&&!pinForce){kept.push({item:item+':skills',reason:'The original explicit Skill selection is retained; review this field to adopt new bindings.'});continue;}
         const managed = roots.get(name)!; nextPins.push({ name, version: managed.version }); bindings[name] = managed.version;
       }
       if (partHash(nextPins) !== partHash(values.skills ?? [])) {
@@ -481,6 +499,7 @@ export class TemplateVersions {
       if (!step.done) { if (step.started) kept.push({ item: step.item, reason: 'The previous action has an unknown outcome; its current native state is retained.' }); continue; }
       if (step.kind === 'skill') {
         const head = await this.runtime.managedSkillHead(step.name), original = previous.before.skills[step.item];
+        if(!original&&step.added){kept.push({item:step.item,reason:'The dependency was first added by this version operation; its native files and current enabled state are retained. Managed assistant bindings can still roll back.'});continue;}
         if (!original) throw new ShareError('The original Skill rollback snapshot is missing.', 409);
         if (!head || head.version !== step.version) { kept.push({ item: step.item, reason: 'The managed Skill head changed after this version operation.' }); continue; }
         if (head.version !== original.version) steps.push({ kind: 'skill', item: step.item, name: step.name, beforeVersion: head.version, version: original.version, disabled: head.disabled });
@@ -520,7 +539,7 @@ export class TemplateVersions {
   }
   apply(workspace: string, installation: string, input: unknown) {
     const parsed = applySchema.safeParse(input); if (!parsed.success) throw new ShareError('Provide the original reviewed version plan, state revision and stable request ID.');
-    const value = parsed.data, target = this.target({ direction: value.direction, slug: value.slug, digest: value.digest, force: value.force, refreshTargets: value.refreshTargets,migrateWorkflows:value.migrateWorkflows, timeZones: value.timeZones });
+    const value = parsed.data, target = this.target({ direction: value.direction, slug: value.slug, digest: value.digest, force: value.force,dependencies:value.dependencies, refreshTargets: value.refreshTargets,migrateWorkflows:value.migrateWorkflows, timeZones: value.timeZones });
     return this.changes.run(async () => {
       const context = await this.context(workspace, installation), { state, file, root } = context;
       const id = hash([root.root, installation, value.requestId]), fingerprint = hash(value);
@@ -543,8 +562,12 @@ export class TemplateVersions {
           if (step.done) continue;
           step.started = true; await atomicJson(file, state);
           if (step.kind === 'skill') {
-            if (step.sourcePath) await this.runtime.importSkill(root.root, step.sourcePath, step.beforeVersion, step.version);
-            step.done = await this.runtime.selectManagedSkillVersion({ name: step.name, version: step.version }, step.beforeVersion);
+            if(step.added){if(!step.sourcePath||step.beforeVersion!==null)throw new ShareError('The new dependency needs its original reviewed source and empty prior head.',409);
+              step.done=await this.runtime.importSkill(root.root,step.sourcePath,undefined,step.version);
+            }else{if(!step.beforeVersion)throw new ShareError('The original managed Skill version is missing.',409);
+              if (step.sourcePath) await this.runtime.importSkill(root.root, step.sourcePath, step.beforeVersion, step.version);
+              step.done = await this.runtime.selectManagedSkillVersion({ name: step.name, version: step.version }, step.beforeVersion);
+            }
           } else if (step.kind === 'role') {
             const result = await this.runtime.assistants.update(step.id, { revision: step.revision, ...step.patch }, {
               workspace: root.root, project: context.receipt.project, requestId: 'template-version-' + hash([id, step.item]),
@@ -600,6 +623,7 @@ export class TemplateVersions {
   history(workspace: string, installation: string) {
     return this.changes.run(async () => { const { state } = await this.context(workspace, installation);
       return { workspace: state.workspace, installationRequestId: installation, scope: 'components', componentTypes: ['assistants', 'skills', 'teams', 'routines'], revision: state.revision, source: state.snapshot.source, head: state.snapshot.head,
+        managedDependencies:Object.values(state.snapshot.skills).map(({kind,key,name})=>({kind,key,name})),
         pending: state.pending ?? null, operations: state.operations.map(publicOperation) }; });
   }
   operation(workspace: string, installation: string, id: string) {
