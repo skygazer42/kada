@@ -35,7 +35,9 @@
       "WecomChannel._process_message",
       "Feishu _extract_post_attachments/_is_group_message_for_bot/_strip_leading_bot_mention; explicit bot/member target admission",
       "DingTalk handle_message group conversation routing and WeCom _process_message chatid/chattype",
-      "Existing exact Feishu mention/group, DingTalk group:conversationId and WeCom chatid/chattype admission now select one explicitly configured route; per-group approver/token references keep native binding identity."
+      "Existing exact Feishu mention/group, DingTalk group:conversationId and WeCom chatid/chattype admission now select one explicitly configured route; per-group approver/token references keep native binding identity.",
+      "Feishu _extract_share_card_content/_extract_interactive_content/_extract_element_content visible fields, schema-2 body, columns/table and user_dsl preference, adapted with bounded depth/visits/text and explicit source marker; no action payload or event-to-approval dispatch",
+      "Feishu _IMAGE_EXTS/_AUDIO_EXTS/_VIDEO_EXTS/_FILE_TYPE_MAP and audio/media inbound keys/Opus-in-Ogg names; DingTalk _guess_upload_type and original downloadCode/recognition handling; source markers keep non-text content outside native commands"
     ],
     "src/domestic-channels.ts": [
       "DingTalk _send_batch_message/_send_markdown_text/_download_dingtalk_file",
@@ -43,7 +45,11 @@
       "WeCom send/_download_and_save_media/_sanitize_filename",
       "Original Feishu chat_id, DingTalk groupMessages/send openConversationId and WeCom chatid recipients; existing paired relay with an explicitly pinned shared assistant chat",
       "One original SDK connection multiplexes 1-32 configured group routes into independent existing withPairedChannel inbox/outbox/state; outbound original API destination is fixed per route, no first-group fallback.",
-      "Failed/revoked group stops only its paired route while other groups retain the shared SDK; no nanobot MessageBus/runtime copied. No source integrity or runtime validation performed in this batch."
+      "Failed/revoked group stops only its paired route while other groups retain the shared SDK; no nanobot MessageBus/runtime copied. No source integrity or runtime validation performed in this batch.",
+      "Feishu _upload_image_sync/_upload_file_sync/send image/audio/media/file branches use existing official SDK keys; DingTalk _send_media_ref uses source upload media type and sampleImageMsg/sampleFile body",
+      "WeCom send upload.media_type adapted to installed SDK explicit image/AMR voice/MP4 video/file protocol; no transcoding or new ASR provider",
+      "Existing ChannelDocument MIME enriched from actual supported image/PDF headers so media enters original native input-images path; original pairing/sender/group/size/digest/network/outbox fences retained, no unknown-send fallback/retry",
+      "All raw fixed source files and MIT license already retained; no source integrity checks, tests, compilation, review, browser, real platforms or runtime calls performed"
     ]
   }
 }

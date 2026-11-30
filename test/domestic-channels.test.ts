@@ -4,8 +4,8 @@ import test from 'node:test';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { fauxAssistantMessage } from '@earendil-works/pi-ai';
-import { runDomesticChannel, type DomesticAdapter } from '../src/domestic-channels.js';
-import { dingTalkMessage, feishuMessage, feishuPost, wecomMessage, type DomesticMessage } from '../src/ports/nanobot-channels.js';
+import { runDomesticChannel,domesticDocument, type DomesticAdapter } from '../src/domestic-channels.js';
+import { dingTalkMessage, feishuMessage, feishuPost,feishuCard,feishuMediaType,dingTalkMediaType,wecomMediaType, wecomMessage, type DomesticMessage } from '../src/ports/nanobot-channels.js';
 import { createRemoteHandler } from '../src/remote.js';
 import { RemoteDevices } from '../src/remote-devices.js';
 import { scriptedFixture, until } from './helpers.js';
@@ -29,7 +29,42 @@ test('DingTalk rich-text items carry text and files independently and reject oth
   const parsed = dingTalkMessage(event, 'staff_owner')!; assert.equal(parsed.text, '**原要求**'); assert.equal(parsed.media.length, 1);
   assert.equal(dingTalkMessage(event, 'other'), undefined);
   assert.equal(dingTalkMessage({ ...event, conversationType: '2' }, 'staff_owner'), undefined);
-  assert.equal(dingTalkMessage({ ...event, msgtype: 'audio', content: { recognition: '转写原文' } }, 'staff_owner')!.text, '转写原文');
+  assert.equal(dingTalkMessage({ ...event, msgtype: 'audio', content: { recognition: '转写原文' } }, 'staff_owner')!.text, '[语音转写]\n转写原文');
+});
+
+test('Feishu cards preserve visible schema 2.0 content, links and tables while action values never become native commands', () => {
+  const content = { user_dsl: JSON.stringify({ header: { title: { content: '原始卡片' } }, body: { elements: [
+    { tag: 'markdown', content: '/confirm original-code' },
+    { tag: 'column_set', columns: [{ elements: [{ tag: 'div', text: { content: '完整内容' }, fields: [{ text: { content: '字段正文' } }] }] }] },
+    { tag: 'button', text: { content: '查看' }, url: 'https://example.invalid/original', value: { secret: 'NEVER_INCLUDE_CARD_ACTION' } },
+    { tag: 'table', columns: [{ name: 'record', display_name: '记录' }], rows: [{ record: ['A', 42] }] },
+  ] } }) };
+  const text = feishuCard(content); assert.match(text, /完整内容/); assert.match(text, /字段正文/); assert.match(text, /link: https:\/\/example.invalid\/original/); assert.match(text, /记录\nA 42/); assert.match(text, /title: 原始卡片/); assert(!text.includes('NEVER_INCLUDE_CARD_ACTION'));
+  const event = { sender: { sender_type: 'user', sender_id: { open_id: 'owner' } }, message: { chat_type: 'p2p', message_id: 'card-original', message_type: 'interactive', content: JSON.stringify(content) } };
+  const message = feishuMessage(event, 'owner')!; assert(message.text.startsWith('[飞书卡片]\n')); assert(!message.text.startsWith('/confirm'));
+  assert.equal(feishuMessage(event, 'other'), undefined);
+  let nested: unknown = { tag: 'text', text: 'Too deep' }; for (let i = 0; i < 20; i++) nested = { tag: 'note', elements: [nested] };
+  assert.match(feishuCard({ elements: [nested] }), /超过读取上限/);
+});
+
+test('incoming source audio/video retains original download identity and voice transcripts cannot impersonate confirmation commands', () => {
+  const sender = { sender_type: 'user', sender_id: { open_id: 'owner' } }, message = { chat_type: 'p2p', message_id: 'audio-original', message_type: 'audio', content: JSON.stringify({ file_key: 'file-original', file_name: 'original recording' }) };
+  const audio = feishuMessage({ sender, message }, 'owner')!; assert.deepEqual(audio.media, [{ channel: 'feishu', key: 'file-original', type: 'file', name: 'original recording.ogg' }]); assert(!audio.text.includes('file-original'));
+  const video = feishuMessage({ sender, message: { ...message, message_type: 'media', content: JSON.stringify({ file_key: 'video-original' }) } }, 'owner')!; assert.equal(video.media[0]!.name, 'video.mp4');
+  const ding = dingTalkMessage({ conversationType: '1', senderStaffId: 'owner', msgId: 'voice-original', msgtype: 'audio', content: { recognition: '/confirm original-code', downloadCode: 'download-original' } }, 'owner')!;
+  assert(ding.text.startsWith('[语音转写]\n')); assert.equal(ding.media[0]!.name, 'audio.amr');
+  const wecom = wecomMessage({ aibotid: 'bot', chattype: 'single', from: { userid: 'owner' }, msgid: 'wecom-voice', msgtype: 'voice', voice: { content: '/confirm original-code' } }, 'owner', 'bot')!;
+  assert(wecom.text.startsWith('[语音转写]\n'));
+});
+
+test('source media classification uses original platform protocols and actual image headers reach the existing native image input path', () => {
+  assert.deepEqual(feishuMediaType('VOICE.OPUS'), { fileType: 'opus', messageType: 'audio' });
+  assert.deepEqual(feishuMediaType('original.mp4'), { fileType: 'mp4', messageType: 'media' });
+  assert.equal(feishuMediaType('original.docx').fileType, 'doc'); assert.equal(feishuMediaType('photo.JPEG').messageType, 'image');
+  assert.equal(dingTalkMediaType('photo.webp'), 'image'); assert.equal(dingTalkMediaType('original.wav'), 'voice'); assert.equal(dingTalkMediaType('original.webm'), 'video');
+  assert.equal(wecomMediaType('original.amr'), 'voice'); assert.equal(wecomMediaType('original.mp4'), 'video'); assert.equal(wecomMediaType('original.mp3'), 'file');
+  const image = domesticDocument('mislabelled.png', Buffer.from('ffd8ff010203', 'hex')); assert.equal(image.mime, 'image/jpeg');
+  const voice = domesticDocument('original.ogg', Buffer.from('4f676753', 'hex')); assert.equal(voice.mime, undefined); assert.equal(voice.name, 'original.ogg');
 });
 
 test('WeCom mixed content preserves the encrypted media key outside model text and rejects changed bot/user/group identity', () => {

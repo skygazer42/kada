@@ -1231,5 +1231,44 @@
     "realAccountsUsed": false,
     "serverRestarted": false,
     "deploymentRun": false
+  },
+  "batchZ_G12_media_and_card_content": {
+    "date": "2026-11-30",
+    "previousCheckpoint": "8de13e3",
+    "state": "Source media classification/native SDK messages, audio-video inbound and visible Feishu cards written; completely unverified",
+    "sources": [
+      "nanobot@7379c99f71413bdf13bc6644d5a478fda6be990b Feishu _extract_share_card_content/_extract_interactive_content/_extract_element_content/_download_and_save_media/media upload+send (MIT)",
+      "Same fixed DingTalk _guess_upload_type/_send_media_ref and WeCom send upload.media_type/_process_message",
+      "Existing installed official SDK contracts and original Kada paired channel/native image input APIs"
+    ],
+    "implementation": [
+      "Feishu original image/Opus audio/video media/file types and incoming file_key/Ogg names; DingTalk audio/video downloadCode/recognition and original upload/msgKey types",
+      "WeCom original native media upload/message types adapted to actual supported image/AMR voice/MP4 video; other formats retain original files, no transcoding",
+      "Feishu visible card user_dsl/schema2/title/columns/fields/links/alt/table and share identifiers; bounded depth/visits/text, no hidden action values or automatic authorization",
+      "Source markers prevent card and platform voice transcript content from directly matching original text approval commands; original frozen inbox/receipts not rewritten",
+      "Actual image/PDF signatures enrich existing ChannelDocument MIME and native image input; original group/sender/pairing/files/limits/hash/network/unknown-outbox boundaries retained",
+      "Small deferred media/card/identity/native-input boundary acceptance source written only"
+    ],
+    "entryPoints": [
+      "Original feishu/dingtalk/wecom connector CLI and explicitly paired private/group routes",
+      "Original SDK inbound events, native paired attachment path and verified delivery outbox"
+    ],
+    "remaining": [
+      "Complete interactive outbound cards/platform event actions/setup and enterprise identity mapping",
+      "Independent ASR/transcoding/playback, fuller native audio-video understanding and format support",
+      "All real platform/permission/format/size/recovery/integrated acceptance and other G01-G13 gaps"
+    ],
+    "testsRun": false,
+    "compilationRun": false,
+    "checksRun": false,
+    "sourceIntegrityChecksRun": false,
+    "automaticReviewRun": false,
+    "browserRun": false,
+    "realModelsInvoked": false,
+    "realAccountsUsed": false,
+    "realPlatformsInvoked": false,
+    "dependencyInstallRun": false,
+    "serverRestarted": false,
+    "deploymentRun": false
   }
 }

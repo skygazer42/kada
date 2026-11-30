@@ -5,7 +5,7 @@ import type { Config, DomesticChannelConfig } from './config.js';
 import { hash, readChannelBytes, TransportError, withPairedChannel, type ChannelDocument, type ChannelName, type PairedState } from './paired-channel.js';
 import { attachmentLimit } from './remote.js';
 import { SerialQueue } from './util.js';
-import { domesticRoutes,routedDomesticMessage, type DomesticMedia, type DomesticMessage } from './ports/nanobot-channels.js';
+import { domesticRoutes,routedDomesticMessage,feishuMediaType,dingTalkMediaType,wecomMediaType, type DomesticMedia, type DomesticMessage } from './ports/nanobot-channels.js';
 
 export type DomesticChannel = 'feishu' | 'dingtalk' | 'wecom';
 const names = { feishu: 'Feishu', dingtalk: 'DingTalk', wecom: 'WeCom' } as const;
@@ -22,6 +22,11 @@ export type DomesticAdapter = {
 function filename(value: string) {
   const name = Array.from(basename(value.replaceAll('\\', '/')).replace(/[^\p{L}\p{N}_.()[\]（）【】-]+/gu, '_').replace(/^[._ ]+|[._ ]+$/g, '')).slice(0, 40).join('') || 'attachment';
   return /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(?:[ .]|$)/i.test(name) ? '_' + name : name;
+}
+export function domesticDocument(name:string,bytes:Buffer):ChannelDocument{
+  const prefix=bytes.subarray(0,12).toString('hex');
+  const mime=prefix.startsWith('89504e470d0a1a0a')?'image/png':prefix.startsWith('ffd8ff')?'image/jpeg':prefix.startsWith('47494638')?'image/gif':prefix.startsWith('52494646')&&bytes.toString('ascii',8,12)==='WEBP'?'image/webp':prefix.startsWith('255044462d')?'application/pdf':undefined;
+  return {name:filename(name),bytes,...(mime?{mime}:{})};
 }
 function mediaUrl(value: string, channel: DomesticChannel) {
   const url = URL.parse(value), hosts = channel === 'wecom' ? ['qq.com', 'qpic.cn', 'weixin.qq.com'] : ['dingtalk.com', 'alicdn.com', 'aliyuncs.com'];
@@ -74,9 +79,15 @@ async function openDomesticAdapter(channel: DomesticChannel, settings: DomesticC
       stop() { socket.close({ force: true }); },
       text(text, sendId,routeId) { return post('text', { text }, sendId,routeId); },
       async file(path, bytes, sendId,routeId) {
-        const uploaded = await client.im.file.create({ data: { file_type: 'stream', file_name: basename(path), file: Buffer.from(bytes) } });
+        const type=feishuMediaType(path);
+        if(type.messageType==='image'){
+          const uploaded=await client.im.image.create({data:{image_type:'message',image:Buffer.from(bytes)}});
+          if(!uploaded?.image_key)throw new TransportError(name,400);
+          return post('image',{image_key:uploaded.image_key},sendId,routeId);
+        }
+        const uploaded = await client.im.file.create({ data: { file_type: type.fileType, file_name: basename(path), file: Buffer.from(bytes) } });
         if (!uploaded?.file_key) throw new TransportError(name, 400);
-        return post('file', { file_key: uploaded.file_key }, sendId,routeId);
+        return post(type.messageType, { file_key: uploaded.file_key }, sendId,routeId);
       },
       async document(messageId, media) {
         if (media.channel !== 'feishu') throw new TransportError(name, 400);
@@ -85,7 +96,7 @@ async function openDomesticAdapter(channel: DomesticChannel, settings: DomesticC
         const abort = () => stream.destroy(); signal.addEventListener('abort', abort, { once: true });
         try {
           const bytes = await readChannelBytes(new Response(Readable.toWeb(stream) as ReadableStream<Uint8Array>), name);
-          return bytes ? { name: filename(media.name), bytes } : undefined;
+          return bytes ? domesticDocument(media.name,bytes) : undefined;
         } finally { signal.removeEventListener('abort', abort); stream.destroy(); }
       },
     };
@@ -129,10 +140,12 @@ async function openDomesticAdapter(channel: DomesticChannel, settings: DomesticC
       stop() { client.disconnect(); },
       text(text, sendId,routeId) { return send('sampleMarkdown', { text, title: 'Kada' }, sendId,routeId); },
       async file(path, bytes, sendId,routeId) {
+        const type=dingTalkMediaType(path);
         const form = new FormData(); form.append('media', new Blob([bytes]), basename(path));
-        const url = new URL('https://oapi.dingtalk.com/media/upload'); url.searchParams.set('access_token', await token()); url.searchParams.set('type', 'file');
+        const url = new URL('https://oapi.dingtalk.com/media/upload'); url.searchParams.set('access_token', await token()); url.searchParams.set('type', type);
         const uploaded = await (await request(url, { method: 'POST', body: form })).json() as { errcode?: number; media_id?: string };
         if (uploaded.errcode !== 0 || !uploaded.media_id) throw new TransportError(name, 400);
+        if(type==='image')return send('sampleImageMsg',{photoURL:uploaded.media_id},sendId,routeId);
         return send('sampleFile', { mediaId: uploaded.media_id, fileName: basename(path), fileType: extname(path).slice(1) || 'bin' }, sendId,routeId);
       },
       async document(_messageId, media) {
@@ -142,7 +155,7 @@ async function openDomesticAdapter(channel: DomesticChannel, settings: DomesticC
           body: JSON.stringify({ downloadCode: media.downloadCode, robotCode: settings.appId }) })).json() as { downloadUrl?: string };
         if (!result.downloadUrl) throw new TransportError(name, 400);
         const bytes = await readChannelBytes(await request(mediaUrl(result.downloadUrl, channel)), name);
-        return bytes ? { name: filename(media.name), bytes } : undefined;
+        return bytes ? domesticDocument(media.name,bytes) : undefined;
       },
     };
   }
@@ -164,8 +177,9 @@ async function openDomesticAdapter(channel: DomesticChannel, settings: DomesticC
       return sendId;
     },
     async file(path, bytes, sendId,routeId) {
-      const uploaded = await client.uploadMedia(Buffer.from(bytes), { type: 'file', filename: basename(path) });
-      const result = await client.sendMediaMessage(destination(routeId).recipient, 'file', uploaded.media_id);
+      const type=wecomMediaType(path),uploaded = await client.uploadMedia(Buffer.from(bytes), { type, filename: basename(path) });
+      if(!uploaded.media_id||uploaded.type!==type)throw new TransportError(name,400);
+      const result = await client.sendMediaMessage(destination(routeId).recipient, type, uploaded.media_id);
       if (result.errcode !== 0) throw new TransportError(name, 400);
       return sendId;
     },
@@ -175,7 +189,7 @@ async function openDomesticAdapter(channel: DomesticChannel, settings: DomesticC
       const encrypted = await readChannelBytes(await request(mediaUrl(media.url, channel)), name);
       if (!encrypted) return;
       const bytes = media.aesKey ? decryptFile(encrypted, media.aesKey) : encrypted;
-      return bytes.length <= attachmentLimit ? { name: filename(media.name), bytes } : undefined;
+      return bytes.length <= attachmentLimit ? domesticDocument(media.name,bytes) : undefined;
     },
   };
 }
