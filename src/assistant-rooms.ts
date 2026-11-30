@@ -89,6 +89,7 @@ const RoomState = defineDoc<{ seats: Record<string, ConversationId>; turns: Reco
   scope: 'session', kind: 'local.assistant_room', version: 1,
   initial: () => ({ seats: {}, turns: {} }), checkpointWhen: () => true,
 });
+export function roomHasPendingWork(harness:Harness,context:Context){return harness.commit(async tx=>Object.values((await tx.doc(RoomState)).turns).some(turn=>!turn.outcome||turn.stop&&!turn.stop.confirmed),context);}
 const RoomMessage = defineEntry<{ role: 'user' | 'assistant' | 'handoff' | 'attachment' | 'decision'; text: string; requestId: string; memberId: string;
   revision: number; name: string; at: number; originalAnswerId?: EntryId; toMemberId?: string; toName?: string;
   attachments?: Attachment[] }>('local.assistant_room.message');

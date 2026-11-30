@@ -151,11 +151,12 @@ async function applyVersion(installation,body){
 }
 function renderVersionChanges(preview,parent,force,onChange){
   el('h3','本次写入',parent);if(!preview.changes.length)el('p','没有需要改写的原生字段。',parent);
-  for(const step of preview.changes){const box=el('details',undefined,parent);el('summary',step.item+' · '+({role:'助手字段',skill:'Skill 版本',room:'团队',routine:'日程'})[step.kind],box);
+  for(const step of preview.changes){const box=el('details',undefined,parent);el('summary',step.item+' · '+({role:'助手字段',skill:'Skill 版本',room:'团队',workflow:'流程版本引用',routine:'日程'})[step.kind],box);
     if(step.kind==='skill')el('pre','原版本 '+step.beforeVersion+'\n目标版本 '+step.version+'\n禁用状态保留',box);
     else if(step.kind==='role'){for(const [field,value]of Object.entries(step.patch)){el('h4',field,box);el('pre','原值：\n'+(typeof step.before[field]==='string'?step.before[field]:JSON.stringify(step.before[field]))+'\n目标值：\n'+(typeof value==='string'?value:JSON.stringify(value)),box);}}
     else if(step.kind==='room'){if(step.title!==undefined)el('p',step.before.title+' → '+step.title,box);if(step.members)el('pre','成员修订：'+JSON.stringify(step.members.map(({roleItem,...member})=>member),null,2),box);el('p','原成员名单及工具、模型、浏览器和应用访问范围保留；已有权限只能收窄。',box);}
-    else{el('p',step.beforeStatus==='paused'?'此任务保持暂停。':'此任务保持已安排状态，按原预算执行。',box);el('pre',JSON.stringify(step.patch,null,2),box);if(step.targetAccess){el('p','目标助手：'+step.targetAccess.name+' · '+(step.targetAccess.model?step.targetAccess.model.provider+'/'+step.targetAccess.model.modelId:'项目默认模型'),box);el('p','当前工具：'+step.targetAccess.tools.join(', '),box);if(step.targetAccess.browserProfile)el('p','浏览器配置：'+step.targetAccess.browserProfile,box);}}
+    else if(step.kind==='workflow'){el('p',step.before.title+' · 原流程版本 '+step.before.revision+' · 原团队版本 '+step.before.roomRevision,box);el('p','保留 '+step.before.stepCount+' 个节点的流程正文，仅同步团队版本引用。',box);el('p','依赖团队：'+step.roomItem,box);el('pre','正文摘要：'+step.before.contentHash,box);}
+    else{if(step.linkOnly)el('p','此任务只同步流程与团队引用，不纳入模板管理。',box);if(step.workflowItem)el('p','采用本次迁移后的流程版本；原输入与执行预算保留。',box);el('p',step.beforeStatus==='paused'?'此任务保持暂停。':'此任务保持已安排状态，按原预算执行。',box);el('pre',JSON.stringify(step.patch,null,2),box);if(step.targetAccess){el('p','目标助手：'+step.targetAccess.name+' · '+(step.targetAccess.model?step.targetAccess.model.provider+'/'+step.targetAccess.model.modelId:'项目默认模型'),box);el('p','当前工具：'+step.targetAccess.tools.join(', '),box);if(step.targetAccess.browserProfile)el('p','浏览器配置：'+step.targetAccess.browserProfile,box);}}
   }
   el('h3','保留与未采用',parent);if(!preview.kept.length)el('p','没有额外保留项。',parent);
   const offered=new Set();for(const row of preview.kept){el('p',row.item+' · '+row.reason,parent);
@@ -183,13 +184,14 @@ async function openVersions(installation){
   const candidates=(state.catalog??[]).filter(row=>row.id===history.source.packageId),source=el('select',undefined,el('label','同一模板包的来源版本',fields));
   for(const row of candidates){const option=el('option',row.name+' · '+row.release+' · '+row.slug,source);option.value=row.slug;}
   const refresh=check(fields,'同步此前已失配的已安装目标：任务采用当前助手设置，团队保留原访问范围');
+  const migrateWorkflows=check(fields,'同步所改团队的已保存流程与任务版本引用（保留流程正文；运行中或排队的团队需先结束工作）');
   const zone=input(fields,'来源未标注时区的任务统一使用（留空沿用原任务）','');zone.placeholder=Intl.DateTimeFormat().resolvedOptions().timeZone;
   const previewButton=el('button','预览具体变更',fields);previewButton.type='submit';const changes=el('section',undefined,form),apply=el('button','采用此计划',form);apply.type='button';apply.disabled=true;
   const force=new Set();let accepted=null,sequence=0;
   function invalidate(){accepted=null;apply.disabled=true;sequence++;}
-  for(const control of [direction,source,refresh,zone])control.addEventListener('change',()=>{invalidate();source.disabled=direction.value==='rollback';zone.disabled=direction.value==='rollback';});
+  for(const control of [direction,source,refresh,migrateWorkflows,zone])control.addEventListener('change',()=>{invalidate();source.disabled=direction.value==='rollback';zone.disabled=direction.value==='rollback';});
   form.addEventListener('submit',async event=>{event.preventDefault();if(busy)return;const requestVersion=++sequence;
-    const target={direction:direction.value,force:[...force],...(refresh.checked?{refreshTargets:true}:{})};
+    const target={direction:direction.value,force:[...force],...(refresh.checked?{refreshTargets:true}:{}),...(migrateWorkflows.checked?{migrateWorkflows:true}:{})};
     if(target.direction==='upgrade'){const selected=candidates.find(row=>row.slug===source.value);if(!selected){notice('先在原模板库保存同一包的来源版本。',true);return;}target.slug=selected.slug;target.digest=selected.digest;
       if(zone.value.trim())target.timeZones=Object.fromEntries((selected.routines??[]).filter(row=>['daily','interval'].includes(row.schedule.type)).map(row=>[row.key,zone.value.trim()]));}
     previewButton.disabled=true;apply.disabled=true;try{const preview=await api('/versions/'+encodeURIComponent(installation)+'/preview',target);if(version!==openVersion||requestVersion!==sequence)return;

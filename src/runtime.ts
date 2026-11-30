@@ -58,7 +58,7 @@ import { modelAccountRefusal, type AccountRefusal } from './routine-account-back
 import { reminderExtension } from './reminders.js';
 import { chatRoutinesExtension } from './chat-routines.js';
 import { chatTeamsExtension, type TeamInvocation } from './chat-teams.js';
-import { isWorkflowApproval,workflowUsesNodes,workflowUsesNodeConfig,validateWorkflowNodeModels,workflowUsesTriggers,validateWorkflowTriggerBinding,workflowUsesPatterns,workflowEntryMember,parseWorkflowSave,readTeamWorkflows,saveTeamWorkflow,teamWorkflowExtension,type TeamWorkflow,type WorkflowDecision } from './team-workflows.js';
+import { isWorkflowApproval,workflowUsesNodes,workflowUsesNodeConfig,validateWorkflowNodeModels,workflowUsesTriggers,validateWorkflowTriggerBinding,workflowUsesPatterns,workflowEntryMember,parseWorkflowSave,readTeamWorkflows,saveTeamWorkflow,rebaseTeamWorkflow,type RebaseWorkflow,teamWorkflowExtension,type TeamWorkflow,type WorkflowDecision } from './team-workflows.js';
 import { workflowObjectInput } from './workflow-context.js';
 import { MemberApplications, memberAppKey,readOnlyAppPin,type MemberAppPin } from './member-apps.js';
 import { historyExtension, historyInstructions, historyMatch, historyQuery, type HistoryMessage } from './history.js';
@@ -82,7 +82,7 @@ import { assistantPeersExtension, restoreAssistantStopBoundaries, settleAssistan
 import { answerAssistantWork, answerAssistantBrowserWork, assistantWorkAvailability, guideAssistantWork, sourceAssistantWork, type AssistantInputRequest, type AssistantPeerControlRunner } from './assistant-peer-inputs.js';
 import { RoomError, advanceRoomQueue, answerRoomBrowser, createRoomBrowsers, interruptRoomQueue, originalRoomBrowserRequest, pendingRoomTurn, readRoomAttachment,
   readRoomTurn, roomTurnBudgetExceeded, settleRoomRoutineBudgets, pendingRoomReports, acknowledgeRoomReport, authorizeRoomApplication, roomApplicationApproval,roomWorkflowApprovals,decideRoomWorkflow,
-  roomBrowserQuestions,roomQuestions,answerRoomQuestion,requestRoomTurnStop,settleRoomTurnStops, roomMessageInput, roomTranscript, sendRoomMessage, type RoomBrowserRequest, type RoomBrowserScope } from './assistant-rooms.js';
+  roomBrowserQuestions,roomQuestions,answerRoomQuestion,requestRoomTurnStop,settleRoomTurnStops, roomMessageInput, roomTranscript, sendRoomMessage,roomHasPendingWork, type RoomBrowserRequest, type RoomBrowserScope } from './assistant-rooms.js';
 import { VoiceNoteError, VoiceNotes, readVoiceClip, saveVoiceReply, siliconFlowVoiceSynthesizer, siliconFlowVoiceTranscriber,
   transcriptionText, validateVoiceClip, verifyVoiceReply, voiceNoteKey, type VoiceSynthesizer, type VoiceTranscriber } from './voice-notes.js';
 import { ThreadReports, selectThreadModel, threadReportRequestPrefix,threadReportKey, threadTaskId, threadTitle, threadTools,workQueueStateVersion,workQueueOrderVersion,workQueuePage,workQueueActions,unstartedWork,currentThreadWork,
@@ -1188,6 +1188,14 @@ export class LocalRuntime {
       return saveTeamWorkflow(active.harness,input,meta.roomRevision??1,meta.room,key,ctx,this.options.models);
     });
   }
+  async rebaseBrowserRoomWorkflow(workspace:string,id:string,input:RebaseWorkflow,requestId:string){
+    if(!/^[A-Za-z0-9_-]{1,100}$/.test(requestId))throw new RoomError(400,'Provide the original workflow migration request ID.');
+    return this.changes.run(async()=>{
+      const meta=await this.metadata(id);
+      if(!isRoom(meta)||meta.remotePolicy||meta.workspace!==workspace||(await Workspace.open(workspace,{create:false})).root!==workspace)throw new RoomError(404,'Workflow team not found in the original project.');
+      return rebaseTeamWorkflow((await this.open(meta,false)).harness,input,meta.roomRevision??1,meta.room,'workflow-rebase-'+createHash('sha256').update(JSON.stringify([workspace,requestId])).digest('hex'),ctx);
+    });
+  }
 
   async roomWorkResults(id:string,requestIds:string[]) {
     return this.changes.run(async()=>{
@@ -1254,6 +1262,7 @@ export class LocalRuntime {
       const changed=objective!==meta.objective||room.length!==meta.room.length||room.some((pin,index)=>pin!==meta.room[index]);
       if(!changed&&!caller)return roomSummary(meta);
       const active=changed?await this.open(meta,false):this.active.get(id);
+      if(changed&&preserveMemberAccess&&await roomHasPendingWork(active!.harness,ctx))throw new RoomError(409,'Finish the original running or queued team work before migrating profile revisions. No admitted work was interrupted.');
       if(changed)await active!.installMemberApps(room);
       if(caller&&'sourceTaskId' in caller)await this.chatTeamSource(caller.sourceTaskId,caller);
       const turn = changed?await pendingRoomTurn(active!.harness, ctx):undefined;

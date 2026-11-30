@@ -16,6 +16,7 @@ import { ShareError } from './ports/openmaus-share/folder-disk.js';
 import { TEAM_TEMPLATE_SLUG } from './ports/openmaus-share/team-templates.js';
 import { Workspace } from './workspace.js';
 import { atomicJson, errorText, readJson, redactCredentials, SerialQueue } from './util.js';
+import { workflowContentHash,isWorkflowMember,type TeamWorkflow } from './team-workflows.js';
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/), requestId = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/);
 const key = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/), skillName = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(64);
@@ -55,19 +56,22 @@ const skillStepSchema = z.object({ kind: z.literal('skill'), item: z.string(), n
 const roomStepSchema = z.object({ kind: z.literal('room'), item: z.string(), id: z.string().uuid(), revision: z.number().int().positive(),
   before: roomValuesSchema, title: z.string().optional(), members: z.array(memberStepSchema).min(2).max(8).optional(),
   started: z.boolean().optional(), done: z.object({ revision: z.number().int().positive(), values: roomValuesSchema }).strict().optional() }).strict();
-const routinePatchSchema = z.object({ objective: z.string().optional(), schedule: z.record(z.string(), z.unknown()).optional(), ...routineTargetSchema.shape }).strict();
+const workflowRefSchema=z.object({id:z.string().regex(/^[a-z][a-z0-9-]{0,47}$/),revision:z.number().int().positive(),scope:z.array(memberSchema.extend({workspace:z.string()}).strict()).min(2).max(8).optional(),input:z.record(z.string(),z.unknown()).optional()}).strict();
+const workflowStampSchema=z.object({id:workflowRefSchema.shape.id,revision:z.number().int().positive(),roomRevision:z.number().int().positive(),title:z.string(),stepCount:z.number().int().min(1).max(8),contentHash:digest}).strict();
+const workflowStepSchema=z.object({kind:z.literal('workflow'),item:z.string(),teamId:z.string().uuid(),roomItem:z.string(),before:workflowStampSchema,started:z.boolean().optional(),done:workflowStampSchema.optional()}).strict();
+const routinePatchSchema = z.object({ objective: z.string().optional(), schedule: z.record(z.string(), z.unknown()).optional(), ...routineTargetSchema.shape,workflow:workflowRefSchema.optional() }).strict();
 const routineStepSchema = z.object({ kind: z.literal('routine'), item: z.string(), id: z.string(), revision: z.number().int().positive(),
   beforeStatus: z.enum(['scheduled', 'paused']), before: z.record(z.string(), z.unknown()), patch: routinePatchSchema,
   sourceFingerprint: digest.optional(),
   targetAccess: z.object({ name: z.string(), model: z.object({ provider: z.string(), modelId: z.string() }).strict().nullable(), tools: z.array(z.string()), browserProfile: z.string().optional() }).strict().optional(),
-  roleItem: z.string().optional(), roomItem: z.string().optional(), releasedSchedule: z.record(z.string(), z.unknown()).optional(), started: z.boolean().optional(),
+  roleItem: z.string().optional(), roomItem: z.string().optional(),workflowItem:z.string().optional(),linkOnly:z.literal(true).optional(), releasedSchedule: z.record(z.string(), z.unknown()).optional(), started: z.boolean().optional(),
   done: z.object({ revision: z.number().int().positive(), values: routineValuesSchema }).strict().optional() }).strict();
-const stepSchema = z.discriminatedUnion('kind', [roleStepSchema, skillStepSchema, roomStepSchema, routineStepSchema]);
+const stepSchema = z.discriminatedUnion('kind', [roleStepSchema, skillStepSchema, roomStepSchema,workflowStepSchema, routineStepSchema]);
 const draftSchema = z.object({ direction: z.enum(['upgrade', 'rollback']), before: snapshotSchema, next: snapshotSchema,
   steps: z.array(stepSchema), kept: z.array(keptSchema), revision: z.number().int().positive() }).strict();
 const targetSchema = z.object({ direction: z.enum(['upgrade', 'rollback']), slug: z.string().regex(TEAM_TEMPLATE_SLUG).optional(), digest: digest.optional(),
   force: z.array(z.string().regex(/^(?:(?:agent|preset):[a-z0-9][a-z0-9_-]{0,63}:(?:name|description|instructions|skills)|room:[a-z0-9][a-z0-9_-]{0,63}:title|team:title|routine:[a-z0-9][a-z0-9_-]{0,63}:(?:objective|schedule))$/)).max(256).default([]),
-  refreshTargets: z.boolean().optional(), timeZones: z.record(key, z.string().min(1).max(128)).optional() }).strict();
+  refreshTargets: z.boolean().optional(),migrateWorkflows:z.boolean().optional(), timeZones: z.record(key, z.string().min(1).max(128)).optional() }).strict();
 const applySchema = targetSchema.extend({ requestId, revision: z.number().int().positive(), previewDigest: digest }).strict();
 const operationSchema = draftSchema.extend({ id: digest, requestId, fingerprint: digest, input: applySchema, status: z.enum(['pending', 'complete', 'cancelled']),
   createdAt: z.number().int(), completedAt: z.number().int().optional(), error: z.string().optional(), after: snapshotSchema.optional(),
@@ -88,6 +92,7 @@ const clone = <T>(value: T): T => structuredClone(value);
 const roleValues = (role: Pick<Assistant, 'name' | 'description' | 'instructions' | 'skills'>): Values => ({ name: role.name, description: role.description, instructions: role.instructions,
   ...(role.skills === undefined ? {} : { skills: clone(role.skills) }) });
 const memberRefs = (members: { id: string; revision: number; workspace?: string }[]) => members.map(({ id, revision, workspace }) => ({ id, revision, ...(workspace ? { workspace } : {}) }));
+const workflowStamp=(workflow:TeamWorkflow)=>({id:workflow.id,revision:workflow.revision,roomRevision:workflow.roomRevision,title:workflow.title,stepCount:workflow.steps.length,contentHash:workflowContentHash(workflow)});
 const routineValues = (rule: RoutineInput): z.output<typeof routineValuesSchema> => ({ objective: rule.objective, schedule: clone(rule.schedule) as unknown as Record<string, unknown>,
   target: { ...(rule.assistant ? { assistant: clone(rule.assistant) } : {}), ...(rule.room ? { room: clone(rule.room) } : {}) } });
 function persona(pkg: PackageDefinition, role: Pick<Role, 'kind' | 'key'>) {
@@ -292,7 +297,7 @@ export class TemplateVersions {
       const members = await this.refreshedMembers(context, current, draft, target), changeMembers = partHash(memberRefs(members)) !== partHash(current.values.members);
       if (title === current.values.title) title = undefined;
       if (title !== undefined || changeMembers) {
-        if (currentRules.some(rule => rule.room?.id === room.id && rule.workflow) || (await this.runtime.roomWorkflows(room.id)).length) { draft.kept.push({ item, reason: 'A saved workflow pins this team revision; migrate the workflow in its original controls first.' }); continue; }
+        if (!target.migrateWorkflows&&(currentRules.some(rule => rule.room?.id === room.id && rule.workflow) || (await this.runtime.roomWorkflows(room.id)).length)) { draft.kept.push({ item, reason: 'A saved workflow pins this team revision; explicitly include workflow-reference migration.' }); continue; }
         draft.steps.push({ kind: 'room', item, id: room.id, revision: current.revision, before: current.values, ...(title === undefined ? {} : { title }), ...(changeMembers ? { members } : {}) });
         if (title !== undefined) { draft.next.rooms![item]!.titlePart = pair(released, title); draft.next.rooms![item]!.customTitle = false; }
       }
@@ -317,7 +322,7 @@ export class TemplateVersions {
         if (released.agent !== routine.reference.agent || released.room !== routine.reference.room) draft.kept.push({ item: item + ':target', reason: 'Source assignee or team changes do not replace the current native target.' });
       } else draft.kept.push({ item, reason: 'The source routine was removed; the native rule is retained.' });
       const refreshed = await this.refreshRoutineTarget(context, rule, draft, target);
-      if (rule.workflow && (refreshed.patch.room || refreshed.patch.assistant)) { draft.kept.push({ item: item + ':target', reason: 'The saved workflow needs its original revision migration before target refresh.' }); draft.next.routines![item] = clone(routine); continue; }
+      if (!target.migrateWorkflows&&rule.workflow && (refreshed.patch.room || refreshed.patch.assistant)) { draft.kept.push({ item: item + ':target', reason: 'The saved workflow needs its original revision migration before target refresh.' }); draft.next.routines![item] = clone(routine); continue; }
       if (!refreshed.valid) { draft.kept.push({ item: item + ':target', reason: 'The target revision was already stale or unavailable; explicitly review target refresh.' }); draft.next.routines![item] = clone(routine); continue; }
       Object.assign(patch, refreshed.patch);
       const watch = Object.keys(patch).length ? await this.runtime.routines.watchSource(rule.id) : null;
@@ -326,6 +331,37 @@ export class TemplateVersions {
         ...(refreshed.targetAccess ? { targetAccess: refreshed.targetAccess } : {}),
         ...(released && patch.schedule ? { releasedSchedule: clone(released.schedule) as unknown as Record<string, unknown> } : {}) });
     }
+  }
+  private async workflowReferences(context:Awaited<ReturnType<TemplateVersions['context']>>,draft:Draft,target:Target){
+    if(!target.migrateWorkflows)return;
+    const rules=await this.runtime.routines.list(),rooms=draft.steps.filter((step):step is z.output<typeof roomStepSchema>=>step.kind==='room');
+    for(const room of rooms){
+      const members=memberRefs(room.members??room.before.members),flows=new Map<string,z.output<typeof workflowStepSchema>>();
+      for(const listed of await this.runtime.roomWorkflows(room.id)){
+        const workflow=await this.runtime.browserRoomWorkflow(context.root.root,room.id,listed.id);
+        if(workflow.roomRevision!==room.revision&&!target.refreshTargets){draft.kept.push({item:'workflow:'+room.id+':'+workflow.id,reason:'This local workflow was already pinned to another team revision; explicit target refresh is required.'});continue;}
+        if(workflow.steps.some(step=>isWorkflowMember(step)&&!members.some(member=>member.id===step.memberId))){draft.kept.push({item:'workflow:'+room.id+':'+workflow.id,reason:'The local workflow references an unavailable member; its definition is retained.'});continue;}
+        const step:z.output<typeof workflowStepSchema>={kind:'workflow',item:'workflow:'+room.id+':'+workflow.id,teamId:room.id,roomItem:room.item,before:workflowStamp(workflow)};
+        draft.steps.push(step);flows.set(workflow.id,step);
+      }
+      for(const rule of rules.filter(rule=>rule.room?.id===room.id&&rule.workflow&&['paused','scheduled'].includes(rule.status))){
+        const existing=draft.steps.find((step):step is z.output<typeof routineStepSchema>=>step.kind==='routine'&&step.id===rule.id),flow=flows.get(rule.workflow!.id);
+        const current=!!flow&&(target.refreshTargets||rule.room!.revision===room.revision&&rule.workflow!.revision===flow.before.revision);
+        if(!current){
+          if(existing?.roomItem===room.item){delete existing.patch.room;delete existing.roomItem;delete existing.patch.workflow;delete existing.workflowItem;if(!Object.keys(existing.patch).length)draft.steps.splice(draft.steps.indexOf(existing),1);}
+          draft.kept.push({item:'workflow-routine:'+rule.id,reason:'The workflow target was already stale or unavailable; its native rule is retained until explicit refresh.'});continue;
+        }
+        if(!rule.workspace||(await Workspace.open(rule.workspace,{create:false})).root!==context.root.root)throw new ShareError('The original workflow rule project changed.',409);
+        const workflow=clone(rule.workflow!),foreign=members.some(member=>(member.workspace??context.root.root)!==context.root.root);
+        workflow.revision=flow!.before.revision+1;
+        if(workflow.scope||foreign)workflow.scope=members.map(member=>({...member,workspace:member.workspace??context.root.root}));
+        const patch={room:{...rule.room!,revision:room.revision+1},workflow};
+        if(existing){Object.assign(existing.patch,patch);existing.roomItem=room.item;existing.workflowItem=flow!.item;}
+        else{const source=await this.runtime.routines.watchSource(rule.id);draft.steps.push({kind:'routine',item:'workflow-routine:'+rule.id,id:rule.id,revision:rule.revision,beforeStatus:rule.status as 'paused'|'scheduled',before:{...routineInputValue(rule)},patch,roomItem:room.item,workflowItem:flow!.item,linkOnly:true,...(source?{sourceFingerprint:source.fingerprint}:{})});}
+        if(rule.event?.source==='webhook')draft.kept.push({item:'source:'+rule.id,reason:'Signed callbacks and broker subscriptions keep their original rule-revision fence; review the new revision in the original source manager.'});
+      }
+    }
+    const order={skill:0,role:1,room:2,workflow:3,routine:4};draft.steps.sort((left,right)=>order[left.kind]-order[right.kind]);
   }
   private async upgrade(context: Awaited<ReturnType<TemplateVersions['context']>>, target: Target): Promise<Draft> {
     const { root, state } = context, before = clone(state.snapshot), next = clone(before), kept: Draft['kept'] = [], steps: Draft['steps'] = [], forced = this.force(before, target);
@@ -385,6 +421,7 @@ export class TemplateVersions {
     }
     const draft: Draft = { direction: 'upgrade', before, next, steps, kept, revision: state.revision };
     await this.upgradeEntities(context, pkg, draft, target);
+    await this.workflowReferences(context,draft,target);
     return draftSchema.parse(draft);
   }
   private async rollbackEntities(context: Awaited<ReturnType<TemplateVersions['context']>>, previous: Operation, draft: Draft, target: Target) {
@@ -404,7 +441,7 @@ export class TemplateVersions {
       const members = await this.refreshedMembers(context, current, draft, target), changeMembers = partHash(memberRefs(members)) !== partHash(current.values.members);
       if (title === current.values.title) title = undefined;
       if (title !== undefined || changeMembers) {
-        if (rules.some(rule => rule.room?.id === room.id && rule.workflow) || (await this.runtime.roomWorkflows(room.id)).length) { draft.kept.push({ item, reason: 'The saved workflow needs its original team revision migration.' });
+        if (!target.migrateWorkflows&&(rules.some(rule => rule.room?.id === room.id && rule.workflow) || (await this.runtime.roomWorkflows(room.id)).length)) { draft.kept.push({ item, reason: 'The saved workflow needs an explicitly included team revision migration.' });
           draft.next.rooms![item] = clone(room); continue; }
         draft.steps.push({ kind: 'room', item, id: room.id, revision: current.revision, before: current.values, ...(title === undefined ? {} : { title }), ...(changeMembers ? { members } : {}) });
       }
@@ -427,7 +464,7 @@ export class TemplateVersions {
         }
       }
       const refreshed = await this.refreshRoutineTarget(context, current, draft, target);
-      if (!refreshed.valid || current.workflow && (refreshed.patch.room || refreshed.patch.assistant)) { draft.kept.push({ item: item + ':target', reason: 'The original target or saved workflow needs explicit revision review.' }); draft.next.routines![item] = clone(routine); continue; }
+      if (!refreshed.valid || !target.migrateWorkflows&&current.workflow && (refreshed.patch.room || refreshed.patch.assistant)) { draft.kept.push({ item: item + ':target', reason: 'The original target or saved workflow needs explicit revision review.' }); draft.next.routines![item] = clone(routine); continue; }
       Object.assign(patch, refreshed.patch);
       const watch = Object.keys(patch).length ? await this.runtime.routines.watchSource(current.id) : null;
       if (Object.keys(patch).length) draft.steps.push({ kind: 'routine', item, id: current.id, revision: current.revision, beforeStatus: current.status as 'paused' | 'scheduled', ...(watch ? { sourceFingerprint: watch.fingerprint } : {}),
@@ -467,6 +504,7 @@ export class TemplateVersions {
     }
     const draft: Draft = { direction: 'rollback', before, next, steps, kept, revision: state.revision };
     await this.rollbackEntities(context, previous, draft, target);
+    await this.workflowReferences(context,draft,target);
     return draftSchema.parse(draft);
   }
   private build(context: Awaited<ReturnType<TemplateVersions['context']>>, target: Target) { return target.direction === 'upgrade' ? this.upgrade(context, target) : this.rollback(context, target); }
@@ -482,7 +520,7 @@ export class TemplateVersions {
   }
   apply(workspace: string, installation: string, input: unknown) {
     const parsed = applySchema.safeParse(input); if (!parsed.success) throw new ShareError('Provide the original reviewed version plan, state revision and stable request ID.');
-    const value = parsed.data, target = this.target({ direction: value.direction, slug: value.slug, digest: value.digest, force: value.force, refreshTargets: value.refreshTargets, timeZones: value.timeZones });
+    const value = parsed.data, target = this.target({ direction: value.direction, slug: value.slug, digest: value.digest, force: value.force, refreshTargets: value.refreshTargets,migrateWorkflows:value.migrateWorkflows, timeZones: value.timeZones });
     return this.changes.run(async () => {
       const context = await this.context(workspace, installation), { state, file, root } = context;
       const id = hash([root.root, installation, value.requestId]), fingerprint = hash(value);
@@ -526,17 +564,27 @@ export class TemplateVersions {
             step.done = { revision: result.revision, values: { title: result.title, members: memberRefs(result.members) } };
             const room = operation.next.rooms![step.item]!; room.revision = result.revision; room.values = step.done.values;
             if (step.title !== undefined) room.titlePart = operation.direction === 'upgrade' ? pair(step.title, result.title) : { ...room.titlePart, w: partHash(result.title) };
+          } else if(step.kind==='workflow'){
+            const room=operation.next.rooms?.[step.roomItem];if(!room||room.id!==step.teamId)throw new ShareError('The original workflow team migration changed.',409);
+            const result=await this.runtime.rebaseBrowserRoomWorkflow(root.root,step.teamId,{id:step.before.id,revision:step.before.revision,roomRevision:step.before.roomRevision,contentHash:step.before.contentHash,targetRoomRevision:room.revision},'template-version-'+hash([id,step.item]));
+            step.done=workflowStamp(result);
           } else {
             const patch = clone(step.patch);
             if (step.roleItem && patch.assistant) { const role = operation.next.roles[step.roleItem]; if (!role || role.id !== patch.assistant.id) throw new ShareError('The original deferred routine assistant changed.', 409); patch.assistant.revision = role.revision; }
             if (step.roomItem && patch.room) { const room = operation.next.rooms?.[step.roomItem]; if (!room || room.id !== patch.room.id) throw new ShareError('The original deferred routine team changed.', 409); patch.room.revision = room.revision; }
+            if(step.workflowItem&&patch.workflow){const migrated=operation.steps.find((candidate):candidate is z.output<typeof workflowStepSchema>=>candidate.kind==='workflow'&&candidate.item===step.workflowItem),room=step.roomItem?operation.next.rooms?.[step.roomItem]:undefined;
+              if(!migrated?.done||migrated.before.id!==patch.workflow.id||!room||room.id!==migrated.teamId)throw new ShareError('The original deferred workflow revision is unavailable.',409);
+              patch.workflow.revision=migrated.done.revision;
+              if(patch.workflow.scope)patch.workflow.scope=room.values.members.map(member=>({...member,workspace:member.workspace??root.root}));
+            }
             const definition = routineInputValue({ ...step.before, ...patch } as unknown as RoutineInput);
             const result = await this.runtime.routines.update(step.id, definition, { expectedRevision: step.revision, expectedStatus: step.beforeStatus, requestId: 'template-version-' + hash([id, step.item]) }, step.sourceFingerprint);
             step.done = { revision: result.revision, values: routineValues(result) };
-            const rule = operation.next.routines![step.item]!; rule.revision = result.revision; rule.values = step.done.values;
-            if (step.patch.objective !== undefined) rule.parts.objective = { ...rule.parts.objective, w: partHash(result.objective) };
-            if (step.patch.schedule !== undefined) rule.parts.schedule = { r: operation.direction === 'upgrade' ? partHash(step.releasedSchedule) : rule.parts.schedule.r, w: partHash(result.schedule) };
-            if (patch.assistant || patch.room) rule.parts.target = { ...rule.parts.target, w: partHash(step.done.values.target) };
+            if(!step.linkOnly){const rule = operation.next.routines![step.item]!; rule.revision = result.revision; rule.values = step.done.values;
+              if (step.patch.objective !== undefined) rule.parts.objective = { ...rule.parts.objective, w: partHash(result.objective) };
+              if (step.patch.schedule !== undefined) rule.parts.schedule = { r: operation.direction === 'upgrade' ? partHash(step.releasedSchedule) : rule.parts.schedule.r, w: partHash(result.schedule) };
+              if (patch.assistant || patch.room) rule.parts.target = { ...rule.parts.target, w: partHash(step.done.values.target) };
+            }
           }
           await atomicJson(file, state);
         }
@@ -572,7 +620,7 @@ export class TemplateVersions {
         if (step.kind === 'skill') partial.skills[step.item] = clone(operation.next.skills[step.item]!);
         else if (step.kind === 'role') partial.roles[step.item] = clone(operation.next.roles[step.item]!);
         else if (step.kind === 'room') { partial.rooms ??= {}; partial.rooms[step.item] = clone(operation.next.rooms![step.item]!); }
-        else { partial.routines ??= {}; partial.routines[step.item] = clone(operation.next.routines![step.item]!); }
+        else if(step.kind==='routine'&&!step.linkOnly) { partial.routines ??= {}; partial.routines[step.item] = clone(operation.next.routines![step.item]!); }
       }
       partial.head = operation.id; state.snapshot = partial; state.revision++; delete state.pending;
       operation.status = 'cancelled'; operation.completedAt = Date.now(); operation.after = clone(partial); await atomicJson(file, state);

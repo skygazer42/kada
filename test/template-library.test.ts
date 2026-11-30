@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { TemplateLibrary } from '../src/template-library.js';
+import { TemplateVersions } from '../src/template-versions.js';
+import { workflowContentHash } from '../src/team-workflows.js';
 import { parsePackageDocument } from '../src/ports/openmaus-share/package-format.js';
 import { normalizeShareFolder, writeShareFolder } from '../src/ports/openmaus-share/share-folder.js';
 import { writeFolder } from '../src/ports/openmaus-share/folder-disk.js';
@@ -81,6 +83,61 @@ async function installFixture(t: import('node:test').TestContext) {
   };
   return { ...f, library, plan, snapshot, generations: () => generations };
 }
+
+test('template upgrade and rollback rebase a local workflow and its unmanaged paused rule without taking ownership of their content', async t => {
+  const f = await installFixture(t), installed = await f.library.install('portable-research', f.plan, f.runtime);
+  const team = installed.team!.id, lead = installed.agents.researcher!.id, reviewer = installed.agents.reviewer!.id;
+  const original = await f.runtime.saveBrowserRoomWorkflow(f.workspace, team, { requestId: 'original-flow', room_revision: 1,
+    id: 'report', revision: 0, title: 'Locally edited report', steps: [
+      { memberId: lead, title: 'Prepare', instructions: 'Keep the local instruction.' },
+      { memberId: reviewer, title: 'Review', instructions: 'Keep the local review.' },
+    ], canvas: { positions: [{ x: 10, y: 20 }, { x: 400, y: 70 }], viewport: { x: 4, y: 8, zoom: 0.8 }, annotations: [] } });
+  const rule = await f.runtime.routines.create({ id: 'user-owned-flow-rule', action: 'room', workspace: f.workspace,
+    objective: 'Keep this locally created task.', room: { id: team, revision: 1, memberId: lead },
+    workflow: { id: original.id, revision: original.revision, input: { record: 'original input' } },
+    schedule: { kind: 'daily', time: '09:30', timeZone: 'UTC' }, budget: { maxEstimatedCostUsd: 0.2, maxDurationMs: 60000, maxTotalTokens: 900 },
+  }, undefined, 'paused');
+  const release = structuredClone((await f.library.read('portable-research')).document);
+  release.package.release = '1.1.0'; release.package.agents[0]!.soul = 'Use the revised evidence process.';
+  const source = join(f.directory, 'revised-release'); writeFolder(source, writeShareFolder(release, 'department'));
+  const next = f.library.preview(source); await f.library.add('portable-research-v2', { folder: source, digest: next.digest });
+  const versions = new TemplateVersions(f.settings.dataDir, f.library, f.runtime);
+  const target = { direction: 'upgrade', slug: 'portable-research-v2', digest: next.digest, migrateWorkflows: true };
+  const preview = await versions.preview(f.workspace, f.plan.requestId, target);
+  assert(preview.changes.some(step => step.kind === 'workflow'));
+  assert(preview.changes.some(step => step.kind === 'routine' && step.linkOnly));
+  const input = { ...preview.target, revision: preview.revision, previewDigest: preview.previewDigest, requestId: 'upgrade-flow' };
+  const result = await versions.apply(f.workspace, f.plan.requestId, input);
+  assert.equal(result.status, 'complete');
+  assert.deepEqual(await versions.apply(f.workspace, f.plan.requestId, input), result);
+  const flow = await f.runtime.browserRoomWorkflow(f.workspace, team, original.id), updated = (await f.runtime.routines.list()).find(row => row.id === rule.id)!;
+  assert.equal(flow.revision, 2); assert.equal(flow.roomRevision, 2); assert.equal(workflowContentHash(flow), workflowContentHash(original));
+  assert.equal(updated.status, 'paused'); assert.equal(updated.room!.revision, 2); assert.equal(updated.workflow!.revision, 2);
+  assert.deepEqual(updated.workflow!.input, rule.workflow!.input); assert.deepEqual(updated.budget, rule.budget);
+  const rollback = await versions.preview(f.workspace, f.plan.requestId, { direction: 'rollback', migrateWorkflows: true });
+  await versions.apply(f.workspace, f.plan.requestId, { ...rollback.target, revision: rollback.revision, previewDigest: rollback.previewDigest, requestId: 'rollback-flow' });
+  const restored = await f.runtime.browserRoomWorkflow(f.workspace, team, original.id), paused = (await f.runtime.routines.list()).find(row => row.id === rule.id)!;
+  assert.equal(restored.revision, 3); assert.equal(restored.roomRevision, 3); assert.equal(workflowContentHash(restored), workflowContentHash(original));
+  assert.equal(paused.status, 'paused'); assert.equal(paused.room!.revision, 3); assert.equal(paused.workflow!.revision, 3);
+  assert.deepEqual(paused.workflow!.input, rule.workflow!.input); assert.deepEqual(paused.budget, rule.budget);
+  assert.equal(f.generations(), 0);
+});
+
+test('native workflow migration preserves later edits and replays the exact original result without rebasing twice', async t => {
+  const f = await installFixture(t), installed = await f.library.install('portable-research', f.plan, f.runtime), team = installed.team!.id;
+  const steps = Object.values(installed.agents).map(role => ({ memberId: role.id, title: role.name, instructions: 'Keep original local content.' }));
+  const original = await f.runtime.saveBrowserRoomWorkflow(f.workspace, team, { requestId: 'save-flow', room_revision: 1, id: 'report', revision: 0, title: 'Original report', steps });
+  await f.runtime.updateRoom(team, { revision: 1, title: 'Revised team' }, { workspace: f.workspace, requestId: 'team-change' }, true);
+  const input = { id: original.id, revision: original.revision, roomRevision: 1, targetRoomRevision: 2, contentHash: workflowContentHash(original) };
+  const rebased = await f.runtime.rebaseBrowserRoomWorkflow(f.workspace, team, input, 'original-migration');
+  assert.equal(rebased.revision, 2); assert.deepEqual(rebased.steps, original.steps);
+  const edited = await f.runtime.saveBrowserRoomWorkflow(f.workspace, team, { requestId: 'local-edit', room_revision: 2, id: 'report', revision: 2, title: 'Later user edit', steps });
+  assert.deepEqual(await f.runtime.rebaseBrowserRoomWorkflow(f.workspace, team, input, 'original-migration'), rebased);
+  await assert.rejects(f.runtime.rebaseBrowserRoomWorkflow(f.workspace, team, input, 'stale-migration'), { status: 409 });
+  await assert.rejects(f.runtime.rebaseBrowserRoomWorkflow(f.workspace, team, { ...input, targetRoomRevision: 3 }, 'original-migration'), { status: 409 });
+  assert.deepEqual(await f.runtime.browserRoomWorkflow(f.workspace, team, original.id), edited);
+  assert.equal(f.generations(), 0);
+});
 
 test('explicit selected template installation creates native roles, pinned Skills and the original team without a model turn; replay never reinstalls', async t => {
   const f = await installFixture(t), result = await f.library.install('portable-research', f.plan, f.runtime);

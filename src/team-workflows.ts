@@ -40,6 +40,21 @@ export const TeamWorkflows=defineDoc<{definitions:Record<string,TeamWorkflow>;re
 });
 const copy=<T>(value:T):T=>JSON.parse(JSON.stringify(value));
 const key=(id:string)=>'workflow:'+id;
+export function workflowContentHash(workflow:TeamWorkflow){return createHash('sha256').update(JSON.stringify({...workflow,revision:0,roomRevision:0})).digest('hex');}
+export type RebaseWorkflow={id:string;revision:number;roomRevision:number;contentHash:string;targetRoomRevision:number};
+export function rebaseTeamWorkflow(harness:Harness,input:RebaseWorkflow,roomRevision:number,members:readonly {id:string}[],requestId:string,context:Context){
+  if(!/^[a-z][a-z0-9-]{0,47}$/.test(input.id)||![input.revision,input.roomRevision,input.targetRoomRevision].every(value=>Number.isSafeInteger(value)&&value>0)||!/^[a-f0-9]{64}$/.test(input.contentHash))throw new TeamWorkflowError(400,'Provide the exact original workflow, content digest and team revisions.');
+  const fingerprint=createHash('sha256').update(JSON.stringify(['rebase',input])).digest('hex');
+  return harness.commit(async tx=>{
+    const state=await tx.doc(TeamWorkflows),receipt=state.receipts[requestId];
+    if(receipt){if(receipt.fingerprint!==fingerprint)throw new TeamWorkflowError(409,'This workflow revision request already has different content.');return copy(receipt.result);}
+    const previous=state.definitions[key(input.id)];
+    if(!previous||previous.revision!==input.revision||previous.roomRevision!==input.roomRevision||workflowContentHash(previous)!==input.contentHash)throw new TeamWorkflowError(409,'The original workflow changed after its revision preview.');
+    if(roomRevision!==input.targetRoomRevision||previous.steps.some(step=>isWorkflowMember(step)&&!members.some(member=>member.id===step.memberId)))throw new TeamWorkflowError(409,'The workflow no longer belongs to the exact migrated team.');
+    const result=previous.roomRevision===roomRevision?copy(previous):{...copy(previous),revision:previous.revision+1,roomRevision};
+    state.definitions[key(input.id)]=result;state.receipts[requestId]={fingerprint,result};return copy(result);
+  },context);
+}
 const operators:Operator[]=['contains','not_contains','equals','not_equals','is_empty','is_not_empty','matches_regex'];
 const canvasCoordinate=()=>Type.Number({minimum:-100000,maximum:100000});
 const workflowCanvasSchema=Type.Object({
