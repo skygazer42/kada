@@ -34,3 +34,10 @@ login-fill code was read as the authority and secret-delivery reference.
 Exact originals and the native-Kada/installed-driver adaptation are listed
 in LOGIN-SOURCES.json and login-source/. The original host, vault providers
 and browser engine are not included as running services.
+
+Computer selection source is also ported into src/ports/computer-selection.ts,
+with original shared-computer ownership/unknown-outcome contracts adapted to
+Kada native paired named-assistant requests and existing ComputerBridge.
+COMPUTER-SOURCES.json and computer-source/ retain fixed upstream source and
+changes. No upstream scheduler, runtime, driver install or cloud provisioning
+is included. This batch is intentionally unverified under the user policy.

@@ -1,11 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
 import { Type, type Message, type TSchema } from "@earendil-works/pi-ai";
 import { defineExtension, defineTool, GenerationTask, hook, type Extension, type ToolExecutionApi, type ToolExecutionResult } from "@earendil-works/pi-durable";
 import type { Context } from '@earendil-works/chord/context';
-import type { ComputerConfig } from "./config.js";
+import { computerConfig, type ComputerConfig } from "./config.js";
 import { SerialQueue } from "./util.js";
 import { VERSION } from "./version.js";
 import { Questions, saveQuestion } from "./questions.js";
@@ -74,6 +75,7 @@ export class ComputerBridge {
   constructor(private readonly namedProfile = false) {}
 
   async connect(config: ComputerConfig): Promise<Extension> {
+    config=computerConfig(config,'computer');
     if (this.client) await this.close();
     this.tools = [];
     this.resources = [];
@@ -87,7 +89,16 @@ export class ComputerBridge {
       this.lease = undefined;
       this.generation++;
     };
-    await client.connect(new StdioClientTransport({ command: config.command, args: config.args, env: config.env, stderr: "inherit" }));
+    if(config.transport==='http'){
+      const fixed=config,endpoint=new URL(fixed.url);
+      await client.connect(new StreamableHTTPClientTransport(endpoint,{requestInit:{redirect:'error'},fetch:async(input,init)=>{
+        const target=new URL(input instanceof Request?input.url:String(input));
+        if(target.origin!==endpoint.origin||target.pathname!==endpoint.pathname)throw new Error('The remote computer MCP endpoint changed.');
+        const headers=new Headers(init?.headers);
+        if(fixed.tokenEnv){const token=process.env[fixed.tokenEnv];if(!token||!/[\x21-\x7e]/.test(token)||/[\x00-\x20\x7f]/.test(token)||token.length>8192)throw new Error('The configured remote computer credentials are unavailable.');headers.set('Authorization','Bearer '+token);}
+        return fetch(target,{...init,headers,redirect:'error',signal:AbortSignal.any([...(init?.signal?[init.signal]:[]),AbortSignal.timeout(100_000)])});
+      }}));
+    }else await client.connect(new StdioClientTransport({ command: config.command, args: config.args, env: config.env, stderr: "inherit" }));
     const available: Tool[] = [];
     let cursor: string | undefined;
     do { const page = await client.listTools({ cursor }); available.push(...page.tools); cursor = page.nextCursor; } while (cursor);
@@ -110,7 +121,7 @@ export class ComputerBridge {
   browserKey() {
     if (!this.ready || this.client?.getServerVersion()?.name !== browserAdapter || !this.config) return undefined;
     const { command, args, env, tools, observationTools } = this.config;
-    const identity = [command, args, env?.AGENT_BROWSER_SESSION ?? null];
+    const identity = [command, args, env?.AGENT_BROWSER_SESSION ?? null,...(this.config.transport==='http'?[this.config.url,this.config.tokenEnv??null]:[])];
     if (this.namedProfile) {
       const session = this.browserSession();
       if (!session) return undefined;

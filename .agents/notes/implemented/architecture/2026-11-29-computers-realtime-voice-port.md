@@ -1,0 +1,28 @@
+# Agent Note: 成批接入远程电脑与实时语音源码
+
+Status: implemented
+
+## Problem
+
+G02/G03/G10 仍缺正常产品入口。用户要求先成批移植源码与能力，按 Pi/Kada 协议适配，待用户明确要求后再测试和优化；本批不运行任何编译、测试、扫描、审查或其他检查。
+
+## Decision
+
+G02 在原 `ComputerBridge` 增加已安装 MCP SDK 的 Streamable HTTP 传输，保留 stdio、显式工具范围、原租约及接管回交。HTTP 端点和 tokenEnv 由用户配置，不启动供应商云资源、不安装驱动。
+
+G03 以原 remoteComputers 的 HTTPS origin 与显式 assistant:{taskId,tokenEnv} 固定目标电脑和具名会话。OpenMausBot 的实际选机函数移植到 `src/ports/computer-selection.ts`，将 surface 适配为配置电脑标识；共享电脑所有权和未知调用结果合同接原 Kada 配对入口和 Pi 请求。三份固定原源码和许可沿 `third_party/OpenMausBot/COMPUTER-SOURCES.json` 保留，没有复制其运行时、调度队列或系统服务。
+
+`RemoteComputerWork` 保存必要的原派工/配置/凭据摘要及业务回执，API、CLI computers 和新本机聊天 tools 共用它。目标必须支持新派工合同且没有待处理工作；原消息身份用于后续查询，不因响应未知改派或重建。目标会话继续持有模型、权限、确认、预算与历史。原请求结果和待 owner 提示回到来源 Pi 聊天；原文件按目标配对文件范围、交付摘要读取并发布到明确本地路径，不覆盖不同字节。统一设备发现、中继注册和云生命周期仍未移植。
+
+G10 直接保留 Codync 固定提交 `9dae3e2bec9b91a4a42f85a943eb3983f95d0503` 的 OpenAIRealtimeEngine 与 GeminiLiveEngine，提取原麦克风、PCM/WebAudio、状态和设备切换 helpers，适配原模块导入和 Pi CallLink。原 LICENSE/NOTICE、固定 Git-tree 身份及修改说明在 `third_party/Codync/VOICE-SOURCES.json`，本批未执行原字节校验。
+
+显式 realtimeVoice 配置选择 provider/tokenEnv/model/voice/transcribeModel/通话时限；未配置则不启动。本机一次性 browser session 绑定原聊天；点击开始才申请麦克风、请求短期服务凭据并直连提供商。原 Pi 文档保存通话转写、工具回执和时限；send_to_bot 仅转发新收到的用户原话，status/recent 读原会话，真实答复返回语音。通话不能批准应用、确认目标、输入登录凭据或延长预算；这些留在原 owner 界面。页面、API 与 `voice call TASK` 接线，构建浏览器脚本属于未来正常运行路径，本次不触发构建。
+
+## Alternatives considered
+
+- 整体复制参考项目的电脑/语音后端：最快得到独立应用，但会复制运行时、身份、队列和数据库；保留可移植源码，现有原生协议处做薄适配。
+- 继续逐项编译和测试后再开发：便于及时定位问题，但用户明确要求暂停所有验证；当前先交付完整源码入口，标记未验证，待用户要求后集中处理兼容和执行问题。
+
+## Consequences
+
+本批是未验证的实现代码，不能声称编译、交互或真实执行可用。没有运行任何测试、编译、检查或源码校验，没有调用提供商、麦克风、真实远程电脑、驱动或云服务。G11 原生客户端、统一发现/中继、云生命周期、远程完整审批/恢复和语音实机体验继续保留缺口；运行服务器未更新。提交时跳过 hooks 与 CI，避免重新启动旧验证流程。

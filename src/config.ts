@@ -11,9 +11,16 @@ export function thinkingLevel(value: unknown): ModelThinkingLevel | undefined {
 }
 
 export interface ModelRef { provider: string; modelId: string }
-export interface RemoteComputer { name: string; origin: string }
+export interface RemoteComputer { name: string; origin: string; assistant?: { taskId:string; tokenEnv:string } }
 export type GithubWebhookConfig = { routineId: string; secretEnv: string };
 export type AppEventBrokerConfig = { url: string; tokenEnv: string };
+export type RealtimeVoiceConfig={provider:'openai'|'gemini';tokenEnv:string;model:string;voice:string;transcribeModel:string;maxDurationMinutes:number};
+export function realtimeVoiceConfig(value:unknown):RealtimeVoiceConfig{
+  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!['provider','tokenEnv','model','voice','transcribeModel','maxDurationMinutes'].includes(key)))throw new Error('realtimeVoice requires tokenEnv, model, voice and transcribeModel.');
+  const item=value as Record<string,unknown>;
+  if(item.provider!==undefined&&!['openai','gemini'].includes(item.provider as string)||typeof item.tokenEnv!=='string'||!/^[A-Za-z_][A-Za-z0-9_]*$/.test(item.tokenEnv)||['model','voice','transcribeModel'].some(key=>typeof item[key]!=='string'||!/^[A-Za-z0-9._-]{1,100}$/.test(item[key] as string)))throw new Error('Use openai/gemini, an environment key reference and explicit realtime model/voice/transcription names.');
+  return {provider:item.provider==='gemini'?'gemini':'openai',tokenEnv:item.tokenEnv,model:item.model as string,voice:item.voice as string,transcribeModel:item.transcribeModel as string,maxDurationMinutes:positiveInt(item.maxDurationMinutes,'realtimeVoice.maxDurationMinutes',30,120)};
+}
 export function appEventBrokerConfig(input: unknown): AppEventBrokerConfig {
   if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some(key => !['url', 'tokenEnv'].includes(key))) throw new Error('appEventBroker requires an HTTPS service origin and tokenEnv reference.');
   const { url, tokenEnv } = input as Record<string, unknown>, parsed = typeof url === 'string' ? URL.parse(url) : null;
@@ -35,10 +42,23 @@ export interface DomesticChannelConfig { appId: string; userId: string; secretEn
 export function discordSnowflake(value: unknown): value is string {
   return typeof value === "string" && /^[1-9]\d{0,19}$/.test(value) && BigInt(value) <= 0xffff_ffff_ffff_ffffn;
 }
-export interface ComputerConfig {
+export type ComputerConfig = {
+  transport?: 'stdio';
   command: string;
   args?: string[];
   env?: Record<string, string>;
+  url?:never;
+  tokenEnv?:never;
+  tools: string[];
+  observationTools?: string[];
+  leaseMs?: number;
+} | {
+  transport:'http';
+  url:string;
+  tokenEnv?:string;
+  command?:never;
+  args?:never;
+  env?:never;
   tools: string[];
   observationTools?: string[];
   leaseMs?: number;
@@ -82,6 +102,7 @@ export interface Config {
   githubWebhooks?: GithubWebhookConfig[];
   eventWebhooks?:EventWebhookConfig[];
   appEventBroker?: AppEventBrokerConfig;
+  realtimeVoice?:RealtimeVoiceConfig;
 }
 
 export function positiveInt(value: unknown, name: string, fallback: number, max = Number.MAX_SAFE_INTEGER): number {
@@ -108,14 +129,19 @@ export function modelRef(value: unknown, name: string): ModelRef | undefined {
   return { provider: m.provider, modelId: m.modelId };
 }
 
-function computerConfig(input: unknown, label: string): ComputerConfig {
+export function computerConfig(input: unknown, label: string): ComputerConfig {
   const c = input as ComputerConfig;
-  if (!c || typeof c.command !== "string" || !c.command.trim() || !Array.isArray(c.tools) ||
+  if (!c || !Array.isArray(c.tools) ||
     c.tools.length === 0 || !c.tools.every(t => typeof t === "string" && t.length > 0) ||
     (c.args !== undefined && (!Array.isArray(c.args) || !c.args.every(a => typeof a === "string"))) ||
     (c.env !== undefined && (typeof c.env !== "object" || !c.env || !Object.values(c.env).every(v => typeof v === "string")))) {
-    throw new Error(label + " requires a command and an explicit tools allowlist (optional args and env)");
+    throw new Error(label + " requires an explicit tools allowlist and valid transport settings");
   }
+  if(c.transport==='http'){
+    const url=typeof c.url==='string'?URL.parse(c.url):null;
+    if(!url||(url.protocol!=='https:'&&!(url.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(url.hostname)))||url.username||url.password||url.hash||
+      c.command!==undefined||c.args!==undefined||c.env!==undefined||c.tokenEnv!==undefined&&!/^[A-Za-z_][A-Za-z0-9_]*$/.test(c.tokenEnv))throw new Error(label+' HTTP transport needs an HTTPS MCP URL (or loopback HTTP) and optional tokenEnv reference.');
+  }else if(c.transport!==undefined&&c.transport!=='stdio'||typeof c.command!=='string'||!c.command.trim()||c.url!==undefined||c.tokenEnv!==undefined)throw new Error(label+' stdio transport needs a command and optional args/env.');
   if (c.observationTools !== undefined && (!Array.isArray(c.observationTools) || !c.observationTools.every(t => typeof t === "string" && c.tools.includes(t)))) {
     throw new Error(label + ".observationTools must be selected from its tools");
   }
@@ -188,7 +214,13 @@ export async function loadConfig(filename = "harness.config.json"): Promise<Conf
         origin?.protocol !== "https:" || origin.href !== origin.origin + "/") {
         throw new Error("remoteComputers entries need a name and an HTTPS origin.");
       }
-      return { name: entry.name.trim(), origin: origin.origin };
+      let assistant:RemoteComputer['assistant'];
+      if(entry.assistant!==undefined){
+        const binding=entry.assistant;
+        if(!binding||typeof binding!=='object'||Array.isArray(binding)||Object.keys(binding).some(key=>!['taskId','tokenEnv'].includes(key))||typeof binding.taskId!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(binding.taskId)||typeof binding.tokenEnv!=='string'||!/^[A-Za-z_][A-Za-z0-9_]*$/.test(binding.tokenEnv))throw new Error('remoteComputers assistant needs the original named-chat taskId and pairing tokenEnv.');
+        assistant={taskId:binding.taskId,tokenEnv:binding.tokenEnv};
+      }
+      return { name: entry.name.trim(), origin: origin.origin,...(assistant?{assistant}:{}) };
     });
     if (new Set(remoteComputers.map(computer => computer.origin)).size !== remoteComputers.length) {
       throw new Error("remoteComputers must contain unique origins.");
@@ -248,6 +280,7 @@ export async function loadConfig(filename = "harness.config.json"): Promise<Conf
   }
   const maxEstimatedCostUsd = raw.maxEstimatedCostUsd ?? 1;
   const appEventBroker = raw.appEventBroker === undefined ? undefined : appEventBrokerConfig(raw.appEventBroker);
+  const realtimeVoice=raw.realtimeVoice===undefined?undefined:realtimeVoiceConfig(raw.realtimeVoice);
   const domestic: Partial<Record<'feishu' | 'dingtalk' | 'wecom', DomesticChannelConfig>> = {};
   for (const channel of ['feishu', 'dingtalk', 'wecom'] as const) {
     if (raw[channel] === undefined) continue;
@@ -266,6 +299,7 @@ export async function loadConfig(filename = "harness.config.json"): Promise<Conf
   return {
     dataDir: resolve(process.env.HARNESS_DATA_DIR ?? raw.dataDir as string ?? ".harness"),
     ...(appEventBroker ? { appEventBroker } : {}),
+    ...(realtimeVoice?{realtimeVoice}:{}),
     ...domestic,
     port: positiveInt(process.env.HARNESS_PORT ? Number(process.env.HARNESS_PORT) : raw.port, "port", 4317, 65535),
     model, subagentModel: modelRef(raw.subagentModel, "subagentModel"),

@@ -39,6 +39,7 @@ import { Organizations, OrganizationError } from './organizations.js';
 import { SavedPages, SavedPageError } from './saved-pages.js';
 import { pageShareTokenFromSlug } from './ports/saved-page-contracts.js';
 import { throttleKey, windowCounter } from './ports/page-share-window-counter.js';
+import { createVoiceCallAccess } from './voice-call-access.js';
 
 async function body(request: IncomingMessage): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
@@ -78,6 +79,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
   let assistantTeams:ReturnType<typeof createAssistantTeamsAccess>;
   let snapshotsBrowser: ReturnType<typeof createWorkspaceSnapshotAccess>;
   let mcpConnections: ReturnType<typeof createMcpConnectionsAccess>;
+  let voiceCalls:ReturnType<typeof createVoiceCallAccess>;
   let pushRun: Promise<void> | undefined;
   let pushTimer: NodeJS.Timeout | undefined;
   const githubAbort = new AbortController();
@@ -119,7 +121,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         });
         res.writeHead(302,{'Location':preview.url,'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow'});res.end();return;
       }
-      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops','template-library','template-install','organizations','organization-sharing','saved-browser-logins','app-event-subscriptions','saved-pages'] });
+      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops','template-library','template-install','organizations','organization-sharing','saved-browser-logins','app-event-subscriptions','saved-pages','remote-computer-work','http-computer','realtime-voice'] });
       const eventHook=await eventWebhook(req,url.pathname,config.eventWebhooks??[],runtime.routines);
       if(eventHook)return send(eventHook.status,eventHook.data);
       const hook = await githubWebhook(req, url.pathname, config.githubWebhooks ?? [], runtime.routines);
@@ -133,6 +135,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       if (await mcpConnections.handle(req, res, url)) return;
       if (await projectAssistants.handle(req, res, url)) return;
       if(await assistantTeams.handle(req,res,url))return;
+      if(await voiceCalls.handle(req,res,url))return;
       if (url.pathname === '/v1/settings/mcp/oauth/callback' && req.method === 'GET') {
         if (req.headers.host !== new URL(`http://127.0.0.1:${config.port}`).host) return send(403, { error: 'Use the local OAuth callback address.' });
         res.setHeader('Referrer-Policy', 'no-referrer');
@@ -144,6 +147,24 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       const expected = Buffer.from(token);
       if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) return send(401, { error: "Unauthorized" });
       if (req.headers.origin && req.headers.origin !== `http://127.0.0.1:${config.port}`) return send(403, { error: "Cross-origin requests are not allowed" });
+      const voiceCallLink=/^\/v1\/tasks\/([a-f0-9-]{36})\/voice-call-link$/.exec(url.pathname);
+      if(voiceCallLink&&req.method==='POST')return send(200,await voiceCalls.link(voiceCallLink[1]!));
+      if(url.pathname==='/v1/computers'&&req.method==='GET')return send(200,await runtime.remoteComputerWork.catalog());
+      const selectedComputer=/^\/v1\/computers\/([a-f0-9]{64})$/.exec(url.pathname);
+      if(selectedComputer&&req.method==='GET')return send(200,await runtime.remoteComputerWork.describe(selectedComputer[1]!));
+      if(url.pathname==='/v1/computer-work'){
+        const workspace=url.searchParams.get('workspace')??'';
+        if(req.method==='GET')return send(200,await runtime.remoteComputerWork.list(workspace));
+        if(req.method==='POST')return send(200,await runtime.remoteComputerWork.dispatch(await body(req),{workspace}));
+        return send(405,{error:'Method not allowed'});
+      }
+      const computerWork=/^\/v1\/computer-work\/([a-f0-9]{64})(?:\/(collect))?$/.exec(url.pathname);
+      if(computerWork){
+        const workspace=url.searchParams.get('workspace')??'';
+        if(req.method==='GET'&&!computerWork[2])return send(200,await runtime.remoteComputerWork.refresh(computerWork[1]!,workspace));
+        if(req.method==='POST'&&computerWork[2])return send(200,await runtime.remoteComputerWork.collect(computerWork[1]!,workspace,await body(req)));
+        return send(405,{error:'Method not allowed'});
+      }
       if(url.pathname==='/v1/pages'){
         if(req.method==='GET')return send(200,await savedPages.list(url.searchParams.get('workspace')??''));
         if(req.method==='POST')return send(200,await savedPages.save(await body(req)));
@@ -861,6 +882,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       workspace => runtime!.skillCatalog(workspace), () => runtime!.computerProfiles().map(({ name, connected }) => ({ name, connected })),
       workspace => runtime!.providers.selected(config.model, workspace));
     assistantTeams=createAssistantTeamsAccess(runtime,`http://127.0.0.1:${config.port}`,body);
+    voiceCalls=createVoiceCallAccess(runtime,`http://127.0.0.1:${config.port}`,body);
     workbench = createWorkbenchAccess(runtime, `http://127.0.0.1:${config.port}`, body, {
       workboard: workboard.link, model: projectModels.link, assistants: projectAssistants.link,
       teams: assistantTeams.link, mcp: projectMcp.link,

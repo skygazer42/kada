@@ -1,0 +1,19 @@
+Codync voice source port
+
+Source: https://github.com/leepokai/Codync
+Commit: 9dae3e2bec9b91a4a42f85a943eb3983f95d0503
+License: Apache-2.0. Original LICENSE and NOTICE are retained unchanged.
+
+Original OpenAI WebRTC and Gemini Live engines, microphone/PCM/WebAudio,
+voice phases, device switching, transcript/tool ordering and host session
+contracts are retained in voice-source/. VOICE-SOURCES.json records paths,
+upstream Git tree identities and local adaptations. No source checks were
+run during this migration under the user's explicit development policy.
+
+Kada adapts browser module imports, settings, identity translation and
+tool-call IDs in src/ports. src/voice-calls.ts and the existing Pi runtime
+own call transcript/receipts and delegate user speech to the original chat.
+src/voice-call-access.ts and voice-call-browser.ts provide the scoped local
+owner entry. The original Codync IPC, host store and Agent runtime are not
+included. Long-lived provider credentials remain in daemon environment
+references; browsers receive only ephemeral call credentials.

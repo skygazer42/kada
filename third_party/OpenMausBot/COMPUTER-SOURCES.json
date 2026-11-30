@@ -1,0 +1,29 @@
+{
+  "repository": "https://github.com/milind-soni/OpenMausBot",
+  "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+  "license": "Apache-2.0; existing root license and notice retained",
+  "files": [
+    {
+      "path": "server/computer-selection.ts",
+      "saved": "computer-source/server/computer-selection.ts",
+      "gitBlob": "7f823d989881c3e98e23225a5f535f9235d0963c"
+    },
+    {
+      "path": "server/shared-computer-control.ts",
+      "saved": "computer-source/server/shared-computer-control.ts",
+      "gitBlob": "ae27de25b92d73d5844e41d1a93b8b1874a9604a"
+    },
+    {
+      "path": "server/shared-computers.ts",
+      "saved": "computer-source/server/shared-computers.ts",
+      "gitBlob": "686bebcb1888111a71b33e597d132f18b5e0d6a7"
+    }
+  ],
+  "changes": [
+    "pickComputer source port uses a string surface for exact configured computer digests; peer lookup uses the explicit requested selection and never auto-moves work",
+    "Lent-computer ownership, explicit selection, ambiguous-action and fixed target concepts adapted to original Kada paired named assistants and Pi request receipts",
+    "No upstream queue, scheduler, cloud provisioning, runtime or system driver installed",
+    "G02 existing MCP transport expanded with installed SDK HTTP client; G03 native named-assistant dispatch and bounded original-result/file transport"
+  ],
+  "verification": "Not run: user forbids all checks, tests and compilation until explicit instruction"
+}

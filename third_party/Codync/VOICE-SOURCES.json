@@ -1,0 +1,81 @@
+{
+  "repository": "https://github.com/leepokai/Codync",
+  "commit": "9dae3e2bec9b91a4a42f85a943eb3983f95d0503",
+  "license": "Apache-2.0; original LICENSE and NOTICE retained",
+  "files": [
+    {
+      "path": "apps/desktop/src/renderer/views/call/OpenAIRealtimeEngine.ts",
+      "saved": "voice-source/apps/desktop/src/renderer/views/call/OpenAIRealtimeEngine.ts",
+      "gitBlob": "93c9c900ca3fd4e0c1e144868378a518fcaeaff4"
+    },
+    {
+      "path": "apps/desktop/src/renderer/views/call/voice.ts",
+      "saved": "voice-source/apps/desktop/src/renderer/views/call/voice.ts",
+      "gitBlob": "518818e955db2a2f63ba5881e7a20388f47900ce"
+    },
+    {
+      "path": "apps/desktop/src/renderer/views/call/call-link.ts",
+      "saved": "voice-source/apps/desktop/src/renderer/views/call/call-link.ts",
+      "gitBlob": "256906e368ef9739076606381ef145538434cc26"
+    },
+    {
+      "path": "apps/desktop/src/renderer/lib/observable.ts",
+      "saved": "voice-source/apps/desktop/src/renderer/lib/observable.ts",
+      "gitBlob": "7bdf120b7bbeae3d6c9f19ddbd9aa84cfac2a85a"
+    },
+    {
+      "path": "apps/desktop/src/shared/voice-engine.ts",
+      "saved": "voice-source/apps/desktop/src/shared/voice-engine.ts",
+      "gitBlob": "1216a78922d3eca14db162fdf6799fbfe506519c"
+    },
+    {
+      "path": "host/src/voice.rs",
+      "saved": "voice-source/host/src/voice.rs",
+      "gitBlob": "83b398f7fe6e037b2bc7ea469ede2f4740149bf4"
+    },
+    {
+      "path": "host/src/voice/keys.rs",
+      "saved": "voice-source/host/src/voice/keys.rs",
+      "gitBlob": "9f18d8c2275dc32f95b67ebd1f62800e8fbdf509"
+    },
+    {
+      "path": "host/src/voice/server.rs",
+      "saved": "voice-source/host/src/voice/server.rs",
+      "gitBlob": "a99a7b89d59f2ae805543ec3cb070615d7e71121"
+    },
+    {
+      "path": "host/src/chat/calls/session.rs",
+      "saved": "voice-source/host/src/chat/calls/session.rs",
+      "gitBlob": "2b05c87dc79f5dc213d7bba70646306c092f9164"
+    },
+    {
+      "path": "host/src/chat/calls/tools.rs",
+      "saved": "voice-source/host/src/chat/calls/tools.rs",
+      "gitBlob": "1f7bac8ad1f87bbf93c7b236e0f0fe04c1884e07"
+    },
+    {
+      "path": "apps/desktop/src/renderer/views/call/GeminiLiveEngine.ts",
+      "saved": "voice-source/apps/desktop/src/renderer/views/call/GeminiLiveEngine.ts",
+      "gitBlob": "8d49a3f5e31597aa74c3772955d91adf0310d766"
+    },
+    {
+      "path": "apps/desktop/src/renderer/views/call/gemini-ports.ts",
+      "saved": "voice-source/apps/desktop/src/renderer/views/call/gemini-ports.ts",
+      "gitBlob": "3f4759e60378948042ed067551d83d25bfe9bf2b"
+    },
+    {
+      "path": "apps/desktop/src/renderer/views/call/search-result.ts",
+      "saved": "voice-source/apps/desktop/src/renderer/views/call/search-result.ts",
+      "gitBlob": "ed043413c08f5ee27b3310a55af4bd62363a13b1"
+    }
+  ],
+  "changes": [
+    "OpenAIRealtimeEngine copied with local module paths and identity translation function",
+    "VoiceEngine, microphone/device-change helpers extracted; native Pi call adapter replaces Codync host IPC/store",
+    "Host token mint and original send_to_bot/status/recent tools adapted to existing owner browser sessions/Pi conversation",
+    "No voice approval/stop tool delegation; application approvals continue through original owner UI",
+    "Browser bundle constructed only at normal runtime requests, not executed during migration",
+    "GeminiLiveEngine, Gemini WebSocket/PCM capture/playback ports and SearchTurn copied with local host/import adapters; configured host session controls provider/model/voice and tool-call identity"
+  ],
+  "verification": "Not run: explicit user forbids tests, builds and all checks until requested"
+}

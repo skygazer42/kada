@@ -2,7 +2,7 @@
   "date": "2026-11-29",
   "baseline": "2c86b29",
   "scope": "All G01-G13 approved by user; prioritize actual source ports, then one integrated functional/regression/platform acceptance phase",
-  "testPolicy": "During migration only necessary type/package/interface checks. Functional test cases may be written, but are deferred until the integrated phase. No claim of feature or whole-goal acceptance from compilation",
+  "testPolicy": "User changed development mode: bulk source/capability transplantation first, minimal Pi/protocol adaptation, optimize later. ALL testing, compilation, static checks, source integrity checks and review/verification commands are suspended until the user explicitly requests tests. Read source as needed to implement; do not claim current code compiles or works.",
   "batchA": {
     "item": "G09 first component/compiler/preview increment; the complete G09 includes persistent app data, sharing and collaboration and is not complete",
     "source": "elie222/rakazo@e64d73292179c16b29e4282b4ce6255e6e05d8be",
@@ -62,15 +62,15 @@
   },
   "remaining": {
     "G01": "code wired and compiled; final integrated functionality/security/recovery acceptance pending",
-    "G02": "source trees located; desktop/cloud transport not ported",
-    "G03": "device/relay sources located; not ported",
+    "G02": "HTTP MCP desktop/cloud endpoint adapter written into original ComputerBridge; no current compilation/tests/checks. Actual driver/vendor cloud provisioning, broader desktop scope and runtime acceptance remain.",
+    "G03": "Explicit configured computer/paired original named-assistant dispatch, request-bound status/report and verified-file import code wired through API/CLI/chat. No current compilation/tests/checks. Unified auto-discovery, relay/tunnel registration, cross-host organization and recovery acceptance remain.",
     "G04": "core channel binding adapter wired and compiled; original platform/recovery/authorization/delivery acceptance still pending",
     "G05": "core local organization/department/invitation/resource-permission API/CLI/channel paths wired and compiled; unified acceptance and broader project/client/cross-host integration pending",
     "G06": "Existing broker subscription registration/maintenance/revocation, bounded event polling and native routine delivery wired and compiled; real-service/platform-specific renewal, UI and integrated acceptance pending",
     "G07": "protected saved-login storage plus owner-gated original root sign-in fill wired/compiled; current auto-fill stays synthetic local-page only, real/browser/member/room/production/OS acceptance and extension pending",
     "G08": "Canvas and core agent/action/llm/condition/approval/end node schemas, owner/chat entries and original Pi execution stages wired/compiled; trigger/remaining drawing/per-node settings and unified acceptance pending",
     "G09": "Original page-kit plus verified page source/version storage, owner CLI/API, private/link visibility and revocable local preview/share wired and compiled; writable app state, organization grants, comments/collaboration/UI and unified acceptance pending",
-    "G10": "voice source modules located; not ported",
+    "G10": "Codync OpenAI WebRTC and Gemini Live WebSocket/PCM engines, streaming/barge-in/reconnect, original Pi call transcript/tool bridge, local scoped browser page and CLI written. ALL current implementation uncompiled/untested/unchecked. On-device/native mobile ports, normal workbench/mobile entry and real-provider/audio/recovery acceptance remain.",
     "G11": "native client source trees located; not ported or built",
     "G12": "three private-user adapters and CLI wired/compiled; real-platform and unified acceptance pending; groups/remaining media types/automatic setup remain",
     "G13": "portable gates/catalogue, selected native role/Skill/team install and org-paired read-only template sharing wired/compiled; remote install, remaining component mappings/upgrades/rollback and integrated acceptance pending"
@@ -395,5 +395,61 @@
       "Unified functionality/security/recovery/browser acceptance"
     ],
     "limits": "Local daemon-reachable links only; already loaded browser memory cannot be recalled"
+  },
+  "batchF_G02_G03": {
+    "state": "Source port and protocol/native entry adaptation written, completely unverified under current user development mode",
+    "source": "milind-soni/OpenMausBot@3aec210054cdbafec0701100796335f0de1a5b8e computer-selection.ts, shared-computer-control.ts, shared-computers.ts",
+    "directPort": "pickComputer retained with string surface adaptation for explicit configured computer IDs",
+    "adapters": [
+      "Existing ComputerBridge supports installed SDK Streamable HTTP MCP with explicit endpoint/tokenEnv/tools/observationTools and original leases/control",
+      "remoteComputers assistant:{taskId,tokenEnv} binds one target named chat; private pairing references are not sent to portal device lists",
+      "RemoteComputerWork preserves original dispatch/message/config/token identity and never automatically creates replacement work after an ambiguous response",
+      "Original target rejects dispatch into busy/pending/confirmation work, retains native approvals/budgets and returns request-specific result state",
+      "Current public results/needs-owner notices return into original local Pi chat through original report prefix",
+      "Explicit file collection downloads original hash-bound file through target pairing/file grant and publishes without overwriting different local bytes"
+    ],
+    "entrances": [
+      "/v1/computers and /v1/computer-work",
+      "CLI computers list/inspect/jobs/send/result/collect",
+      "New local-chat computers_list/computer_send/computer_result/computer_collect"
+    ],
+    "compileRun": false,
+    "testsRun": false,
+    "checksRun": false,
+    "externalAccountsOrDevicesInvoked": false,
+    "remaining": [
+      "Uniform device discovery/registration and relay/tunnel transport",
+      "Cloud vendor lifecycle and actual generic desktop driver acceptance",
+      "Full two-host request/file/recovery/privacy acceptance"
+    ]
+  },
+  "batchF_G10": {
+    "state": "OpenAI and Gemini browser audio engines and native Pi/session/page/CLI adapters written; no builds, tests, checks or provider requests",
+    "source": "leepokai/Codync@9dae3e2bec9b91a4a42f85a943eb3983f95d0503 actual OpenAIRealtimeEngine.ts, voice.ts, call-link.ts, host voice/session/tool sources; GeminiLiveEngine.ts/gemini-ports.ts/search-result.ts and original PCM helpers",
+    "license": "Original Apache-2.0 LICENSE and NOTICE retained; VOICE-SOURCES.json records original Git-tree identities; no integrity checks executed",
+    "directPort": "Original OpenAIRealtimeEngine and GeminiLiveEngine, Gemini PCM/WebAudio ports and SearchTurn copied with local module/host/tool-ID/model/voice adapters; VoiceEngine/microphone/PCM/device helpers extracted",
+    "adapters": [
+      "Explicit realtimeVoice tokenEnv/model/voice/transcribeModel/duration configuration, disabled when absent",
+      "Local one-time browser session link bound to original local chat, microphone only after user presses start",
+      "Ephemeral provider credentials minted on configured host key; audio goes directly browser to provider",
+      "Original Pi document retains call lines/tool receipts/deadline, preserving call identity across provider reconnects",
+      "send_to_bot uses only new user transcript words and original request ID; status/recent tools read original chat",
+      "No voice automatic action/confirmation/login/budget decisions; actual assistant replies and owner notices returned to WebRTC voice",
+      "Local owner page exposes start/end/mute/interrupt and transcript; CLI voice call TASK returns its scope-bound link"
+    ],
+    "entrances": [
+      "CLI voice call TASK",
+      "POST /v1/tasks/:id/voice-call-link",
+      "Scoped /voice-call page/session/calls endpoints"
+    ],
+    "compileRun": false,
+    "testsRun": false,
+    "checksRun": false,
+    "providerCallsOrMicrophoneInvoked": false,
+    "remaining": [
+      "On-device engine and native Android/iOS client adaptation",
+      "Normal workbench/mobile entry and release packaging",
+      "Actual provider/audio/device/recovery and unified acceptance"
+    ]
   }
 }

@@ -91,6 +91,8 @@ try {
     console.log('组织与部门：organizations list | create CONFIG.json | inspect 组织ID | change 组织ID CHANGE.json。组织变更携带当前 revision 和稳定 requestId；登记资源及权限上限仅限本机 owner。聊天渠道用 /organizations 查看所属组织，用 /join 组织ID 邀请ID 接受绑定当前账户的邀请。');
     console.log('网页登录资料：logins list | save METADATA.json [--password-stdin] | remove 名称 修订 | fill 任务ID 登录问题ID REQUEST.json | receipt 请求ID。METADATA.json 只放 name/origin/browserProfile/username/expectedRevision/requestId；密码由无回显终端或明确的私有 stdin 提供。当前填充仍限已配置本地测试浏览器和原待处理登录请求，填充不自动回答登录已完成。');
     console.log('应用事件订阅：subscriptions list | catalog 应用名[,应用名] | inventory | save CONFIG.json | inspect ID | sync | remove ID 修订 请求ID | adopt ID REVIEW.json。appEventBroker 仅配置现有服务 HTTPS origin 与 tokenEnv，凭据不写进事件设置。事件沿原 webhook 类型例行规则和已批准修订受理；创建结果未知需先核对远端清单，不盲目重建。');
+    console.log('跨电脑派工：computers list | inspect 电脑ID | jobs | send WORK.json | result 工作ID | collect 工作ID FILE.json。--workspace 指定本机来源项目。remoteComputers 条目可增加 assistant:{taskId,tokenEnv}，目标机先用 remote bind-assistant-chat 绑定同一具名会话并分别授予答复和文件权限。WORK.json 携带 computerId/bindingHash/requestId/message；FILE.json 携带 artifact/destination。不自动批准目标任务，不自动启动云资源。HTTP 电脑驱动可用 computer:{transport:"http",url,tokenEnv?,tools,observationTools?} 连接现成 MCP 端点。');
+    console.log('实时通话：voice call 原本机会话ID。需显式配置 realtimeVoice:{provider?:"openai"|"gemini",tokenEnv,model,voice,transcribeModel,maxDurationMinutes?}；返回一次性本机通话页，点击开始才请求麦克风并连接已配置的 OpenAI Realtime 或 Gemini Live。长期 key 留在 daemon，浏览器仅拿短期通话凭据。语音指令进入原 Pi 会话，审批、登录和额度仍用原界面。');
     console.log('保存页面：pages list | save CONFIG.json | inspect ID | source ID [版本] | preview ID [版本] | change ID CHANGE.json | link ID 修订。所有命令用 --workspace 选择原项目。保存只复制原任务已核验的 HTML/JSX 文件，CONFIG.json 携带 requestId/id?/revision/workspace/title/source:{taskId,index,deliveryId?,sha256}。change 显式改 title/archived/visibility（private|link），link 仅取当前已开启链接；分享为本机可达的持有者链接，不能当作互联网发布。');
     console.log('work-items edit 的 JSON 可带 revision、title/objective、status（open/parked/done）、archived（布尔值）、priority（low/normal/high/urgent）、dueDate（YYYY-MM-DD）或 dueAt（带 UTC 偏移的 ISO 时刻）及 timeZone（IANA）。截止用 null 清空，切换种类须清空旧字段。保存、完成或设截止不启动/取消原运行，也不创建提醒。');
     console.log('workbench --workspace 路径　获取本机桌面工作台链接。');
@@ -205,7 +207,7 @@ try {
   } else if (command === "models") {
     const models = cloudModels().getModels(id);
     console.log(models.map(m => `${m.provider}/${m.id}`).join("\n"));
-  } else if (['model','skills','mcp','routines','remote','inbox','files','computer','tasks','work-items','credentials','assistants','rooms','voice','snapshots','gmail','templates','organizations','logins','subscriptions','pages'].includes(command)) {
+  } else if (['model','skills','mcp','routines','remote','inbox','files','computer','tasks','work-items','credentials','assistants','rooms','voice','snapshots','gmail','templates','organizations','logins','subscriptions','pages','computers'].includes(command)) {
     const {ensureDaemon} = await import('./daemon.js');
     await ensureDaemon(config,args.values.config);
     const action = id ?? 'list';
@@ -219,7 +221,16 @@ try {
       return JSON.parse(await readFile(file,'utf8'));
     };
     let result:unknown;
-    if (command === 'pages') {
+    if(command==='computers'){
+      const query='?workspace='+encodeURIComponent(workspace);
+      if(action==='list'&&!rest.length)result=await request('/v1/computers');
+      else if(action==='inspect'&&rest.length===1)result=await request('/v1/computers/'+segment(rest[0]));
+      else if(action==='jobs'&&!rest.length)result=await request('/v1/computer-work'+query);
+      else if(action==='send'&&rest.length===1)result=await request('/v1/computer-work'+query,'POST',await json(rest[0]));
+      else if(action==='result'&&rest.length===1)result=await request('/v1/computer-work/'+segment(rest[0])+query);
+      else if(action==='collect'&&rest.length===2)result=await request('/v1/computer-work/'+segment(rest[0])+'/collect'+query,'POST',await json(rest[1]));
+      else throw new Error('Use computers list, inspect ID, jobs, send WORK.json, result WORK_ID, or collect WORK_ID FILE.json.');
+    }else if (command === 'pages') {
       if(!await client.healthy('saved-pages'))throw new Error('Restart the daemon with saved-page support.');
       const query='?workspace='+encodeURIComponent(workspace),path='/v1/pages';
       if(action==='list'&&!rest.length)result=await request(path+query);
@@ -346,10 +357,10 @@ try {
       } else throw new Error('Use rooms list, add, show, edit, send, questions, answer-question, file, share or unshare. See help for arguments.');
     }
     else if (command === 'voice') {
-      if (!await client.healthy('voice-notes')) throw new Error('请重启到支持录音转写的后台版本。');
       const [taskId, sourceOrRequest, requestId] = rest;
       const taskPath = '/v1/tasks/' + segment(taskId), path = taskPath + '/voice-notes';
-      if (action === 'transcribe' && sourceOrRequest && rest.length <= 3) {
+      if(action==='call'&&rest.length===1)result=await request(taskPath+'/voice-call-link','POST',{});
+      else if (action === 'transcribe' && sourceOrRequest && rest.length <= 3) {
         result = await request(path, 'POST', { file: sourceOrRequest, requestId: requestId ?? randomUUID() });
       } else if (action === 'show' && rest.length === 2) {
         result = await request(path + '/' + segment(sourceOrRequest));

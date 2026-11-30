@@ -612,6 +612,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
   async function submit(request: IncomingMessage, scope: Scope, conversationId: string, path: string, boundWorkspace?: string) {
     const value = await json(request);
     const { messageId, text, attachmentIds = [] } = value;
+    if(value.dispatch!==undefined&&(value.dispatch!==true||!boundWorkspace||!Array.isArray(attachmentIds)||attachmentIds.length||value.answerCursor!==undefined))throw new HttpError(400,'Computer dispatch requires original text work without an answer or uploads.');
     if (
       typeof messageId !== "string" || !idPattern.test(messageId) || typeof text !== "string" ||
       !Array.isArray(attachmentIds) || attachmentIds.length > maxAttachments ||
@@ -621,7 +622,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
     const answerCursor = value.answerCursor;
     if (boundWorkspace && (text.length > 32000 || text.includes('\0') || answerCursor !== undefined &&
       (typeof answerCursor !== 'number' || !Number.isSafeInteger(answerCursor) || answerCursor < 1))) throw new HttpError(400, 'Provide a valid message and original question cursor.');
-    const fingerprint = digest(JSON.stringify(boundWorkspace ? [text, attachmentIds, answerCursor] : [text, attachmentIds]));
+    const fingerprint = digest(JSON.stringify(boundWorkspace ? [text, attachmentIds, answerCursor,...(value.dispatch?['computer-dispatch']:[])] : [text, attachmentIds]));
     return exclusive(path, async () => {
       const prior = await readConversation(path);
       const conversation = prior ? requireConversation(prior, scope) : freshConversation(scope, conversationId);
@@ -669,7 +670,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       try {
         await saveConversation(path, conversation);
         try {
-          if (boundWorkspace) await runtime.inputNamedAssistantChat(conversation.taskId, prompt, receipt.requestId, answerCursor as number | undefined);
+          if (boundWorkspace) await runtime.inputNamedAssistantChat(conversation.taskId, prompt, receipt.requestId, answerCursor as number | undefined,value.dispatch===true);
           else if (first) await runtime.create(prompt, workspace.root, undefined, { chat: true, prepare: false, remote: true, id: conversation.taskId, images });
           else await runtime.followUp(conversation.taskId, prompt, receipt.requestId, images);
           receipt.state = "submitted";
@@ -791,8 +792,8 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
         send(response, 200, { ...scope, pairingId, ...(runtime.voiceInputAvailable ? { voiceInput: true } : {}),
           ...binding,
           ...(runtime.voiceOutputAvailable ? { voiceOutput: true } : {}),
-          ...(options.computers?.length ? { computers: options.computers } : {}),
-          ...(options.organizations ? { organizations: true } : {}), ...(options.templates ? { sharedTemplates: true } : {}),
+          ...(options.computers?.length ? { computers: options.computers.map(({name,origin})=>({name,origin})) } : {}),
+          ...(options.organizations ? { organizations: true } : {}), ...(options.templates ? { sharedTemplates: true } : {}),computerDispatch:true,
           ...(options.sharedDevices ? { actionApprovals: true, workItems: true, sharedThreads: true, sharedRooms: true,...(options.assistantSettings?{assistantSettings:true}:{}) } : {}) });
       } else if (options.sharedDevices && options.organizations && organization) {
         const [, id, action] = organization;
@@ -848,6 +849,12 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
             if (messageId !== null) {
               if (!idPattern.test(messageId)) throw new HttpError(400, 'Invalid message ID.');
               const receipt = row.receipts.find(item => item.messageId === messageId);
+              if(url.searchParams.get('work')==='true'){
+                if(!receipt)return {messageId,state:'unknown',result:null};
+                const result=await runtime.namedAssistantInputResult(id,receipt.requestId);
+                return {...await receiptView(row,receipt,status),result:{...result,artifacts:grant.files&&result.current&&result.status==='completed'?
+                  verifiedArtifacts(status,basePath).filter(item=>!item.deliveryId).map(({name,kind,bytes,sha256,href})=>({name,kind,bytes,sha256,href})):[]}};
+              }
               return receipt ? receiptView(row, receipt, status) : { ...scope, conversationId: row.conversationId, messageId, state: 'unknown' };
             }
             return history(row, url.searchParams.getAll('after'), { status, basePath, files: !!grant.files, controls: !!grant.controls });

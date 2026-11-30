@@ -6,6 +6,7 @@ application-credentials/
 browser-logins/
 app-event-subscriptions.json
 saved-pages/
+remote-computer-work.json
 harness.config.json
 .env
 .env.*
