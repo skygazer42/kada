@@ -69,6 +69,11 @@
       "path": "apps/web/src/components/pages/PageReviewComments.tsx",
       "saved": "saved-page-source/apps/web/src/components/pages/PageReviewComments.tsx",
       "gitBlob": "0863da5f6f181eb4704bbbddab564c97af5ded63"
+    },
+    {
+      "path": "apps/web/src/lib/query/follow-stream.ts",
+      "saved": "saved-page-source/apps/web/src/lib/query/follow-stream.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained; no source-integrity/blob/hash verification run"
     }
   ],
   "changes": [
@@ -84,7 +89,11 @@
     "Page manager exposed from owner workbench/CLI and paired remote portal; organization/dept/account current scopes include independent comment/data edit/source grants and first-source-version fence",
     "Owner requested revision creates original budgeted/confirmation-gated Pi task with fixed copied source; only explicit owner publish retains verified draft as next version and resolves original comment",
     "New owner data-management UI and shared participant editor use original organization grants with source-version floors; data editing requires participant access including comments",
-    "Owner-selected review comment creates original Pi task and owner-published immutable draft; resolved/superseded uncommitted revision candidates are cancelled without deleting tasks or user history"
+    "Owner-selected review comment creates original Pi task and owner-published immutable draft; resolved/superseded uncommitted revision candidates are cancelled without deleting tasks or user history",
+    "AN: follow-stream stop/refusal/retry and board-live/PageReviewHost change-then-refetch lifecycle adapted to src/ports/page-data-follow.ts over existing page-scoped revision reads, no new fanout/runtime/database/service",
+    "Existing sandboxed kadaPageData adds shared subscribe/read loop with explicit unsubscribe and permanent refusal, host reply preserves HTTP status; existing current actor/source/generation and write CAS/idempotency stay authoritative",
+    "Owner and paired page data editors follow actual saved revisions, retain unsaved/unknown/inflight draft and original write revision, apply later observation only after the original operation and no local edits, stop on access/source/policy withdrawal; no automatic write retry/rebase/merge",
+    "One deferred following/refusal/cancellation acceptance source retained; no tests/builds/checks/reviews/source-integrity/browser/model/accounts/services/restart/deploy actions executed"
   ],
   "latestVerification": "No tests, builds, static checks, source integrity checks or code review executed in this batch by explicit user instruction"
 }

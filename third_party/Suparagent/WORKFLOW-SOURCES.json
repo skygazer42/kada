@@ -49,6 +49,7 @@
     "Unknown browser trigger writes retain original request; native same-document retirement markers fence late creation/update without deleting accepted rules/work. No tests, compilation, checks, source verification or runtime/API/model calls performed.",
     "Original ShapeKind/SHAPE_DEFAULT_SIZES/STAR_POINTS/SHAPE_POLYGONS/ShapeSurfaceSvg, source shape/text size limits, font sizes and palette extracted into existing SVG owner editor; raw original files retained",
     "Original FreehandStroke/pointer world sampling/path and 22-unit whole-stroke eraser adapted into existing native canvas.annotations: bounded 512-point normalized drawing boxes, same original save receipt, resize/group movement and gesture cancellation; no new execution nodes or store",
-    "Native typed metadata rejects executable fields, URL/CSS colors and unbounded points; all drawing/text/shape items share existing 32-element cap. Old chat schemas and execution/permissions remain unchanged. No tests/builds/checks/source verification or browser execution run"
+    "Native typed metadata rejects executable fields, URL/CSS colors and unbounded points; all drawing/text/shape items share existing 32-element cap. Old chat schemas and execution/permissions remain unchanged. No tests/builds/checks/source verification or browser execution run",
+    "Source-boundary finding AN: fixed WorkflowCanvas.getOutputPortDataType always returns text and validateConnection refuses text-to-image/file; workflow_service outputs text only. Image/file input port declarations do not constitute actual image/file or audio/video execution. Native text execution is not missing a working donor multimedia engine; any future media execution needs another real implementation source."
   ]
 }
