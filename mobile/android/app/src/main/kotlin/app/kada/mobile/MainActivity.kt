@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
     var text by remember { mutableStateOf("") }; var attachments by remember { mutableStateOf<List<String>>(emptyList()) }; var pendingFile by remember { mutableStateOf<Pair<Uri,String>?>(null) }
     fun run(work: suspend () -> Unit) { if(busy) return; scope.launch { busy = true; problem = ""; try { work() } catch(error: Throwable) { problem = error.message ?: "操作失败" } finally { busy = false } } }
     suspend fun refresh() { val current = client ?: return; session = current.session(); catalog = current.conversations().map { it.jsonObject }; approvals = current.request("/remote/api/action-approvals").jsonArray.map { it.jsonObject }; conversation?.let { view = current.history(it) } }
-    fun choose(host: PortalHost) { run { client?.close(); selected = host; client = PortalClient(host, identity, relay); conversation = null; view = null; catalog = emptyList(); refresh(); if(store.notifications()) PushRegistration.schedule(context) } }
+    fun choose(host: PortalHost) { run { client?.close(); selected = host; session = null; client = PortalClient(host, identity, relay); conversation = null; view = null; catalog = emptyList(); refresh(); if(store.notifications()) PushRegistration.schedule(context) } }
     LaunchedEffect(incoming) { if(incoming.isNotEmpty()) pairing = incoming }
     LaunchedEffect(target) { target?.let { (computer, thread) -> val host = hosts.find { it.computer.id == computer } ?: return@let; run { client?.close(); selected = host; client = PortalClient(host, identity, relay); conversation = thread; text = store.draft(computer + ":" + thread); refresh() } } }
     LaunchedEffect(selected?.computer?.id, conversation) { while(true) { delay(2200); if(!busy && client != null) try { refresh() } catch(error: Throwable) { problem = error.message ?: "连接中断" } } }
@@ -61,6 +61,8 @@ class MainActivity : ComponentActivity() {
     Scaffold(topBar = { TopAppBar(title = { Text(selected?.computer?.name ?: "Kada") }, navigationIcon = { if(selected != null) TextButton(onClick = { client?.close(); client = null; selected = null; conversation = null; view = null }) { Text("电脑") } }, actions = { TextButton(onClick = { run { refresh() } }, enabled = !busy && client != null) { Text("刷新") } }) }) { padding ->
         Column(Modifier.padding(padding).padding(16.dp).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if(problem.isNotEmpty()) Text(problem, color = MaterialTheme.colorScheme.error)
+            NativeVoiceControls(client, session?.get("assistantChatTaskId")?.jsonPrimitive?.contentOrNull,
+                !busy && session?.get("realtimeVoice")?.jsonPrimitive?.booleanOrNull == true)
             if(selected == null) {
                 Text("选择执行电脑", style = MaterialTheme.typography.headlineSmall)
                 TextButton(onClick = { discovered = LocalDiscovery.candidates(context) }) { Text("发现局域网电脑") }

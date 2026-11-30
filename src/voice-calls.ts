@@ -42,27 +42,31 @@ export async function beginVoiceCall(harness:Harness,id:string,settings:Realtime
 export function recordVoiceLines(harness:Harness,id:string,lines:unknown,context:Context,binding?:string){return harness.commit(async tx=>{const call=active(authorized((await tx.doc(RealtimeVoiceCalls)).calls[key(id)],binding));addLines(call,lines);return {recorded:true};},context);}
 export function endVoiceCall(harness:Harness,id:string,lines:unknown,context:Context,binding?:string){return harness.commit(async tx=>{const call=authorized((await tx.doc(RealtimeVoiceCalls)).calls[key(id)],binding);if(!call)throw new VoiceCallError(404,'Original voice call not found.');if(call.endedAt)return {ended:true};addLines(call,lines);call.endedAt=Date.now();return {ended:true};},context);}
 export async function voiceToolClaim(harness:Harness,id:string,input:unknown,context:Context,binding?:string){
-  const parsed=z.object({id:z.string().regex(/^[A-Za-z0-9_-]{1,120}$/),name:z.enum(['send_to_bot','bot_status','recent_messages']),arguments:z.record(z.string(),z.unknown()),lines:z.array(lineSchema).max(40)}).strict().safeParse(input);
+  const parsed=z.object({id:z.string().regex(/^[A-Za-z0-9_-]{1,120}$/),name:z.enum(['send_to_bot','bot_status','recent_messages']),arguments:z.record(z.string(),z.unknown()),lines:z.array(lineSchema).max(40),lineIds:z.array(z.string().uuid()).max(1200).optional()}).strict().safeParse(input);
   if(!parsed.success)throw new VoiceCallError(400,'Provide the original provider tool call and transcript.');
   const value=parsed.data;
+  if(value.lineIds!==undefined&&(value.name!=='send_to_bot'||new Set(value.lineIds).size!==value.lineIds.length))throw new VoiceCallError(400,'Only an original spoken instruction selects distinct user transcript lines.');
   if(value.name==='send_to_bot'&&(!z.object({text:z.string().min(1).max(32000)}).strict().safeParse(value.arguments).success)||value.name==='bot_status'&&Object.keys(value.arguments).length||value.name==='recent_messages'&&!z.object({count:z.number().int().min(1).max(20).optional()}).strict().safeParse(value.arguments).success)throw new VoiceCallError(400,'Unsupported voice tool parameters.');
-  const fingerprint=createHash('sha256').update(JSON.stringify([value.name,value.arguments])).digest('hex');
+  const fingerprint=createHash('sha256').update(JSON.stringify([value.name,value.arguments,...(value.lineIds===undefined?[]:[{lineIds:value.lineIds}])])).digest('hex');
   return harness.commit(async tx=>{
     const call=active(authorized((await tx.doc(RealtimeVoiceCalls)).calls[key(id)],binding));addLines(call,value.lines);
     let receipt=call.tools[value.id];
     if(receipt){if(receipt.hash!==fingerprint)throw new VoiceCallError(409,'The voice tool call changed.');return {value,receipt:JSON.parse(JSON.stringify(receipt)) as typeof receipt};}
     receipt={hash:fingerprint};
     if(value.name==='send_to_bot'){
-      const reserved=new Set(Object.values(call.tools).flatMap(item=>item.lineIds??[])),said=call.lines.filter(line=>line.from==='user'&&!call.sent.includes(line.id)&&!reserved.has(line.id));
+      const reserved=new Set(Object.values(call.tools).flatMap(item=>item.lineIds??[])),available=call.lines.filter(line=>line.from==='user'&&!call.sent.includes(line.id)&&!reserved.has(line.id));
+      const said=value.lineIds===undefined?available:value.lineIds.map(id=>available.find(line=>line.id===id));
+      if(said.some(line=>!line))throw new VoiceCallError(409,'An original selected spoken line is missing or already belongs to another request.');
       if(!said.length)throw new VoiceCallError(409,'No new words from the person are available to send.');
-      const message=said.map(line=>line.text).join('\n');if(message.length>32000)throw new VoiceCallError(400,'Send a shorter spoken instruction.');
-      receipt.message=message;receipt.lineIds=said.map(line=>line.id);
+      const message=said.map(line=>line!.text).join('\n');if(message.length>32000)throw new VoiceCallError(400,'Send a shorter spoken instruction.');
+      receipt.message=message;receipt.lineIds=said.map(line=>line!.id);
     }
     call.tools[value.id]=receipt;return {value,receipt:JSON.parse(JSON.stringify(receipt)) as typeof receipt};
   },context);
 }
 export function voiceToolDone(harness:Harness,id:string,toolId:string,result:unknown,context:Context,binding?:string){return harness.commit(async tx=>{const call=authorized((await tx.doc(RealtimeVoiceCalls)).calls[key(id)],binding),receipt=call?.tools[toolId];if(!call||!receipt)throw new VoiceCallError(409,'The original voice tool receipt is unavailable.');receipt.result=result;for(const line of receipt.lineIds??[])if(!call.sent.includes(line))call.sent.push(line);return result;},context);}
 export function requireVoiceCall(harness:Harness,id:string,context:Context,binding?:string){return harness.commit(async tx=>{const call=active(authorized((await tx.doc(RealtimeVoiceCalls)).calls[key(id)],binding));return {expiresAt:call.expiresAt};},context);}
+export function currentVoiceCall(harness:Harness,context:Context,binding?:string){return harness.commit(async tx=>{const calls=Object.values((await tx.doc(RealtimeVoiceCalls)).calls).filter(call=>!call.endedAt&&Date.now()<call.expiresAt),own=calls.find(call=>call.binding===binding);return {current:own?{id:own.id,expiresAt:own.expiresAt}:null,busy:calls.length>0&&!own};},context);}
 
 export async function mintRealtimeVoice(settings:RealtimeVoiceConfig){
   const token=process.env[settings.tokenEnv];if(!token||!token.trim()||token.length>8192||/[\r\n]/.test(token))throw new VoiceCallError(503,'The configured realtime voice provider key is unavailable.');

@@ -64,6 +64,7 @@ class PortalClient(val host: PortalHost, private val identity: DeviceIdentity, p
         return reply.body
     }
     override fun close() { relay?.close(); relay = null }
+    fun fork() = PortalClient(host, identity, relayFirst)
     companion object {
         fun route(conversation: String): String { require(Regex("(?:assistant:)?[A-Za-z0-9_-]{1,100}").matches(conversation)); return if(conversation.startsWith("assistant:")) "/remote/api/assistant-threads/" + conversation.substringAfter(':') else "/remote/api/conversations/$conversation" }
         suspend fun pair(text: String, identity: DeviceIdentity): PortalHost = withContext(Dispatchers.IO) {

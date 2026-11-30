@@ -31,3 +31,7 @@ Android `mobile/android` 提供 Compose 应用、Keystore 原配对/草稿/消�
 已写入真实原生工程与宿主/中继/通知业务接线。本批没有运行测试、编译、语法/类型/源文件/审查检查，没有启动任何服务、App、模拟器、驱动、麦克风或外部账号，也没有签名、部署或安装。只更新依赖元数据，安装脚本和 audit 关闭；提交禁用 hooks 与 CI。不能声称这些代码已经可编译、可运行或互通。
 
 G11/G03 仍保留原生实时通话、完整团队/组织/工作项页面、扫码、锁屏/Live Activity、自动地址择优、跨设备/离线恢复、签名平台凭据与实机后台验收。使用者后续需提供自己的原 HTTPS 代理、可选中继部署、Firebase 与 Apple 能力；此批不自动开通任何资源。原服务器和主目录没有更新。
+
+## 2026-11-30 Android 通话入口追加
+
+Android 两套原 Codync 实时音频、WebRTC/PCM、配对 CallLink、前台 microphone/media 服务与正常 App/通知控件接线已写入。原 PortalClient fork 只给固定原电脑/任务保留独立传输；电脑浏览不改正在通话的目标，移除相同本机配对停止其音频。未知通话文字/工具沿原 Keystore 加密草稿，不把 provider 短时 credential 写进草稿或配置。原生源码/许可和差异见 VOICE-SOURCES 与 docs/specs/2026-11-30-native-voice.md。未解析依赖、编译、测试、检查、安装/启动、授权麦克风或调用真实服务；iOS 实时语音及完整原生产品范围继续保留。

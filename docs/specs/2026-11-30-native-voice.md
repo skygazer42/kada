@@ -19,3 +19,18 @@
 ## 继续范围
 
 原生 Android/iOS 音频、来电/通话控件、生命周期接线继续本批移植。当前配对语音以明确共享的原具名会话为入口；私有 remote 临时聊天、团队语音和通话接管仍待扩展，不能把此边界称为完整 G10/G11 对齐。平台音频权限、依赖解析、编译签名、真机/后台和真实 provider 全部尚未验证。
+
+## Android 原生源码追加
+
+沿固定 Codync 原始 Android `Voice.kt`、`VoiceEngine.kt`、`OpenAIRealtimeEngine.kt`、`GeminiLiveEngine.kt`、`Calls.kt`、`VoiceProvider.kt`、`CallSearchResult.kt`、`VoiceAudioPorts.kt`、`WebRtcPeer.kt`、`VoiceService.kt` 和 `HostCallLink.kt`。原文件已追加保存到同一 VOICE-SOURCES 清单；实际源码按包名和必要协议适配：
+
+- 原 OpenAI WebRTC、Gemini 16 kHz PCM 采集/24 kHz 播放、VAD/转写、重连、播放进度、静音与打断保持原模块逻辑。公开 CallLink/CallSession/CallTool/CallTranscript 使用原合同，不引入 donor BotStore 或 host IPC。
+- 新 `KadaCallLink` 将原有序转写/工具/end 队列接到当前配对 API。provider 原工具调用 ID 传到原 Pi 回执；先按批记录原 ASR 行，再以明确 user lineIds 固定本次派活。未知调用按原 body 保留，不用后来新增文字替换；旧浏览器不带 lineIds 时保持旧合同。
+- 当前配对可只读 `.../voice-calls/:task/current`，只返回本人的原通话 ID/到期；其他设备仅看到 busy。用户主动再次开始时可接回保留的原通话，不自动延长时限、重跑旧工具或换身份。
+- 待续文字、未确认工具 ID/body 沿原 Android Keystore 保护的 DeviceStore 草稿保存，按原电脑/任务/通话隔离，不存 provider credential。后台或进程结束不把未知请求当成功，也不盲目重新派活；已受理 Pi 工作不随通话结束而取消。
+- 正常 App 入口只在用户点击后请求麦克风并启动不自动重启的 foreground service。服务沿原音频焦点、耳机/设备变化、麦克风被系统静音、通话模式及释放顺序；通知提供静音与结束并返回原具名会话。后台播放沿同一个服务，不创建后台 Agent。
+- 原生控件提供连接状态、静音、打断、结束、音频恢复及本次文字；任务确认、问题与逐次动作审批仍走原手机界面。电脑切换不重定向正在进行的通话，移除该本机配对会停止相应音频。
+
+WebRTC 依赖只在 Gradle 声明 donor 使用的 `io.github.webrtc-sdk:android:125.6422.07`；未解析或下载依赖，未编译/运行应用。Codync LICENSE/NOTICE 另保留为 Android assets，以便后续打包携带。当前尚未提供 iOS 实时引擎接线、系统电话接管/锁屏完整控制或全部原生产品界面。
+
+本批所有测试、编译、检查、原始文件完整性检查、设备/模拟器、麦克风、真实服务及账号调用均未执行；没有安装应用、授予系统权限、签名、重启或部署。Android 真实后台/硬件表现与 iOS 后续实现、原私有/团队语音及完整 G01–G13 验收继续保留。

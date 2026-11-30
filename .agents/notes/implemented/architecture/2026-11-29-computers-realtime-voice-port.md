@@ -36,3 +36,11 @@ G10 直接保留 Codync 固定提交 `9dae3e2bec9b91a4a42f85a943eb3983f95d0503` 
 ## Consequences
 
 本批是未验证的实现代码，不能声称编译、交互或真实执行可用。没有运行任何测试、编译、检查或源码校验，没有调用提供商、麦克风、真实远程电脑、驱动或云服务。G11 原生客户端、统一发现/中继、云生命周期、远程完整审批/恢复和语音实机体验继续保留缺口；运行服务器未更新。提交时跳过 hooks 与 CI，避免重新启动旧验证流程。
+
+## 2026-11-30 配对与 Android 原生语音追加
+
+原 Codync host/session/tool 与 Android Voice/ProviderEngine/OpenAIRealtimeEngine/GeminiLiveEngine/PCM/WebRtcPeer/VoiceService/HostCallLink 来源已保存，见 docs/specs/2026-11-30-native-voice.md。语音工具接原 Pi 输入与严格当前配对具名会话；通话按原配对代次/设备/任务固定，长期 provider key 不到手机，原生只拿短时 credential。
+
+Android 使用原实时模块和同一前台音频生命周期，KadaCallLink 只适配原配对 API。工具 ID 和 ASR 行集合固定后持久保存，未知响应不换 ID、不纳入后说的话；原加密草稿保存待续转写与调用，源模型/权限/审批不增加。原通话只读查找方便用户主动续接，不重置其时长或 session 上限。结束仅清理音频和本次通话，原已受理任务/预算/历史继续由 Pi 维护。
+
+没有引入新 voice Agent、消息总线或音频转发服务，也不从语音推断审批/凭据/浏览器/预算决定。正常 App 用户明确点击并授予麦克风后才启动不自动重启的前台服务；路由/焦点和设备释放沿实际原生代码适配。所有测试、编译、检查、依赖解析、App/设备/麦克风/provider 调用、重启、签名部署均未执行。iOS 实时音频、私有/团队通话与完整 G 项仍未实现或验收。

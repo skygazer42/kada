@@ -67,6 +67,66 @@
       "path": "apps/desktop/src/renderer/views/call/search-result.ts",
       "saved": "voice-source/apps/desktop/src/renderer/views/call/search-result.ts",
       "gitBlob": "ed043413c08f5ee27b3310a55af4bd62363a13b1"
+    },
+    {
+      "path": "apps/android/core/src/main/kotlin/com/codync/android/core/Voice.kt",
+      "saved": "voice-source/apps/android/core/src/main/kotlin/com/codync/android/core/Voice.kt",
+      "integrity": "Retained from fixed source; no source-integrity checks performed"
+    },
+    {
+      "path": "apps/android/core/src/main/kotlin/com/codync/android/core/VoiceEngine.kt",
+      "saved": "voice-source/apps/android/core/src/main/kotlin/com/codync/android/core/VoiceEngine.kt",
+      "integrity": "Retained from fixed source; no source-integrity checks performed"
+    },
+    {
+      "path": "apps/android/core/src/main/kotlin/com/codync/android/core/OpenAIRealtimeEngine.kt",
+      "saved": "voice-source/apps/android/core/src/main/kotlin/com/codync/android/core/OpenAIRealtimeEngine.kt",
+      "integrity": "Retained from fixed source; no source-integrity checks performed"
+    },
+    {
+      "path": "apps/android/core/src/main/kotlin/com/codync/android/core/GeminiLiveEngine.kt",
+      "saved": "voice-source/apps/android/core/src/main/kotlin/com/codync/android/core/GeminiLiveEngine.kt",
+      "integrity": "Retained from fixed source; no source-integrity checks performed"
+    },
+    {
+      "path": "apps/android/core/src/main/kotlin/com/codync/android/core/CallSearchResult.kt",
+      "saved": "voice-source/apps/android/core/src/main/kotlin/com/codync/android/core/CallSearchResult.kt",
+      "integrity": "Retained from fixed source; no source-integrity checks performed"
+    },
+    {
+      "path": "apps/android/core/src/main/kotlin/com/codync/android/core/Calls.kt",
+      "saved": "voice-source/apps/android/core/src/main/kotlin/com/codync/android/core/Calls.kt",
+      "integrity": "Retained from fixed source; no source-integrity checks performed"
+    },
+    {
+      "path": "apps/android/core/src/main/kotlin/com/codync/android/core/VoiceProvider.kt",
+      "saved": "voice-source/apps/android/core/src/main/kotlin/com/codync/android/core/VoiceProvider.kt",
+      "integrity": "Retained from fixed source; no source-integrity checks performed"
+    },
+    {
+      "path": "apps/android/app/src/main/kotlin/com/codync/android/WebRtcPeer.kt",
+      "saved": "voice-source/apps/android/app/src/main/kotlin/com/codync/android/WebRtcPeer.kt",
+      "integrity": "Retained from fixed source; no source-integrity checks performed"
+    },
+    {
+      "path": "apps/android/app/src/main/kotlin/com/codync/android/VoiceAudioPorts.kt",
+      "saved": "voice-source/apps/android/app/src/main/kotlin/com/codync/android/VoiceAudioPorts.kt",
+      "integrity": "Retained from fixed source; no source-integrity checks performed"
+    },
+    {
+      "path": "apps/android/core/src/main/kotlin/com/codync/android/core/CallQuality.kt",
+      "saved": "voice-source/apps/android/core/src/main/kotlin/com/codync/android/core/CallQuality.kt",
+      "integrity": "Retained from fixed source; no integrity checks performed"
+    },
+    {
+      "path": "apps/android/app/src/main/kotlin/com/codync/android/VoiceService.kt",
+      "saved": "voice-source/apps/android/app/src/main/kotlin/com/codync/android/VoiceService.kt",
+      "integrity": "Retained from fixed source; no integrity checks performed"
+    },
+    {
+      "path": "apps/android/app/src/main/kotlin/com/codync/android/HostCallLink.kt",
+      "saved": "voice-source/apps/android/app/src/main/kotlin/com/codync/android/HostCallLink.kt",
+      "integrity": "Retained from fixed source; no integrity checks performed"
     }
   ],
   "changes": [
@@ -77,7 +137,11 @@
     "Browser bundle constructed only at normal runtime requests, not executed during migration",
     "GeminiLiveEngine, Gemini WebSocket/PCM capture/playback ports and SearchTurn copied with local host/import adapters; configured host session controls provider/model/voice and tool-call identity",
     "Paired native portal start/lines/tools/state/end reuses original native Pi voice calls and current exact named-assistant device/organization gate. Original call records bind to pairing generation, token fingerprint, device/account/task; owner records and old request IDs retained.",
-    "Empty-line end permits original still-paired actor cleanup after shared binding withdrawal without reading context or executing work; no provider/account calls or source verification performed."
+    "Empty-line end permits original still-paired actor cleanup after shared binding withdrawal without reading context or executing work; no provider/account calls or source verification performed.",
+    "Android Voice/ProviderEngine/OpenAIRealtimeEngine/GeminiLiveEngine, native WebRtcPeer and VoiceAudioPorts retained with package/import adaptation. Call/session/tool/transcript and provider metadata/PCM extracted without donor AppStore/Entry runtime.",
+    "Original provider tool IDs forwarded into KadaCallLink; exact spoken line IDs freeze unknown request content. Native current-call lookup can resume the same original call; owner browser legacy contract remains.",
+    "NativeVoiceCall/VoiceCallService adapts original foreground/audio-focus/device/noisy/silenced-microphone/route release lifecycle to existing PortalClient and encrypted DeviceStore draft journal, with visible-only start and non-sticky service.",
+    "Android native controls and permissions/foreground manifest wired; donor WebRTC dependency pinned as declaration only. Codync license/notice retained as packaged assets. No dependency resolution, compilation, syntax/type/source checks or device/provider calls run."
   ],
   "verification": "Not run: explicit user forbids tests, builds and all checks until requested"
 }

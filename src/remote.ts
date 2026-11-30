@@ -843,6 +843,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       const sharedRoom = /^\/remote\/api\/shared-rooms(?:\/([a-f0-9-]{36})(?:\/(messages)|\/attachments\/(\d+)\/(\d+))?)?$/.exec(route);
       const assistantThread = /^\/remote\/api\/assistant-threads\/([a-f0-9-]{36})(?:\/(messages|uploads|confirm|question-answers|child-answers|attachments\/[A-Za-z0-9_-]{1,80}\/[a-f0-9-]{36}|artifacts\/[0-9]+\/[a-f0-9]{64}))?$/.exec(route);
       const voiceCall = /^\/remote\/api\/voice-calls\/([a-f0-9-]{36})\/([a-f0-9-]{36})\/(start|lines|tools|state|end)$/.exec(route);
+      const currentVoice = /^\/remote\/api\/voice-calls\/([a-f0-9-]{36})\/current$/.exec(route);
       const assistantSettings=/^\/remote\/api\/assistant-projects(?:\/([a-f0-9]{64})\/(state|roles)(?:\/([a-f0-9-]{36}))?)?$/.exec(route);
       const organization = /^\/remote\/api\/organizations(?:\/([a-f0-9-]{36})(?:\/(changes|accept))?)?$/.exec(route);
       const organizationInvitations = route === '/remote/api/organization-invitations';
@@ -866,6 +867,14 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
           ...(options.sharedDevices ? { actionApprovals: true, workItems: true, sharedThreads: true, sharedRooms: true,...(options.assistantSettings?{assistantSettings:true}:{}) } : {}) });
       } else if(options.nativeClients&&route==='/remote/api/native-clients'&&method==='POST'){
         send(response,200,await options.nativeClients.bindClient(tokenHash,await json(request)));
+      } else if(options.sharedDevices&&currentVoice){
+        if(method!=='GET')throw new HttpError(405,'This voice-call method is unavailable.');
+        const taskId=currentVoice[1]!,result=await options.sharedDevices.withPairedDevice(tokenHash,async device=>{
+          if(device.assistantChatTaskId!==taskId||!device.sharedThreads?.some(row=>row.taskId===taskId&&row.replies))throw new HttpError(404,'The original voice assistant binding was withdrawn or changed.');
+          await runtime.namedAssistantChat(taskId);
+          return runtime.currentRealtimeVoice(taskId,digest(JSON.stringify(['kada/paired-voice/v1',pairingId,tokenHash,device.accountId,device.deviceId,taskId])));
+        },'shared-threads');
+        if(result===undefined)throw new HttpError(401,'This device is no longer paired.');send(response,200,result);
       } else if(options.sharedDevices&&voiceCall){
         const [,taskId,callId,action]=voiceCall;
         if(method!==(action==='state'?'GET':'POST'))throw new HttpError(405,'This voice-call method is unavailable.');

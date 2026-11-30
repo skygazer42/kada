@@ -39,7 +39,7 @@ class DeviceStore(context: Context) {
     }
     fun hosts(): List<PortalHost> = read("hosts")?.let { Json.decodeFromString(it.decodeToString()) } ?: emptyList()
     fun save(host: PortalHost) { write("hosts", Json.encodeToString(hosts().filter { it.computer.id != host.computer.id } + host).toByteArray()) }
-    fun remove(id: String) { write("hosts", Json.encodeToString(hosts().filter { it.computer.id != id }).toByteArray()) }
+    fun remove(id: String) { VoiceCallService.endHost(id); write("hosts", Json.encodeToString(hosts().filter { it.computer.id != id }).toByteArray()) }
     fun draft(key: String): String = read("draft:$key")?.decodeToString().orEmpty()
     fun draft(key: String, value: String) = write("draft:$key", value.toByteArray())
     fun sendId(key: String, text: String): String {
