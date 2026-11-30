@@ -541,6 +541,7 @@ export class TemplateVersions {
       const referenced = [...released.references.skills.map(key => 'skill:' + key), ...released.references.playbooks.map(key => 'playbook:' + key)];
       for (const dependency of referenced) if (!next.skills[dependency]) kept.push({ item: item + ':' + dependency, reason: 'This new source dependency was not part of the original selected installation.' });
       nextRole.references = released.references;
+      if((role.kind==='agent'?pkg.agents.find(row=>row.key===role.key)?.seed:pkg.presets?.find(row=>row.key===role.key)?.seed))kept.push({item:item+':seed',reason:'Starter notes are imported only by an explicit new-assistant selection; source upgrades do not write or replace private memory.'});
       if (Object.keys(patch).length) steps.push({ kind: 'role', item, id: role.id, revision: current.revision, before: values, patch, released: { ...values, ...patch } });
     }
     const draft: Draft = { direction: 'upgrade', before, next, steps, kept, revision: state.revision };

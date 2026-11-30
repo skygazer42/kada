@@ -20,6 +20,7 @@ const skillName = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(64);
 const roleSelection = z.object({ key, name: z.string().min(1).max(80), tools: z.array(z.string()).max(128),
   skills: z.array(skillName).max(16).default([]), instructions: z.string().max(16000).optional(), description: z.string().max(1000).optional(),
   memoryScope: z.enum(['shared', 'isolated']).optional(), playbooks: z.array(key).max(16).optional(),
+  seedMemory:z.literal(true).optional(),
 }).strict();
 const connectionId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/);
 const connectionKey = z.string().regex(/^[a-z][a-z0-9_-]{0,27}$/);
@@ -67,6 +68,7 @@ const receiptSchema = z.object({
   baseline: z.object({ agents: z.record(key, roleBaselineSchema), presets: z.record(key, roleBaselineSchema), rooms: z.record(key, roomBaselineSchema).optional(),
     team: roomBaselineSchema.optional(), routines: z.record(key, routineBaselineSchema).optional(),connections:z.record(connectionKey,z.object({definition:templateConnectionDefinitionSchema,revision:uuid,creationRequest:requestId}).strict()).optional() }).strict().optional(),
   adaptations: z.array(z.object({ part: z.string(), detail: z.string() }).strict()).optional(),
+  seedMemories:z.record(z.string(),z.object({sourceIds:z.array(z.string().regex(/^[a-f0-9]{16}$/)).max(100),factIds:z.array(z.string().regex(/^[a-f0-9]{24}$/)).max(16000)}).strict()).optional(),
   references:templateReferencesSchema.optional(),parentInstallation:parentInstallationSchema.optional(),
   notInstalled: z.record(z.string(), z.number().int().nonnegative()),
 }).strict();
@@ -203,13 +205,13 @@ export async function installTemplate(dataDir: string, library: TemplateLibrary,
   }
   const roles = [];
   const rolePlans = [
-    ...plan.agents.map(selected => ({ selected, source: memberFromAgent(sourceAgents.get(selected.key)!), kind: 'agent' as const })),
+    ...plan.agents.map(selected => ({ selected, source: memberFromAgent(sourceAgents.get(selected.key)!),seed:sourceAgents.get(selected.key)!.seed?.memory, kind: 'agent' as const })),
     ...selectedPresets.map(selected => {
       const source = presetPersona(sourcePresets.get(selected.key)!);
-      return { selected: { ...selected, skills: selected.skills ?? source.skills, playbooks: selected.playbooks ?? source.playbooks }, source, kind: 'preset' as const };
+      return { selected: { ...selected, skills: selected.skills ?? source.skills, playbooks: selected.playbooks ?? source.playbooks }, source,seed:sourcePresets.get(selected.key)!.seed?.memory, kind: 'preset' as const };
     }),
   ];
-  for (const { selected, source, kind } of rolePlans) {
+  for (const { selected, source, kind,seed } of rolePlans) {
     if (selected.skills.some(name => !skills.has(name))) throw new ShareError('Explicitly select every Skill attached to an imported agent.');
     if ((selected.playbooks ?? []).some(key => !playbooks.has(key))) throw new ShareError('Explicitly select every playbook assigned to an imported assistant.');
     const definition = { workspace: workspace.root, name: selected.name, description: selected.description ?? source.description,
@@ -218,11 +220,13 @@ export async function installTemplate(dataDir: string, library: TemplateLibrary,
     };
     const request = { requestId: (kind === 'agent' ? 'template-role-' : 'template-preset-') + hash([workspace.root, plan.requestId, selected.key]), workspace: workspace.root, project };
     const preview = await runtime.assistants.previewCreate(definition, request);
-    roles.push({ key: selected.key, definition, request, preview, kind });
+    if(selected.seedMemory&&(selected.memoryScope!=='isolated'||!selected.tools.includes('user_memory_search')))throw new ShareError('Template notes require explicitly isolated memory and the read-only user_memory_search tool.');
+    const seedPreview=selected.seedMemory?await runtime.previewAssistantSeed(workspace.root,seed??{}):undefined;
+    roles.push({ key: selected.key, definition, request, preview, kind,seed:seedPreview?seed:undefined,seedPreview });
   }
   if (new Set(roles.map(row => row.preview.name.trim().normalize('NFC').toLowerCase())).size !== roles.length) throw new ShareError('Choose distinct assistant names in this project.');
   if (library.snapshotFolder(stage).digest !== plan.digest) throw new ShareError('The original reviewed template files changed during preflight.', 409);
-  if(previewOnly)return {kind:'preview' as const,plan,profiles:roles.map(role=>{const {existing:_existing,...profile}=role.preview;return {key:role.key,kind:role.kind,...profile};}),references,
+  if(previewOnly)return {kind:'preview' as const,plan,profiles:roles.map(role=>{const {existing:_existing,...profile}=role.preview;return {key:role.key,kind:role.kind,...profile,...(role.seedPreview?{seed:role.seedPreview}:{})};}),references,
     rooms:[...(plan.team?[{key:'team',title,members:plan.team.members}]:[]),...rooms.map(row=>({key:row.key,title:row.title,members:row.source.members}))],
     routines:routinePlans.map(({selected,source,schedule})=>({key:source.key,name:source.name,agent:source.agent,room:source.room??null,objective:source.prompt,schedule,budget:selected.budget,status:'paused'})),
     connections:connections.map(row=>({key:row.key,definition:row.definition,enabled:false}))};
@@ -231,7 +235,7 @@ export async function installTemplate(dataDir: string, library: TemplateLibrary,
       sourceRooms: (pkg.rooms?.length ?? 0) - selectedRooms.length, routines: (pkg.routines?.length ?? 0) - selectedRoutines.length, playbooks: (pkg.playbooks?.length ?? 0) - selectedPlaybooks.length,
       connections: (pkg.connections?.length ?? 0) - selectedConnections.length, presets: (pkg.presets?.length ?? 0) - selectedPresets.length,
       appearances: pkg.agents.length + (pkg.presets ?? []).filter(preset => !!preset.bot.appearance).length,
-      seedMemories: pkg.agents.filter(agent => !!agent.seed).length + (pkg.presets ?? []).filter(preset => !!preset.seed).length },
+      seedMemories: pkg.agents.filter(agent => !!agent.seed).length + (pkg.presets ?? []).filter(preset => !!preset.seed).length-roles.filter(role=>role.seedPreview).length },
   };
   receipt.playbooks ??= {}; receipt.rooms ??= {}; receipt.routines ??= {};
   receipt.connections ??= {}; receipt.presets ??= {};
@@ -243,7 +247,8 @@ export async function installTemplate(dataDir: string, library: TemplateLibrary,
     ...routinePlans.map(({ source }) => ({ part: 'routines[' + source.key + ']', detail: 'Imported paused on this computer with the owner-selected per-run budget and skip overlap; source cloud routing, startup execution and automatic enabling are not inherited.' })),
     ...selectedPlaybooks.map(row => ({ part: 'playbooks[' + row.key + ']', detail: 'Original summary, triggers and complete instructions become a pinned native Pi Skill; no second playbook runtime.' })),
     ...selectedConnections.map(row => ({ part: 'connections[' + row.key + ']', detail: 'Native MCP registration starts disabled with environment-backed header slots; no credentials read, connection discovery or application permissions granted by installation.' })),
-    ...selectedPresets.map(row => ({ part: 'presets[' + row.key + ']', detail: 'Portable persona and selected native Skills become a new named assistant; source looks/seed notes stay in the reviewed package. Tools come only from the explicit owner selection.' })),
+    ...selectedPresets.map(row => ({ part: 'presets[' + row.key + ']', detail: 'Portable persona and selected native Skills become a new named assistant; source looks and unselected seed notes stay in the reviewed package. Tools come only from the explicit owner selection.' })),
+    ...roles.filter(role=>role.seedPreview).map(role=>({part:role.kind+'['+role.key+'].seed',detail:'Explicit starter notes enter only this new assistant private native memory as tentative imported source evidence. Original memory capture policy, corrections/forgetting and isolated scope remain; no shared-memory writes or automatic reimport on source upgrades.'})),
   ];
   const save = () => atomicJson(file, receipt);
   const agentRef=(key:string)=>Object.hasOwn(receipt!.agents,key)?receipt!.agents[key]!:references.agents[key]!;
@@ -274,6 +279,8 @@ export async function installTemplate(dataDir: string, library: TemplateLibrary,
       (role.kind === 'agent' ? receipt.agents : receipt.presets!)[role.key] = { id: installed.id, revision: installed.revision, name: installed.name }; await save();
       baselines[role.kind === 'agent' ? 'agents' : 'presets'][role.key] = { name: current.name, description: current.description, instructions: current.instructions,
         ...(current.skills === undefined ? {} : { skills: current.skills }) }; await save();
+      if(role.seed){const result=await apply(()=>runtime.importAssistantSeed(workspace.root,{id:installed.id,revision:installed.revision},{requestId:'template-seed-'+hash([workspace.root,plan.requestId,role.kind,role.key]),packageId:pkg.id,digest:plan.digest,files:role.seed!}));
+        receipt.seedMemories??={};receipt.seedMemories[role.kind+':'+role.key]=result;await save();}
     }
     if (plan.team) {
       const room = await apply(() => runtime.createBrowserRoom(workspace.root, { requestId: 'template-team-' + hash([workspace.root, plan.requestId]).slice(0, 64), title,

@@ -21,7 +21,7 @@ import { ToolResults,toolResultsExtension,toolResultReader } from './tool-result
 import { needsWeb, WebUse, webExtension } from "./web.js";
 import { assistantBrowserOwner, roomBrowserOwner, type ComputerBridge } from "./computer.js";
 import { briefDigest, budgetValues, preparationExtension, type Confirmation, type TaskBudget } from "./preparation.js";
-import { MemoryMutationError, MemoryUseDoc, memorySelectionId, type MemoryChange, type MemoryReference } from "./user-memory.js";
+import { MemoryMutationError, MemoryUseDoc, memorySelectionId,memorySeedFiles, type MemoryChange, type MemoryReference } from "./user-memory.js";
 import { hashFiles, verificationExtension } from "./verification.js";
 import { MethodStore, learningExtension, learningInstructions, learningReminder, settleLearning } from "./learning.js";
 import { pinSkills, runSkillScript, skillInstructions, skillReads, SkillStore, settleSkills, type SkillSelection, type SkillState } from "./skills.js";
@@ -567,6 +567,20 @@ export class LocalRuntime {
   async localMemory(workspace?: string, assistantId?: string) {
     if (this.config.discovery !== true) return { enabled: false, updatedAt: null, facts: [], notices: [] };
     return this.discovery.memoryView(workspace, await this.ownerMemoryStore(workspace, assistantId));
+  }
+  async previewAssistantSeed(workspace:string,files:Record<string,string>){
+    if(this.config.discovery!==true||this.options.legacyResources)throw new MemoryMutationError(400,'Local memory with current native resources is required before choosing template notes.');
+    if(!(await this.discovery.memory.captureSettings(workspace)).enabled)throw new MemoryMutationError(409,'Memory capture is disabled for the original project.');
+    return {scope:'isolated' as const,files:memorySeedFiles(files).map(({path,bytes,sha256})=>({path,bytes,sha256}))};
+  }
+  importAssistantSeed(workspace:string,ref:{id:string;revision:number},input:{requestId:string;packageId:string;digest:string;files:Record<string,string>}){
+    return this.changes.run(async()=>{
+      const role=await this.assistants.select(workspace,ref);
+      if(role.memoryScope!=='isolated')throw new MemoryMutationError(409,'Template notes require an explicitly isolated assistant memory scope.');
+      await this.previewAssistantSeed(workspace,input.files);
+      const inventory=await this.discovery.load(),store=this.discovery.assistantMemory(role.id),result=await store.importTemplateSeed(inventory.home,workspace,{...input,assistantId:role.id});
+      await this.refreshTaskMemory(store);return result;
+    });
   }
   async memoryCapture(workspace: string, enabled?: boolean) {
     if (this.config.discovery !== true) throw new MemoryMutationError(400, "Local memory is disabled.");

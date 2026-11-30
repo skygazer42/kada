@@ -105,7 +105,8 @@
     "Explicit native workflow-reference migration extends the original room/routine r/w adaptation: content stays native, only exact reviewed revision pointers move; no donor workflow runtime or definitions are imported",
     "InstallUpdate.skills() new-release dependency branch and original package-import dependency binding adapted to explicit owner-selected new Skill/playbook native imports within the existing version operation; original source retained, no automatic catalogue updates",
     "Original connectionReleaseValue/local r-w ownership and package-import disabled registration adapted to explicitly selected existing native connection upgrades/rollback. Original release updater still does not automatically mutate connections; this is a necessary Kada native-protocol adapter, not a claim of a copied donor connection updater",
-    "Original package-import.ts source agent/room/routine/Skill/playbook/connection/Preset reference mapping and disabled/paused creation reused for version additions; existing resolveTemplateSelection computes complete required source closure, no donor store/Agent/runtime copied"
+    "Original package-import.ts source agent/room/routine/Skill/playbook/connection/Preset reference mapping and disabled/paused creation reused for version additions; existing resolveTemplateSelection computes complete required source closure, no donor store/Agent/runtime copied",
+    "Original package-import.ts seed.memory writeIndex/writeTopic mapping and retained package-format isSeedPath/100-file/256-KiB/1-MiB limits adapted to explicit new-assistant native private memory imports; original source retained, no donor memory runtime copied"
   ],
   "adapters": {
     "src/ports/openmaus-share/native-components.ts": [
@@ -119,7 +120,8 @@
       "Explicit source connection/preset selection, original native creation identity and separate receipts; no automatic tool grants or source approval/model inheritance",
       "Optional original normalized connection baseline and creation identity saved for new installs; old complete installation receipts remain unchanged",
       "Original installer gains bounded internal existing-component references, exact native project/ID/revision/published Skill/connection creation gates, shared read-only native preparation, and attached parent receipt identity",
-      "Only newly created components enter child creation/baseline maps; borrowed original components remain references. Ordinary install fingerprints remain unchanged. Source main-team and room/task-only additions reuse original native creation services"
+      "Only newly created components enter child creation/baseline maps; borrowed original components remain references. Ordinary install fingerprints remain unchanged. Source main-team and room/task-only additions reuse original native creation services",
+      "Explicit seedMemory plus isolated scope/read-only memory search preflight, source-bound private native import/replay and per-role source/fact IDs; old fingerprints/receipts and normal upgrades do not reseed"
     ],
     "src/template-library.ts": [
       "Original preset metadata and reference dependencies projected from the same original package catalogue",
@@ -158,6 +160,13 @@
       "Existing native MCP configuration queue/file gained guarded disabled environment-backed HTTP/SSE replacement and bounded same-file templateEdits receipts; no new runtime/database or provider calls",
       "Exact original creation/definition/revision fence, cached original replay, existing local owner edits/unsupported config preserved; discovery/tool grants reset and current per-action approval requirements retained",
       "Original native configure normalization/creation conflict guard reused by read-only previewConfigure before new template slot creation; no discovery, credentials or provider calls"
+    ],
+    "src/user-memory.ts": [
+      "Existing private UserMemoryStore gains imported/inferred template source metadata, full seed code/text chunks, same-file bounded seed import receipts and original snapshot/lock/policy/correction/forget behavior",
+      "Strict seed-import read preserves malformed original cache; replay never restores superseded/forgotten facts, retained source stays within original assistant/project and never becomes user authorization"
+    ],
+    "src/runtime.ts": [
+      "Original private assistant memory owner/current role/source/project and capture gates reused; no enabling discovery, changing permissions or invoking a model/provider; team-stage propagation remains outstanding"
     ]
   },
   "additionalSourceFiles": [

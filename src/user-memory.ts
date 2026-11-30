@@ -11,13 +11,15 @@ import { allowedMemoryPath, claudeProject, memoryProject, memorySources, type Me
 import type { LocalInventory } from "./discovery.js";
 
 type Category = "preferences" | "work" | "projects" | "environment" | "life" | "notes";
-type Source = { id: string; path: string; kind: "guidance" | "memory" | "environment" | "user"; scope: "global" | "project"; sha256: string; text: string; observedAt: number; provider?: MemoryProvider; domain?: MemoryDomain; project?: string; snapshot?: string; original?: string };
+type TemplateMemorySource={packageId:string;digest:string;assistantId:string;path:string};
+type Source = { id: string; path: string; kind: "guidance" | "memory" | "environment" | "user"; scope: "global" | "project"; sha256: string; text: string; observedAt: number; provider?: MemoryProvider; domain?: MemoryDomain; project?: string; snapshot?: string; original?: string;template?:TemplateMemorySource };
 type Citation = { sourceId: string; path: string; sha256: string; quote: string; observedAt: number; snapshot?: string };
 export type UserFact = { id: string; text: string; category: Category; scope: "global" | "project"; domain?: MemoryDomain; project?: string; certainty: "stated" | "inferred"; origin: "imported" | "organized"; state: "active" | "stale" | "superseded" | "forgotten"; evidence: Citation[]; supersedes?: string[]; updatedAt: number };
 type MemoryCandidate = { id: string; project: string; taskId: string; fact: UserFact; sources: Source[];
   replaces: Record<string, string>; createdAt: number; status: "pending" | "accepted" | "rejected" };
 export type UserMemory = { schema: 1; home: string; updatedAt: number; sources: Source[]; facts: UserFact[]; notices: string[];
-  operations?: Record<string, MemoryReceipt>; candidates?: MemoryCandidate[] };
+  operations?: Record<string, MemoryReceipt>; candidates?: MemoryCandidate[];seedImports?:Record<string,{inputHash:string;result:MemorySeedResult}> };
+export type MemorySeedResult={sourceIds:string[];factIds:string[]};
 export type MemoryContext = { home: string; profile: string; evidence: string; summary: string; facts: number; sources: number; project?: string; captureEnabled?: boolean; references?: MemoryReference[];selectionId?:string };
 export type MemoryFactView = UserFact & { revision: string };
 export type MemoryReference = { factId: string; revision: string; scope: "global" | "project"; project?: string; sourceHash: string; text: string; evidence: Citation[] };
@@ -27,7 +29,8 @@ type MemoryReceipt = { inputHash: string; result: MemoryChangeResult };
 function validSource(source: Source): boolean {
   return !!source && (source.id === "environment" || /^[a-f0-9]{16}$/.test(source.id)) && typeof source.path === "string" &&
     typeof source.text === "string" && source.text.length <= 1048576 && /^[a-f0-9]{64}$/.test(source.sha256) &&
-    ["guidance", "memory", "environment", "user"].includes(source.kind) && ["global", "project"].includes(source.scope) && Number.isFinite(source.observedAt);
+    ["guidance", "memory", "environment", "user"].includes(source.kind) && ["global", "project"].includes(source.scope) && Number.isFinite(source.observedAt)&&
+    (source.template===undefined||source.kind==='memory'&&source.scope==='project'&&typeof source.project==='string'&&isAbsolute(source.project)&&typeof source.template.packageId==='string'&&/^[a-z0-9][a-z0-9-]{0,79}$/.test(source.template.packageId)&&/^[a-f0-9]{64}$/.test(source.template.digest)&&/^[a-f0-9-]{36}$/.test(source.template.assistantId)&&typeof source.template.path==='string');
 }
 function validFact(fact: UserFact): boolean {
   return !!fact && typeof fact.id === "string" && typeof fact.text === "string" && fact.text.length <= 640 && categories.includes(fact.category) &&
@@ -73,6 +76,14 @@ const domains: MemoryDomain[] = ["general", "work", "life", "unknown"];
 const domainHeadings: Record<MemoryDomain, string> = { general: "通用", work: "工作", life: "个人生活", unknown: "待分类" };
 const headings: Record<Category, string> = { preferences: "协作与偏好", work: "工作背景", projects: "项目线索", environment: "工作环境", life: "个人生活", notes: "其他线索" };
 const MAX_FACTS = 16000, MAX_SOURCES = 512, MAX_TOTAL_BYTES = 8 * 1024 * 1024;
+// Native adaptation of OpenMausBot package-import.ts seed notes; fixed source/license in third_party/OpenMausBot/SHARE-SOURCES.json.
+export function memorySeedFiles(value:unknown){
+  if(!value||typeof value!=='object'||Array.isArray(value))throw new MemoryMutationError(400,'Provide the original template memory files.');
+  const entries=Object.entries(value);if(!entries.length||entries.length>100)throw new MemoryMutationError(400,'Choose one to 100 template memory files.');let total=0;
+  const files=entries.map(([path,text])=>{if(!(path==='MEMORY.md'||/^memory\/[\w][\w .-]{0,199}\.md$/.test(path))||typeof text!=='string'||text.includes('\0'))throw new MemoryMutationError(400,'Template notes must be MEMORY.md or a single memory topic Markdown file.');
+    const bytes=Buffer.byteLength(text);total+=bytes;if(bytes>256*1024)throw new MemoryMutationError(400,'A template memory file exceeds 256 KiB.');return {path,text,bytes,sha256:hash(text)};});
+  if(total>1024*1024)throw new MemoryMutationError(400,'Template memory exceeds 1 MiB in total.');return files.sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);
+}
 
 function category(text: string): Category {
   if (/个人生活|家庭|家人|健康|饮食|旅行|爱好|兴趣|生活习惯|personal life|family|health|hobb(?:y|ies)/i.test(text)) return "life";
@@ -94,16 +105,17 @@ function citation(source: Source, quote: string): Citation {
 }
 function imported(source: Source): UserFact[] {
   const facts: UserFact[] = []; let heading = "", code = false, paragraph: string[] = [];
-  const emit = () => {
-    const text = paragraph.join("\n").trim(); paragraph = [];
-    if (!text || text.includes("[凭据内容已省略]")) return;
+  const append = (text:string) => {
+    if (!text || !source.template&&text.includes("[凭据内容已省略]")) return;
     for (let offset = 0; offset < text.length; offset += 640) {
-      const quote = text.slice(offset, offset + 640).trim(); if (!quote) continue;
+      const quote = text.slice(offset, offset + 640).trim(); if (!quote||quote.includes('[凭据内容已省略]')) continue;
       const cat = source.kind === "environment" ? "environment" : category(`${heading}\n${quote}`);
       facts.push({ id: hash(`${source.id}:${quote}`).slice(0, 24), text: quote, category: cat, domain: factDomain(cat, `${heading}\n${quote}`, source),
         scope: source.scope, ...(source.project ? { project: source.project } : {}), certainty: source.kind === "memory" ? "inferred" : "stated", origin: "imported", state: "active", evidence: [citation(source, quote)], updatedAt: source.observedAt });
     }
   };
+  if(source.template){append(source.text);return facts;}
+  const emit=()=>{const text=paragraph.join('\n').trim();paragraph=[];append(text);};
   const body = source.text.replace(/^---\n[\s\S]*?\n---(?:\n|$)/, "");
   for (const line of body.split("\n")) {
     if (/^\s*(```|~~~)/.test(line)) { emit(); code = !code; continue; }
@@ -262,7 +274,7 @@ export class UserMemoryStore {
       return { id: candidate.id, status, ...(status === "accepted" ? { factId: candidate.fact.id } : {}) };
     });
   }
-  private async read(home: string): Promise<UserMemory> {
+  private async read(home: string,strict=false): Promise<UserMemory> {
     const file = join(this.directory, "user-memory.json");
     try {
       const value = await readJson<UserMemory>(file);
@@ -279,14 +291,16 @@ export class UserMemoryStore {
         Array.isArray(candidate.sources) && candidate.sources.length <= 4 && candidate.sources.every(source => validSource(source) && source.kind === "user" &&
           source.snapshot === join(this.directory, "memory-snapshots", source.id, source.sha256 + ".md")) &&
         candidate.replaces && typeof candidate.replaces === "object" && Object.keys(candidate.replaces).length <= 8 && Object.values(candidate.replaces).every(revision => /^[a-f0-9]{64}$/.test(revision)));
+      const validSeeds=value.seedImports===undefined||value.seedImports!==null&&typeof value.seedImports==='object'&&!Array.isArray(value.seedImports)&&Object.keys(value.seedImports).length<=256&&Object.entries(value.seedImports).every(([key,row])=>/^[a-f0-9]{64}$/.test(key)&&row&&/^[a-f0-9]{64}$/.test(row.inputHash)&&row.result&&Array.isArray(row.result.sourceIds)&&row.result.sourceIds.length<=100&&row.result.sourceIds.every(id=>/^[a-f0-9]{16}$/.test(id))&&Array.isArray(row.result.factIds)&&row.result.factIds.length<=MAX_FACTS&&row.result.factIds.every(id=>/^[a-f0-9]{24}$/.test(id)));
       if (value.schema === 1 && value.home === home && validCandidates && Array.isArray(value.sources) && value.sources.length <= MAX_SOURCES && Array.isArray(value.facts) && value.facts.length <= MAX_FACTS &&
-        validOperations && Array.isArray(value.notices) && value.sources.every(validSource) && value.facts.every(validFact)) {
+        validOperations&&validSeeds && Array.isArray(value.notices) && value.sources.every(validSource) && value.facts.every(validFact)) {
         for (const fact of value.facts) { const source = value.sources.find(s => s.id === fact.evidence[0]?.sourceId); fact.domain ??= factDomain(fact.category, fact.text, source); fact.project ??= source?.project; }
         return value;
       }
       throw new Error("invalid or incompatible memory cache");
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+        if(strict)throw new MemoryMutationError(409,'Restore the original memory cache before importing template notes.');
         // Never destroy possibly user-maintained history when a cache is malformed or newer.
         await mkdir(this.directory, { recursive: true, mode: 0o700 });
         const backup = join(this.directory, `user-memory.invalid-${randomUUID()}.json`);
@@ -331,6 +345,27 @@ export class UserMemoryStore {
     for (const [file, text] of [[this.profile, profile], [this.evidence, evidence]] as const) {
       const temp = `${file}.${randomUUID()}.tmp`; await writeFile(temp, text, { mode: 0o600 }); await rename(temp, file);
     }
+  }
+  async importTemplateSeed(home:string,workspace:string,input:{requestId:string;packageId:string;digest:string;assistantId:string;files:Record<string,string>}):Promise<MemorySeedResult>{
+    const files=memorySeedFiles(input.files),project=await memoryProject(workspace);
+    if(this.directory!==join(this.policyDirectory,'assistants',input.assistantId)||!project||!/^[A-Za-z0-9_-]{1,100}$/.test(input.requestId)||!/^[a-z0-9][a-z0-9-]{0,79}$/.test(input.packageId)||!/^[a-f0-9]{64}$/.test(input.digest)||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(input.assistantId))throw new MemoryMutationError(400,'Template memory requires the original isolated assistant, project and source identity.');
+    return this.exclusive(async()=>{
+      const value=await this.read(home,true);
+      const operationKey=hash(input.requestId),inputHash=hash(JSON.stringify([project,input.packageId,input.digest,input.assistantId,files.map(file=>[file.path,file.sha256])]));
+      const old=value.seedImports?.[operationKey];if(old){if(old.inputHash!==inputHash)throw new MemoryMutationError(409,'This original template memory request has different content.');await this.save(value);return structuredClone(old.result);}
+      if((await this.disabledProjects()).includes(project))throw new MemoryMutationError(409,'Memory capture is disabled for this project.');
+      if(Object.keys(value.seedImports??{}).length>=256)throw new MemoryMutationError(409,'The original template memory import history is full; all records were retained.');
+      const now=Date.now(),result:MemorySeedResult={sourceIds:[],factIds:[]},byId=new Map(value.facts.map(fact=>[fact.id,fact]));
+      for(const file of files){
+        const id=hash(JSON.stringify(['template-seed',input.assistantId,input.packageId,file.path])).slice(0,16),existing=value.sources.find(source=>source.id===id);
+        if(existing&&(existing.sha256!==file.sha256||existing.project!==project||existing.template?.assistantId!==input.assistantId||existing.template?.packageId!==input.packageId))throw new MemoryMutationError(409,'The original template note already has different content or project; existing memory was preserved.');
+        const source:Source=existing??{id,path:'template:'+input.packageId+'@'+input.digest+'/'+file.path,kind:'memory',scope:'project',provider:'other',project,sha256:file.sha256,text:redact(file.text),observedAt:now,snapshot:join(this.directory,'memory-snapshots',id,file.sha256+'.md'),template:{packageId:input.packageId,digest:input.digest,assistantId:input.assistantId,path:file.path}};
+        if(!existing){await this.snapshot(source,Buffer.from(file.text));value.sources.push(source);}result.sourceIds.push(id);
+        for(const fact of imported(source)){if(!byId.has(fact.id)){value.facts.push(fact);byId.set(fact.id,fact);}result.factIds.push(fact.id);}
+      }
+      if(value.sources.length>MAX_SOURCES||value.facts.length>MAX_FACTS||value.sources.reduce((bytes,source)=>bytes+Buffer.byteLength(source.text),0)>MAX_TOTAL_BYTES)throw new MemoryMutationError(409,'The native memory capacity is full; existing data was retained.');
+      result.factIds=[...new Set(result.factIds)];value.seedImports??={};value.seedImports[operationKey]={inputHash,result};value.updatedAt=now;await this.save(value);return structuredClone(result);
+    });
   }
   async refresh(inventory: LocalInventory, workspace?: string): Promise<UserMemory> {
     return this.exclusive(async () => {
@@ -383,7 +418,7 @@ export class UserMemoryStore {
         ...inventory.agents.filter(a => a.model).map(a => `${a.name} 配置模型：${a.model}`)].join("\n\n");
       if (shared) sources.push({ id: "environment", kind: "environment", scope: "global", provider: "shared", path: join(this.directory, "inventory.json"), text: environment, sha256: hash(environment), observedAt: inventory.scannedAt });
       // Workspace instructions for another project were not scanned; retain their last observation.
-      const retained = value.sources.filter(s => frozen(s) || s.kind === "user" || (s.scope === "project" && s.project && !s.project.startsWith("claude:") && s.project !== project && !sources.some(n => n.id === s.id)));
+      const retained = value.sources.filter(s => frozen(s) || s.kind === "user"||s.template!==undefined || (s.scope === "project" && s.project && !s.project.startsWith("claude:") && s.project !== project && !sources.some(n => n.id === s.id)));
       value.sources = [...sources, ...retained.filter(s => !sources.some(n => n.id === s.id))];
       if (value.sources.length > MAX_SOURCES) throw new Error("Memory source capacity reached; existing history was retained");
       const fresh = new Map(value.sources.map(s => [s.id, s]));

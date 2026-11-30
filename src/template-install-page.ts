@@ -79,11 +79,20 @@ function componentFields(selection,pkg,fields,newOnly=false,team){
   for(const kind of ['agents','presets'])for(const key of selection[kind]){
     const source=pkg[kind].find(item=>item.key===key),profile=kind==='presets'?source.bot:source,box=group(fields,labels[kind]+'：'+source.name);
     const name=input(box,'新助手名称',profile.name||source.name),tools=input(box,'允许工具（逗号分隔）','read');
+    let seedChoice,seedScope;
+    if(source.seed&&Object.keys(source.seed.memory).length){
+      const notes=el('details',undefined,box);el('summary','来源种子记忆（'+Object.keys(source.seed.memory).length+' 个文件）',notes);for(const [path,text]of Object.entries(source.seed.memory)){el('h4',path,notes);el('pre',text,notes);}
+      seedScope=el('select',undefined,el('label','记忆范围',box));for(const [value,label]of [['shared','共享项目记忆'],['isolated','此助手私有记忆']]){const option=el('option',label,seedScope);option.value=value;}
+      seedChoice=check(box,'导入上述笔记到新助手私有记忆，并允许只读记忆检索');seedChoice.addEventListener('change',()=>{if(seedChoice.checked){seedScope.value='isolated';const selected=tools.value.split(',').map(value=>value.trim()).filter(Boolean);if(!selected.includes('user_memory_search')){selected.push('user_memory_search');tools.value=selected.join(', ');}}});
+      el('p','导入内容作为待核实的来源资料。当前仅直接本机助手会话使用原私有记忆；不写入共享项目记忆，不启用自动记忆。',box);
+    }
     const details=el('details',undefined,box);el('summary','调整本次人设与简介',details);
     const description=input(details,'简介',profile.description??source.description??''),instructions=input(details,'人设说明',kind==='presets'?profile.soul:source.soul,'textarea');
     name.required=true;name.maxLength=80;description.maxLength=1000;instructions.required=true;
     readers.push(()=>{if(!instructions.value.trim())throw new Error('请填写助手人设：'+name.value);
       const body={key,name:name.value.trim(),tools:tools.value.split(',').map(value=>value.trim()).filter(Boolean),skills:source.skills??[],playbooks:source.playbooks??[]};
+      if(seedScope?.value==='isolated')body.memoryScope='isolated';
+      if(seedChoice?.checked){if(seedScope.value!=='isolated'||!body.tools.includes('user_memory_search'))throw new Error('导入种子记忆需保留私有范围和 user_memory_search 工具。');body.seedMemory=true;}
       if(description.value!==(profile.description??source.description??''))body.description=description.value;
       if(instructions.value!==(profile.soul??''))body.instructions=instructions.value;
       plan[kind].push(body);});
@@ -160,6 +169,7 @@ function renderVersionChanges(preview,parent,force,onChange){
     if(step.kind==='components'){
       el('p','以下组件最后创建，引用本次已提交的助手、团队和依赖版本；日程保持暂停，连接保持禁用。',box);
       for(const role of step.preview.profiles){el('h4','新助手：'+role.name,box);el('p','工具：'+role.tools.join(', ')+' · Skills：'+(role.skills??[]).map(pin=>pin.name).join(', '),box);el('pre',role.instructions,box);}
+      for(const role of step.preview.profiles)if(role.seed){el('h4',role.name+' · 私有种子记忆',box);for(const file of role.seed.files){el('p',file.path+' · '+file.bytes+' 字节',box);el('pre','来源摘要：'+file.sha256,box);}}
       for(const role of step.preview.reusedAgents){el('p','复用助手：'+role.name+' · '+role.id+' · 修订 '+role.revision,box);el('p','原工具：'+role.tools.join(', ')+' · 模型：'+(role.model?role.model.provider+'/'+role.model.modelId:'项目默认'),box);}
       for(const room of step.preview.rooms)el('p','新团队：'+room.title+' · 来源成员：'+room.members.join(', '),box);
       for(const rule of step.preview.routines){el('h4','新暂停任务：'+rule.name,box);el('pre',JSON.stringify({objective:rule.objective,schedule:rule.schedule,budget:rule.budget,agent:rule.agent,room:rule.room},null,2),box);}

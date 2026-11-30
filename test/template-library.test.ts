@@ -68,9 +68,9 @@ test('the port rejects escaping package files and a malformed existing library i
   assert.equal(await readFile(index, 'utf8'), '{invalid');
 });
 
-async function installFixture(t: import('node:test').TestContext) {
+async function installFixture(t: import('node:test').TestContext,memoryHome?:string) {
   let generations = 0;
-  const f = await scriptedFixture(() => { generations++; return fauxAssistantMessage('No generation is requested by installation.'); }, { discovery: false });
+  const f = await scriptedFixture(() => { generations++; return fauxAssistantMessage('No generation is requested by installation.'); }, { discovery: memoryHome!==undefined },undefined,memoryHome?{discovery:{home:memoryHome}}:{});
   t.after(() => f.close());
   const library = new TemplateLibrary(f.settings.dataDir), source = join(f.directory, 'portable-source');
   const doc = document(); doc.package.agents.push({ key: 'reviewer', name: 'Reviewer', soul: 'Review the original research evidence.', appearance: { color: 'blue' } });
@@ -259,6 +259,25 @@ test('an omitted template team can be added later with the original assistants a
   const room = (await f.runtime.listRooms())[0]!; assert.equal(room.title, 'Explicit late team');
   assert.deepEqual(room.members.map(member => member.id), [installed.agents.researcher!.id, installed.agents.reviewer!.id]);
   assert.equal((await f.runtime.assistants.list(f.workspace)).length, 2); assert.equal((await versions.history(f.workspace, plan.requestId)).hasTemplateTeam, true); assert.equal(f.generations(), 0);
+});
+
+test('explicit template seed selection creates only private source-grounded memory and resumes a lost import receipt', async t => {
+  const home = await mkdtemp(join(tmpdir(), 'kada-template-memory-home-')), f = await installFixture(t, home); t.after(() => rm(home, { recursive: true, force: true }));
+  const release = structuredClone((await f.library.read('portable-research')).document);
+  release.package.agents[0]!.seed = { memory: { 'MEMORY.md': '# Starter knowledge\n\nTEMPLATE_PRIVATE_KNOWLEDGE_29\n\n```ts\nconst TEMPLATE_CODE_34 = 1;\n```' } };
+  const source = join(f.directory, 'seed-source'); writeFolder(source, writeShareFolder(release, 'department'));
+  const snapshot = f.library.preview(source); await f.library.add('seed-research', { folder: source, digest: snapshot.digest });
+  const plan = { ...f.plan, digest: snapshot.digest, agents: [{ ...f.plan.agents[0]!, tools: ['read', 'user_memory_search'], memoryScope: 'isolated', seedMemory: true }, f.plan.agents[1]!] };
+  const seed = f.runtime.importAssistantSeed.bind(f.runtime); let interrupted = false;
+  const mock = t.mock.method(f.runtime, 'importAssistantSeed', async (...args: Parameters<typeof seed>) => { const result = await seed(...args); if (!interrupted) { interrupted = true; throw new Error('Synthetic lost seed import response.'); } return result; });
+  await assert.rejects(f.library.install('seed-research', plan, f.runtime), /incomplete/); mock.mock.restore();
+  const installed = await f.library.install('seed-research', plan, f.runtime), role = installed.agents.researcher!;
+  assert.equal(installed.status, 'complete'); assert.equal(installed.notInstalled.seedMemories, 0); assert(installed.seedMemories!['agent:researcher']!.sourceIds.length > 0);
+  assert.equal((await f.runtime.assistants.get(role.id)).memoryScope, 'isolated'); assert.equal((await f.runtime.assistants.list(f.workspace)).length, 2);
+  const memory = await f.runtime.localMemory(f.workspace, role.id); assert(memory.facts.some(fact => fact.text.includes('const TEMPLATE_CODE_34 = 1')));
+  assert(!(await f.runtime.localMemory(f.workspace)).facts.some(fact => fact.text.includes('TEMPLATE_PRIVATE_KNOWLEDGE_29')));
+  assert(!(await f.runtime.localMemory(f.workspace, installed.agents.reviewer!.id)).facts.some(fact => fact.text.includes('TEMPLATE_PRIVATE_KNOWLEDGE_29')));
+  assert.deepEqual(await f.library.install('seed-research', plan, f.runtime), installed); assert.equal(f.generations(), 0);
 });
 
 test('explicit selected template installation creates native roles, pinned Skills and the original team without a model turn; replay never reinstalls', async t => {
