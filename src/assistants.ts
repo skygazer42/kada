@@ -137,6 +137,12 @@ function replay(items: StoredAssistant[], request: AssistantMutation | undefined
 async function mutationScope(request?: AssistantMutation) {
   if (request && await assistantProject(request.workspace) !== request.project) throw new AssistantError(409, 'The original assistant project changed.');
 }
+function createInput(input: unknown, request?: AssistantMutation) {
+  mutationRequest(request);
+  const value = fields(input, ['workspace', ...definitionKeys]), settings = definition(value);
+  const fingerprint = createHash('sha256').update(JSON.stringify(['create', value.workspace, settings, request?.project, request?.workspace])).digest('hex');
+  return { value, settings, fingerprint };
+}
 
 export class Assistants {
   private readonly path: string;
@@ -206,9 +212,7 @@ export class Assistants {
       ({id,revision,workspace:project,name,description:description.slice(0,300),toolCount:tools.length}));
   }
   async create(input: unknown, request?: AssistantMutation): Promise<Assistant> {
-    mutationRequest(request);
-    const value = fields(input, ['workspace', ...definitionKeys]), settings = definition(value);
-    const fingerprint = createHash('sha256').update(JSON.stringify(['create', value.workspace, settings, request?.project, request?.workspace])).digest('hex');
+    const { value, settings, fingerprint } = createInput(input, request);
     return this.changes.run(async () => {
       const items = await this.load(), receipt = replay(items, request, fingerprint); if (receipt) return receipt;
       await mutationScope(request);
@@ -218,6 +222,19 @@ export class Assistants {
       await this.checkThinking(project, settings);
       const now = Date.now(), next: Assistant = { ...settings, project, id: randomUUID(), revision: 1, archived: false, createdAt: now, updatedAt: now };
       await atomicJson(this.path, [...items, { ...next, ...(request ? { operations: [{ requestId: request.requestId, fingerprint, result: next }] } : {}) }]); return next;
+    });
+  }
+  async previewCreate(input: unknown, request?: AssistantMutation) {
+    const { value, settings, fingerprint } = createInput(input, request);
+    return this.changes.run(async () => {
+      const items = await this.load(), receipt = replay(items, request, fingerprint);
+      if (receipt) return { ...settings, project: receipt.project, existing: receipt };
+      await mutationScope(request);
+      const project = await assistantProject(value.workspace);
+      if (request && project !== request.project) throw new AssistantError(409, 'The original assistant project changed.');
+      this.checkModel(settings.model); this.checkBrowserProfile(settings.browserProfile); this.unique(items, project, settings.name);
+      await this.checkThinking(project, settings);
+      return { ...settings, project, existing: undefined };
     });
   }
   async update(id: string, input: unknown, request?: AssistantMutation): Promise<Assistant> {

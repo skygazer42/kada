@@ -8,7 +8,7 @@ Status: implemented
 
 ## Decision
 
-外部共享包现在先进入独立便携模板目录；目录保存不调用这里的安装/执行操作。[模板门禁及当前未完成范围](../architecture/2026-11-29-template-library-port.md)
+外部共享包先进入独立便携模板目录；目录保存不调用这里的安装/执行操作。另一个 owner 明确安装请求沿原 importVersion 和文件树门禁，复制前复查审阅时源版本，不能覆盖 authored Skills 或静默启用禁用版本。[模板门禁及当前未完成范围](../architecture/2026-11-29-template-library-port.md)
 
 本机管理沿用 SkillStore 的版本内容、头记录和回退机制。显式导入校验当前版本并记录原工作区来源，后续任务仍由原生 Pi 固定选中版本。导出沿当前目录的实际版本复制并核对完整目录哈希，保留 UTF-8 BOM 与空目录。 [参考实现和验收](../../../../docs/superpowers/plans/2026-11-26-skill-authoring.md)
 

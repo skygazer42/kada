@@ -80,6 +80,12 @@
       "saved": "share-source/server/team-templates.ts",
       "gitBlob": "0a3c6c6ee69a25602510dc5251cc820a2db9f1ae",
       "sha256": "926086329de94562dc1cd2c0026c6e6ecbc2811a39531e49170bb4158c21de6f"
+    },
+    {
+      "path": "server/package-import.ts",
+      "saved": "share-source/server/package-import.ts",
+      "gitBlob": "fa50c350602dc185fc2d9db221f7c597a5337ad3",
+      "sha256": "e2725ba3e7f4d98b9bce9012b7d971e20e5bb099585ae8293152059c9a10be2c"
     }
   ],
   "changes": [
@@ -87,6 +93,7 @@
     "wire.ts dependency reduced to its exact MAUS_COLOR_NAMES constant",
     "server/share.ts folder reader/writer extracted without host Agent services",
     "server/atomic.ts atomic write/Windows rename extracted without performance instrumentation",
-    "team-templates.ts uses local adapters and exact team-files/templates path constants; malformed existing index fails instead of appearing empty"
+    "team-templates.ts uses local adapters and exact team-files/templates path constants; malformed existing index fails instead of appearing empty",
+    "memberFromAgent is extracted for persona-only import; store/Agent installer is adapted to native Kada Assistants/SkillStore/room APIs"
   ]
 }

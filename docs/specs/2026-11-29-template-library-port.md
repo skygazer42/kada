@@ -1,6 +1,6 @@
 # 便携模板库源码移植
 
-G13 首批接入本机 owner 模板库：读取他人提供的 OpenMausBot 便携文件夹，预览、保存、检查版本摘要、导出和撤回。当前只有编译证据，功能用例留待整批统一验收。保存目录条目不等于在 Kada 实例化助手/团队或启用 Skills；在线跨用户权限也尚未实现。
+G13 接入本机 owner 模板库和显式组件安装：读取他人提供的 OpenMausBot 便携文件夹，预览、保存、检查版本摘要、导出和撤回；另一个明确安装请求才把选定角色、Skills 和团队交给原 Kada/Pi 服务。当前只有编译证据，功能用例留待整批统一验收。在线跨用户权限仍未实现。
 
 ## 真实代码出处
 
@@ -16,8 +16,9 @@ G13 首批接入本机 owner 模板库：读取他人提供的 OpenMausBot 便�
 | `server/share.ts` | 提取实际文件夹 reader/writer，不引入原 host 服务 |
 | `server/atomic.ts` | 提取原原子写入及 Windows rename 重试，不引入性能统计 |
 | `server/team-templates.ts` | 原目录、上一份保留、目录条目与列表实现；已存在而损坏的索引改为明确失败 |
+| `server/package-import.ts` | 提取原 `memberFromAgent` 的 persona 映射；安装改接原 Kada Assistants、Pi SkillStore 与群组入口 |
 
-13 份完整原始文件经原 Git blob 校验，保存在 `third_party/OpenMausBot/share-source`；逐文件摘要及必要改动见 `SHARE-SOURCES.json`。实际编译模块在 `src/ports/openmaus-share`，Kada owner 接口在 `src/template-library.ts`。新增直接依赖仅为已使用版本 `yaml` 2.9.0 和 `zod` 4.6.7。
+14 份完整原始文件经原 Git blob 校验，保存在 `third_party/OpenMausBot/share-source`；逐文件摘要及必要改动见 `SHARE-SOURCES.json`。实际编译模块在 `src/ports/openmaus-share`，Kada owner 接口与安装适配在 `src/template-library.ts`、`src/template-install.ts`。新增直接依赖仅为已使用版本 `yaml` 2.9.0 和 `zod` 4.6.7。
 
 ## 入口与摘要
 
@@ -31,4 +32,29 @@ CLI：`templates list`、`templates preview FOLDER`、`templates inspect SLUG`�
 
 替换和撤回沿原实现保留一份 `<slug>.previous` 文件夹，较早的 previous 会被替换；这不是无限版本历史，也尚无回滚操作。每次读取都重新过原包门禁；本地文件后来变化不会因“已在目录”而被信任。原包中供应商日程和审批字段只是模板数据，不启动工作或继承授权。
 
-`test/template-library.test.ts` 已准备便携 Skill 辅助文件/角色往返、旧摘要拒绝、上一份保留、路径拒绝和损坏索引保护，未运行。后续继续接原 Assistants、Pi SkillStore 和团队创建；明确工具选择及当前项目授权后才实例化。在线跨用户目录、G05 组织权限、包更新/撤回对已安装实例的语义及回滚仍待实现和统一验收。
+`test/template-library.test.ts` 已准备便携 Skill 辅助文件/角色往返、旧摘要拒绝、上一份保留、路径拒绝、损坏索引保护，以及实际安装、原提交后中断恢复和 Skill 审阅后改字节保护，未运行。在线跨用户目录、G05 组织权限、包自动更新/回滚及其余模板组件仍待实现和统一验收。
+
+## 显式安装到原服务
+
+`templates install SLUG PLAN.json` / POST `/v1/templates/:slug/install` 使用当前 `template-install` capability；`templates installation REQUEST_ID` / GET `/v1/template-installs?workspace=...&requestId=...` 读取同一安装回执。
+
+计划含原 `digest`、稳定 `requestId`、目标 `workspace`，以及明确选择：
+
+```json
+{
+  "requestId": "install-research-1",
+  "digest": "替换为预览返回的完整摘要",
+  "agents": [
+    { "key": "researcher", "name": "我的研究员", "tools": ["read"], "skills": ["portable-evidence"] },
+    { "key": "reviewer", "name": "我的复核员", "tools": ["read"], "skills": [] }
+  ],
+  "skills": [{ "name": "portable-evidence" }],
+  "team": { "title": "研究协作", "members": ["researcher", "reviewer"] }
+}
+```
+
+角色 key 和 Skill 名必须来自该包；团队是用户明确选择的 2–8 个角色组成的新 Kada 群组。角色使用明确工具表及目标项目默认模型，来源包不能授予凭据、应用连接、电脑权限或自动审批。模型、浏览器与应用仍沿原设置入口配置。可用 `instructions`、`description` 或 `memoryScope` 明确调整导入定义；超过 Kada 原字段或 Skill 文件上限时，预检查明确拒绝，不静默截断。
+
+源文件先固定在目标工作区 `.kada/template-imports/<请求内容摘要>`，每个 Skill 再用原 Pi 文件树版本检查，原 importVersion 在复制前复查该审阅版本。原角色创建回执和群组请求 ID 防止提交后断线造成重复。安装业务回执位于 dataDir 的 `template-library/installations`；只保存选择结果、原项目/摘要和进度，没有新执行器或后台调度。部分失败不删除已经创建或被用户编辑的配置；原请求重试沿原服务回执接回，后来编辑的角色会明确阻止旧安装继续覆盖。
+
+完成只指这份明确组件选择，回执 `notInstalled` 列出未选择角色/Skills、来源群组、例行规则、playbooks、连接、presets、外观和种子记忆。目录撤回阻止新的安装；已受理安装保留审阅过的副本，既有实例不被静默删除或升级。Skills 使用原 owner 管理目录与启用规则，已有 authored Skill 和原禁用状态不能被导入绕过。现有会话要使用新角色时仍通过 G01 的显式名单刷新接入，不自动扩大旧任务范围。

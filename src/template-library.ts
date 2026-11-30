@@ -6,6 +6,8 @@ import { Workspace } from './workspace.js';
 import { createTeamTemplates, TEAM_TEMPLATE_SLUG } from './ports/openmaus-share/team-templates.js';
 import { readFolderFromDisk, ShareError, writeFolder } from './ports/openmaus-share/folder-disk.js';
 import { normalizeShareFolder, readShareFolder, writeShareFolder, type ShareFolderFiles } from './ports/openmaus-share/share-folder.js';
+import { installTemplate, readTemplateInstall } from './template-install.js';
+import type { LocalRuntime } from './runtime.js';
 
 function packageFolder(files: ShareFolderFiles) {
   const folder = readShareFolder(files);
@@ -45,8 +47,14 @@ function sourceFolder(value: unknown): string {
 export class TemplateLibrary {
   private changes = new SerialQueue();
   private library: ReturnType<typeof createTeamTemplates>;
-  constructor(dataDir: string) { this.library = createTeamTemplates(join(dataDir, 'template-library')); }
-  preview(folder: unknown) { return preview(packageFolder(readFolderFromDisk(sourceFolder(folder)))); }
+  private installations = new SerialQueue();
+  constructor(private readonly dataDir: string) { this.library = createTeamTemplates(join(dataDir, 'template-library')); }
+  snapshotFolder(folder: unknown) { return packageFolder(readFolderFromDisk(sourceFolder(folder))); }
+  preview(folder: unknown) { return preview(this.snapshotFolder(folder)); }
+  install(slug: string, value: Record<string, unknown>, runtime: LocalRuntime) {
+    return this.installations.run(() => installTemplate(this.dataDir, this, runtime, slug, value));
+  }
+  installation(workspace: unknown, requestId: unknown) { return readTemplateInstall(this.dataDir, workspace, requestId); }
   list() { return this.changes.run(async () => this.library.list().map(item => ({ ...item, ...preview(packageFolder(this.library.files(item.slug))) }))); }
   read(slug: string) {
     return this.changes.run(async () => {

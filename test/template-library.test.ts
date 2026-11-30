@@ -8,6 +8,8 @@ import { TemplateLibrary } from '../src/template-library.js';
 import { parsePackageDocument } from '../src/ports/openmaus-share/package-format.js';
 import { normalizeShareFolder, writeShareFolder } from '../src/ports/openmaus-share/share-folder.js';
 import { writeFolder } from '../src/ports/openmaus-share/folder-disk.js';
+import { fauxAssistantMessage } from '@earendil-works/pi-ai';
+import { scriptedFixture } from './helpers.js';
 
 const document = (release = '1.0.0', instructions = 'Read the original project files and report the evidence.') => parsePackageDocument({
   format: 'openmaus.package', version: 3, package: {
@@ -62,4 +64,61 @@ test('the port rejects escaping package files and a malformed existing library i
   await assert.rejects(library.list());
   await assert.rejects(library.add('another', { folder: source, digest: current.digest }));
   assert.equal(await readFile(index, 'utf8'), '{invalid');
+});
+
+async function installFixture(t: import('node:test').TestContext) {
+  let generations = 0;
+  const f = await scriptedFixture(() => { generations++; return fauxAssistantMessage('No generation is requested by installation.'); }, { discovery: false });
+  t.after(() => f.close());
+  const library = new TemplateLibrary(f.settings.dataDir), source = join(f.directory, 'portable-source');
+  const doc = document(); doc.package.agents.push({ key: 'reviewer', name: 'Reviewer', soul: 'Review the original research evidence.', appearance: { color: 'blue' } });
+  writeFolder(source, writeShareFolder(doc, 'department')); const snapshot = library.preview(source);
+  await library.add('portable-research', { folder: source, digest: snapshot.digest });
+  const plan = { workspace: f.workspace, requestId: 'install-original-37', digest: snapshot.digest,
+    agents: [{ key: 'researcher', name: 'Imported researcher', tools: ['read'], skills: ['portable-evidence'] },
+      { key: 'reviewer', name: 'Imported reviewer', tools: ['read'], skills: [] }],
+    skills: [{ name: 'portable-evidence' }], team: { title: 'Imported research team', members: ['researcher', 'reviewer'] },
+  };
+  return { ...f, library, plan, snapshot, generations: () => generations };
+}
+
+test('explicit selected template installation creates native roles, pinned Skills and the original team without a model turn; replay never reinstalls', async t => {
+  const f = await installFixture(t), result = await f.library.install('portable-research', f.plan, f.runtime);
+  assert.equal(result.status, 'complete'); assert.equal(Object.keys(result.agents).length, 2); assert.equal(f.generations(), 0);
+  const role = await f.runtime.assistants.get(result.agents.researcher!.id);
+  assert.deepEqual(role.tools, ['read']); assert.deepEqual(role.skills, [result.skills['portable-evidence']]); assert.equal(role.model, null); assert.equal(role.project, f.workspace);
+  const team = await f.runtime.metadata(result.team!.id); assert(team.room);
+  assert.deepEqual(new Set(team.room.members.map(member => member.id)), new Set(Object.values(result.agents).map(role => role.id)));
+  assert.deepEqual(await f.library.install('portable-research', f.plan, f.runtime), result);
+  assert.deepEqual(await f.library.installation(f.workspace, f.plan.requestId), result);
+  assert.equal((await f.runtime.assistants.list(f.workspace)).length, 2);
+  await assert.rejects(f.library.install('portable-research', { ...f.plan, agents: [{ ...f.plan.agents[0]!, tools: ['write'] }, f.plan.agents[1]!] }, f.runtime), { status: 409 });
+  await f.library.remove('portable-research', { digest: f.plan.digest });
+  assert.deepEqual(await f.library.install('portable-research', f.plan, f.runtime), result);
+  await assert.rejects(f.library.install('portable-research', { ...f.plan, requestId: 'later-after-withdrawal' }, f.runtime), { status: 404 });
+});
+
+test('an interrupted role creation resumes through the existing native creation receipt without duplicates or deleting installed state', async t => {
+  const f = await installFixture(t), create = f.runtime.assistants.create.bind(f.runtime.assistants);
+  const interrupted = t.mock.method(f.runtime.assistants, 'create', async (...args: Parameters<typeof create>) => {
+    await create(...args); throw new Error('Synthetic interruption after native role commit.');
+  });
+  await assert.rejects(f.library.install('portable-research', f.plan, f.runtime), /incomplete/); interrupted.mock.restore();
+  const pending = await f.library.installation(f.workspace, f.plan.requestId); assert.equal(pending.status, 'pending'); assert(!pending.team);
+  const original = await f.runtime.assistants.list(f.workspace); assert.equal(original.length, 1);
+  const completed = await f.library.install('portable-research', f.plan, f.runtime);
+  assert.equal(completed.status, 'complete'); assert.equal(completed.agents.researcher!.id, original[0]!.id);
+  assert.equal((await f.runtime.assistants.list(f.workspace)).length, 2); assert.equal(f.generations(), 0);
+});
+
+test('reviewed Skill source bytes are rechecked by the native import before any Skill or role is published', async t => {
+  const f = await installFixture(t), original = f.runtime.importSkill.bind(f.runtime);
+  t.mock.method(f.runtime, 'importSkill', async (...args: Parameters<typeof original>) => {
+    await writeFile(join(f.workspace, args[1], 'references/guide.txt'), 'Changed after preflight.\n');
+    return original(...args);
+  });
+  await assert.rejects(f.library.install('portable-research', f.plan, f.runtime), /original Skill source changed/);
+  assert.equal((await f.runtime.assistants.list(f.workspace)).length, 0);
+  assert(!(await f.runtime.skillCatalog(f.workspace)).some(skill => skill.name === 'portable-evidence'));
+  assert.equal((await f.library.installation(f.workspace, f.plan.requestId)).status, 'pending');
 });

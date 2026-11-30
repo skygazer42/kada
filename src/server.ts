@@ -93,7 +93,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       const url = new URL(req.url ?? "/", `http://127.0.0.1:${config.port}`);
       if (chartPreviews.handle(req, res, url)) return;
       if(pagePreviews.handle(req,res,url))return;
-      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops','template-library'] });
+      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops','template-library','template-install'] });
       const eventHook=await eventWebhook(req,url.pathname,config.eventWebhooks??[],runtime.routines);
       if(eventHook)return send(eventHook.status,eventHook.data);
       const hook = await githubWebhook(req, url.pathname, config.githubWebhooks ?? [], runtime.routines);
@@ -119,18 +119,20 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) return send(401, { error: "Unauthorized" });
       if (req.headers.origin && req.headers.origin !== `http://127.0.0.1:${config.port}`) return send(403, { error: "Cross-origin requests are not allowed" });
       if (url.pathname === '/v1/templates' && req.method === 'GET') return send(200, await templates.list());
+      if (url.pathname === '/v1/template-installs' && req.method === 'GET') return send(200, await templates.installation(url.searchParams.get('workspace'), url.searchParams.get('requestId')));
       if (url.pathname === '/v1/templates/preview' && req.method === 'POST') {
         const input = await body(req);
         if (Object.keys(input).some(key => key !== 'folder')) throw new Error('Provide only the chosen source template folder.');
         return send(200, templates.preview(input.folder));
       }
-      const template = /^\/v1\/templates\/([a-z0-9][a-z0-9-]{0,47})(?:\/(export))?$/.exec(url.pathname);
+      const template = /^\/v1\/templates\/([a-z0-9][a-z0-9-]{0,47})(?:\/(export|install))?$/.exec(url.pathname);
       if (template) {
         const slug = template[1]!;
         if (req.method === 'GET' && !template[2]) return send(200, await templates.read(slug));
         if (req.method === 'PUT' && !template[2]) return send(200, await templates.add(slug, await body(req)));
         if (req.method === 'DELETE' && !template[2]) return send(200, await templates.remove(slug, await body(req)));
         if (req.method === 'POST' && template[2] === 'export') return send(200, await templates.export(slug, await body(req)));
+        if (req.method === 'POST' && template[2] === 'install') return send(200, await templates.install(slug, await body(req), runtime));
       }
       if (url.pathname === '/v1/workbench/link' && req.method === 'POST') {
         if (req.headers.host !== `127.0.0.1:${config.port}`) return send(403, { error: 'Use the local workbench address.' });

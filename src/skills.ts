@@ -231,12 +231,23 @@ export class SkillStore {
     await this.files.write("heads.json", JSON.stringify(heads));
   }
 
-  async importVersion(workspace: Workspace, path: string, expectedVersion?: string, discovered: LocalSkill[] = []) {
+  private async importCandidate(workspace: Workspace, path: string, discovered: LocalSkill[]) {
     const candidate = await tree(workspace, path);
     const skill = nativeSkill(workspace, candidate.root.path);
     const ref = { name: skill.name, version: candidate.root.sha256 };
     const authored = load(workspace.root, [...projectSources(workspace.root), ...discovered.map(item => item.path), bundled]);
     if (authored.skills.some(item => item.name === ref.name)) throw new Error("Managed Skills cannot replace authored Skills");
+    return { candidate, ref };
+  }
+  async previewImport(workspace: Workspace, path: string, expectedVersion?: string, discovered: LocalSkill[] = []) {
+    const { ref } = await this.importCandidate(workspace, path, discovered), heads = await this.heads();
+    const old = Object.hasOwn(heads, ref.name) ? heads[ref.name] : undefined;
+    if (!old?.published.includes(ref.version) && old?.version !== expectedVersion) throw new Error('The Skill changed. Provide its current version before importing.');
+    return ref;
+  }
+  async importVersion(workspace: Workspace, path: string, expectedVersion?: string, discovered: LocalSkill[] = [], sourceVersion?: string) {
+    const { candidate, ref } = await this.importCandidate(workspace, path, discovered);
+    if (sourceVersion !== undefined && ref.version !== sourceVersion) throw new Error('The original Skill source changed after review.');
     return this.changes.run(async () => {
       const heads = await this.heads();
       const old = Object.hasOwn(heads, ref.name) ? heads[ref.name] : undefined;
