@@ -1591,5 +1591,43 @@
     "driverInstallRun": false,
     "serverRestarted": false,
     "deploymentRun": false
+  },
+  "batchAJ_G02_account_creation_recovery": {
+    "date": "2026-11-30",
+    "previousCheckpoint": "d8e3f30",
+    "state": "Original provider account rebind, expired creation inventory adoption, read-only lifecycle reconciliation and explicit local release/known-ID restoration source written; completely unverified",
+    "sources": [
+      "OpenMausBot@3aec210054cdbafec0701100796335f0de1a5b8e server/boat-create-idempotency.ts rememberCreatedBoat/adoptResolvedBoat/resolveBoatCreate/discardBoatCreate (Apache-2.0)",
+      "Same fixed server/boat.ts listManagedBoats/inspectBoatIdentity, duplicate owner/ID/name conflicts and original deletion/create fences; CanvasComputers.tsx exact inventory/target/request controls",
+      "Published Boat v1 /me/MeResponse optional stable ID and sandbox identity protocol; existing Kada cloud receipts, native computer profiles/holder/role/budget controls"
+    ],
+    "implementation": [
+      "Original cloud file gains bounded recovery intents/immutable results, exact source fingerprint/resource/account/API comparison and operator preview/apply/continue/stop, no new runtime/store or automatic compute",
+      "Current account identity only reports actual ID/login; creation records actual stable ID when provided, GET verifies returned ID and complete inventory rejects duplicate IDs rather than fake absence",
+      "Explicit same original computer rebind retires old connection/native pins, leaves new desktop disabled/narrow and does not move original work/permissions or replay old commands",
+      "Expired/unknown creation adopts owner-selected existing original ID, blocks other known project owners/managed-name conflicts and foreign recorded accounts for unknown IDs; unproved origin requires explicit owner selection",
+      "Save discovered original box ID before managed naming; lost name answer reads same original ID without POST create/key/window replacement; known locally released IDs can be reattached while sealed receipts stay unchanged",
+      "Read-only original start/stop/delete reconciliation observes actual state, same original account/key proof for absence; original unknown facts retain explicit new disposition rather than rewriting completed history",
+      "Acknowledged local release works without provider credentials/calls, preserves original cloud unknown/billing possibility/IDs/history and never claims cloud deletion or auto-creates; monotonic restored revision rejects stale old approvals",
+      "Owner project recovery/inventory UI and exact original unknown request storage/resume/stop, API/CLI integrated; affected fixtures and one deferred original receipt/expiry/rename/key/local release acceptance source written only"
+    ],
+    "remaining": [
+      "All provider account/namespace/scoped-key/inventory/recovery/rename/native storage and integrated runtime acceptance",
+      "Real VNC/inputs/files/processes/mobile/native channel and all other documented G01-G13 capability alignment/acceptance",
+      "Cross-host identity/roster/enrollment/key ownership and broader G03/G05/G06/G07/G08/G09/G10/G11/G12/G13 scopes remain"
+    ],
+    "testsRun": false,
+    "compilationRun": false,
+    "checksRun": false,
+    "sourceIntegrityChecksRun": false,
+    "automaticReviewRun": false,
+    "browserRun": false,
+    "realModelsInvoked": false,
+    "realAccountsUsed": false,
+    "realServicesInvoked": false,
+    "dependencyInstallRun": false,
+    "driverInstallRun": false,
+    "serverRestarted": false,
+    "deploymentRun": false
   }
 }

@@ -13,6 +13,7 @@ test('lost create, naming and delete answers retain the original account, reques
   const send:typeof fetch=async(input,init)=>{
     const url=new URL(String(input)),method=init?.method??'GET';
     assert.equal(new Headers(init?.headers).get('Authorization'),'Bearer deferred-original-account');
+    if(url.pathname==='/api/v1/me')return Response.json({user:{id:'deferred-owner',login:'owner'}});
     if(method==='POST'&&url.pathname==='/api/v1/sandboxes'){
       created.push({key:new Headers(init?.headers).get('Idempotency-Key'),body:String(init?.body)});
       if(created.length===1)throw new Error('Original create answer lost after the provider created the machine.');

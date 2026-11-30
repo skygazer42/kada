@@ -19,6 +19,7 @@ test('original cloud command and file receipts retain native ownership, uncertai
       assert.equal(method,'PUT');puts++;const chunks:Buffer[]=[];for await(const chunk of init!.body as unknown as AsyncIterable<Uint8Array>)chunks.push(Buffer.from(chunk));uploaded=Buffer.concat(chunks);if(loseUpload)throw new Error('Original upload completed but its answer was lost.');return new Response(null,{status:200});
     }
     assert.equal(url.origin,'https://boat.invalid');assert.equal(headers.get('Authorization'),'Bearer deferred-original-provider-secret');
+    if(url.pathname==='/api/v1/me')return Response.json({user:{id:'deferred-owner',login:'owner'}});
     if(url.pathname==='/api/v1/sandboxes'&&method==='POST')return Response.json({sandbox:{id,name,state:'running'}});
     if(url.pathname==='/api/v1/sandboxes/'+id){if(method==='PATCH')name=JSON.parse(String(init?.body)).name;return Response.json({sandbox:{id,name,state:'running'}});}
     if(url.pathname.endsWith('/files/download-url')||url.pathname.endsWith('/files/upload-url')){const path=JSON.parse(String(init?.body)).path;return Response.json({url:'https://files.boat.invalid/one-file?cap=private-transfer-link',method:url.pathname.endsWith('download-url')?'GET':'PUT',path});}

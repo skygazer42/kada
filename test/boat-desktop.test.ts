@@ -14,6 +14,7 @@ test('cloud tools use the original project/lease/Pi action ID and never repeat a
   const id='bx_23456789';let name='provider-name',bridge:ComputerBridge|undefined,clicks=0,requests=0;const claimed=new Set<string>();
   const send:typeof fetch=async(input,init)=>{
     requests++;const url=new URL(String(input)),method=init?.method??'GET';assert.equal(new Headers(init?.headers).get('Authorization'),'Bearer deferred-desktop-account');
+    if(url.pathname==='/api/v1/me')return Response.json({user:{id:'deferred-owner',login:'owner'}});
     if(url.pathname==='/api/v1/sandboxes'&&method==='POST')return Response.json({sandbox:{id,name,state:'running'}});
     if(url.pathname==='/api/v1/sandboxes/'+id){if(method==='PATCH')name=JSON.parse(String(init?.body)).name;return Response.json({sandbox:{id,name,state:'running'}});}
     if(url.pathname==='/api/v1/sandboxes/'+id+'/files')return Response.json({content:Buffer.from([255,216,255,224,0,0,255,217]).toString('base64')});

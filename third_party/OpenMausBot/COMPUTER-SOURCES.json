@@ -29,7 +29,8 @@
     "G02 BoatProvider/CloudComputers: explicit Boat v1 configuration, original create idempotency body/key, saved box ID before naming and sent-before-effect power/delete journal adapted to original bounded project business receipts; owner page/API/CLI only, desktop driver integration pending. No automatic VM scheduler, replacement, deployment or calls.",
     "G02 assistant cloud desktop source wired through original named computer profiles and owner project page/API/CLI; screenshot is required to unlock coordinates, screen size alone is not observation. Manual screen streaming, cloud files/background commands and account adoption remain unimplemented; no runtime/provider calls or validation performed.",
     "G02 cloud terminal/background status and 2 GiB bidirectional file transport source written. Source process handles additionally bind native actor/tool task/account/driver; old nine-tool connections remain unchanged by default. Unknown command starts/uploads never automatically repeat. No provider/driver/model/browser/runtime/dependency/validation actions were performed.",
-    "G02 original human noVNC/RFB viewport, host-only ephemeral provider credentials, exclusive persisted holder and release-before-Agent barrier source written. Original noVNC 1.7.0 ES modules retained separately under MPL-2.0 with vendor/crypto notices and full license texts; no package/driver installation. Standard Boat VNC URL/socket/native channel/real browser behavior completely unverified."
+    "G02 original human noVNC/RFB viewport, host-only ephemeral provider credentials, exclusive persisted holder and release-before-Agent barrier source written. Original noVNC 1.7.0 ES modules retained separately under MPL-2.0 with vendor/crypto notices and full license texts; no package/driver installation. Standard Boat VNC URL/socket/native channel/real browser behavior completely unverified.",
+    "G02 account/expired-create recovery source written: owner inventory, fixed original ID selection and ID-before-rename, explicit new credential binding, read-only original lifecycle proof, local-only acknowledged release and exact known-ID reattachment. Original unresolved facts/IDs/body/key/completed receipts retained; no extra Agent/DB/scheduler, no runtime/provider/model/validation actions."
   ],
   "verification": "Not run: user forbids all checks, tests and compilation until explicit instruction",
   "additionalSourceFiles": [
@@ -152,6 +153,12 @@
       "saved": "computer-source/third_party/hermes-agent/LICENSE",
       "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
       "sourceMethod": "Original fixed-commit git show bytes retained without blob/hash verification"
+    },
+    {
+      "path": "src/components/CanvasComputers.tsx",
+      "saved": "computer-source/src/components/CanvasComputers.tsx",
+      "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+      "sourceMethod": "Original fixed-commit git show bytes retained without blob/hash verification"
     }
   ],
   "adaptedSymbols": [
@@ -209,6 +216,21 @@
       "source": "src/components/computer-takeover.ts openProviderDesktop/viewerClosedRelease; original Kada ComputerBridge/Runtime control",
       "target": "src/computer.ts; src/runtime.ts; src/cloud-computers.ts; src/cloud-computers-access.ts; src/server.ts",
       "change": "Unique original view holder, stable unknown-open request, release-before-agent stream barrier, stale-close rejection and same-file humanHold persistence/local-only restoration; shared native/viewer upgrade routing"
+    },
+    {
+      "source": "server/boat-create-idempotency.ts rememberCreatedBoat/adoptResolvedBoat/resolveBoatCreate/discardBoatCreate; server/boat.ts listManagedBoats/inspectBoatIdentity",
+      "target": "src/cloud-computers.ts inventory/recoveryPlan/recoveryApply/performRecovery/recoveryResume/recoveryStop; src/ports/boat-provider.ts get/list",
+      "change": "Original saved-ID-before-rename, exact managed owner, duplicate inventory refusal and no expired-key retry adapted to same original cloud business receipts; explicit rebind/adoption/read-only reconciliation/local-only release, old completed receipts and original bodies/keys preserved"
+    },
+    {
+      "source": "src/components/CanvasComputers.tsx original account inventory/target/requestId controls and existing Kada local project ticket forms",
+      "target": "src/cloud-computers-access.ts; src/server.ts; src/cli.ts",
+      "change": "Owner current account/inventory/explicit unproved-origin choice, exact source/action preview/apply, unknown request continuation and same-recovery resume/stop; no provider call or new compute from local release"
+    },
+    {
+      "source": "Boat v1 published /me/MeResponse and sandbox identity protocol; original donor fixed identity contract",
+      "target": "src/ports/boat-provider.ts account/boatAccountSchema; src/cloud-computers.ts original account/API proof",
+      "change": "Only actual reported stable account IDs retained; login-only responses never become invented IDs or deletion proof. Existing original native pins are not migrated to newly bound credentials; disabled narrow desktop scopes and monotonic resource revisions fence stale approvals"
     }
   ],
   "runtimeDependencies": {

@@ -1,6 +1,6 @@
 # G02 云电脑移植
 
-当前为源码实现，未测试、编译、检查或连接真实供应商。生命周期、桌面、云终端、文件与 owner 远程画面已分别接线；账号/过期创建找回和完整运行验收仍单列，不能称为完整云电脑产品已可用。
+当前为源码实现，未测试、编译、检查或连接真实供应商。生命周期、桌面、云终端、文件、owner 远程画面和账号/原请求找回已分别接线；完整运行验收仍未进行，不能称为完整云电脑产品已可用。
 
 ## 固定代码来源
 
@@ -8,6 +8,7 @@ OpenMausBot `3aec210054cdbafec0701100796335f0de1a5b8e`，Apache-2.0：
 
 - `server/boat.ts`：Boat v1 sandboxes、分页、命名、resume/stop、显式删除确认头。
 - `server/boat-create-idempotency.ts`：原创建 key/body 和未知响应恢复。
+- 同文件 `rememberCreatedBoat/adoptResolvedBoat/resolveBoatCreate/discardBoatCreate` 与 `server/boat.ts` 的 `listManagedBoats/inspectBoatIdentity`：先固定原 ID、完整库存冲突、跨原所有者拒绝、已知目标回读和原请求认领；适配到原有 cloud 业务记录，没有复制 donor 锁重收割器。
 - `server/boat-delete-journal.ts`：原目标删除记录和结果栅栏。
 - `server/cloud-computer-tools.ts`：原九项截图/屏幕尺寸/鼠标键盘/文字/URL 工具 schema 和实际 xdotool/xclip/xdg-open 命令。
 - `server/boat.ts`：`isolatedRemoteCommand`、`panelShotCommand`、JPEG 和 files base64 读取。
@@ -18,6 +19,7 @@ OpenMausBot `3aec210054cdbafec0701100796335f0de1a5b8e`，Apache-2.0：
 - `server/routes/desktop-viewer.ts`、`server/browser/desktop/views.ts`、`rfb-filter.ts`：同源 owner 画面、原目标/控制归属、RFB 分片解析/按键释放、双向流与背压。RFB 原始 MIT 来源和许可证一并保留。
 - `src/lib/desktop-connection.ts`、`src/components/DesktopViewer.tsx`、`computer-takeover.ts`、`remote-desktop-panel.tsx`：真实 noVNC、Unicode 按键/粘贴、移动输入、页面生命周期、唯一接管及失败回交。
 - 与 donor 相同的 noVNC `v1.7.0`：原 `core/` 与 `vendor/` ES 模块保存在 `third_party/noVNC`，MPL-2.0 及各组件许可证/原文件头保留；没有安装依赖或改仓库整体许可。
+- `src/components/CanvasComputers.tsx`：当前账号库存、明确目标、原 requestId 续办及用户动作后刷新；恢复页沿相同数据/动作合同接原项目票据与审批预览。
 
 原文件保存在 `third_party/OpenMausBot/computer-source/server/`。没有移植其 Agent、调度器、账号服务或数据库，不使用受额外限制的 enterprise 代码。
 
@@ -75,8 +77,24 @@ CLI `computers cloud-viewer PROVIDER VIEW.json` / POST `/v1/cloud-computers/prov
 
 标准 noVNC URL/path/token 映射、真实 RFB/音频外的画面、触控、剪贴板、断线与原手机通道共存均未运行验证。WebRTC-only 页面及非标准 provider 私有 Socket 不能算已支持。
 
+## 账号与原请求恢复
+
+当前账号、API endpoint、原 ID/name 和实际 `/me` 身份先展示给 owner。只保存实际报告的 account ID；只有 login 的响应也允许读取，不把 login、显示名或缺失字段编成稳定账号 ID。列表只返回有界电脑身份，不带 env、IP、provider URL 或 key；分页重复 ID/冲突直接报错，不把不完整库存当空集。新创建在发送前记录实际返回的账号 ID（若有）和原 endpoint，原 body/key/24 小时停止规则不变。
+
+`rebind` 只接同一原 ID/name 到当前明确配置的凭据。旧连接/画面关闭，原任务 pin、旧授权和原回执不迁移，新资源的桌面关闭且附加终端/文件范围复位。已经尝试但仍未知的原生命周期先对账；尚未发送的旧意图可以在显式重绑中仅本地退休。
+
+`adopt-create` 认领原创建请求已经存在的精确电脑。已记录的 ID 不能换成另一个；未记录 ID/name 的库存候选必须由 owner 明确认领原请求，不能自动选第一台或猜归属。仍无原 ID 时，记录了原账号 ID 的创建不能借另一账号证明；其他项目/原请求的已知电脑、不同受管所有者名和冲突库存不认领。实际 ID 先记到原请求再设置原受管名称；丢失 rename 答复读取同一 ID/name，不发新 create，不换 key 或重新开 24 小时窗口。成功旧记录保留原事实和恢复出处；本机解除后，也可凭原已知 ID 显式接回，不改写已经封存的原恢复结果。
+
+`reconcile` 只 GET 原启停/删除目标。启动须实际 ready，停止须实际 archived/archiving；删除须在原 key 或已记录稳定原账号身份下读到原 ID 不存在。新钥匙看到的空库存、缺失稳定账号 ID、错误的返回 ID 或别人的 name 都不是删除证明。旧动作不重发，原 unknown 事实保留并指向新观测处置。
+
+`release-local` 只在 owner 说明并确认云端仍可能存在/计费/结果未知后解除本机引用。该动作无需有效 key，也不请求 provider、删除电脑、声称创建/删除已成功或自动创建新机器；原回执、原 key、发现过的 ID、旧工作日志和解除原因均保留。仍未知的原请求只是被明确本地处置，不能伪装云端已消失。
+
+全部恢复先预览、固定来源/账号/原目标摘要，再用稳定 requestId 保存意图并执行。使用同一个 cloud JSON 的有界 recoveries，不另建运行时或数据库。原 source fingerprint、资源修订和当前凭据比较拦住晚到或换账号；接回同一 ID 后沿全局单调修订，旧页面不能借重置修订开启新账号连接。恢复可继续或停止；停止保留已发现 ID、未知效果和原创建/删除栅栏，不逆转云端改名。旧完成回执及已封存处置保持不变。
+
+项目页提供账号/库存、四种恢复计划及原记录继续/停止。本机 API 为 `/cloud-computers/providers/:id/inventory`、`recovery/preview|apply`、`recoveries/:id/resume|stop`；owner `/v1/cloud-computers/...` 对应同一服务。CLI 为 `computers cloud-inventory PROVIDER`、`cloud-recovery-preview PLAN.json`、`cloud-recovery-apply PLAN.json`、`cloud-recovery-continue ID`、`cloud-recovery-stop ID`。preview 输入为上述 kind/provider/原 operationId 或 machineId，apply 为 `{input,revision,previewDigest,requestId}`，workspace 由原入口绑定。
+
 ## 保留范围
 
-尚需原账号更换/重绑定、创建过期的显式库存找回及全部实际运行验收。命令启动答复丢失且没有 provider processId 时，保留原回执未知，由 owner 查看原机器/实际文件；没有猜测 PID、盲目再启动或自动替换。不得把钥匙送进沙箱或新增第二个执行内核。全部工具和接线尚无运行可用结论。
+尚需全部实际运行验收，包含 provider `/me`/库存/身份/权限、换 key、恢复中断和后续新连接。命令启动答复丢失且没有 provider processId 时，保留原回执未知，由 owner 查看原机器/实际文件；没有猜测 PID、盲目再启动或自动替换。不同 endpoint 且无法证明原 namespace 的旧记录不会猜测迁移，owner 可恢复原定义或明确仅本地解除。不得把钥匙送进沙箱或新增第二个执行内核。全部工具和接线尚无运行可用结论。
 
-只保存 `test/cloud-computers.test.ts`、`test/boat-desktop.test.ts`、`test/boat-desktop-work.test.ts`、`test/cloud-desktop-viewer.test.ts` 验收源码，涉及原创建/命名/删除回执、账号/项目/actor、进程与文件、VNC 链接/分片/按键释放、原画面关闭屏障、迟到 holder 和未回交状态恢复；本轮不运行，没有调用真实服务或启动 App。
+只保存上述 cloud 测试和 `test/cloud-computer-recovery.test.ts` 验收源码，涉及原创建/命名/删除回执、账号/项目/actor、进程/文件、人工控制、过期创建/丢失名称响应、换 key、旧预览、本机解除与原 ID 接回；本轮不运行，没有调用真实服务或启动 App。
