@@ -186,6 +186,31 @@ export class Organizations {
       memberCount: org.members.filter(member => member.active).length, departmentCount: org.departments.length,
     })));
   }
+  invitations(actor: string) {
+    parse(account, actor);
+    return this.changes.run(async () => (await this.load()).organizations.filter(org => !org.archived && !activeMember(org, actor)).flatMap(org =>
+      org.invitations.filter(row => row.accountId === actor && row.status === 'pending' && row.expiresAt > Date.now() &&
+        (row.createdBy === null || activeMember(org, row.createdBy)?.role === 'owner' || activeMember(org, row.createdBy)?.role === 'admin')).map(row => ({
+        organizationId: org.id, organizationName: org.name, invitationId: row.id, expiresAt: row.expiresAt,
+        departments: org.departments.filter(dept => row.departmentIds.includes(dept.id)).map(dept => ({ id: dept.id, name: dept.name })),
+      }))));
+  }
+  operation(id: string | null, requestId: unknown, actor?: string) {
+    const key = parse(change.shape.requestId, requestId);
+    if (id === null) requireHost(actor);
+    return this.changes.run(async () => ({ result: (await this.load()).operations.find(row => row.organizationId === id &&
+      row.actor === (actor === undefined ? 'host' : 'account:' + actor) && row.requestId === key)?.result ?? null }));
+  }
+  accessFor(id: string, accountId: string, actor?: string) {
+    parse(account, accountId);
+    return this.changes.run(async () => {
+      const org = this.find(await this.load(), id); requireManager(org, actor);
+      if (!activeMember(org, accountId)) throw new OrganizationError(404, 'Choose an active organization account.');
+      return { id, revision: org.revision, accountId, resources: org.resources.map(row => ({
+        scope: row.scope, id: row.id, label: row.label, archived: row.archived, access: effectiveAccess(org, row, accountId),
+      })) };
+    });
+  }
   view(id: string, actor?: string) {
     return this.changes.run(async () => {
       const org = this.find(await this.load(), id), member = actor === undefined ? undefined : requireMember(org, actor), canManage = actor === undefined || member!.role !== 'member';

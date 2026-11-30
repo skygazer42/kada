@@ -29,6 +29,7 @@ import type { TemplateLibrary } from './template-library.js';
 import type { TemplateInstallRequests } from './template-install-requests.js';
 import type { NativeMobile } from './native-mobile.js';
 import { templateInstallDocument } from './template-install-page.js';
+import { organizationDocument } from './organization-page.js';
 import { ShareError } from './ports/openmaus-share/folder-disk.js';
 import { NativePush,NativePushError } from './native-push.js';
 import { SavedPages,SavedPageError,type PageActor } from './saved-pages.js';
@@ -791,7 +792,8 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       const assistantDocument=method==='GET'&&route==='/remote/assistant-settings';
       const pagesDocumentRequest=method==='GET'&&route==='/remote/pages'&&!!options.pages;
       const templatesDocumentRequest=method==='GET'&&route==='/remote/templates'&&!!options.templateRequests;
-      const portalDocument = method === "GET" && (route === "/remote" || route === "/remote/" || assistantDocument||pagesDocumentRequest||templatesDocumentRequest);
+      const organizationDocumentRequest=method==='GET'&&route==='/remote/organizations'&&!!options.organizations;
+      const portalDocument = method === "GET" && (route === "/remote" || route === "/remote/" || assistantDocument||pagesDocumentRequest||templatesDocumentRequest||organizationDocumentRequest);
       const topLevelNavigation = portalDocument && request.headers["sec-fetch-mode"] === "navigate" &&
         request.headers["sec-fetch-dest"] === "document";
       if (url.origin !== origin.origin || request.headers.host?.toLowerCase() !== origin.host ||
@@ -823,6 +825,10 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
         const nonce=randomBytes(18).toString('base64url');response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',
           'Content-Security-Policy':`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`});response.end(templateInstallDocument(false,nonce));return true;
       }
+      if(organizationDocumentRequest){
+        const nonce=randomBytes(18).toString('base64url');response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',
+          'Content-Security-Policy':`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`});response.end(organizationDocument(false,nonce));return true;
+      }
       if (portalDocument || method === "GET" && route === "/remote/app.js") {
         const script = route.endsWith(".js");
         response.writeHead(200, { "Content-Type": script ? "text/javascript; charset=utf-8" : "text/html; charset=utf-8" });
@@ -837,6 +843,9 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       const assistantThread = /^\/remote\/api\/assistant-threads\/([a-f0-9-]{36})(?:\/(messages|uploads|confirm|question-answers|child-answers|attachments\/[A-Za-z0-9_-]{1,80}\/[a-f0-9-]{36}|artifacts\/[0-9]+\/[a-f0-9]{64}))?$/.exec(route);
       const assistantSettings=/^\/remote\/api\/assistant-projects(?:\/([a-f0-9]{64})\/(state|roles)(?:\/([a-f0-9-]{36}))?)?$/.exec(route);
       const organization = /^\/remote\/api\/organizations(?:\/([a-f0-9-]{36})(?:\/(changes|accept))?)?$/.exec(route);
+      const organizationInvitations = route === '/remote/api/organization-invitations';
+      const organizationOperation = /^\/remote\/api\/organizations\/([a-f0-9-]{36})\/operations\/([A-Za-z0-9_-]{1,100})$/.exec(route);
+      const organizationAccess = /^\/remote\/api\/organizations\/([a-f0-9-]{36})\/access\/([A-Za-z0-9][A-Za-z0-9_-]{0,79})$/.exec(route);
       const sharedTemplate = /^\/remote\/api\/shared-templates(?:\/([a-z0-9][a-z0-9-]{0,47}))?$/.exec(route);
       const templateSubmission = /^\/remote\/api\/shared-templates\/([a-z0-9][a-z0-9-]{0,47})\/install-requests$/.exec(route);
       const templateRequest = /^\/remote\/api\/template-install-requests(?:\/([a-f0-9]{64})(?:\/(cancel))?)?$/.exec(route);
@@ -854,11 +863,15 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
           ...(options.sharedDevices ? { actionApprovals: true, workItems: true, sharedThreads: true, sharedRooms: true,...(options.assistantSettings?{assistantSettings:true}:{}) } : {}) });
       } else if(options.nativeClients&&route==='/remote/api/native-clients'&&method==='POST'){
         send(response,200,await options.nativeClients.bindClient(tokenHash,await json(request)));
-      } else if (options.sharedDevices && options.organizations && organization) {
-        const [, id, action] = organization;
+      } else if (options.sharedDevices && options.organizations && (organization || organizationInvitations || organizationOperation || organizationAccess)) {
+        const action = organization?.[2];
         if (method !== (action ? 'POST' : 'GET')) throw new HttpError(405, 'This organization method is unavailable.');
         const input = action ? await json(request) : undefined;
         const result = await options.sharedDevices.withPairedDevice(tokenHash, async device => {
+          if (organizationInvitations) return options.organizations!.invitations(device.accountId);
+          if (organizationOperation) return options.organizations!.operation(organizationOperation[1]!, organizationOperation[2], device.accountId);
+          if (organizationAccess) return options.organizations!.accessFor(organizationAccess[1]!, organizationAccess[2]!, device.accountId);
+          const id = organization![1];
           if (!id) return options.organizations!.list(device.accountId);
           if (!action) return options.organizations!.view(id, device.accountId);
           return action === 'accept' ? options.organizations!.accept(id, input, device.accountId) : options.organizations!.change(id, input, device.accountId);

@@ -32,10 +32,22 @@
       "saved": "organization-source/apps/api/src/routes/organizations.ts",
       "gitBlob": "9992dbdb0e76502df6e26c95f055fda3ebadc19d",
       "sha256": "96681fb2dff78265cac9eff1a2b71cd9c9bfdff82529988bf2a813e95c1e254f"
+    },
+    {
+      "path": "apps/web/src/components/spaces/OrganizationMembersSettings.tsx",
+      "saved": "organization-source/apps/web/src/components/spaces/OrganizationMembersSettings.tsx",
+      "integrity": "Retained from fixed source; no source-integrity checks performed in this batch"
+    },
+    {
+      "path": "apps/web/src/pages/settings/OrganizationSettingsPanel.tsx",
+      "saved": "organization-source/apps/web/src/pages/settings/OrganizationSettingsPanel.tsx",
+      "integrity": "Retained from fixed source; no source-integrity checks performed in this batch"
     }
   ],
   "adapters": [
     "src/ports/organization-policy.ts role schema, isOwnerRole/organizationRole and membership manager/owner guards",
-    "src/organizations.ts native JSON/paired-account membership/department adapter; no upstream Prisma/Auth stack"
+    "src/organizations.ts native JSON/paired-account membership/department adapter; no upstream Prisma/Auth stack",
+    "src/organization-page.ts: membership/invitation/owner name controls and explicit change confirmation adapted to existing DOM/forms/theme; no React/Auth/query runtime copied",
+    "src/organization-access.ts and native Organizations invitation/own-receipt/effective-access readers: current host/paired identity, native policy and existing project resources"
   ]
 }

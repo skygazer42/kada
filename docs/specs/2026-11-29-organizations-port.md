@@ -86,4 +86,17 @@ participant 提供原答复/群组消息能力，不能代替独立的 controls�
 
 G13 增加 GET `/remote/api/shared-templates` 与 `.../:slug`，只返回当前有权的目录；预览无需文件权限，完整便携 document 需 files。只解析获授权的模板，不因别的私有模板损坏而读取或暴露它。配对端不能调用模板安装、选择本机任意工具或写入本地角色，仍由原 owner 安装入口处理。
 
-`test/organizations.test.ts` 已准备部门/账户覆盖、旧分享不可绕过、邀请/管理员边界、层级及规范 ID、真实 remote 路由和原历史保留场景，未运行。当前是单本机配对账户的组织资源权限：企业 SSO、跨主机组织同步、完整管理 UI、项目设置整体归属及跨组织资源搬迁仍未接入，不把此批称为完整参考产品或 G05 统一验收完成。
+`test/organizations.test.ts` 已准备部门/账户覆盖、旧分享不可绕过、邀请/管理员边界、层级及规范 ID、真实 remote 路由和原历史保留场景，未运行。
+
+## 2026-11-30 管理入口追加
+
+沿固定 Rakazo `OrganizationMembersSettings.tsx`、`OrganizationSettingsPanel.tsx` 的成员列表、可管理角色、邀请/撤回、名称与显式变更确认，适配为本机现有 DOM 表单和主题；新增原始源码保留在 `ORGANIZATION-SOURCES.json`，未做完整性检查。部门和权限表单直接调用原 Organizations，最具体权限继续复用已移植的 Suparagent 策略，不在浏览器重算授权。
+
+- 工作台「组织与权限」及 `organizations browser --workspace 原项目` 签发原本机一次性票据；owner API 为 POST `/v1/organizations/browser-link`。页面管理本机组织，资源选择器列出当前项目的原会话、团队、工作项、页面以及本机模板目录，不枚举凭据。
+- 本机入口 `/organization-manager` 支持创建、改名、归档/恢复、邀请/撤回、成员升降级/移除、部门父级/成员、登记资源和修改委派上限、资源停用/恢复、组织/部门/下级部门/账户允许或拒绝规则。登记首次切换组织策略需明确选择，初始无规则不授予访问。
+- 配对入口 `/remote/organizations` 使用原设备 token；普通成员查看成员、部门和本人有效资源，owner/admin 编辑其允许管理的成员/部门/规则。本机登记资源与上限的权限不会给远程管理员。
+- GET `/remote/api/organization-invitations` 仅返回当前配对账户未接受、未过期且邀请人仍可管理的邀请；从原 `.../:id/accept` 明确加入，不在链接或请求正文建立另一身份。
+- owner/配对 GET `.../organizations/:id/access/:account` 由原策略计算当前成员每项资源的有效权限，仅管理者可读；结果仍不能替代原设备、助手、预算与逐动作受理限制。
+- owner/配对 GET `.../organizations/:id/operations/:request` 仅查同一 actor 的原回执；host 创建另用 GET `/v1/organizations/operations/:request`。请求未返回时保留原字段、revision、requestId，先重试或读回执。管理资格后来撤回也能读取自己已保存的结果，不恢复旧管理权限。组织入口沿原 device identity gate 后进入组织 gate，避免重复取得组织锁。
+
+追加源码全部未测试、未编译、未检查、未启动或部署；旧编译记录不适用于当前版本。当前仍是单本机配对账户的组织资源权限：企业 SSO、跨主机组织同步、完整原生管理、项目设置整体归属及跨组织资源搬迁继续待接，不把此批称为完整参考产品或 G05 统一验收完成。

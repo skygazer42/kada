@@ -88,7 +88,7 @@ try {
     console.log("\n手机共享会话（本机授权）\n  remote share-thread|unshare-thread 会话ID 账户ID 设备ID\n  remote share-thread-replies|unshare-thread-replies 会话ID 账户ID 设备ID\n  remote share-thread-controls|unshare-thread-controls 会话ID 账户ID 设备ID\n  remote share-thread-queue|unshare-thread-queue 会话ID 账户ID 设备ID（编辑预算、排序、取消/重试和停止当前；执行确认需单独 controls）");
     console.log('  remote thread-accounts 会话ID\n  remote grant-thread-account 会话ID 账户ID viewer|participant [files] [controls]\n  remote revoke-thread-account 会话ID 账户ID\n  remote bind-assistant-chat 账户ID 设备ID 原具名会话ID\n  remote unbind-assistant-chat 账户ID 设备ID\n  remote share-thread-files|unshare-thread-files 会话ID 账户ID 设备ID');
     console.log('  remote share-assistant-settings|unshare-assistant-settings 项目绝对路径 账户ID 设备ID（管理该项目的助手配置）');
-    console.log('组织与部门：organizations list | create CONFIG.json | inspect 组织ID | change 组织ID CHANGE.json。组织变更携带当前 revision 和稳定 requestId；登记资源及权限上限仅限本机 owner。聊天渠道用 /organizations 查看所属组织，用 /join 组织ID 邀请ID 接受绑定当前账户的邀请。');
+    console.log('组织与部门：organizations browser | list | create CONFIG.json | inspect 组织ID | change 组织ID CHANGE.json | access 组织ID 账户ID | operation 组织ID 请求ID | create-operation 请求ID。组织变更携带当前 revision 和稳定 requestId；登记资源及权限上限仅限本机 owner。聊天渠道用 /organizations 查看所属组织，用 /join 组织ID 邀请ID 接受绑定当前账户的邀请。');
     console.log('网页登录资料：logins list | save METADATA.json [--password-stdin] | remove 名称 修订 | fill 任务ID 登录问题ID REQUEST.json | receipt 请求ID。METADATA.json 只放 name/origin/browserProfile/username/expectedRevision/requestId；密码由无回显终端或明确的私有 stdin 提供。当前填充仍限已配置本地测试浏览器和原待处理登录请求，填充不自动回答登录已完成。');
     console.log('应用事件订阅：subscriptions list | catalog 应用名[,应用名] | inventory | save CONFIG.json | inspect ID | sync | remove ID 修订 请求ID | adopt ID REVIEW.json。appEventBroker 仅配置现有服务 HTTPS origin 与 tokenEnv，凭据不写进事件设置。事件沿原 webhook 类型例行规则和已批准修订受理；创建结果未知需先核对远端清单，不盲目重建。');
     console.log('跨电脑派工：computers list | inspect 电脑ID | jobs | send WORK.json | result 工作ID | collect 工作ID FILE.json。原生手机：computers native | discover | pair-native 账户ID 设备ID；先显式配置 nativeMobile:{name,discovery?,relayOrigin?,relayTokenEnv?,pushRelayOrigin?}，默认关闭。pair-native 生成两分钟原生配对链接，不扩大原答复/确认/文件权限。--workspace 指定本机来源项目。remoteComputers 条目可增加 assistant:{taskId,tokenEnv}，目标机先用 remote bind-assistant-chat 绑定同一具名会话并分别授予答复和文件权限。WORK.json 携带 computerId/bindingHash/requestId/message；FILE.json 携带 artifact/destination。不自动批准目标任务，不自动启动云资源。HTTP 电脑驱动可用 computer:{transport:"http",url,tokenEnv?,tools,observationTools?} 连接现成 MCP 端点。');
@@ -288,10 +288,14 @@ try {
     } else if (command === 'organizations') {
       if (!await client.healthy('organizations')) throw new Error('Restart the daemon with organization support.');
       if (action === 'list' && !rest.length) result = await request('/v1/organizations');
+      else if (action === 'browser' && !rest.length) result = await request('/v1/organizations/browser-link', 'POST', { workspace });
       else if (action === 'create' && rest.length === 1) result = await request('/v1/organizations', 'POST', await json(rest[0]));
       else if (action === 'inspect' && rest.length === 1) result = await request('/v1/organizations/' + segment(rest[0]));
       else if (action === 'change' && rest.length === 2) result = await request('/v1/organizations/' + segment(rest[0]) + '/changes', 'POST', await json(rest[1]));
-      else throw new Error('Use organizations list, create CONFIG.json, inspect ID, or change ID CHANGE.json.');
+      else if (action === 'access' && rest.length === 2) result = await request('/v1/organizations/' + segment(rest[0]) + '/access/' + segment(rest[1]));
+      else if (action === 'operation' && rest.length === 2) result = await request('/v1/organizations/' + segment(rest[0]) + '/operations/' + segment(rest[1]));
+      else if (action === 'create-operation' && rest.length === 1) result = await request('/v1/organizations/operations/' + segment(rest[0]));
+      else throw new Error('Use organizations browser, list, create CONFIG.json, inspect ID, change ID CHANGE.json, access ID ACCOUNT, operation ID REQUEST_ID, or create-operation REQUEST_ID.');
     } else if (command === 'templates') {
       if (!await client.healthy('template-library')) throw new Error('Restart the daemon with template-library support.');
       if ((action === 'install' || action === 'installation') && !await client.healthy('template-install')) throw new Error('Restart the daemon with template-install support.');
