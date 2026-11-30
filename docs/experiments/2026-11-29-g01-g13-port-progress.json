@@ -1707,5 +1707,43 @@
     "serverStarted": false,
     "serverRestarted": false,
     "deploymentRun": false
+  },
+  "batchAM_G06_chat_accounts": {
+    "date": "2026-11-30",
+    "previousCheckpoint": "4e0665d",
+    "state": "Actual connected-account catalog and same original conversation app-event registration/lifecycle tools source written; completely unverified",
+    "sources": [
+      "OpenMausBot@3aec210054cdbafec0701100796335f0de1a5b8e server/app-trigger-requests.ts and trigger-tools.ts chat create/update/control and exact bot ownership (Apache-2.0)",
+      "Same fixed app-triggers.ts resolveAccount active/exact account/multiple selection, cloudflare/composio-broker/src/index.ts connectionStatus /v1/connectors?services= actual contract",
+      "Existing original Kada AppEventSubscriptions/LocalRoutines/native Pi extension, main real-human submission checks and original configured broker"
+    ],
+    "implementation": [
+      "Broker catalog adds actual requested app connected account IDs/aliases/current states, same owner API/CLI/page/model metadata; no token exposure, account login or new service provision",
+      "New or changed unregistered source requires exact active account in selected app; every native equals field must have a scalar provider mapping; old acknowledged request replay retained before revalidation",
+      "Four ordinary main chat tools read catalog and only this conversation native rule/source bindings, save desired registration and control pause/resume/remove with exact ID/revision and original Pi tool-task request",
+      "Original local active human-input gate and workspace/reportTo/originChat ownership reject member/subconversation, other chat and report-driven subscription effects; existing native targets/budgets/permissions/approvals preserved",
+      "Existing runtime maintenance/cursor receipts own provider registration/event admission, no instant run/test event/global sync/account grants/inventory adoption/new runtime or message/undo store",
+      "Original account selector in owner page, API/CLI and fixed raw donor references, architecture/spec/progress and deferred actual-account/expired/missing-mapping/conversation/main-human gate source saved only"
+    ],
+    "remaining": [
+      "Independent Gmail/Calendar or other provider-specific direct registration renewal/callbacks, full connected-app service setup and general member event authority",
+      "All actual broker/provider account/unknown create/restart/concurrency/model/tool/browser/native event runtime and integrated acceptance",
+      "All other remaining G01-G13 capability alignment and unified acceptance remain active"
+    ],
+    "testsRun": false,
+    "compilationRun": false,
+    "checksRun": false,
+    "sourceIntegrityChecksRun": false,
+    "automaticReviewRun": false,
+    "browserRun": false,
+    "realModelsInvoked": false,
+    "realAccountsUsed": false,
+    "realServicesInvoked": false,
+    "realDevicesUsed": false,
+    "dependencyInstallRun": false,
+    "driverInstallRun": false,
+    "serverStarted": false,
+    "serverRestarted": false,
+    "deploymentRun": false
   }
 }

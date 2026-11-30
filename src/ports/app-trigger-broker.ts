@@ -35,6 +35,8 @@ const triggerTypeSchema = z.object({
   payload: z.record(z.string(), z.unknown()).default({}),
 });
 export type BrokerTriggerType = z.infer<typeof triggerTypeSchema>;
+const connectionsSchema=z.object({services:z.record(z.string(),z.object({connected:z.boolean(),pending:z.boolean(),status:z.string().max(80),accounts:z.array(z.object({id:z.string().min(1).max(200),alias:z.string().max(200).optional(),status:z.string().max(80)})).max(64)}))});
+export type BrokerConnections=z.infer<typeof connectionsSchema>['services'];
 
 const typesSchema = z.object({
   toolkits: z.record(z.string(), z.object({ types: z.array(triggerTypeSchema).optional(), error: z.string().optional() })),
@@ -76,6 +78,7 @@ export type BrokerEvent = z.infer<typeof brokerEventSchema>;
 const pollSchema = z.object({ events: z.array(z.unknown()).max(50), cursor: z.number().int().nonnegative() });
 
 export interface AppTriggerBroker {
+  connectedAccounts(apps:string[]):Promise<BrokerConnections>;
   triggerTypes(apps: string[]): Promise<Record<string, { types?: BrokerTriggerType[]; error?: string }>>;
   triggerType(slug: string): Promise<BrokerTriggerType | null>;
   create(input: { slug: string; connectedAccountId: string; config: Record<string, unknown> }): Promise<{ triggerId: string }>;
@@ -125,6 +128,11 @@ export function brokerClient(access: () => BrokerAccess | null, fetchImpl: typeo
   }
   const json = async (response: Response): Promise<unknown> => JSON.parse(await boundedText(response));
   return {
+    async connectedAccounts(apps){
+      const services=connectionsSchema.parse(await json(await call('/v1/connectors?'+new URLSearchParams({services:apps.join(',')})))).services;
+      if(apps.some(app=>!Object.hasOwn(services,app)))throw new BrokerError('The connected-apps service omitted a selected app account directory.',502);
+      return Object.fromEntries(apps.map(app=>[app,services[app]!]));
+    },
     async triggerTypes(apps) {
       const response = await call(`/v1/trigger-types?${new URLSearchParams({ toolkits: apps.join(",") })}`);
       return typesSchema.parse(await json(response)).toolkits;

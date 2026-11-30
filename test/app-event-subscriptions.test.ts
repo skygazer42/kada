@@ -8,6 +8,9 @@ import { AppEventSubscriptions } from '../src/app-event-subscriptions.js';
 import { LocalRoutines, type RoutineOccurrence } from '../src/routines.js';
 import { BrokerError, type AppTriggerBroker, type BrokerEvent, type BrokerInventory, type BrokerTriggerType } from '../src/ports/app-trigger-broker.js';
 import { until } from './helpers.js';
+import { ROOT_CONVERSATION_ID,type ToolExecutionApi } from '@earendil-works/pi-durable';
+import type { Context } from '@earendil-works/chord';
+import { chatAppSubscriptionsExtension } from '../src/chat-app-subscriptions.js';
 
 async function fixture(t: TestContext, lostCreate = false) {
   const root = await mkdtemp(join(tmpdir(), 'kada-app-events-')); t.after(() => rm(root, { recursive: true, force: true }));
@@ -21,8 +24,9 @@ async function fixture(t: TestContext, lostCreate = false) {
     config: { properties: { label: { type: 'string' } }, required: ['label'] }, payload: {} };
   const bindings = new Map<string, BrokerInventory['triggers'][number]>([['foreign', { triggerId: 'foreign', slug: 'FOREIGN', toolkit: 'otherapp',
     connectedAccountId: 'ca_other', enabled: true, remote: { state: 'enabled', config: {} }, dropped: {} }]]);
-  const operations: string[] = [], events: BrokerEvent[] = []; let creates = 0, reads = 0;
+  const accounts=[{id:'ca_owned',alias:'Synthetic owned account',status:'ACTIVE'}],operations: string[] = [], events: BrokerEvent[] = []; let creates = 0, reads = 0;
   const broker: AppTriggerBroker = {
+    async connectedAccounts(){return {exampleapp:{connected:accounts.some(row=>row.status==='ACTIVE'),pending:false,status:accounts[0]!.status,accounts:structuredClone(accounts)}};},
     async triggerTypes() { return { exampleapp: { types: [type] } }; }, async triggerType() { return type; },
     async create(input) {
       creates++; bindings.set('owned', { triggerId: 'owned', slug: input.slug, toolkit: type.toolkit, connectedAccountId: input.connectedAccountId,
@@ -41,7 +45,7 @@ async function fixture(t: TestContext, lostCreate = false) {
     toolkit: type.toolkit, slug: type.slug, connectedAccountId: 'ca_owned', config: { label: 'approved' },
     fields: { objectId: '/data/id', detail: '/data/password' } } };
   const saved = await service.save(input), id = saved.id;
-  return { root, service, routines, id, input, bindings, operations, events, runs, creates: () => creates, reads: () => reads, tokenEnv };
+  return { root, service, routines, id, input, bindings, operations, events, runs, accounts, creates: () => creates, reads: () => reads, tokenEnv };
 }
 
 test('a provider registration reaches native Pi event receipts; cursor replay does not duplicate execution and pause/remove preserve other remote subscriptions', async t => {
@@ -87,4 +91,21 @@ test('pausing a stale native task binding preserves its original spec and receip
   await assert.rejects(f.service.setEnabled(f.id, { revision: paused.revision, requestId: 'enable-stale-binding', enabled: true }), { status: 409 });
   assert.deepEqual(await f.service.operation('enable-stale-binding'), { result: null });
   assert.equal(f.creates(), 0);
+});
+
+// Source only: account selection and conversation ownership are deferred with the rest of G06 acceptance.
+test('catalog keeps exact active account IDs and chat source controls stay with the original human conversation',async t=>{
+  const f=await fixture(t),catalog=await f.service.catalog(['exampleapp']);assert.equal(catalog.exampleapp!.connection.accounts[0]!.id,'ca_owned');assert.equal(f.creates(),0);
+  await assert.rejects(f.service.save({...f.input,requestId:'foreign-account',spec:{...f.input.spec,connectedAccountId:'ca_not_owned'}}),{status:409});
+  await assert.rejects(f.service.save({...f.input,requestId:'unmapped-native-match',spec:{...f.input.spec,fields:{detail:'/data/password'}}}),{status:400});
+  f.accounts[0]!.status='EXPIRED';await assert.rejects(f.service.save({...f.input,requestId:'expired-new-source'}),{status:409});assert.equal((await f.service.save(f.input)).id,f.id);assert.equal(f.creates(),0);
+  const chatId='original-chat',workspace=f.root,routines={list:async()=>(await f.routines.list()).map(rule=>({...rule,action:'task' as const,workspace,reportTo:chatId}))};
+  const original=chatAppSubscriptionsExtension(f.service,routines,workspace,chatId,async input=>{if(input!==1)throw new Error('An automatic report cannot authorize source changes.');}),foreign=chatAppSubscriptionsExtension(f.service,routines,workspace,'another-chat',async()=>{});
+  const api={conversationId:ROOT_CONVERSATION_ID,taskId:'saved-original-source-control',snapshot:async()=>({run:{inputs:[1]}})} as unknown as ToolExecutionApi,context={} as Context;
+  const info=original.tools!.find(tool=>tool.name==='app_subscriptions_info')!,control=original.tools!.find(tool=>tool.name==='app_subscription_control')!;
+  const visible=await info.execute({},api,context);assert.match(JSON.stringify(visible),new RegExp(f.id));const hidden=await foreign.tools!.find(tool=>tool.name==='app_subscriptions_info')!.execute({},api,context);assert(!JSON.stringify(hidden).includes(f.id));
+  await assert.rejects(foreign.tools!.find(tool=>tool.name==='app_subscription_control')!.execute({id:f.id,revision:1,action:'pause'},api,context),/original conversation/);
+  await assert.rejects(control.execute({id:f.id,revision:1,action:'pause'},{...api,conversationId:'member'} as ToolExecutionApi,context),/main conversation/);
+  await assert.rejects(control.execute({id:f.id,revision:1,action:'pause'},{...api,snapshot:async()=>({run:{inputs:[2]}})} as unknown as ToolExecutionApi,context),/automatic report/);
+  await control.execute({id:f.id,revision:1,action:'pause'},api,context);assert.equal((await f.service.inspect(f.id)).enabled,false);assert.equal(f.creates(),0);
 });

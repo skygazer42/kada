@@ -47,7 +47,7 @@ export function createSubscriptionAccess(runtime: LocalRuntime, origin: string, 
         assistants: assistants.map(({ id, revision, name, tools }) => ({ id, revision, name, tools })) });
     }
     if (url.pathname === prefix + '/catalog' && req.method === 'GET') {
-      const types = await subscriptions.types((url.searchParams.get('apps') ?? '').split(','));
+      const types = await subscriptions.catalog((url.searchParams.get('apps') ?? '').split(','));
       return send(200, Object.fromEntries(Object.entries(types).map(([app, value]) => [app, { ...value, types: value.types?.map(eventType) }])));
     }
     if (url.pathname === prefix + '/inventory' && req.method === 'GET') return send(200, await subscriptions.inventory());

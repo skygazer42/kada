@@ -35,6 +35,21 @@
       "path": "src/components/automations/app-actions.ts",
       "saved": "subscription-source/src/components/automations/app-actions.ts",
       "integrity": "Retained from fixed source; no source-integrity checks performed in this batch"
+    },
+    {
+      "path": "server/app-trigger-requests.ts",
+      "saved": "subscription-source/server/app-trigger-requests.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained; no source-integrity/blob/hash verification run"
+    },
+    {
+      "path": "server/trigger-tools.ts",
+      "saved": "subscription-source/server/trigger-tools.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained; no source-integrity/blob/hash verification run"
+    },
+    {
+      "path": "cloudflare/composio-broker/src/index.ts",
+      "saved": "subscription-source/cloudflare/composio-broker/src/index.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained; no source-integrity/blob/hash verification run"
     }
   ],
   "changes": [
@@ -43,6 +58,10 @@
     "Original required/unknown trigger config validation extracted without the Gmail-specific filter-to-query rewrite",
     "src/ports/app-event-catalog.ts exports original pure eventType descriptor with inferred return type; app/bot/connection registry remains native",
     "src/subscription-page.ts adapts AppEventEditor and explicit app-actions to existing DOM/theme/owner ticket APIs, native task budgets, original subscription receipts and inventory adoption; no donor React/store/query runtime",
-    "src/subscription-access.ts reuses LocalRoutines creation/current project assistants and AppEventSubscriptions; exact pause supports stopping a stale native-rule binding without reauthorizing execution"
+    "src/subscription-access.ts reuses LocalRoutines creation/current project assistants and AppEventSubscriptions; exact pause supports stopping a stale native-rule binding without reauthorizing execution",
+    "AM: original connectionStatus /v1/connectors?services= reads explicit app account IDs/alias/status, schema/response bounded and credential-redacted; catalog/page/API/CLI share actual accounts, no account authorization or service provision",
+    "Original AppTriggerManager.resolveAccount active/explicit-selection boundary adapted to exact provider account ID on new/changed-unregistered sources; each native equals field requires a selected scalar payload mapping, old saved operations replay before account revalidation",
+    "src/chat-app-subscriptions.ts adapts original chat request/tool listing/target ownership to existing Pi extension/main human input, same workspace and native reportTo/originChat rule IDs; read/catalog/save/lifecycle only, no donor message/runtime/undo store or global adoption/sync/test-event privileges",
+    "Existing original subscription request IDs/current revisions, unknown remote create guards and runtime tick/cursor/LocalRoutines execution keep authority; original raw source snapshots and one deferred acceptance extension saved, all tests/builds/checks/reviews/source-integrity/browser/model/account/provider/service/install/restart/deploy actions suspended"
   ]
 }

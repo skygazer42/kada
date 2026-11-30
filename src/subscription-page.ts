@@ -69,15 +69,16 @@ function editSubscription(row,initialRule){
   if(row){el('p','固定来源：'+row.spec.toolkit+' / '+row.spec.slug+' / '+row.spec.connectedAccountId,f.content);el('pre',JSON.stringify(row.spec.config,null,2),details(f.content,'原服务设置'));el('p','更换应用、账号或服务设置时，新建替代订阅并明确撤销旧绑定。',f.content).className='muted';}
   else{
     toolkit=input(f.content,'应用名');toolkit.placeholder='gmail / slack / googlecalendar / github';toolkit.required=true;toolkit.pattern='[a-z][a-z0-9_-]{0,63}';
-    account=input(f.content,'已连接账户 ID');account.required=true;account.maxLength=200;
+    account=select(f.content,'已连接账户',[{id:'',label:'先读取应用目录'}]);account.required=true;
     const catalog=el('div',undefined,f.content);let catalogVersion=0;
     button(f.content,'读取应用事件目录',async()=>{const app=toolkit.value.trim();if(!/^[a-z][a-z0-9_-]{0,63}$/.test(app))throw new Error('填写一个应用名。');const version=++catalogVersion,result=await api('/catalog?apps='+encodeURIComponent(app));if(version!==catalogVersion||toolkit.value.trim()!==app)return;
-      catalog.replaceChildren();const types=result[app]?.types??[];if(result[app]?.error)el('p',result[app].error,catalog).className='error';if(!types.length){chosen=undefined;el('p','此应用暂无可用事件。',catalog);return;}
+      catalog.replaceChildren();const connection=result[app]?.connection,accounts=connection?.accounts.filter(row=>/^active$/i.test(row.status))??[];account.replaceChildren();for(const row of [{id:'',alias:'选择已连接账户'},...accounts]){const option=el('option',row.alias?row.alias+(row.id?' · '+row.id:''):row.id,account);option.value=row.id;}if(accounts.length===1)account.value=accounts[0].id;el('p','账户状态：'+(connection?.status||'尚未取得'),catalog).className='muted';if(!accounts.length)el('p','此应用没有可用的已连接账户。先在原应用服务完成连接，再读取目录。',catalog).className='error';
+      const types=result[app]?.types??[];if(result[app]?.error)el('p',result[app].error,catalog).className='error';if(!types.length){chosen=undefined;el('p','此应用暂无可用事件。',catalog);return;}
       event=select(catalog,'发生的事件',types.map(type=>({id:type.event,label:type.name})));const description=el('div',undefined,catalog),settings=el('div',undefined,catalog);
       function choose(){chosen=types.find(type=>type.event===event.value);description.replaceChildren();settings.replaceChildren();el('p',chosen.description,description);el('p',chosen.delivery==='poll'?'由已连接服务轮询接收。':'由已连接服务推送接收。',description).className='muted';readConfig=buildSettings(settings,chosen);if(chosen.filterFields.length)el('p','事件字段参考：'+chosen.filterFields.join('、'),description).className='muted';}
       event.addEventListener('change',choose);choose();
     });
-    toolkit.addEventListener('input',()=>{chosen=undefined;catalogVersion++;catalog.replaceChildren();});
+    toolkit.addEventListener('input',()=>{chosen=undefined;catalogVersion++;catalog.replaceChildren();account.replaceChildren();const option=el('option','先读取此应用目录',account);option.value='';});
     el('p','账号连接和凭据继续使用已配置的应用服务；此处只填写事件设置。',f.content).className='muted';
   }
   readFields=pairs(f.content,'交给任务的字段',row?.spec.fields,32,'fields');readFilter=pairs(f.content,'接收过滤条件',row?.spec.payloadFilter,10,'filters');lock();

@@ -58,6 +58,7 @@ import type { McpWatchChange } from './mcp-tools.js';
 import { modelAccountRefusal, type AccountRefusal } from './routine-account-backoff.js';
 import { reminderExtension } from './reminders.js';
 import { chatRoutinesExtension } from './chat-routines.js';
+import { chatAppSubscriptionsExtension } from './chat-app-subscriptions.js';
 import { chatTeamsExtension, type TeamInvocation } from './chat-teams.js';
 import { isWorkflowApproval,workflowUsesNodes,workflowUsesNodeConfig,validateWorkflowNodeModels,workflowUsesTriggers,validateWorkflowTriggerBinding,workflowUsesPatterns,workflowEntryMember,parseWorkflowSave,readTeamWorkflows,saveTeamWorkflow,rebaseTeamWorkflow,type RebaseWorkflow,teamWorkflowExtension,type TeamWorkflow,type WorkflowDecision } from './team-workflows.js';
 import { workflowObjectInput } from './workflow-context.js';
@@ -2655,6 +2656,7 @@ export class LocalRuntime {
             gmail:source?{configured:true,id:source.id,revision:source.revision,email:source.email}:{configured:false},
             ...(typeof meta.chatRoutineWatch==='string'?{calendar:calendar?{configured:true,id:calendar.id,revision:calendar.revision,account:calendar.account,calendarId:calendar.calendarId,timeZone:calendar.timeZone,allowAssistant:calendar.allowAssistant===true}:{configured:false}}:{})};}:undefined,typeof meta.chatRoutineWatch==='string',meta.chatRoutineWatch==='files'||meta.chatRoutineWatch==='mcp',
           meta.chatRoutineWatch==='mcp'?offset=>this.mcp.watchCatalogue(meta.workspace,offset):undefined,meta.chatRoutineContinuity===true,meta.chatWorkflowTriggers===true)] : []),
+        ...(!remote&&meta.chatRoutines&&meta.chatRoutineEvents&&this.config.appEventBroker?[chatAppSubscriptionsExtension(this.appEventSubscriptions,this.routines,meta.workspace,meta.id,input=>this.assertThreadInput(this.active.get(meta.id)!.meta,input))]:[]),
         ...(!remote && meta.chatTeams ? [chatTeamsExtension({
           list: async (offset, caller) => {
             const source = await this.chatTeamSource(meta.id, caller), items = (await this.listRooms()).filter(room => room.workspace===source.workspace&&(source.chatTeams==='projects'||sameTeamWorkspace(room,source.workspace)))

@@ -295,7 +295,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       if (url.pathname === '/v1/app-event-subscriptions/browser-link' && req.method === 'POST') return send(200, await subscriptionBrowser.link((await body(req)).workspace));
       const subscriptionOperation = /^\/v1\/app-event-subscriptions\/operations\/([A-Za-z0-9_-]{1,120})$/.exec(url.pathname);
       if (subscriptionOperation && req.method === 'GET') return send(200, await runtime.appEventSubscriptions.operation(subscriptionOperation[1]));
-      if (url.pathname === '/v1/app-event-subscriptions/catalog' && req.method === 'GET') return send(200, await runtime.appEventSubscriptions.types((url.searchParams.get('apps') ?? '').split(',')));
+      if (url.pathname === '/v1/app-event-subscriptions/catalog' && req.method === 'GET') return send(200, await runtime.appEventSubscriptions.catalog((url.searchParams.get('apps') ?? '').split(',')));
       if (url.pathname === '/v1/app-event-subscriptions/inventory' && req.method === 'GET') return send(200, await runtime.appEventSubscriptions.inventory());
       if (url.pathname === '/v1/app-event-subscriptions/sync' && req.method === 'POST') {
         if (Object.keys(await body(req)).length) throw new Error('Subscription synchronization takes no replacement settings.');

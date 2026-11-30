@@ -120,6 +120,8 @@ export class AppEventSubscriptions {
     if (!apps.length || apps.length > 16 || apps.some(app => !/^[a-z][a-z0-9_-]{0,63}$/.test(app))) throw new SubscriptionError(400, 'Choose up to sixteen explicit app toolkit names.');
     this.key(); try { return this.publicData(await this.broker.triggerTypes(apps)); } catch (error) { throw this.error(error); }
   }
+  async catalog(apps:string[]){const types=await this.types(apps);try{const accounts=await this.broker.connectedAccounts(apps);return this.publicData(Object.fromEntries(apps.map(app=>[app,{...(types[app]??{error:'The selected app returned no event catalog.'}),connection:accounts[app]!}])));}catch(error){throw this.error(error);}}
+  private async account(toolkit:string,accountId:string){try{const accounts=await this.broker.connectedAccounts([toolkit]);if(!accounts[toolkit]?.accounts.some(row=>row.id===accountId&&/^active$/i.test(row.status)))throw new SubscriptionError(409,'Choose the exact active connected account ID from the current app-event catalog. Account names do not select or authorize another account.');}catch(error){throw this.error(error);}}
   async inventory() {
     this.key(); try { const data = await this.broker.inventory(); return this.publicData({ ...data, triggers: data.triggers.map(row => ({ ...row, bindingHash: hash(row) })) }); } catch (error) { throw this.error(error); }
   }
@@ -131,6 +133,7 @@ export class AppEventSubscriptions {
       const store = await this.load(), fingerprint = hash(['save', brokerKey, value]), previous = this.replay(store, value.requestId, fingerprint); if (previous) return previous;
       const rule = (await this.routines.list()).find(rule => rule.id === value.spec.routineId);
       if (!rule || rule.revision !== value.spec.routineRevision || rule.event?.source !== 'webhook' || rule.status !== 'scheduled') throw new SubscriptionError(409, 'Select the current scheduled native webhook event rule.');
+      if(Object.keys(rule.event.equals).some(key=>!Object.hasOwn(value.spec.fields,key)))throw new SubscriptionError(400,'Map every native rule matching field to a selected provider payload field before saving this subscription.');
       let row: Subscription;
       if (value.id) {
         row = this.row(store, value.id); this.scope(row);
@@ -139,6 +142,7 @@ export class AppEventSubscriptions {
           if (row.remoteId || row.creating) throw new SubscriptionError(409, 'Create a replacement subscription for a different app account, event or provider settings; remove the old binding explicitly.');
           let type; try { type = await this.broker.triggerType(value.spec.slug); } catch (error) { throw this.error(error); }
           if (!type || type.slug !== value.spec.slug || type.toolkit !== value.spec.toolkit) throw new SubscriptionError(400, 'The selected event type does not belong to that app.');
+          await this.account(value.spec.toolkit,value.spec.connectedAccountId);
           try { triggerConfig(type, value.spec.config); } catch { throw new SubscriptionError(400, 'The provider settings contain unknown fields or miss required fields.'); }
         }
         row.spec = value.spec; row.eventType = rule.event.type; row.name = value.name; row.enabled = value.enabled; row.revision++;
@@ -147,6 +151,7 @@ export class AppEventSubscriptions {
         if (value.revision !== undefined || store.subscriptions.length >= 128) throw new SubscriptionError(409, 'New subscriptions do not carry an old revision, and the registry holds at most 128.');
         let type; try { type = await this.broker.triggerType(value.spec.slug); } catch (error) { throw this.error(error); }
         if (!type || type.slug !== value.spec.slug || type.toolkit !== value.spec.toolkit) throw new SubscriptionError(400, 'The selected event type does not belong to that app.');
+        await this.account(value.spec.toolkit,value.spec.connectedAccountId);
         let normalized; try { normalized = triggerConfig(type, value.spec.config); } catch { throw new SubscriptionError(400, 'The provider settings contain unknown fields or miss required fields.'); }
         row = { id: randomUUID(), revision: 1, brokerKey, name: value.name, enabled: value.enabled, deleted: false,
           spec: { ...value.spec, config: normalized as Subscription['spec']['config'] }, eventType: rule.event.type,
