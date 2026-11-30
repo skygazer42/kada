@@ -73,7 +73,7 @@
     "G10": "voice source modules located; not ported",
     "G11": "native client source trees located; not ported or built",
     "G12": "three private-user adapters and CLI wired/compiled; real-platform and unified acceptance pending; groups/remaining media types/automatic setup remain",
-    "G13": "team-template source located; not ported"
+    "G13": "Original portable package/folder gates and local owner catalogue API/CLI wired and compiled; actual assistant/team/Skill installation and online cross-user authorization still pending"
   },
   "constraints": [
     "No E:/kada modifications",
@@ -128,6 +128,28 @@
       "group channels",
       "remaining cards/audio/video types",
       "automatic platform setup/subscriptions"
+    ]
+  },
+  "batchB_G13_catalogue": {
+    "state": "Original portable package/folder gates and template catalogue plus owner API/CLI wired; TypeScript build passes; functionality not yet accepted",
+    "source": "milind-soni/OpenMausBot@3aec210054cdbafec0701100796335f0de1a5b8e Apache-2.0 public code only",
+    "originalFiles": 13,
+    "sourceIntegrity": "13 original files verified against fixed Git blobs; exact copies and SHA-256 in third_party/OpenMausBot/share-source and SHARE-SOURCES.json",
+    "ports": "src/ports/openmaus-share: original package/share-folder/Skill files/secret/text guards, format dependencies, extracted folder IO/atomic and team-template catalogue",
+    "adapters": "src/template-library.ts original owner API/CLI for preview/list/read/save/replace/export/remove, exact content digests, previous-folder preservation and explicit invalid-index failure",
+    "entrances": [
+      "owner /v1/templates and /v1/templates/preview",
+      "owner /v1/templates/:slug and /export",
+      "CLI templates list|preview|inspect|add|export|remove"
+    ],
+    "compiler": "npm run build exit0",
+    "functionalTestsRun": false,
+    "preparedAcceptance": "test/template-library.test.ts: template/Skill files roundtrip, publisher file trust, old source/library digest refusals, previous retention/removal, path/index protection; not executed",
+    "remaining": [
+      "actual assistant/team/Skill instantiation into existing Kada services",
+      "online cross-user/org catalogue authorization",
+      "installation receipts/updates/revocation/rollback semantics",
+      "integrated acceptance"
     ]
   }
 }

@@ -179,7 +179,7 @@ try {
   } else if (command === "models") {
     const models = cloudModels().getModels(id);
     console.log(models.map(m => `${m.provider}/${m.id}`).join("\n"));
-  } else if (['model','skills','mcp','routines','remote','inbox','files','computer','tasks','work-items','credentials','assistants','rooms','voice','snapshots','gmail'].includes(command)) {
+  } else if (['model','skills','mcp','routines','remote','inbox','files','computer','tasks','work-items','credentials','assistants','rooms','voice','snapshots','gmail','templates'].includes(command)) {
     const {ensureDaemon} = await import('./daemon.js');
     await ensureDaemon(config,args.values.config);
     const action = id ?? 'list';
@@ -193,7 +193,17 @@ try {
       return JSON.parse(await readFile(file,'utf8'));
     };
     let result:unknown;
-    if (command === 'assistants') {
+    if (command === 'templates') {
+      if (!await client.healthy('template-library')) throw new Error('Restart the daemon with template-library support.');
+      const path = '/v1/templates';
+      if (action === 'list' && !rest.length) result = await request(path);
+      else if (action === 'preview' && rest.length === 1) result = await request(path + '/preview', 'POST', { folder: resolve(rest[0]!) });
+      else if (action === 'inspect' && rest.length === 1) result = await request(path + '/' + segment(rest[0]));
+      else if (action === 'add' && rest.length === 2) result = await request(path + '/' + segment(rest[0]), 'PUT', await json(rest[1]));
+      else if (action === 'remove' && rest.length === 2) result = await request(path + '/' + segment(rest[0]), 'DELETE', { digest: rest[1] });
+      else if (action === 'export' && rest.length === 2) result = await request(path + '/' + segment(rest[0]) + '/export', 'POST', { workspace, ...await json(rest[1]) });
+      else throw new Error('Use templates list, preview FOLDER, inspect SLUG, add SLUG CHANGE.json, remove SLUG DIGEST, or export SLUG CHANGE.json. Saving a catalogue template does not install its assistants or Skills.');
+    } else if (command === 'assistants') {
       if (!await client.healthy('named-assistants')) throw new Error('后台尚不支持命名助手；请重启到当前版本。');
       const path = '/v1/assistants';
       if (action === 'list') result = await request(path + '?workspace=' + encodeURIComponent(workspace));

@@ -1,0 +1,92 @@
+{
+  "repository": "https://github.com/milind-soni/OpenMausBot",
+  "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+  "license": "Apache-2.0",
+  "files": [
+    {
+      "path": "shared/package-format.ts",
+      "saved": "share-source/shared/package-format.ts",
+      "gitBlob": "aded50c2f535d0af452de8144f590f76889131a2",
+      "sha256": "8dea26b0e5822898ffd20f916ca8a106424dc78f93a4dfcd8d225ec81776d7bc"
+    },
+    {
+      "path": "shared/share-folder.ts",
+      "saved": "share-source/shared/share-folder.ts",
+      "gitBlob": "e6c38e99e5dd76f510a3ce290a3f073933ea54e4",
+      "sha256": "34551e25f3ef6afae630fa83cd9433f1d55a7df5815ab59232e742fc394763fa"
+    },
+    {
+      "path": "shared/skill-files.ts",
+      "saved": "share-source/shared/skill-files.ts",
+      "gitBlob": "3c810c498a08c4f3e8d30c564e205c8c836f94ec",
+      "sha256": "6ba8b0b64bfad9e94247d3ea3469a590a4c256f0ce8a34d8ce2de70ac67078f3"
+    },
+    {
+      "path": "shared/skill-md.ts",
+      "saved": "share-source/shared/skill-md.ts",
+      "gitBlob": "5df7cb425c0fc68c71d49a8b13d75c1dd8c10cf1",
+      "sha256": "e4e68258da590fcf56dc6f21053b1b497ae5951baef366bb9cbd7a92206f69bf"
+    },
+    {
+      "path": "shared/bot-profile.ts",
+      "saved": "share-source/shared/bot-profile.ts",
+      "gitBlob": "38146b4221806a63cc55005b1c2650cf4fafc368",
+      "sha256": "c90064aca9de89010fe17fe6caefac8073fc1e0eb284a5e8d01d0b6711d5c09d"
+    },
+    {
+      "path": "shared/redact.ts",
+      "saved": "share-source/shared/redact.ts",
+      "gitBlob": "275bce2e436cf143b8ab5bf4763e6d6a1f3dd1fc",
+      "sha256": "2027a6675925cd136fea42830dd510ffbabb3f8d41746b1bf93d91363b956806"
+    },
+    {
+      "path": "packages/phone-protocol/src/routine-schedule.ts",
+      "saved": "share-source/packages/phone-protocol/src/routine-schedule.ts",
+      "gitBlob": "110068c0f4be3e596685a4ce9bdffa9577c5b47e",
+      "sha256": "a60253f7876bbefd62d316c6d26f273a80b757e84a37eb5a84e4da48502937fd"
+    },
+    {
+      "path": "packages/phone-protocol/src/tool-groups.ts",
+      "saved": "share-source/packages/phone-protocol/src/tool-groups.ts",
+      "gitBlob": "a510f5658174a06cee6e511bce06220a0397645d",
+      "sha256": "de4d3ca0956ada3f4353343ace36dbe0ed7aef84ca43f998a21c4b448b44688a"
+    },
+    {
+      "path": "packages/phone-protocol/src/share-card.ts",
+      "saved": "share-source/packages/phone-protocol/src/share-card.ts",
+      "gitBlob": "0df06c5ecd98a8e29ba619d2a732b3b288629fc4",
+      "sha256": "41ff70579854389237b88f9ddea0646a8ef02057102c238e7a4d052ad8f9a1e9"
+    },
+    {
+      "path": "packages/phone-protocol/src/wire.ts",
+      "saved": "share-source/packages/phone-protocol/src/wire.ts",
+      "gitBlob": "26b5bb041ea8f76f6a94b2c8aa713d49483e3114",
+      "sha256": "acb5117a59e710ef3ee52f398cfd5da6952965bd921c38d13b607fc2ea021a48"
+    },
+    {
+      "path": "server/share.ts",
+      "saved": "share-source/server/share.ts",
+      "gitBlob": "1e89be2b7e3f4fd8f03bc35bda1aa38cacd2c49b",
+      "sha256": "f9059d5eaa70849b57660e473200b037a19d6a923d72ddd56925f9bc38691d00"
+    },
+    {
+      "path": "server/atomic.ts",
+      "saved": "share-source/server/atomic.ts",
+      "gitBlob": "e01e64b6cae87fc809038d67345d85f31a6c3027",
+      "sha256": "dbc1ac1b0b1c386ae91a1fed1e24f722765ae292f2b89022bc6cecba66e460ff"
+    },
+    {
+      "path": "server/team-templates.ts",
+      "saved": "share-source/server/team-templates.ts",
+      "gitBlob": "0a3c6c6ee69a25602510dc5251cc820a2db9f1ae",
+      "sha256": "926086329de94562dc1cd2c0026c6e6ecbc2811a39531e49170bb4158c21de6f"
+    }
+  ],
+  "changes": [
+    "Relative .ts imports changed to .js for the existing NodeNext build",
+    "wire.ts dependency reduced to its exact MAUS_COLOR_NAMES constant",
+    "server/share.ts folder reader/writer extracted without host Agent services",
+    "server/atomic.ts atomic write/Windows rename extracted without performance instrumentation",
+    "team-templates.ts uses local adapters and exact team-files/templates path constants; malformed existing index fails instead of appearing empty"
+  ]
+}

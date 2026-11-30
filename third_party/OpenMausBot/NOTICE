@@ -18,3 +18,12 @@ examples are adapted to node:test in test/webhook-payload-filter.test.ts.
 Upstream LICENSE, LICENSING.md and NOTICE were checked at this same revision.
 This extraction is outside enterprise/ and does not include that directory,
 other upstream components or trademarks.
+
+Portable template package/folder validation, public format dependencies,
+folder IO/atomic write and the local team template library are additionally
+ported from this same full revision 3aec210054cdbafec0701100796335f0de1a5b8e.
+Exact original source files and Git-blob/SHA-256 records are retained in
+share-source/ and SHARE-SOURCES.json. Kada changes are listed in that
+manifest, including NodeNext import paths, required constant/function
+extraction and refusing a malformed existing catalogue index. This port
+also excludes enterprise/ and does not run the upstream Agent host.

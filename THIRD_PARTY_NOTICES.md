@@ -12,6 +12,8 @@ Kada's LICENSE applies to Kada-owned code and repository-owned character artwork
 | @larksuiteoapi/node-sdk | 1.77.0 | MIT |
 | dingtalk-stream | 2.1.6-beta.1 | MIT |
 | @wecom/aibot-node-sdk | 1.0.7 | MIT |
+| yaml | 2.9.0 | ISC |
+| zod | 4.6.7 | MIT |
 | croner | 11.0.1 | MIT |
 | jsonc-parser | 3.3.1 | MIT |
 | proper-lockfile | 4.1.2 | MIT |
@@ -23,6 +25,7 @@ The lockfile records declared licenses for transitive packages. Keep their copyr
 ## Acknowledgments and external inputs
 
 - Domestic channel parsers and platform protocols are adapted from [HKUDS/nanobot](https://github.com/HKUDS/nanobot) at `7379c99f71413bdf13bc6644d5a478fda6be990b` (MIT). Exact original runtime sources, LICENSE, NOTICE and a Git-blob/SHA-256 manifest are retained in `third_party/nanobot`. Kada uses its existing paired-channel relay and Pi runtime; the original Python Agent and MessageBus are not run.
+- Portable template folder/package validation and the local catalogue are ported from [milind-soni/OpenMausBot](https://github.com/milind-soni/OpenMausBot) at `3aec210054cdbafec0701100796335f0de1a5b8e` (Apache-2.0). Exact original public source files and the extraction/import-path changes are recorded in `third_party/OpenMausBot/SHARE-SOURCES.json`; existing LICENSE and NOTICE apply. No `enterprise/` implementation is included.
 
 - Pi provides the actual model/tool/session/runtime mechanisms. Kada is not endorsed by Pi's maintainers.
 - DeepSeek APIs and optional Agent Reach are external network/service integrations with their own terms, credentials and potential fees.
