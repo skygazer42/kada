@@ -65,17 +65,18 @@ async function openTemplate(slug){
     finally{busy=false;submit.disabled=false;await refresh().catch(error=>notice(error.message,true));}
   });
 }
-function skillChoice(parent,nameInput,sourceName){
-  const allow=check(parent,'允许更新同名已有 Skill 的当前版本');
+function skillChoice(parent,nameInput,sourceName,newOnly=false){
+  const allow=newOnly?null:check(parent,'允许更新同名已有 Skill 的当前版本');
   return()=>{const name=nameInput?nameInput.value.trim():sourceName,current=state.skills.find(row=>row.name===name);
+    if(current&&newOnly)throw new Error('新增依赖不能覆盖已有本机 Skill：'+name);
     if(current?.currentVersion&&!allow.checked)throw new Error('请明确选择是否更新已有 Skill：'+name);
     return{name,...(current?.currentVersion?{expectedVersion:current.currentVersion}:{})};};
 }
-function buildOwnerForm(view,parent){
-  const row=view.request,pkg=view.source.document.package,form=el('form',undefined,parent),fields=el('fieldset',undefined,form),readers=[];
+function componentFields(selection,pkg,fields,newOnly=false,team){
+  const readers=[];
   const plan={agents:[],skills:[],playbooks:[],rooms:[],routines:[],connections:[],presets:[]};
   el('p','本次仅安装所列来源内容；定时任务保持暂停，连接首次登记禁用。',fields).className='muted';
-  for(const kind of ['agents','presets'])for(const key of row.selection[kind]){
+  for(const kind of ['agents','presets'])for(const key of selection[kind]){
     const source=pkg[kind].find(item=>item.key===key),profile=kind==='presets'?source.bot:source,box=group(fields,labels[kind]+'：'+source.name);
     const name=input(box,'新助手名称',profile.name||source.name),tools=input(box,'允许工具（逗号分隔）','read');
     const details=el('details',undefined,box);el('summary','调整本次人设与简介',details);
@@ -87,22 +88,26 @@ function buildOwnerForm(view,parent){
       if(instructions.value!==(profile.soul??''))body.instructions=instructions.value;
       plan[kind].push(body);});
   }
-  for(const name of row.selection.skills){const box=group(fields,'Skill：'+name),read=skillChoice(box,null,name);readers.push(()=>plan.skills.push(read()));}
-  for(const key of row.selection.playbooks){const source=pkg.playbooks.find(row=>row.key===key),box=group(fields,'作业说明：'+source.name);
-    const name=input(box,'安装为 Skill 名称',key.replace(/_+/g,'-').replace(/-+/g,'-').replace(/-$/,'')),read=skillChoice(box,name);name.required=true;
+  for(const name of selection.skills){const box=group(fields,'Skill：'+name),read=skillChoice(box,null,name,newOnly);readers.push(()=>plan.skills.push(read()));}
+  for(const key of selection.playbooks){const source=pkg.playbooks.find(row=>row.key===key),box=group(fields,'作业说明：'+source.name);
+    const name=input(box,'安装为 Skill 名称',(newOnly?'playbook-':'')+key.replace(/_+/g,'-').replace(/-+/g,'-').replace(/-$/,'')),read=skillChoice(box,name,undefined,newOnly);name.required=true;
     readers.push(()=>plan.playbooks.push({key,...read()}));}
-  for(const key of row.selection.rooms){const source=pkg.rooms.find(row=>row.key===key),box=group(fields,'来源团队：'+source.name),title=input(box,'团队名称',source.name);title.required=true;readers.push(()=>plan.rooms.push({key,title:title.value.trim()}));}
-  for(const key of row.selection.connections){const source=pkg.connections.find(row=>row.key===key),box=group(fields,'禁用连接槽：'+source.label),id=input(box,'本机连接名称',key.replaceAll('_','-'));
+  for(const key of selection.rooms){const source=pkg.rooms.find(row=>row.key===key),box=group(fields,'来源团队：'+source.name),title=input(box,'团队名称',source.name);title.required=true;readers.push(()=>plan.rooms.push({key,title:title.value.trim()}));}
+  for(const key of selection.connections){const source=pkg.connections.find(row=>row.key===key),box=group(fields,'禁用连接槽：'+source.label),id=input(box,'本机连接名称',key.replaceAll('_','-'));
     el('p',source.mcp.transport+' · '+source.mcp.url,box);const refs=source.mcp.valueNames.map(name=>({name,input:input(box,name+' 对应的环境变量名','')}));
     id.required=true;refs.forEach(row=>row.input.required=true);readers.push(()=>plan.connections.push({key,id:id.value.trim(),headers:Object.fromEntries(refs.map(row=>[row.name,row.input.value.trim()]))}));}
-  for(const key of row.selection.routines){const source=pkg.routines.find(row=>row.key===key),box=group(fields,'暂停任务：'+source.name);
+  for(const key of selection.routines){const source=pkg.routines.find(row=>row.key===key),box=group(fields,'暂停任务：'+source.name);
     el('p','安排：'+JSON.stringify(source.schedule)+'；安装到此电脑并保持暂停。',box);
     const zone=input(box,'IANA 时区',source.schedule.timeZone||Intl.DateTimeFormat().resolvedOptions().timeZone),cost=input(box,'每次预算（美元）','0.5','number'),minutes=input(box,'每次时长（分钟）',source.durationMinutes,'number');
     cost.min='0.001';cost.step='0.001';cost.required=true;minutes.min='1';minutes.step='1';minutes.required=true;
     readers.push(()=>plan.routines.push({key,runOn:'local',timeZone:zone.value.trim(),overlapPolicy:'skip',budget:{maxEstimatedCostUsd:Number(cost.value),maxDurationMs:Number(minutes.value)*60000}}));}
-  const approve=el('button','批准一次并安装到当前项目',form);approve.type='submit';
+  if(team){const box=group(fields,'新增主团队'),title=input(box,'团队名称',team.title);title.required=true;el('p','来源成员：'+team.members.join(', '),box);readers.push(()=>{plan.team={title:title.value.trim(),members:[...team.members]};});}
+  return()=>{for(const kind of Object.keys(plan))plan[kind]=[];readers.forEach(read=>read());return structuredClone(plan);};
+}
+function buildOwnerForm(view,parent){
+  const form=el('form',undefined,parent),fields=el('fieldset',undefined,form),read=componentFields(view.request.selection,view.source.document.package,fields),approve=el('button','批准一次并安装到当前项目',form);approve.type='submit';
   form.addEventListener('submit',async event=>{event.preventDefault();if(busy)return;
-    try{for(const kind of Object.keys(plan))plan[kind]=[];readers.forEach(read=>read());await decide(view,{revision:row.revision,requestId:crypto.randomUUID(),action:'approve',plan},fields,approve);}
+    try{await decide(view,{revision:view.request.revision,requestId:crypto.randomUUID(),action:'approve',plan:read()},fields,approve);}
     catch(error){notice(error.message,true);}});
 }
 async function decide(view,body,fields,control){
@@ -151,8 +156,16 @@ async function applyVersion(installation,body){
 }
 function renderVersionChanges(preview,parent,force,onChange){
   el('h3','本次写入',parent);if(!preview.changes.length)el('p','没有需要改写的原生字段。',parent);
-  for(const step of preview.changes){const box=el('details',undefined,parent);el('summary',step.item+' · '+({connection:'连接配置',role:'助手字段',skill:'Skill 版本',room:'团队',workflow:'流程版本引用',routine:'日程'})[step.kind],box);
-    if(step.kind==='connection'){el('p','原连接 '+step.id+' · 修订 '+step.before.revision,box);el('pre','原配置：\n'+JSON.stringify(step.before.definition,null,2)+'\n目标配置：\n'+JSON.stringify(step.definition,null,2),box);el('p','保持停用，工具须在原 MCP 管理页重新审阅；现有逐动作审批要求保留。此处仅映射环境变量名称，不读取凭据值。',box);}
+  for(const step of preview.changes){const box=el('details',undefined,parent);el('summary',step.item+' · '+({components:'新增组件',connection:'连接配置',role:'助手字段',skill:'Skill 版本',room:'团队',workflow:'流程版本引用',routine:'日程'})[step.kind],box);
+    if(step.kind==='components'){
+      el('p','以下组件最后创建，引用本次已提交的助手、团队和依赖版本；日程保持暂停，连接保持禁用。',box);
+      for(const role of step.preview.profiles){el('h4','新助手：'+role.name,box);el('p','工具：'+role.tools.join(', ')+' · Skills：'+(role.skills??[]).map(pin=>pin.name).join(', '),box);el('pre',role.instructions,box);}
+      for(const role of step.preview.reusedAgents){el('p','复用助手：'+role.name+' · '+role.id+' · 修订 '+role.revision,box);el('p','原工具：'+role.tools.join(', ')+' · 模型：'+(role.model?role.model.provider+'/'+role.model.modelId:'项目默认'),box);}
+      for(const room of step.preview.rooms)el('p','新团队：'+room.title+' · 来源成员：'+room.members.join(', '),box);
+      for(const rule of step.preview.routines){el('h4','新暂停任务：'+rule.name,box);el('pre',JSON.stringify({objective:rule.objective,schedule:rule.schedule,budget:rule.budget,agent:rule.agent,room:rule.room},null,2),box);}
+      for(const connection of step.preview.connections){el('h4','新禁用连接：'+connection.definition.id,box);el('pre',JSON.stringify(connection.definition,null,2),box);}
+    }
+    else if(step.kind==='connection'){el('p','原连接 '+step.id+' · 修订 '+step.before.revision,box);el('pre','原配置：\n'+JSON.stringify(step.before.definition,null,2)+'\n目标配置：\n'+JSON.stringify(step.definition,null,2),box);el('p','保持停用，工具须在原 MCP 管理页重新审阅；现有逐动作审批要求保留。此处仅映射环境变量名称，不读取凭据值。',box);}
     else if(step.kind==='skill')el('pre',(step.added?'新增依赖：'+step.name:'原版本 '+step.beforeVersion)+'\n目标版本 '+step.version+'\n'+(step.added?'按所列助手绑定导入；原同名 Skill 不覆盖':'禁用状态保留'),box);
     else if(step.kind==='role'){for(const [field,value]of Object.entries(step.patch)){el('h4',field,box);el('pre','原值：\n'+(typeof step.before[field]==='string'?step.before[field]:JSON.stringify(step.before[field]))+'\n目标值：\n'+(typeof value==='string'?value:JSON.stringify(value)),box);}}
     else if(step.kind==='room'){if(step.title!==undefined)el('p',step.before.title+' → '+step.title,box);if(step.members)el('pre','成员修订：'+JSON.stringify(step.members.map(({roleItem,...member})=>member),null,2),box);el('p','原成员名单及工具、模型、浏览器和应用访问范围保留；已有权限只能收窄。',box);}
@@ -188,6 +201,7 @@ async function openVersions(installation){
   const migrateWorkflows=check(fields,'同步所改团队的已保存流程与任务版本引用（保留流程正文；运行中或排队的团队需先结束工作）');
   const dependencies=el('details',undefined,fields);el('summary','选择新增 Skill / playbook 依赖',dependencies);const dependencyChoices=el('div',undefined,dependencies);let selectedDependencies=[];
   const connections=el('details',undefined,fields);el('summary','选择已安装连接的来源配置',connections);const connectionChoices=el('div',undefined,connections);let selectedConnections=[];
+  const components=el('details',undefined,fields);el('summary','补充新助手、团队、任务和连接',components);const componentChoices=el('div',undefined,components),componentNotice=el('p','',components),componentInputs=el('fieldset',undefined,components);let componentChecks=[],readComponents,componentSequence=0,teamChoice,teamMembers=[];
   const zone=input(fields,'来源未标注时区的任务统一使用（留空沿用原任务）','');zone.placeholder=Intl.DateTimeFormat().resolvedOptions().timeZone;
   const previewButton=el('button','预览具体变更',fields);previewButton.type='submit';const changes=el('section',undefined,form),apply=el('button','采用此计划',form);apply.type='button';apply.disabled=true;
   const force=new Set();let accepted=null,sequence=0;
@@ -214,13 +228,35 @@ async function openVersions(installation){
       choice.addEventListener('change',()=>{for(const [,field]of headers){field.disabled=!choice.checked;field.required=choice.checked;}invalidate();});selectedConnections.push({choice,value:()=>({key:connection.key,headers:Object.fromEntries(headers.map(([name,field])=>[name,field.value.trim()]))})});}
     if(!selectedConnections.length)el('p','此来源没有原安装已登记的连接。',connectionChoices);
   }
-  for(const control of [direction,source,refresh,migrateWorkflows,zone])control.addEventListener('change',()=>{invalidate();source.disabled=direction.value==='rollback';zone.disabled=direction.value==='rollback';if(control===direction||control===source){renderDependencyChoices();renderConnectionChoices();}});
-  renderDependencyChoices();renderConnectionChoices();
+  function renderComponentChoices(){
+    componentSequence++;componentChoices.replaceChildren();componentInputs.replaceChildren();componentInputs.disabled=true;componentNotice.textContent='';componentChecks=[];teamMembers=[];teamChoice=undefined;readComponents=undefined;components.hidden=direction.value==='rollback';if(components.hidden)return;
+    const selected=candidates.find(row=>row.slug===source.value);
+    el('p','选择新增内容后配置一次完整依赖；已有组件复用原身份、修订和权限。所有写入仍须在下方预览后采用。',componentChoices);
+    for(const kind of ['agents','presets','rooms','routines','connections'])for(const item of selected?.[kind]??[]){if((history.components?.[kind]??[]).includes(item.key))continue;
+      const choice=check(componentChoices,labels[kind]+'：'+(item.name??item.label));choice.addEventListener('change',()=>{componentSequence++;readComponents=undefined;componentInputs.disabled=true;componentNotice.textContent='选择已变化，请重新配置所选组件的依赖。';invalidate();});componentChecks.push({kind,key:item.key,choice});}
+    if(selected?.team&&!history.hasTemplateTeam){const box=group(componentChoices,'来源主团队'),members=el('div',undefined,box);teamChoice=check(box,'新增主团队：'+selected.team.name);
+      const changed=()=>{componentSequence++;readComponents=undefined;componentInputs.disabled=true;componentNotice.textContent='团队选择已变化，请重新配置完整依赖。';invalidate();};
+      for(const agent of selected.agents){const choice=check(members,'团队成员：'+agent.name);choice.disabled=true;choice.addEventListener('change',changed);teamMembers.push({key:agent.key,choice});}
+      teamChoice.addEventListener('change',()=>{for(const member of teamMembers)member.choice.disabled=!teamChoice.checked;changed();});}
+    button(componentChoices,'配置所选组件与依赖',async()=>{
+      if(busy)return;const selected=candidates.find(row=>row.slug===source.value),selection=Object.fromEntries(Object.keys(labels).map(kind=>[kind,componentChecks.filter(row=>row.kind===kind&&row.choice.checked).map(row=>row.key)]));
+      if(!Object.values(selection).some(rows=>rows.length)&&!teamChoice?.checked)throw new Error('先选择至少一个新增组件。');const team=teamChoice?.checked?{members:teamMembers.filter(row=>row.choice.checked).map(row=>row.key)}:undefined;
+      if(team&&(team.members.length<2||team.members.length>8))throw new Error('为主团队明确选择 2–8 位来源成员。');const requestVersion=++componentSequence;componentNotice.textContent='正在读取来源依赖…';
+      try{const options=await api('/versions/'+encodeURIComponent(installation)+'/additions',{slug:selected.slug,digest:selected.digest,selection,...(team?{team}:{})});if(version!==openVersion||requestVersion!==componentSequence)return;
+        componentInputs.replaceChildren();readComponents=componentFields(options.selection,options.source.document.package,componentInputs,true,options.team);componentInputs.disabled=false;componentNotice.textContent='复用原组件：'+Object.entries(options.reused).filter(([,keys])=>keys.length).map(([kind,keys])=>labels[kind]+' '+keys.join(', ')).join('；');invalidate();
+      }catch(error){if(version===openVersion&&requestVersion===componentSequence)componentNotice.textContent='依赖读取未完成，原输入保留，可重试。';throw error;}
+    });
+    if(!componentChecks.length&&!teamChoice)el('p','此来源没有尚未安装的助手、团队、任务或连接。',componentChoices);
+  }
+  componentInputs.addEventListener('input',invalidate);componentInputs.addEventListener('change',invalidate);
+  for(const control of [direction,source,refresh,migrateWorkflows,zone])control.addEventListener('change',()=>{invalidate();source.disabled=direction.value==='rollback';zone.disabled=direction.value==='rollback';if(control===direction||control===source){renderDependencyChoices();renderConnectionChoices();renderComponentChoices();}});
+  renderDependencyChoices();renderConnectionChoices();renderComponentChoices();
   form.addEventListener('submit',async event=>{event.preventDefault();if(busy)return;const requestVersion=++sequence;
     const target={direction:direction.value,force:[...force],...(refresh.checked?{refreshTargets:true}:{}),...(migrateWorkflows.checked?{migrateWorkflows:true}:{})};
     if(target.direction==='upgrade'){const selected=candidates.find(row=>row.slug===source.value);if(!selected){notice('先在原模板库保存同一包的来源版本。',true);return;}target.slug=selected.slug;target.digest=selected.digest;
       const added=selectedDependencies.filter(row=>row.choice.checked).map(row=>row.value());if(added.length)target.dependencies=added;
       const migrated=selectedConnections.filter(row=>row.choice.checked).map(row=>row.value());if(migrated.length)target.connections=migrated;
+      if(componentChecks.some(row=>row.choice.checked)||teamChoice?.checked){if(!readComponents){notice('请先配置所选组件与完整依赖。',true);return;}try{target.additions=readComponents();}catch(error){notice(error.message,true);return;}}
       if(zone.value.trim())target.timeZones=Object.fromEntries((selected.routines??[]).filter(row=>['daily','interval'].includes(row.schedule.type)).map(row=>[row.key,zone.value.trim()]));}
     previewButton.disabled=true;apply.disabled=true;try{const preview=await api('/versions/'+encodeURIComponent(installation)+'/preview',target);if(version!==openVersion||requestVersion!==sequence)return;
       accepted=preview;changes.replaceChildren();renderVersionChanges(preview,changes,force,invalidate);apply.disabled=false;notice('已列出具体写入和保留项，尚未应用。');

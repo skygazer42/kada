@@ -5,7 +5,8 @@ import type { LocalRuntime } from './runtime.js';
 import type { Assistant } from './assistants.js';
 import { AssistantError } from './assistants.js';
 import type { TemplateLibrary } from './template-library.js';
-import { readTemplateInstall, stagePlaybook,templateConnectionDefinitionSchema } from './template-install.js';
+import { readTemplateInstall, stagePlaybook,templateConnectionDefinitionSchema,templateInstallPlanSchema,templateReferencesSchema,type TemplateReferences } from './template-install.js';
+import { resolveTemplateSelection,templateSelectionSchema } from './ports/openmaus-share/install-selection.js';
 import { presetPersona, playbookSkillFiles, nativeRoutineSchedule,nativeTemplateConnection } from './ports/openmaus-share/native-components.js';
 import { templateConnectionDefinition } from './mcp-tools.js';
 import { routineInputValue, type Routine, type RoutineInput } from './routines.js';
@@ -51,6 +52,10 @@ const snapshotSchema = z.object({ source: sourceSchema, roles: z.record(z.string
   rooms: z.record(z.string(), roomSchema).optional(), routines: z.record(z.string(), routineSchema).optional(),connections:z.record(z.string(),connectionSchema).optional(), head: digest.nullable() }).strict();
 const keptSchema = z.object({ item: z.string(), reason: z.string() }).strict();
 const connectionStepSchema=z.object({kind:z.literal('connection'),item:z.string(),id:templateConnectionDefinitionSchema.shape.id,before:connectionStateSchema,definition:templateConnectionDefinitionSchema,started:z.boolean().optional(),done:z.object({revision:z.string().uuid()}).strict().optional()}).strict();
+const additionsSchema=templateInstallPlanSchema.omit({workspace:true,requestId:true,digest:true});
+const componentKeysSchema=z.object({roles:z.array(z.string()),rooms:z.array(z.string()),routines:z.array(z.string()),connections:z.array(z.string())}).strict();
+const componentStepSchema=z.object({kind:z.literal('components'),item:z.literal('components'),plan:additionsSchema,references:templateReferencesSchema,preview:z.record(z.string(),z.unknown()),started:z.boolean().optional(),
+  native:z.object({plan:templateInstallPlanSchema,references:templateReferencesSchema}).strict().optional(),done:z.object({requestId,created:componentKeysSchema}).strict().optional()}).strict();
 const roleStepSchema = z.object({ kind: z.literal('role'), item: z.string(), id: z.string().uuid(), revision: z.number().int().positive(),
   before: valuesSchema, patch: patchSchema, released: valuesSchema, started: z.boolean().optional(),
   done: z.object({ revision: z.number().int().positive(), values: valuesSchema }).strict().optional(),
@@ -71,13 +76,14 @@ const routineStepSchema = z.object({ kind: z.literal('routine'), item: z.string(
   targetAccess: z.object({ name: z.string(), model: z.object({ provider: z.string(), modelId: z.string() }).strict().nullable(), tools: z.array(z.string()), browserProfile: z.string().optional() }).strict().optional(),
   roleItem: z.string().optional(), roomItem: z.string().optional(),workflowItem:z.string().optional(),linkOnly:z.literal(true).optional(), releasedSchedule: z.record(z.string(), z.unknown()).optional(), started: z.boolean().optional(),
   done: z.object({ revision: z.number().int().positive(), values: routineValuesSchema }).strict().optional() }).strict();
-const stepSchema = z.discriminatedUnion('kind', [connectionStepSchema,roleStepSchema, skillStepSchema, roomStepSchema,workflowStepSchema, routineStepSchema]);
+const stepSchema = z.discriminatedUnion('kind', [componentStepSchema,connectionStepSchema,roleStepSchema, skillStepSchema, roomStepSchema,workflowStepSchema, routineStepSchema]);
 const draftSchema = z.object({ direction: z.enum(['upgrade', 'rollback']), before: snapshotSchema, next: snapshotSchema,
   steps: z.array(stepSchema), kept: z.array(keptSchema), revision: z.number().int().positive() }).strict();
 const targetSchema = z.object({ direction: z.enum(['upgrade', 'rollback']), slug: z.string().regex(TEAM_TEMPLATE_SLUG).optional(), digest: digest.optional(),
   force: z.array(z.string().regex(/^(?:(?:agent|preset):[a-z0-9][a-z0-9_-]{0,63}:(?:name|description|instructions|skills)|room:[a-z0-9][a-z0-9_-]{0,63}:title|team:title|routine:[a-z0-9][a-z0-9_-]{0,63}:(?:objective|schedule)|connection:[a-z][a-z0-9_-]{0,27}:definition)$/)).max(256).default([]),
   dependencies:z.array(z.discriminatedUnion('kind',[z.object({kind:z.literal('skill'),key:skillName}).strict(),z.object({kind:z.literal('playbook'),key,name:skillName}).strict()])).max(32).optional(),
   connections:z.array(z.object({key:connectionKey,headers:templateConnectionDefinitionSchema.shape.headers}).strict()).max(50).optional(),
+  additions:additionsSchema.optional(),
   refreshTargets: z.boolean().optional(),migrateWorkflows:z.boolean().optional(), timeZones: z.record(key, z.string().min(1).max(128)).optional() }).strict();
 const applySchema = targetSchema.extend({ requestId, revision: z.number().int().positive(), previewDigest: digest }).strict();
 const operationSchema = draftSchema.extend({ id: digest, requestId, fingerprint: digest, input: applySchema, status: z.enum(['pending', 'complete', 'cancelled']),
@@ -102,6 +108,7 @@ const memberRefs = (members: { id: string; revision: number; workspace?: string 
 const workflowStamp=(workflow:TeamWorkflow)=>({id:workflow.id,revision:workflow.revision,roomRevision:workflow.roomRevision,title:workflow.title,stepCount:workflow.steps.length,contentHash:workflowContentHash(workflow)});
 const routineValues = (rule: RoutineInput): z.output<typeof routineValuesSchema> => ({ objective: rule.objective, schedule: clone(rule.schedule) as unknown as Record<string, unknown>,
   target: { ...(rule.assistant ? { assistant: clone(rule.assistant) } : {}), ...(rule.room ? { room: clone(rule.room) } : {}) } });
+function installedSelection(snapshot:Snapshot){return {agents:Object.values(snapshot.roles).filter(role=>role.kind==='agent').map(role=>role.key),presets:Object.values(snapshot.roles).filter(role=>role.kind==='preset').map(role=>role.key),skills:Object.values(snapshot.skills).filter(skill=>skill.kind==='skill').map(skill=>skill.key),playbooks:Object.values(snapshot.skills).filter(skill=>skill.kind==='playbook').map(skill=>skill.key),rooms:Object.values(snapshot.rooms??{}).flatMap(room=>room.key?[room.key]:[]),routines:Object.values(snapshot.routines??{}).map(rule=>rule.key),connections:Object.values(snapshot.connections??{}).map(connection=>connection.key)};}
 function persona(pkg: PackageDefinition, role: Pick<Role, 'kind' | 'key'>) {
   if (role.kind === 'agent') {
     const source = pkg.agents.find(row => row.key === role.key);
@@ -188,8 +195,9 @@ export class TemplateVersions {
       }
     }
   }
-  private async context(workspace: string, installation: string) {
+  private async context(workspace: string, installation: string,parentInstallation?:string) {
     const root = await Workspace.open(workspace, { create: false }), receipt = await readTemplateInstall(this.dataDir, root.root, installation);
+    if(receipt.parentInstallation&&receipt.parentInstallation.requestId!==parentInstallation)throw new ShareError('Manage these attached components from their original parent installation: '+receipt.parentInstallation.requestId,409);
     if (receipt.status !== 'complete') throw new ShareError('Finish the original component installation before changing its source version.', 409);
     const file = this.file(root.root, installation), raw = await readJson<unknown>(file).catch(error => { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; });
     let state: Store;
@@ -232,6 +240,7 @@ export class TemplateVersions {
     if(parsed.data.direction==='rollback'&&parsed.data.connections?.length)throw new ShareError('Connection selection belongs to upgrade; rollback previews the original operation changes.');
     if(new Set((parsed.data.connections??[]).map(row=>row.key)).size!==(parsed.data.connections?.length??0))throw new ShareError('Choose each installed connection once.');
     const dependencies=parsed.data.dependencies??[];
+    if(parsed.data.direction==='rollback'&&parsed.data.additions)throw new ShareError('New components belong to an explicitly reviewed upgrade, not rollback.');
     if(parsed.data.direction==='rollback'&&dependencies.length)throw new ShareError('New dependencies belong to an explicitly reviewed upgrade, not rollback.');
     if(new Set(dependencies.map(row=>row.kind+':'+row.key)).size!==dependencies.length||new Set(dependencies.map(row=>row.kind==='skill'?row.key:row.name)).size!==dependencies.length)throw new ShareError('Choose each new dependency and native Skill name once.');
     return parsed.data;
@@ -370,6 +379,61 @@ export class TemplateVersions {
       draft.next.connections![item]={...stamp,revision:current.revision,definition,part:pair(connectionReleaseValue(released),definition),custom:false};
     }
   }
+  private componentSelection(pkg:PackageDefinition,plan:z.output<typeof additionsSchema>){
+    return resolveTemplateSelection(pkg,{agents:[...new Set([...plan.agents.map(row=>row.key),...(plan.team?.members??[])])],skills:[...new Set([...plan.skills.map(row=>row.name),...plan.agents.flatMap(row=>row.skills),...(plan.presets??[]).flatMap(row=>row.skills??[])])],
+      playbooks:[...new Set([...(plan.playbooks??[]).map(row=>row.key),...plan.agents.flatMap(row=>row.playbooks??[]),...(plan.presets??[]).flatMap(row=>row.playbooks??[])])],rooms:(plan.rooms??[]).map(row=>row.key),routines:(plan.routines??[]).map(row=>row.key),connections:(plan.connections??[]).map(row=>row.key),presets:(plan.presets??[]).map(row=>row.key)});
+  }
+  additionOptions(workspace:string,installation:string,input:unknown){
+    const parsed=z.object({slug:z.string().regex(TEAM_TEMPLATE_SLUG),digest,selection:templateSelectionSchema,team:z.object({members:z.array(key).min(2).max(8)}).strict().optional()}).strict().safeParse(input);
+    if(!parsed.success)throw new ShareError('Choose the exact source and component selection for this original installation.');
+    return this.changes.run(async()=>{
+      const context=await this.context(workspace,installation),source=await this.templates.read(parsed.data.slug),snapshot=context.state.snapshot;
+      if(context.state.pending)throw new ShareError('Finish or stop the original pending version operation first.',409);
+      if(source.digest!==parsed.data.digest||source.id!==snapshot.source.packageId)throw new ShareError('The original component source changed or belongs to another package.',409);
+      const team=parsed.data.team;
+      if(team&&(!source.document.package.team||snapshot.rooms?.team||new Set(team.members).size!==team.members.length))throw new ShareError('Choose distinct source members for a not-yet-installed template team.');
+      const resolved=resolveTemplateSelection(source.document.package,{...parsed.data.selection,agents:[...new Set([...parsed.data.selection.agents,...(team?.members??[])])]}),existing=installedSelection(snapshot);
+      const create=Object.fromEntries((Object.keys(resolved) as (keyof typeof resolved)[]).map(kind=>[kind,resolved[kind].filter(key=>!existing[kind].includes(key))]));
+      const reused=Object.fromEntries((Object.keys(resolved) as (keyof typeof resolved)[]).map(kind=>[kind,resolved[kind].filter(key=>existing[kind].includes(key))]));
+      return {source:{slug:source.slug,digest:source.digest,document:source.document},selection:create,reused,...(team?{team:{title:source.document.package.team!.name,members:team.members}}:{})};
+    });
+  }
+  private async planComponents(context:Awaited<ReturnType<TemplateVersions['context']>>,pkg:PackageDefinition,draft:Draft,target:Target){
+    if(!target.additions)return;
+    const plan=clone(target.additions),selected=this.componentSelection(pkg,plan),references:TemplateReferences={agents:{},skills:{},playbooks:{},rooms:{},connections:{}},access:Record<string,unknown>[]=[];
+    for(const row of plan.agents)if(draft.before.roles['agent:'+row.key])throw new ShareError('This source assistant is already installed; keep its original identity.',409);
+    for(const row of plan.presets??[])if(draft.before.roles['preset:'+row.key])throw new ShareError('This source Preset is already installed; keep its original identity.',409);
+    for(const row of plan.rooms??[])if(draft.before.rooms?.['room:'+row.key])throw new ShareError('This source team is already installed; keep its original members and history.',409);
+    for(const row of plan.routines??[])if(draft.before.routines?.['routine:'+row.key])throw new ShareError('This source task is already installed; keep its original rule and history.',409);
+    for(const row of plan.connections??[])if(draft.before.connections?.['connection:'+row.key])throw new ShareError('This source connection is already installed; use its explicit version mapping.',409);
+    if(plan.team&&draft.before.rooms?.team)throw new ShareError('The original template team already exists.',409);
+    if(!plan.agents.length&&!(plan.presets??[]).length&&!(plan.rooms??[]).length&&!(plan.routines??[]).length&&!(plan.connections??[]).length&&!plan.team)throw new ShareError('Select at least one new assistant, team, task or connection.');
+    for(const key of selected.agents){
+      if(plan.agents.some(row=>row.key===key))continue;const item='agent:'+key,stamp=draft.next.roles[item];
+      if(!stamp)throw new ShareError('Configure the required new source assistant before continuing: '+key);
+      const live=await this.currentRole(stamp,context.receipt.project),step=draft.steps.find((row):row is z.output<typeof roleStepSchema>=>row.kind==='role'&&row.item===item);
+      if(!live||live.archived||!step&&live.revision!==stamp.revision&&!target.refreshTargets)throw new ShareError('Review refresh of the original referenced assistant: '+key,409);
+      references.agents[key]={id:stamp.id,revision:step?this.roleRevision(step):live.revision,priorRevision:live.revision,...(step?{item}:{})};
+      access.push({key,id:live.id,revision:references.agents[key]!.revision,name:live.name,tools:live.tools,model:live.model,browserProfile:live.browserProfile});
+    }
+    for(const key of selected.skills){const skill=draft.next.skills['skill:'+key];if(!skill)throw new ShareError('Select the new source Skill dependency: '+key);const step=draft.steps.find((row):row is z.output<typeof skillStepSchema>=>row.kind==='skill'&&row.item==='skill:'+key);references.skills[key]={name:skill.name,version:skill.version,...(step?.sourcePath?{sourcePath:step.sourcePath,...(step.beforeVersion?{expectedVersion:step.beforeVersion}:{})}:{})};}
+    for(const key of selected.playbooks){const skill=draft.next.skills['playbook:'+key];if(!skill)throw new ShareError('Select the new source playbook dependency: '+key);const step=draft.steps.find((row):row is z.output<typeof skillStepSchema>=>row.kind==='skill'&&row.item==='playbook:'+key);references.playbooks[key]={name:skill.name,version:skill.version,...(step?.sourcePath?{sourcePath:step.sourcePath,...(step.beforeVersion?{expectedVersion:step.beforeVersion}:{})}:{})};}
+    for(const key of selected.rooms){
+      if((plan.rooms??[]).some(row=>row.key===key))continue;const item='room:'+key,stamp=draft.next.rooms?.[item];if(!stamp)throw new ShareError('Configure the required new source team: '+key);
+      const live=await this.currentRoom(stamp,context.root.root),step=draft.steps.find((row):row is z.output<typeof roomStepSchema>=>row.kind==='room'&&row.item===item);
+      if(!live||live.control!=='active'||live.pins.some(member=>member.workspace!==undefined&&member.workspace!==context.root.root)||!step&&live.revision!==stamp.revision&&!target.refreshTargets)throw new ShareError('Review refresh of the original referenced local team: '+key,409);
+      references.rooms[key]={id:stamp.id,revision:step?step.revision+1:live.revision,priorRevision:live.revision,...(step?{item}:{})};
+    }
+    for(const key of selected.connections){
+      if((plan.connections??[]).some(row=>row.key===key))continue;const item='connection:'+key,stamp=draft.next.connections?.[item];if(!stamp)throw new ShareError('Configure the required new connection slot: '+key);
+      const live=await this.runtime.mcp.templateState(stamp.id);if(!live||live.creationRequest!==stamp.creationRequest)throw new ShareError('The original referenced connection changed ownership: '+key,409);
+      references.connections[key]={id:stamp.id,revision:live.revision,priorRevision:live.revision,creationRequest:stamp.creationRequest,...(draft.steps.some(row=>row.kind==='connection'&&row.item===item)?{item}:{})};
+    }
+    plan.skills=[];plan.playbooks=[];
+    const preview=await this.templates.previewInstall(draft.next.source.slug,{...plan,workspace:context.root.root,digest:draft.next.source.digest,requestId:'template-component-preview-'+hash([context.receipt.fingerprint,draft.next.source.digest,plan,references])},this.runtime,{references});
+    for(const profile of preview.profiles){const name=String(profile.name).trim().normalize('NFC').toLowerCase();if(draft.steps.some(step=>step.kind==='role'&&step.patch.name!==undefined&&step.patch.name.trim().normalize('NFC').toLowerCase()===name))throw new ShareError('A new assistant conflicts with another name adopted by this same version operation.',409);}
+    draft.steps.push({kind:'components',item:'components',plan,references,preview:{...preview,reusedAgents:access}});
+  }
   private async workflowReferences(context:Awaited<ReturnType<TemplateVersions['context']>>,draft:Draft,target:Target){
     if(!target.migrateWorkflows)return;
     const rules=await this.runtime.routines.list(),rooms=draft.steps.filter((step):step is z.output<typeof roomStepSchema>=>step.kind==='room');
@@ -399,7 +463,7 @@ export class TemplateVersions {
         if(rule.event?.source==='webhook')draft.kept.push({item:'source:'+rule.id,reason:'Signed callbacks and broker subscriptions keep their original rule-revision fence; review the new revision in the original source manager.'});
       }
     }
-    const order={connection:-1,skill:0,role:1,room:2,workflow:3,routine:4};draft.steps.sort((left,right)=>order[left.kind]-order[right.kind]);
+    const order={connection:-1,skill:0,role:1,room:2,workflow:3,routine:4,components:5};draft.steps.sort((left,right)=>order[left.kind]-order[right.kind]);
   }
   private async upgrade(context: Awaited<ReturnType<TemplateVersions['context']>>, target: Target): Promise<Draft> {
     const { root, state } = context, before = clone(state.snapshot), next = clone(before), kept: Draft['kept'] = [], steps: Draft['steps'] = [], forced = this.force(before, target);
@@ -426,7 +490,15 @@ export class TemplateVersions {
       next.skills[item] = { ...skill, version: pin.version, part: pair(pin.version, pin.version) };
     }
     // OpenMaus InstallUpdate.skills adds newly released dependencies without restoring a Skill the person removed.
-    for(const selected of target.dependencies??[]){
+    const dependencies=[...(target.dependencies??[])];
+    for(const selected of [...(target.additions?.skills??[]).map(row=>({kind:'skill' as const,key:row.name})),...(target.additions?.playbooks??[]).map(row=>({kind:'playbook' as const,key:row.key,name:row.name}))]){
+      const existing=dependencies.find(row=>row.kind===selected.kind&&row.key===selected.key);
+      if(existing&&selected.kind==='playbook'&&existing.kind==='playbook'&&existing.name!==selected.name)throw new ShareError('Choose one native name for the same new playbook dependency.');
+      if(!existing)dependencies.push(selected);
+    }
+    if(target.additions?.skills.some(row=>row.expectedVersion)||(target.additions?.playbooks??[]).some(row=>row.expectedVersion))throw new ShareError('New component dependencies cannot replace another local Skill owner.');
+    if(dependencies.length>32)throw new ShareError('The new dependencies exceed one original native import plan.');
+    for(const selected of dependencies){
       const item=selected.kind+':'+selected.key,name=selected.kind==='skill'?selected.key:selected.name;
       if(before.skills[item]||Object.values(next.skills).some(skill=>skill.name===name))throw new ShareError('This dependency or native Skill name is already managed by this installation.',409);
       if(catalog.some(row=>row.name===name)||await this.runtime.managedSkillHead(name))throw new ShareError('The new dependency name already belongs to a local Skill; its content and enabled state were preserved.',409);
@@ -475,6 +547,7 @@ export class TemplateVersions {
     await this.upgradeConnections(context,pkg,draft,target);
     await this.upgradeEntities(context, pkg, draft, target);
     await this.workflowReferences(context,draft,target);
+    await this.planComponents(context,pkg,draft,target);
     return draftSchema.parse(draft);
   }
   private async rollbackEntities(context: Awaited<ReturnType<TemplateVersions['context']>>, previous: Operation, draft: Draft, target: Target) {
@@ -532,6 +605,7 @@ export class TemplateVersions {
     for (const [item, role] of Object.entries(next.roles)) if (previous.before.roles[item]) role.references = clone(previous.before.roles[item]!.references);
     for (const step of previous.steps) {
       if (!step.done) { if (step.started) kept.push({ item: step.item, reason: 'The previous action has an unknown outcome; its current native state is retained.' }); continue; }
+      if(step.kind==='components'){kept.push({item:step.item,reason:'Newly created components and their native histories are retained; rollback only restores managed fields and references.'});continue;}
       if(step.kind==='connection'){
         const stamp=before.connections?.[step.item],original=previous.before.connections?.[step.item];
         if(!stamp||!original)throw new ShareError('The original connection rollback snapshot is missing.',409);
@@ -585,7 +659,7 @@ export class TemplateVersions {
   }
   apply(workspace: string, installation: string, input: unknown) {
     const parsed = applySchema.safeParse(input); if (!parsed.success) throw new ShareError('Provide the original reviewed version plan, state revision and stable request ID.');
-    const value = parsed.data, target = this.target({ direction: value.direction, slug: value.slug, digest: value.digest, force: value.force,dependencies:value.dependencies,connections:value.connections, refreshTargets: value.refreshTargets,migrateWorkflows:value.migrateWorkflows, timeZones: value.timeZones });
+    const value = parsed.data, target = this.target({ direction: value.direction, slug: value.slug, digest: value.digest, force: value.force,dependencies:value.dependencies,connections:value.connections,additions:value.additions, refreshTargets: value.refreshTargets,migrateWorkflows:value.migrateWorkflows, timeZones: value.timeZones });
     return this.changes.run(async () => {
       const context = await this.context(workspace, installation), { state, file, root } = context;
       const id = hash([root.root, installation, value.requestId]), fingerprint = hash(value);
@@ -607,7 +681,23 @@ export class TemplateVersions {
         for (const step of operation.steps) {
           if (step.done) continue;
           step.started = true; await atomicJson(file, state);
-          if(step.kind==='connection'){
+          if(step.kind==='components'){
+            if(!step.native){const references=clone(step.references);
+              for(const ref of Object.values(references.agents)){if(ref.item){const role=operation.next.roles[ref.item];if(!role||role.id!==ref.id)throw new ShareError('The original referenced component assistant changed.',409);ref.revision=role.revision;}delete ref.priorRevision;delete ref.item;}
+              for(const ref of Object.values(references.rooms)){if(ref.item){const room=operation.next.rooms?.[ref.item];if(!room||room.id!==ref.id)throw new ShareError('The original referenced component team changed.',409);ref.revision=room.revision;}delete ref.priorRevision;delete ref.item;}
+              for(const ref of Object.values(references.connections)){if(ref.item){const connection=operation.next.connections?.[ref.item];if(!connection||connection.id!==ref.id)throw new ShareError('The original referenced component connection changed.',409);ref.revision=connection.revision;}delete ref.priorRevision;delete ref.item;}
+              for(const ref of [...Object.values(references.skills),...Object.values(references.playbooks)]){delete ref.sourcePath;delete ref.expectedVersion;}
+              step.native={plan:{...clone(step.plan),workspace:root.root,digest:operation.next.source.digest,requestId:'template-components-'+hash([id,step.item])},references};await atomicJson(file,state);
+            }
+            const installed=await this.templates.install(operation.next.source.slug,step.native.plan,this.runtime,undefined,{references:step.native.references,parentInstallation:{requestId:installation,operationId:id}});
+            const child=await this.context(root.root,installed.requestId,installation),merged=clone(operation.next),created={roles:[] as string[],rooms:[] as string[],routines:[] as string[],connections:[] as string[]};
+            for(const [item,role] of Object.entries(child.state.snapshot.roles)){if(merged.roles[item])throw new ShareError('A newly created component conflicts with an original managed assistant.',409);
+              const value=clone(role),roots=new Map(Object.values(merged.skills).map(skill=>[skill.name,skill.version]));value.bindings=Object.fromEntries((value.values.skills??[]).filter(pin=>roots.get(pin.name)===pin.version).map(pin=>[pin.name,pin.version]));merged.roles[item]=value;created.roles.push(item);}
+            for(const [item,room] of Object.entries(child.state.snapshot.rooms??{})){merged.rooms??={};if(merged.rooms[item])throw new ShareError('A newly created component conflicts with an original managed team.',409);merged.rooms[item]=clone(room);created.rooms.push(item);}
+            for(const [item,rule] of Object.entries(child.state.snapshot.routines??{})){merged.routines??={};if(merged.routines[item])throw new ShareError('A newly created component conflicts with an original managed rule.',409);merged.routines[item]=clone(rule);created.routines.push(item);}
+            for(const [item,connection] of Object.entries(child.state.snapshot.connections??{})){merged.connections??={};if(merged.connections[item])throw new ShareError('A newly created component conflicts with an original managed connection.',409);merged.connections[item]=clone(connection);created.connections.push(item);}
+            operation.next=merged;step.done={requestId:installed.requestId,created};
+          }else if(step.kind==='connection'){
             const stamp=operation.next.connections?.[step.item];if(!stamp||stamp.id!==step.id)throw new ShareError('The original deferred connection identity changed.',409);
             const result=await this.runtime.mcp.replaceTemplateConnection({before:step.before,definition:step.definition,requestId:'template-version-'+hash([id,step.item])});
             if(result.id!==step.id||result.enabled)throw new ShareError('The original connection migration did not retain its disabled identity.',409);
@@ -674,7 +764,7 @@ export class TemplateVersions {
   history(workspace: string, installation: string) {
     return this.changes.run(async () => { const { state } = await this.context(workspace, installation);
       const connections=await Promise.all(Object.values(state.snapshot.connections??{}).map(async stamp=>{const current=await this.runtime.mcp.templateState(stamp.id);return {key:stamp.key,id:stamp.id,current:current?.creationRequest===stamp.creationRequest?current.definition:null,enabled:current?.creationRequest===stamp.creationRequest?current.enabled:null};}));
-      return { workspace: state.workspace, installationRequestId: installation, scope: 'components', componentTypes: ['assistants', 'skills', 'teams', 'routines','connections'], revision: state.revision, source: state.snapshot.source, head: state.snapshot.head,connections,
+      return { workspace: state.workspace, installationRequestId: installation, scope: 'components', componentTypes: ['assistants', 'skills', 'teams', 'routines','connections'], revision: state.revision, source: state.snapshot.source, head: state.snapshot.head,connections,components:installedSelection(state.snapshot),hasTemplateTeam:!!state.snapshot.rooms?.team,
         managedDependencies:Object.values(state.snapshot.skills).map(({kind,key,name})=>({kind,key,name})),
         pending: state.pending ?? null, operations: state.operations.map(publicOperation) }; });
   }
@@ -693,7 +783,8 @@ export class TemplateVersions {
       const partial = clone(operation.before), done = operation.steps.filter(step => step.done);
       if (done.length) partial.source = clone(operation.next.source);
       for (const step of done) {
-        if(step.kind==='connection'){partial.connections??={};partial.connections[step.item]=clone(operation.next.connections![step.item]!);}
+        if(step.kind==='components'){for(const item of step.done!.created.roles)partial.roles[item]=clone(operation.next.roles[item]!);for(const item of step.done!.created.rooms){partial.rooms??={};partial.rooms[item]=clone(operation.next.rooms![item]!);}for(const item of step.done!.created.routines){partial.routines??={};partial.routines[item]=clone(operation.next.routines![item]!);}for(const item of step.done!.created.connections){partial.connections??={};partial.connections[item]=clone(operation.next.connections![item]!);}}
+        else if(step.kind==='connection'){partial.connections??={};partial.connections[step.item]=clone(operation.next.connections![step.item]!);}
         else if (step.kind === 'skill') partial.skills[step.item] = clone(operation.next.skills[step.item]!);
         else if (step.kind === 'role') partial.roles[step.item] = clone(operation.next.roles[step.item]!);
         else if (step.kind === 'room') { partial.rooms ??= {}; partial.rooms[step.item] = clone(operation.next.rooms![step.item]!); }

@@ -304,6 +304,14 @@ export class McpTools {
     });
   }
 
+  previewConfigure(definition:McpDefinition,creationRequest:string){
+    const normalized=normalize(definition);
+    if(!/^[A-Za-z0-9_-]{1,100}$/.test(creationRequest))throw new McpProposalError(400,'Provide the original MCP creation request.');
+    return this.changes.run(async()=>{const old=(await this.read()).find(row=>row.definition.id===normalized.id);
+      if(old&&(old.creationRequest!==creationRequest||JSON.stringify(old.definition)!==JSON.stringify(normalized)))throw new McpProposalError(409,'This MCP connection name is already occupied or its original definition changed.');
+      return {id:normalized.id,definition:normalized,revision:old?.revision??null};
+    });
+  }
   configure(definition: McpDefinition, creationRequest?: string): Promise<McpConnection> {
     const normalized = normalize(definition);
     if (creationRequest !== undefined && !/^[A-Za-z0-9_-]{1,100}$/.test(creationRequest)) throw new McpProposalError(400, 'Provide the original MCP creation request.');

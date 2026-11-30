@@ -293,7 +293,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         if (req.headers.host !== `127.0.0.1:${config.port}`) return send(403, { error: 'Use the local installation address.' });
         return send(200, await templateBrowser.link((await body(req)).workspace));
       }
-      const templateVersion = /^\/v1\/template-versions\/([A-Za-z0-9_-]{1,100})(?:\/(preview|apply|cancel)|\/operations\/([a-f0-9]{64}))?$/.exec(url.pathname);
+      const templateVersion = /^\/v1\/template-versions\/([A-Za-z0-9_-]{1,100})(?:\/(preview|apply|cancel|additions)|\/operations\/([a-f0-9]{64}))?$/.exec(url.pathname);
       if (templateVersion) {
         const [, installation, action, operation] = templateVersion;
         if (req.method === 'GET' && !action) {
@@ -302,7 +302,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         }
         if (req.method === 'POST' && action) {
           const { workspace, ...value } = await body(req, 1_100_000); if (typeof workspace !== 'string') throw new ShareError('Choose the original installation project.');
-          return send(200, action === 'preview' ? await templateVersions.preview(workspace, installation!, value)
+          return send(200, action==='additions'?await templateVersions.additionOptions(workspace,installation!,value):action === 'preview' ? await templateVersions.preview(workspace, installation!, value)
             : action === 'apply' ? await templateVersions.apply(workspace, installation!, value) : await templateVersions.cancel(workspace, installation!, value));
         }
         return send(405, { error: 'Method not allowed' });

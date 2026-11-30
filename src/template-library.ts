@@ -6,7 +6,7 @@ import { Workspace } from './workspace.js';
 import { createTeamTemplates, TEAM_TEMPLATE_SLUG } from './ports/openmaus-share/team-templates.js';
 import { readFolderFromDisk, ShareError, writeFolder } from './ports/openmaus-share/folder-disk.js';
 import { normalizeShareFolder, readShareFolder, writeShareFolder, type ShareFolderFiles } from './ports/openmaus-share/share-folder.js';
-import { installTemplate, listTemplateInstalls, readTemplateInstall, type TemplateMutationAccess } from './template-install.js';
+import { installTemplate, listTemplateInstalls, readTemplateInstall, type TemplateMutationAccess,type TemplateInstallOptions } from './template-install.js';
 import type { LocalRuntime } from './runtime.js';
 
 function packageFolder(files: ShareFolderFiles) {
@@ -24,6 +24,7 @@ function preview(snapshot: ReturnType<typeof packageFolder>) {
   const pkg = snapshot.document.package;
   return { digest: snapshot.digest, scope: snapshot.scope, id: pkg.id, release: pkg.release, name: pkg.name, author: pkg.author,
     license: pkg.license, tagline: pkg.tagline, summary: pkg.summary, files: snapshot.inventory,
+    team:pkg.team?{name:pkg.team.name,leader:pkg.team.leader}:undefined,
     agents: pkg.agents.map(({ key, name, description, skills }) => ({ key, name, description, skills: skills ?? [] })),
     rooms: (pkg.rooms ?? []).map(({ key, name, members, bulletin, defaultResponder }) => ({ key, name, members, bulletin, defaultResponder })),
     skills: (pkg.skills?.entries ?? []).map(({ name, description }) => ({ name, description })),
@@ -58,9 +59,10 @@ export class TemplateLibrary {
   constructor(private readonly dataDir: string) { this.library = createTeamTemplates(join(dataDir, 'template-library')); }
   snapshotFolder(folder: unknown) { return packageFolder(readFolderFromDisk(sourceFolder(folder))); }
   preview(folder: unknown) { return preview(this.snapshotFolder(folder)); }
-  install(slug: string, value: Record<string, unknown>, runtime: LocalRuntime, access?: TemplateMutationAccess) {
-    return this.installations.run(() => installTemplate(this.dataDir, this, runtime, slug, value, access));
+  install(slug: string, value: Record<string, unknown>, runtime: LocalRuntime, access?: TemplateMutationAccess,options?:TemplateInstallOptions) {
+    return this.installations.run(() => installTemplate(this.dataDir, this, runtime, slug, value, access,options));
   }
+  previewInstall(slug:string,value:Record<string,unknown>,runtime:LocalRuntime,options?:TemplateInstallOptions){return this.installations.run(()=>installTemplate(this.dataDir,this,runtime,slug,value,undefined,options,true));}
   installation(workspace: unknown, requestId: unknown) { return readTemplateInstall(this.dataDir, workspace, requestId); }
   installed(workspace: string) { return listTemplateInstalls(this.dataDir, workspace); }
   list(slugs?: readonly string[]) { return this.changes.run(async () => this.library.list().filter(item => slugs === undefined || slugs.includes(item.slug)).map(item => ({ ...item, ...preview(packageFolder(this.library.files(item.slug))) }))); }

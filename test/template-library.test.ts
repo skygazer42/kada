@@ -201,6 +201,66 @@ test('explicit connection upgrades and rollback keep the original identity disab
   assert.equal(f.generations(), 0);
 });
 
+test('new package components reuse original identities and actual version results, resume their native receipts and remain managed after rollback', async t => {
+  const f = await installFixture(t), original = await f.library.install('portable-research', f.plan, f.runtime);
+  const release = structuredClone((await f.library.read('portable-research')).document); release.package.release = '2.0.0';
+  release.package.agents[0]!.soul = 'Use the revised original evidence process.';
+  release.package.agents.push({ key: 'analyst', name: 'Analyst', soul: 'Analyze the original evidence.', appearance: { color: 'blue' }, skills: ['portable-evidence'], connections: ['evidence'] });
+  release.package.presets = [{ key: 'verifier', name: 'Verifier', bot: { name: 'Verifier', soul: 'Verify the original evidence.' }, skills: ['portable-evidence'] }];
+  release.package.rooms = [{ key: 'delivery', name: 'Delivery', members: ['researcher', 'analyst'], defaultResponder: { kind: 'agent', agent: 'researcher' } }];
+  release.package.connections = [{ key: 'evidence', label: 'Evidence slot', reason: 'Original source connection.', mcp: { transport: 'http', url: 'https://example.invalid/evidence', valueNames: [] } }];
+  release.package.routines = [{ key: 'delivery-rule', name: 'Delivery rule', agent: 'analyst', room: 'delivery', prompt: 'Review original evidence.', runOn: 'maus', schedule: { type: 'daily', time: '09:30', weekdays: [1, 2, 3, 4, 5] }, durationMinutes: 5, enabledAfterInstall: true }];
+  const source = join(f.directory, 'component-release'); writeFolder(source, writeShareFolder(release, 'department'));
+  const snapshot = f.library.preview(source); await f.library.add('component-release', { folder: source, digest: snapshot.digest });
+  const versions = new TemplateVersions(f.settings.dataDir, f.library, f.runtime), options = await versions.additionOptions(f.workspace, f.plan.requestId,
+    { slug: 'component-release', digest: snapshot.digest, selection: { agents: [], presets: ['verifier'], skills: [], playbooks: [], rooms: [], routines: ['delivery-rule'], connections: [] } });
+  assert.deepEqual(options.selection.agents, ['analyst']); assert.deepEqual(options.reused.agents, ['researcher']); assert.deepEqual(options.reused.skills, ['portable-evidence']);
+  const target = { direction: 'upgrade', slug: 'component-release', digest: snapshot.digest, additions: {
+    agents: [{ key: 'analyst', name: 'Imported analyst', tools: ['read'], skills: ['portable-evidence'] }], presets: [{ key: 'verifier', name: 'Imported verifier', tools: ['read'], skills: ['portable-evidence'] }],
+    rooms: [{ key: 'delivery', title: 'Imported delivery' }], routines: [{ key: 'delivery-rule', runOn: 'local', overlapPolicy: 'skip', timeZone: 'UTC', budget: { maxEstimatedCostUsd: 0.2, maxDurationMs: 300000 } }],
+    connections: [{ key: 'evidence', id: 'evidence', headers: {} }],
+  } };
+  const preview = await versions.preview(f.workspace, f.plan.requestId, target), component = preview.changes.find(step => step.kind === 'components')!;
+  assert(component.kind === 'components'); assert.equal(component.references.agents.researcher!.revision, 2);
+  assert.equal((await f.runtime.assistants.list(f.workspace)).length, 2); assert.equal((await f.runtime.listRooms()).length, 1); assert.equal((await f.runtime.routines.list()).length, 0);
+  const input = { ...preview.target, revision: preview.revision, previewDigest: preview.previewDigest, requestId: 'new-components' }, install = f.library.install.bind(f.library); let interrupted = false;
+  const mock = t.mock.method(f.library, 'install', async (...args: Parameters<typeof install>) => { const result = await install(...args); if (args[4]?.parentInstallation && !interrupted) { interrupted = true; throw new Error('Synthetic lost completed component receipt.'); } return result; });
+  await assert.rejects(versions.apply(f.workspace, f.plan.requestId, input), /incomplete/); mock.mock.restore();
+  assert.equal((await versions.apply(f.workspace, f.plan.requestId, input)).status, 'complete');
+  const history = await versions.history(f.workspace, f.plan.requestId), operation = await versions.operation(f.workspace, f.plan.requestId, history.head!), step = operation.steps.find(row => row.kind === 'components')!;
+  assert(step.kind === 'components' && step.done); const child = await f.library.installation(f.workspace, step.done.requestId);
+  assert.equal(child.parentInstallation!.requestId, f.plan.requestId); assert.deepEqual(Object.keys(child.agents), ['analyst']); assert(!child.agents.researcher);
+  const roles = await f.runtime.assistants.list(f.workspace), analyst = roles.find(role => role.id === child.agents.analyst!.id)!;
+  assert.equal(roles.length, 4); assert.deepEqual(analyst.tools, ['read']); assert.equal((await f.runtime.listRooms()).length, 2);
+  const room = await f.runtime.roomDetails(child.rooms!.delivery!.id); assert.equal(room.members[0]!.id, original.agents.researcher!.id); assert.equal(room.members[0]!.revision, 2); assert.equal(room.members[1]!.id, analyst.id);
+  const rule = (await f.runtime.routines.list())[0]!; assert.equal(rule.status, 'paused'); assert.equal(rule.room!.id, room.id); assert.equal(rule.room!.memberId, analyst.id);
+  const connection = (await f.runtime.mcp.list())[0]!; assert.equal(connection.enabled, false); assert.deepEqual(connection.allowedTools, []);
+  assert.equal((await f.library.installed(f.workspace)).length, 1); assert(history.components.agents.includes('analyst')); assert(history.components.presets.includes('verifier'));
+  const rollback = await versions.preview(f.workspace, f.plan.requestId, { direction: 'rollback' });
+  await versions.apply(f.workspace, f.plan.requestId, { ...rollback.target, revision: rollback.revision, previewDigest: rollback.previewDigest, requestId: 'rollback-component-fields' });
+  assert.equal((await f.runtime.assistants.list(f.workspace)).length, 4); assert.equal((await f.runtime.routines.list())[0]!.status, 'paused');
+  const later = structuredClone(release); later.package.release = '2.1.0'; later.package.agents.find(role => role.key === 'analyst')!.soul = 'Analyze revised original evidence.';
+  const laterSource = join(f.directory, 'component-later'); writeFolder(laterSource, writeShareFolder(later, 'department'));
+  const next = f.library.preview(laterSource); await f.library.add('component-later', { folder: laterSource, digest: next.digest });
+  const laterPreview = await versions.preview(f.workspace, f.plan.requestId, { direction: 'upgrade', slug: 'component-later', digest: next.digest });
+  await versions.apply(f.workspace, f.plan.requestId, { ...laterPreview.target, revision: laterPreview.revision, previewDigest: laterPreview.previewDigest, requestId: 'later-managed-component-update' });
+  assert.equal((await f.runtime.assistants.get(analyst.id)).instructions, 'Analyze revised original evidence.');
+  assert.equal((await f.library.installation(f.workspace, f.plan.requestId)).agents.researcher!.revision, 1); assert.equal(f.generations(), 0);
+});
+
+test('an omitted template team can be added later with the original assistants and no duplicate profiles', async t => {
+  const f = await installFixture(t), { team: _team, ...plan } = f.plan;
+  const installed = await f.library.install('portable-research', plan, f.runtime), versions = new TemplateVersions(f.settings.dataDir, f.library, f.runtime);
+  const selection = { agents: [], presets: [], skills: [], playbooks: [], rooms: [], routines: [], connections: [] };
+  const options = await versions.additionOptions(f.workspace, plan.requestId, { slug: 'portable-research', digest: plan.digest, selection, team: { members: ['researcher', 'reviewer'] } });
+  assert.deepEqual(options.selection.agents, []); assert.deepEqual(options.reused.agents, ['researcher', 'reviewer']);
+  const preview = await versions.preview(f.workspace, plan.requestId, { direction: 'upgrade', slug: 'portable-research', digest: plan.digest, additions: { team: { title: 'Explicit late team', members: ['researcher', 'reviewer'] } } });
+  await versions.apply(f.workspace, plan.requestId, { ...preview.target, revision: preview.revision, previewDigest: preview.previewDigest, requestId: 'late-original-team' });
+  const room = (await f.runtime.listRooms())[0]!; assert.equal(room.title, 'Explicit late team');
+  assert.deepEqual(room.members.map(member => member.id), [installed.agents.researcher!.id, installed.agents.reviewer!.id]);
+  assert.equal((await f.runtime.assistants.list(f.workspace)).length, 2); assert.equal((await versions.history(f.workspace, plan.requestId)).hasTemplateTeam, true); assert.equal(f.generations(), 0);
+});
+
 test('explicit selected template installation creates native roles, pinned Skills and the original team without a model turn; replay never reinstalls', async t => {
   const f = await installFixture(t), result = await f.library.install('portable-research', f.plan, f.runtime);
   assert.equal(result.status, 'complete'); assert.equal(Object.keys(result.agents).length, 2); assert.equal(f.generations(), 0);
