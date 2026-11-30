@@ -59,24 +59,33 @@
       "Verified peer identity, current authenticated origin/relay hints and original key registration reuse existing paired scopes",
       "Fixed computer identity grouping and original untrusted discovery hints, independent named-assistant/pairing bindings; no name-based authorization or automatic enrollment",
       "Local old/new key plan saved before network; original replacement receipt confirmed with stored new key, possible-send ordinary work is never retried by key migration; current pairing/token/assistant/budget unchanged, disabled routes stay disabled",
-      "Same original file holds bounded keyChanges, source private keys never leave host or appear in owner API/model, shutdown joins enrollment/key calls and rejects late identity writes"
+      "Same original file holds bounded keyChanges, source private keys never leave host or appear in owner API/model, shutdown joins enrollment/key calls and rejects late identity writes",
+      "Explicit saved recover-client plan handles absent/corrupt private material without hidden regeneration; target owner approves its exact prepared public key, then original pinned h1/h2 carries only a session read before transport adoption; old private material/history retained locally",
+      "Explicit replace-host accepts a distinct public descriptor and never-before-used local pairing generation, fences all original logical-computer work outside native queue, preserves retired pins and adds a new separate link; disabled status and unknown original recovery records remain"
     ],
     "src/native-mobile.ts": [
       "Additional client keys bind to the exact original pairing without rotating its credential or widening portal grants; existing server/channel/ACL reused",
       "Original Local-only device roster/revoke/account/touch rules mapped onto original NativeMobile/RemoteDevices, current parent pairing and public key/revision/generation checks; revoked keys retained, old registration/offer proof cannot restore them",
-      "Same-holder dual-signature key replacement is a Kada protocol adapter to original device/key/atomic authorization rules; old/new key plus original host/account/device/pairing/request prove the unchanged scope, no donor cloud identity/SQLite/runtime imported"
+      "Same-holder dual-signature key replacement is a Kada protocol adapter to original device/key/atomic authorization rules; old/new key plus original host/account/device/pairing/request prove the unchanged scope, no donor cloud identity/SQLite/runtime imported",
+      "Local-owner exact pairing-generation public-key approval has a bounded immutable receipt; replay never restores a withdrawn key and adds no parent business scope; this is a Kada adapter to original owner/pairing/device rules, not a claimed donor recovery RPC"
     ],
     "src/remote-devices.ts": [
       "Optional original pairing-generation comparison on owner revocation prevents a stale device action from revoking a later re-pair; existing explicit whole-pair owner route semantics retained"
     ],
     "src/computer-work-access.ts / src/computer-work-page.ts / src/server.ts / src/cli.ts": [
-      "Owner roster/current pairing/native-key labels/revoke and whole-pair generation revoke; exact original key-plan prepare/apply/continue/stop with original unknown request continuation, API/CLI and original project owner tickets; no paired member device-list/owner-admin grant added"
+      "Owner roster/current pairing/native-key labels/revoke and whole-pair generation revoke; exact original key-plan prepare/apply/continue/stop with original unknown request continuation, API/CLI and original project owner tickets; no paired member device-list/owner-admin grant added",
+      "Owner-only key approval and exact original identity-recovery prepare/apply/continue/stop, public old/new key/host/pairing display, immutable pending form bodies and retired-job cached result display; no public bootstrap or paired-member owner route"
+    ],
+    "src/remote-computer-work.ts / src/chat-computers.ts / src/runtime.ts": [
+      "Original work queue retains identityRetired metadata for all pre-replacement jobs including legacy HTTPS and completed results; cached observation only, no remote read/collect/resume or ordinary Pi replay",
+      "Current catalog selectionHash freezes definition/current bearer digest/native signing identity/pairing generation across real chat tool, owner page and API; old saved request receipts remain readable before new-request selection requirements"
     ]
   },
   "changes": [
     "No second host/Agent/scheduler/database, driver installation, relay provisioning or native application start",
     "Initial enrollment uses the original configured HTTPS trust and pairing; new addresses carry only public proof until pinned host authentication",
     "No tests/builds/checks/reviews/source-integrity commands or real device/relay/model enrollment executed",
-    "G03 owner native roster and original client-key lifecycle source written. Key rotation changes encrypted transport identity only; paired bearer/permissions are separate, and complete device withdrawal explicitly revokes the original whole pairing. Core source references adapted rather than claiming a same-named Codync key-replace RPC. No tests/builds/checks/reviews/source verification/native/model/relay/enrollment/device/service actions run."
+    "G03 owner native roster and original client-key lifecycle source written. Key rotation changes encrypted transport identity only; paired bearer/permissions are separate, and complete device withdrawal explicitly revokes the original whole pairing. Core source references adapted rather than claiming a same-named Codync key-replace RPC. No tests/builds/checks/reviews/source verification/native/model/relay/enrollment/device/service actions run.",
+    "AL: Identity/key recovery source and one deferred acceptance source written only. Fixed donor identity.rs error/new-computer/re-pair requirement retained; no hashing/integrity verification, test/build/check/review or real native/provider/model/device/relay/service operations run."
   ]
 }

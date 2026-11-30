@@ -42,7 +42,7 @@ import { chartArtifactExtension } from './chart-preview.js';
 import { pageArtifactExtension } from './page-preview.js';
 import { BrowserLogins } from './browser-logins.js';
 import { AppEventSubscriptions } from './app-event-subscriptions.js';
-import { RemoteComputerWork,RemoteComputerError,type RemoteComputerJob,type RemoteComputerPeer } from './remote-computer-work.js';
+import { RemoteComputerWork,RemoteComputerError,type RemoteComputerJob,type RemoteComputerPeer,type RemoteComputerRouteInfo } from './remote-computer-work.js';
 import { chatComputersExtension } from './chat-computers.js';
 import { chatPagesExtension } from './chat-pages.js';
 import { SavedPageError,ownerPageActor,type SavedPages } from './saved-pages.js';
@@ -326,7 +326,7 @@ export type ComputerRuntime = Pick<ComputerBridge, 'forTask' | 'release'> &
   Partial<Pick<ComputerBridge, 'status' | 'takeover' | 'returnControl' | 'browserKey' | 'browserSession' | 'savedLoginOrigin' | 'fillSavedLogin' | 'scopeWorkspace' | 'ownsControl' | 'registerControlViewer'>>;
 export interface RuntimeOptions { models: Models; extensions?: Extension[]; computer?: ComputerRuntime; browserProfiles?: ReadonlyMap<string, ComputerRuntime>;pages?:SavedPages;
   remoteComputerRequest?:(peer:RemoteComputerPeer,path:string,body:unknown,signal:AbortSignal)=>Promise<Response|undefined>;
-  remoteComputerRouteInfo?:(peer:RemoteComputerPeer)=>Promise<unknown>;
+  remoteComputerRouteInfo?:(peer:RemoteComputerPeer)=>Promise<RemoteComputerRouteInfo|undefined>;
   discovery?: DiscoveryOptions; routineClock?: Pick<LocalRoutineOptions, "now" | "setTimer">; routineHttp?: RoutineHttpNetwork; credentialNetwork?: CredentialNetwork; voiceTranscriber?: VoiceTranscriber; voiceSynthesizer?: VoiceSynthesizer; /** Compatibility fixtures only; never changes persisted tasks. */ legacyResources?: boolean }
 type BrowserHold = { taskId: string; questionId: string; scope?: { kind: 'assistant'; workId: string; conversationId: number } |
   { kind: 'room'; turnId: string; stage: number; conversationId: number } };

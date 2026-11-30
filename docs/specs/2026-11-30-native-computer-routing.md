@@ -50,8 +50,29 @@ CLI：`computers roster|native-clients`、`native-client-control CHANGE.json`、
 
 ## 边界和剩余
 
-目前名册包含本机/静态原绑定与 LAN 提示，原生端 key 轮换/撤销和完整配对撤销已写入；尚未复制 Codync cloud 账户、组织证书、设备 claim。跨主机组织/账号的完整 roster 同步、首次离线登记、宿主 signing identity 的显式整体迁移、丢失私钥恢复、更多原生设置入口与其余 G 项继续保留。私有 relay 原源码已有独立部署目录，本批没有启动、注册或部署真实服务，也没有生成真实设备 offer、申请系统权限或安装驱动。
+目前名册包含本机/静态原绑定与 LAN 提示，原生端 key 轮换/撤销和完整配对撤销已写入；尚未复制 Codync cloud 账户、组织证书、设备 claim。跨主机组织/账号的完整 roster 同步、首次离线登记、宿主主身份更换与丢失客户端私钥恢复的 owner 流程见下节；首次离线配对、完整账户/组织身份同步、更多原生设置入口与其余 G 项继续保留。私有 relay 原源码已有独立部署目录，本批没有启动、注册或部署真实服务，也没有生成真实设备 offer、申请系统权限或安装驱动。
 
 测试、编译、类型/语法检查、扫描、审查、源码校验、浏览器与真实两端通信均按用户要求未运行。代码接线不等于本机互通或完整 G03 验收。
 
 仅保存 `test/native-client-management.test.ts` 的后置验收源码，涉及原计划私钥先保存、双签名/幂等回执、原权限不变、撤销 key/旧 offer 不复活，以及旧代次不能撤销新配对；尚未运行。真实新旧通道切换、旧连接关闭时回执找回、relay ACL、并发/重启和原派工恢复仍待统一阶段。
+
+
+## 主机身份更换和客户端私钥恢复（AL，源码未验证）
+
+固定参考仍为 Codync `9dae3e2bec9b91a4a42f85a943eb3983f95d0503` 的 `remote/identity.rs`、`remote/channel/pairing.rs`、`api/devices.rs` 及原 Android/iOS Pairing。`identity.rs` 把损坏的宿主主密钥视为错误；删除后是新电脑，所有端重新配对。Kada 保留该边界。恢复 API 是按现有 Pi/配对协议适配的 owner 业务操作，不声称参考项目存在同名恢复接口。
+
+原 `native-computer-links.json` 增加有界 `recoveries`，先保存新私钥、公钥、原请求、选定主机、账户/设备、具名助手、当前 binding 和凭据代次，再做联网。API/模型/页面只得到公开元数据；原私钥材料保留在本机恢复记录，不进入输出。私钥缺失或损坏时名册仍可显示，普通登记/派工会明确拒绝，不自动生成替代 key。
+
+`recover-client` 固定原 host signing identity、account/device、pairing/bearer 和助手。目标主人在当前原配对卡片批准发送端已保存的新公钥；批准记录与新增 key 同写，保留撤销 tombstone、请求内容幂等和原配对代次检查。批准只增加传输身份，不复制任何助手、文件或动作授权，真正通道仍用 h1 私钥持有证明。之后发送端采用该恢复记录，以存好的新私钥走原 h1/h2 通道，在目标 signing key 对本次握手认证完成后才发送 bearer，仅读 `/remote/api/session` 确认原账户/设备/配对/助手。成功后更换本机传输 key；原本停用仍停用。旧 key 不自动撤销，主人可在目标名册明确撤销；这不伪称拥有已丢失的旧私钥。
+
+`replace-host` 要求主人明确选择与旧 host 不同的完整公开 descriptor、账户/设备，且原凭据变量已换成一个不属于此逻辑电脑任何历史 pin 的全新 pairing bearer。目标主机须重新授予原具名助手权限，并批准新公钥。确认采用先把原恢复状态保存为 applying，随后在 **不持有 NativeComputerLinks 队列** 时调用 RemoteComputerWork 的原队列，给该逻辑电脑全部现有 job（包括旧 HTTPS/已完成 job）保存不可逆的 `identityRetired`。原 job/messageId、已观察状态、结果、附件信息及已收回文件全部保留，后续读取仅返回本机缓存，resume/collect 拒绝，原维护循环不再发出这些 job 的远端请求。
+
+隔离完成后才认证新主机并核对当前 session。确认成功，在原身份文件中原子标记全部旧 link 的 `retiredBy` 并添加一个独立的新 link；不覆盖旧 host 身份，不给旧记录重新启用按钮，也不把旧工作搬到新 host。失败/断线保留 applying/unknown 的原恢复 key 和 request，后续只续办相同确认；新派工继续被挡住。准备阶段可取消，采用后的未知结果不能假装取消并恢复旧投递。宿主/工作两个队列不相互持锁等待。
+
+派工目录增加 `selectionHash`，绑定当前配置、真实 pairing 凭据摘要、固定 host identity 和 pairingId。新的 API/网页/`computer_send` 请求必须携带当前目录值；旧页面/工具参数即使 origin/task/tokenEnv 名称相同，也不能采用换过主机或凭据后的目标。旧版本已保存的同 requestId 派工仍可只读返回原记录，旧缓存请求不需要编造一个新 selectionHash。新 job 保留该快照，继续或收文件时也不切换身份。
+
+新增 owner API：POST `/v1/native-mobile/clients/approve`，GET `/v1/computer-recoveries`，POST `/v1/computer-links/:id/recoveries`，POST `/v1/computer-recoveries/:id/apply|stop`。对应本机工作台 `/computer-work/native/clients/approve`、`links/:id/recoveries`、`recoveries/:id/apply|stop` 仍用原 owner 项目票据。无新增配对端 owner-admin、公开恢复 WebSocket 或独立签名 HTTP 证明接口。
+
+CLI：`computers approve-native-client APPROVAL.json`、`native-recoveries`、`native-recovery-prepare LINK_ID PLAN.json`、`native-recovery-apply ID`、`native-recovery-stop ID`。准备 body 固定 `{revision,requestId,kind}`，replace-host 另带 `host/accountId/deviceId`；批准 body 为 `{requestId,key,accountId,deviceId,pairingId,label?}`。工作台显示原/新电脑身份、公钥、配对和助手，给出公开批准 JSON；未知批准/准备沿原 sessionStorage 请求续办，不把重试改成另一把 key 或另一台主机。
+
+仅保留 `test/native-identity-recovery.test.ts` 的后置验收源码，覆盖损坏 key 不自动登记、原配对批准/撤销回执、换 host 必须用新 bearer、全部旧工作（含旧格式缓存）隔离及 stale selection；没有执行。真实新 key h1/h2、两个宿主/私有 relay、重启/并发、旧任务恢复和全部集成验收仍待用户统一测试。

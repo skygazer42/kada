@@ -89,7 +89,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
   });
   const devices = new RemoteDevices(config.dataDir, organizations);
   const nativeMobile=new NativeMobile(config.dataDir,config.nativeMobile,config.remoteOrigin??`http://127.0.0.1:${config.port}`,config.port,devices);
-  const nativeComputerLinks=new NativeComputerLinks(config.dataDir,config.remoteComputers??[],()=>nativeMobile.candidates());
+  const nativeComputerLinks=new NativeComputerLinks(config.dataDir,config.remoteComputers??[],()=>nativeMobile.candidates(),{retireComputerIdentity:async(computerId,recoveryId)=>{if(!runtime)throw new NativeComputerLinkError(503,'The original work registry is not ready.','binding');return runtime.remoteComputerWork.retireComputerIdentity(computerId,recoveryId);}});
   const cloudComputers=new CloudComputers(config.dataDir,config.cloudComputers??[],{desktopChanged:(profile,bridge)=>{
     if(bridge){if(Object.hasOwn(config.browserProfiles??{},profile)||runtimeProfiles.has(profile)&&runtimeProfiles.get(profile)!==browserProfiles.get(profile))throw new CloudComputerError(409,'The original cloud desktop profile name is already owned by another driver.');browserProfiles.set(profile,bridge);runtimeProfiles.set(profile,bridge);}
     else{const original=browserProfiles.get(profile);if(original&&runtimeProfiles.get(profile)===original)runtimeProfiles.delete(profile);browserProfiles.delete(profile);}
@@ -191,6 +191,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       if(url.pathname==='/v1/native-mobile/offers'&&req.method==='POST')return send(200,await nativeMobile.offer(await body(req)));
       if(url.pathname==='/v1/native-mobile/clients'&&req.method==='GET')return send(200,await nativeMobile.roster());
       if(url.pathname==='/v1/native-mobile/clients/control'&&req.method==='POST')return send(200,await nativeMobile.clientControl(await body(req)));
+      if(url.pathname==='/v1/native-mobile/clients/approve'&&req.method==='POST')return send(200,await nativeMobile.approveClient(await body(req)));
       if(url.pathname==='/v1/native-mobile/pairings/revoke'&&req.method==='POST')return send(200,await nativeMobile.revokePairing(await body(req)));
       if(url.pathname==='/v1/computers/roster'&&req.method==='GET')return send(200,{routes:await nativeComputerLinks.roster(),local:await nativeMobile.roster(),discovery:nativeMobile.candidates()});
       const voiceCallLink=/^\/v1\/tasks\/([a-f0-9-]{36})\/voice-call-link$/.exec(url.pathname);
@@ -217,6 +218,9 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       const recoverCloud=/^\/v1\/cloud-computers\/recoveries\/([a-f0-9]{64})\/(resume|stop)$/.exec(url.pathname);
       if(recoverCloud&&req.method==='POST')return send(200,recoverCloud[2]==='resume'?await cloudComputers.recoveryResume(url.searchParams.get('workspace')??'',recoverCloud[1]!):await cloudComputers.recoveryStop(url.searchParams.get('workspace')??'',recoverCloud[1]!));
       if(url.pathname==='/v1/computers/native-links'&&req.method==='GET')return send(200,await nativeComputerLinks.list());
+      if(url.pathname==='/v1/computer-recoveries'&&req.method==='GET')return send(200,await nativeComputerLinks.recoveries());
+      const prepareNativeRecovery=/^\/v1\/computer-links\/([a-f0-9]{64})\/recoveries$/.exec(url.pathname);if(prepareNativeRecovery&&req.method==='POST')return send(200,await nativeComputerLinks.prepareRecovery(prepareNativeRecovery[1]!,await body(req)));
+      const applyNativeRecovery=/^\/v1\/computer-recoveries\/([a-f0-9]{64})\/(apply|stop)$/.exec(url.pathname);if(applyNativeRecovery&&req.method==='POST')return send(200,applyNativeRecovery[2]==='apply'?await nativeComputerLinks.applyRecovery(applyNativeRecovery[1]!):await nativeComputerLinks.stopRecovery(applyNativeRecovery[1]!));
       const prepareNativeKey=/^\/v1\/computer-links\/([a-f0-9]{64})\/key-changes$/.exec(url.pathname);if(prepareNativeKey&&req.method==='POST')return send(200,await nativeComputerLinks.prepareKeyChange(prepareNativeKey[1]!,await body(req)));
       const changeNativeKey=/^\/v1\/computer-key-changes\/([a-f0-9]{64})\/(apply|stop)$/.exec(url.pathname);if(changeNativeKey&&req.method==='POST')return send(200,changeNativeKey[2]==='apply'?await nativeComputerLinks.applyKeyChange(changeNativeKey[1]!):await nativeComputerLinks.stopKeyChange(changeNativeKey[1]!));
       const nativeComputerEnroll=/^\/v1\/computers\/([a-f0-9]{64})\/native-enroll$/.exec(url.pathname);

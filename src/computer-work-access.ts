@@ -30,7 +30,10 @@ export function createComputerWorkAccess(work: RemoteComputerWork, links:NativeC
     if(linkControl&&req.method==='POST')return send(200,await links.control(linkControl[1]!,await readBody(req)));
     const keyPrepare=/^\/computer-work\/links\/([a-f0-9]{64})\/key-changes$/.exec(url.pathname);if(keyPrepare&&req.method==='POST')return send(200,await links.prepareKeyChange(keyPrepare[1]!,await readBody(req)));
     const keyChange=/^\/computer-work\/key-changes\/([a-f0-9]{64})\/(apply|stop)$/.exec(url.pathname);if(keyChange&&req.method==='POST')return send(200,keyChange[2]==='apply'?await links.applyKeyChange(keyChange[1]!):await links.stopKeyChange(keyChange[1]!));
+    const recoveryPrepare=/^\/computer-work\/links\/([a-f0-9]{64})\/recoveries$/.exec(url.pathname);if(recoveryPrepare&&req.method==='POST')return send(200,await links.prepareRecovery(recoveryPrepare[1]!,await readBody(req)));
+    const recoveryApply=/^\/computer-work\/recoveries\/([a-f0-9]{64})\/(apply|stop)$/.exec(url.pathname);if(recoveryApply&&req.method==='POST')return send(200,recoveryApply[2]==='apply'?await links.applyRecovery(recoveryApply[1]!):await links.stopRecovery(recoveryApply[1]!));
     if(native&&url.pathname===prefix+'/native/clients/control'&&req.method==='POST')return send(200,await native.clientControl(await readBody(req)));
+    if(native&&url.pathname===prefix+'/native/clients/approve'&&req.method==='POST')return send(200,await native.approveClient(await readBody(req)));
     if(native&&url.pathname===prefix+'/native/pairings/revoke'&&req.method==='POST')return send(200,await native.revokePairing(await readBody(req)));
     if(url.pathname===prefix+'/send'&&req.method==='POST'){const input=await readBody(req);if(Object.hasOwn(input,'workspace')||Object.hasOwn(input,'sourceTaskId'))throw new RemoteComputerError(400,'The original project is fixed by this session.');return send(200,await work.dispatch(input,{workspace}));}
     const match=/^\/computer-work\/jobs\/([a-f0-9]{64})(?:\/(delivery|collect))?$/.exec(url.pathname);
