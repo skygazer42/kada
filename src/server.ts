@@ -48,6 +48,7 @@ import { ShareError } from './ports/openmaus-share/folder-disk.js';
 import { Organizations, OrganizationError } from './organizations.js';
 import { createOrganizationAccess } from './organization-access.js';
 import { createSubscriptionAccess } from './subscription-access.js';
+import { BrowserLoginError } from './browser-logins.js';
 import { SavedPages, SavedPageError,ownerPageActor } from './saved-pages.js';
 import { createSavedPagesAccess } from './saved-pages-access.js';
 import { savedPagePreview } from './saved-page-preview.js';
@@ -926,6 +927,8 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       }
       const savedLoginFill = /^\/v1\/tasks\/([a-f0-9-]{36})\/browser-sign-in\/(\d+)\/fill$/.exec(url.pathname);
       if (savedLoginFill && req.method === 'POST') return send(200, await runtime.fillBrowserLogin(savedLoginFill[1]!, savedLoginFill[2]!, await body(req).catch(() => { throw new Error('Invalid saved login fill metadata.'); })));
+      const taskLogins=/^\/v1\/tasks\/([a-f0-9-]{36})\/browser-logins(?:\/(fill|receipt))?$/.exec(url.pathname);
+      if(taskLogins){if(req.method==='GET'&&!taskLogins[2])return send(200,await runtime.browserLoginTargets(taskLogins[1]!));if(req.method==='POST'&&taskLogins[2]){const input=await body(req);if(Object.keys(input).some(key=>!['target',taskLogins[2]==='fill'?'login':'requestId'].includes(key)))throw new BrowserLoginError(400,'Use the exact original login target and public fill metadata only.');if(taskLogins[2]==='receipt'){if(typeof input.requestId!=='string')throw new BrowserLoginError(400,'Provide the original fill request ID.');return send(200,await runtime.browserLoginTargetReceipt(taskLogins[1]!,input.target,input.requestId));}if(!input.login||typeof input.login!=='object'||Array.isArray(input.login))throw new BrowserLoginError(400,'Choose the original saved login name/revision/request.');return send(200,await runtime.fillBrowserLoginTarget(taskLogins[1]!,input.target,input.login as Record<string,unknown>));}return send(405,{error:'Method not allowed'});}
       const signIn = /^\/v1\/tasks\/([a-f0-9-]{36})\/browser-sign-in\/(\d+)$/.exec(url.pathname);
       if (signIn && req.method === 'POST') {
         const input = await body(req);

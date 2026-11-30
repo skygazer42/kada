@@ -19,7 +19,7 @@ import { localEnvironment, localExecution, taskCompaction } from "./execution.js
 import { taskUsage } from "./budget.js";
 import { ToolResults,toolResultsExtension,toolResultReader } from './tool-results.js';
 import { needsWeb, WebUse, webExtension } from "./web.js";
-import { assistantBrowserOwner, roomBrowserOwner, type ComputerBridge } from "./computer.js";
+import { assistantBrowserOwner, roomBrowserOwner, type ComputerBridge,type BrowserPin } from "./computer.js";
 import { briefDigest, budgetValues, preparationExtension, type Confirmation, type TaskBudget } from "./preparation.js";
 import { MemoryMutationError, MemoryUseDoc, memorySelectionId,memorySeedFiles, type MemoryChange, type MemoryReference } from "./user-memory.js";
 import { createMemberMemory,memberMemoryKey,memberMemoryTools } from './member-memory.js';
@@ -40,7 +40,7 @@ import { NotificationStore, taskNotifications } from "./notifications.js";
 import { artifactList,retainArtifacts } from "./artifacts.js";
 import { chartArtifactExtension } from './chart-preview.js';
 import { pageArtifactExtension } from './page-preview.js';
-import { BrowserLogins } from './browser-logins.js';
+import { BrowserLogins,browserLoginTargetSchema,type BrowserLoginBinding,type BrowserLoginTarget } from './browser-logins.js';
 import { AppEventSubscriptions } from './app-event-subscriptions.js';
 import { RemoteComputerWork,RemoteComputerError,type RemoteComputerJob,type RemoteComputerPeer,type RemoteComputerRouteInfo } from './remote-computer-work.js';
 import { chatComputersExtension } from './chat-computers.js';
@@ -360,6 +360,8 @@ export class LocalRuntime {
   private changes = new SerialQueue();
   private computerCommands = new SerialQueue();
   private browserHolds = new Map<string | undefined, BrowserHold>();
+  private readonly loginFills=new Set<Promise<Awaited<ReturnType<BrowserLogins['fill']>>>>();
+  private readonly loginAbort=new AbortController();
   private closing = false;
   private ticking = false;
   private appEventMaintenanceReady = false;
@@ -4433,25 +4435,62 @@ export class LocalRuntime {
       return this.returnBrowserHold(session, computer,controlOwner);
     });
   }
-  async fillBrowserLogin(id: string, questionId: string, input: Record<string, unknown>) {
-    if (!/^\d{1,20}$/.test(questionId)) throw new QuestionError(400, 'Provide the original browser sign-in question ID.');
-    return this.changes.run(async () => {
-      const meta = await this.metadata(id);
-      if (meta.remotePolicy || meta.room || meta.consultation || !meta.credentialProject || !meta.browserDriver || !meta.browserSession) throw new QuestionError(404, 'An original local project browser request is required.');
-      if (meta.control !== 'active' || meta.thread?.archivedAt) throw new QuestionError(409, 'Resume the original task before filling this login.');
-      const active = await this.open(meta, false), goal = await this.goalState(active), latest = await this.latestInput(active);
-      const question = await currentQuestion(active.harness, active.root.id, latest?.id, goal);
-      const saved = (await active.harness.snapshot(Questions, active.root.id, ctx))?.questions[questionId];
-      if (!goal || question?.id !== questionId || question.browserSignIn !== 'login' || saved?.browserDriver !== meta.browserDriver || latest?.status !== 'done') throw new QuestionError(409, 'The original saved browser login request changed or is still being saved.');
-      if (Date.now() >= this.deadline(active, goal) || await this.budgetReason(active, goal)) throw new QuestionError(409, 'Resume the original task budget before using this browser request.');
-      const computer = this.computerFor(meta.browserProfile), status = computer?.status?.(), origin = computer?.savedLoginOrigin?.();
-      if (!computer?.fillSavedLogin || !origin || computer.browserKey?.() !== meta.browserDriver || computer.browserSession?.() !== meta.browserSession ||
-        status?.mode !== 'agent' || status.busy || status.takingOver || status.owner && status.owner !== id) throw new QuestionError(409, 'The original scoped browser is unavailable, controlled by the user or in use by another task.');
-      if (await memoryProject(meta.workspace) !== meta.credentialProject) throw new QuestionError(409, 'The original login project changed.');
-      return this.browserLogins.fill(meta.credentialProject, input, { taskId: id, questionId, browserDriver: meta.browserDriver,
-        browserSession: meta.browserSession, browserProfile: meta.browserProfile ?? null, origin }, value => computer.fillSavedLogin!(id, meta.browserDriver!, value));
-    });
+  fillBrowserLogin(id:string,questionId:string,input:Record<string,unknown>){return this.fillBrowserLoginTarget(id,{kind:'root',questionId},input);}
+  private async browserLoginTarget(id:string,target:BrowserLoginTarget){
+    const meta=await this.metadata(id);
+    if(meta.remotePolicy||meta.consultation)throw new QuestionError(404,'Choose the original local browser login request.');
+    if(this.closing||meta.control!=='active'||meta.thread?.archivedAt)throw new QuestionError(409,'Resume the original local task before filling a login.');
+    const active=await this.open(meta,false);if(active.retiring||active.meta.control!=='active'||active.meta.thread?.archivedAt)throw new QuestionError(409,'The original login host is no longer active.');
+    let project:string,workspace=meta.workspace,pin:BrowserPin,owner=id,deadlineAt:number,label=meta.thread?.title??meta.objective,scope:BrowserLoginBinding['scope'];
+    if(target.kind==='root'){
+      if(meta.room||!meta.credentialProject||!meta.browserDriver||!meta.browserSession)throw new QuestionError(404,'An original direct-task browser request is required.');
+      const goal=await this.goalState(active),latest=await this.latestInput(active),question=await currentQuestion(active.harness,active.root.id,latest?.id,goal),saved=(await active.harness.snapshot(Questions,active.root.id,ctx))?.questions[target.questionId];
+      if(!goal||question?.id!==target.questionId||question.browserSignIn!=='login'||saved?.browserDriver!==meta.browserDriver||latest?.status!=='done')throw new QuestionError(409,'The original login request changed or is not fully saved.');
+      deadlineAt=this.deadline(active,goal);if(Date.now()>=deadlineAt||await this.budgetReason(active,goal))throw new QuestionError(409,'Resume the original login task budget first.');
+      project=meta.credentialProject;pin={driver:meta.browserDriver,session:meta.browserSession,...(meta.browserProfile?{profile:meta.browserProfile}:{})};
+    }else if(target.kind==='assistant'){
+      if(meta.room||!meta.collaborators?.length)throw new QuestionError(404,'This original task has no independent assistant login.');
+      const original=await this.peerControl(active)(control=>active.harness.commit(async tx=>{const state=await tx.doc(AssistantPeers),work=state.work[target.workId],question=work?.questions?.[target.questionId],seat=work&&state.seats[String(work.target)],browser=seat?.pin.browser;
+        if(!work||work.root!==active.root.id||!question||question.answer||question.browserSignIn!=='login'||!seat||!browser||question.browserDriver!==browser.driver||!seat.tools.includes('computer_request_sign_in'))throw new QuestionError(404,'Original member login request not found.');
+        if(work.result||work.stop||await assistantWorkAvailability(tx,control,work,Date.now())!=='active'||(await tx.submissionByRequest(work.target,question.submissionRequestId))?.status!=='done')throw new QuestionError(409,'The original member work, question or budget is no longer active.');
+        return plain({pin:browser,project:seat.pin.project,workspace:seat.pin.workspace??meta.workspace,conversationId:work.target,name:seat.pin.name,deadlineAt:control.deadlineAt});
+      },ctx));
+      project=original.project;workspace=original.workspace;pin=original.pin;deadlineAt=original.deadlineAt;label=original.name;owner=assistantBrowserOwner(id,original.conversationId,target.workId);scope={kind:'assistant',workId:target.workId,conversationId:Number(original.conversationId)};
+    }else{
+      if(!meta.room)throw new QuestionError(404,'This original task has no room login.');
+      const original=await originalRoomBrowserRequest(active.root,target.turnId,target.questionId,ctx),question=original.question,member=meta.room.find(member=>member.id===question.memberId);
+      if(!original.active||!this.roomBrowserEnabled(id)||question.answer||question.browserSignIn!=='login'||!member||member.revision!==original.memberRevision||!member.tools.includes('computer_request_sign_in')||member.browser?.driver!==question.browser.driver||member.browser?.session!==question.browser.session||member.browser?.profile!==question.browser.profile)throw new QuestionError(409,'The original room member, stage or login budget changed.');
+      workspace=original.workspace??meta.workspace;if(workspace!==(member.workspace??meta.workspace))throw new QuestionError(409,'The original room member project changed.');
+      project=member.project;pin=question.browser;deadlineAt=original.deadlineAt;label=question.name;owner=roomBrowserOwner(id,target.turnId,question.stage,question.target);scope={kind:'room',turnId:target.turnId,stage:question.stage,conversationId:Number(question.target)};
+    }
+    if(await memoryProject(workspace)!==project)throw new QuestionError(409,'Restore the exact original member login project.');
+    const computer=this.computerFor(pin.profile,workspace),status=computer?.status?.(),origin=computer?.savedLoginOrigin?.();
+    if(!computer?.fillSavedLogin||!origin||computer.browserKey?.()!==pin.driver||computer.browserSession?.()!==pin.session||status?.mode!=='agent'||status.busy||status.takingOver||status.uncertain||status.owner&&status.owner!==owner)throw new QuestionError(409,'The original scoped browser is unavailable, held by the person, uncertain or owned by other work.');
+    const binding:BrowserLoginBinding={taskId:id,questionId:target.questionId,browserDriver:pin.driver,browserSession:pin.session,browserProfile:pin.profile??null,origin,...(scope?{scope}:{})};
+    return {project,workspace,computer,binding,owner,deadlineAt,label};
   }
+  fillBrowserLoginTarget(id:string,rawTarget:unknown,input:Record<string,unknown>){
+    const parsed=browserLoginTargetSchema.safeParse(rawTarget);if(!parsed.success||this.closing)throw new QuestionError(400,'Choose the original login target and stable fill metadata.');
+    const work=this.fillSelectedBrowserLogin(id,parsed.data,input).finally(()=>this.loginFills.delete(work));this.loginFills.add(work);return work;
+  }
+  private async fillSelectedBrowserLogin(id:string,target:BrowserLoginTarget,input:Record<string,unknown>){
+    const selected=await this.changes.run(()=>this.browserLoginTarget(id,target));
+    const signal=AbortSignal.any([this.loginAbort.signal,AbortSignal.timeout(Math.max(1,Math.min(100000,selected.deadlineAt-Date.now())))]);
+    return this.browserLogins.fill(selected.project,input,selected.binding,value=>selected.computer.fillSavedLogin!(selected.owner,selected.binding.browserDriver,value,{signal,authorize:async()=>{
+      // Driver callbacks must not take the runtime queue: an owner takeover can be draining this same browser.
+      const current=await this.browserLoginTarget(id,target);if(current.project!==selected.project||current.owner!==selected.owner||current.computer!==selected.computer||JSON.stringify(current.binding)!==JSON.stringify(selected.binding))throw new QuestionError(409,'The original login actor or browser changed before protected input.');
+    }}));
+  }
+  async browserLoginTargets(id:string){
+    const rows=await this.changes.run(async()=>{const meta=await this.metadata(id);if(meta.remotePolicy||meta.consultation)throw new QuestionError(404,'Local browser login host not found.');const active=await this.open(meta,false),targets:BrowserLoginTarget[]=[];
+      if(meta.room){for(const {question} of await roomBrowserQuestions(active.root,ctx))if(question.browserSignIn==='login')targets.push({kind:'room',turnId:question.turnId,questionId:question.id});}
+      else{if(meta.browserDriver){const latest=await this.latestInput(active),question=await currentQuestion(active.harness,active.root.id,latest?.id,await this.goalState(active));if(question?.browserSignIn==='login')targets.push({kind:'root',questionId:question.id});}
+        if(meta.collaborators?.length){const peers=await active.harness.snapshot(AssistantPeers,ctx);for(const work of Object.values(peers?.work??{}))if(work.root===active.root.id&&!work.result&&!work.stop)for(const question of Object.values(work.questions??{}))if(question.browserSignIn==='login'&&!question.answer)targets.push({kind:'assistant',workId:work.id,questionId:question.id});}}
+      return Promise.all(targets.map(async target=>{try{return {target,selected:await this.browserLoginTarget(id,target)};}catch(error){if(error instanceof QuestionError||error instanceof RoomError||error instanceof AssistantPeerError)return {target,problem:error.message};throw error;}}));
+    });
+    return {taskId:id,targets:await Promise.all(rows.map(async row=>{if(!row.selected)return {target:row.target,available:false,problem:row.problem,logins:[]};const selected=row.selected;return {target:row.target,available:true,label:selected.label,project:selected.project,origin:selected.binding.origin,browserProfile:selected.binding.browserProfile,browserSession:selected.binding.browserSession,logins:(await this.browserLogins.list(selected.project)).filter(login=>login.origin===selected.binding.origin&&login.browserProfile===selected.binding.browserProfile)};}))};
+  }
+  async browserLoginTargetReceipt(id:string,target:unknown,requestId:string){const parsed=browserLoginTargetSchema.safeParse(target);if(!parsed.success)throw new QuestionError(400,'Choose the original fill target.');const meta=await this.metadata(id);if(meta.remotePolicy||meta.consultation)throw new QuestionError(404,'Original local login receipt not found.');return this.browserLogins.targetReceipt(id,parsed.data,requestId);}
   async browserSignIn(id: string, questionId: string, action: 'takeover' | 'continue' | 'decline'): Promise<void> {
     if (!/^\d{1,20}$/.test(questionId)) throw new QuestionError(400, 'Provide the displayed browser sign-in request ID.');
     return this.changes.run(async () => {
@@ -4988,7 +5027,7 @@ export class LocalRuntime {
     }
   }
   async close(): Promise<void> {
-    this.closing = true; clearInterval(this.timer);
+    this.closing = true; clearInterval(this.timer);this.loginAbort.abort();await Promise.allSettled([...this.loginFills]);
     await this.remoteComputerWork.close();
     await this.appEventSubscriptions.close();
     await this.routines.close();

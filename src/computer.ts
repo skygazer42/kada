@@ -165,24 +165,25 @@ export class ComputerBridge {
   scopeWorkspace(){return this.embeddedIdentity?.workspace;}
 
   savedLoginOrigin(): string | undefined {
-    if (!this.ready || this.client?.getServerVersion()?.name !== browserAdapter) return;
-    const setting = JSON.parse(this.client.getInstructions() ?? 'null') as { savedLoginOrigin?: unknown } | null;
+    if (!this.ready || this.client?.getServerVersion()?.name !== browserAdapter||this.config?.transport==='http'||this.config?.transport==='embedded') return;
+    const setting = JSON.parse(this.client.getInstructions() ?? 'null') as { savedLoginOrigin?: unknown;savedLoginMode?:unknown } | null;
     if (typeof setting?.savedLoginOrigin !== 'string') return;
     const origin = URL.parse(setting.savedLoginOrigin);
-    if (origin?.protocol !== 'http:' || origin.hostname !== '127.0.0.1' || origin.origin !== setting.savedLoginOrigin) return;
+    if (!origin||origin.origin!==setting.savedLoginOrigin||!(origin.protocol==='http:'&&origin.hostname==='127.0.0.1'||origin.protocol==='https:'&&setting.savedLoginMode==='scoped-https')) return;
     return origin.origin;
   }
 
-  fillSavedLogin(owner: string, browserDriver: string, input: { origin: string; username: string; password: string; operationId: string }): Promise<{ ok: boolean }> {
+  fillSavedLogin(owner: string, browserDriver: string, input: { origin: string; username: string; password: string; operationId: string },options:{authorize?:()=>Promise<void>;signal?:AbortSignal}={}): Promise<{ ok: boolean }> {
     return this.agentCall(async () => {
       const client = this.client;
       if (!client || this.uncertain || this.savedLoginOrigin() !== input.origin || this.lease && this.lease.expiresAt > Date.now() && this.lease.owner !== owner) throw new Error('The original browser is unavailable, uncertain or owned by another task.');
       // Native auth --no-navigate re-observes and binds the live target/origin before every credential fill.
       if (!this.lease || this.lease.expiresAt <= Date.now()) this.lease = { id: randomUUID(), owner, expiresAt: Date.now() + (this.config?.leaseMs ?? 120_000), observed: false };
       const lease = this.lease;
-      const generation = this.generation; this.activeTool = 'saved_login_fill';
+      const generation = this.generation;
+      await options.authorize?.();this.requireAgentControl(generation);options.signal?.throwIfAborted();this.activeTool = 'saved_login_fill';
       try {
-        const response = await client.callTool({ name: 'kada_fill_saved_login', arguments: input }, undefined, { timeout: 100_000 }) as CallToolResult;
+        const response = await client.callTool({ name: 'kada_fill_saved_login', arguments: input }, undefined, { timeout: 100_000,signal:options.signal }) as CallToolResult;
         this.requireAgentControl(generation);
         if (response.isError || this.lease !== lease) throw new Error('The protected browser action is unresolved.');
         const text = response.content?.find(part => part.type === 'text');

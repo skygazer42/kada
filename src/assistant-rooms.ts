@@ -41,7 +41,7 @@ const roomQuestionView=(question:RoomQuestion,deadlineAt:number):RoomQuestionVie
 export type RoomBrowserScope = { turnId: string; stage: number; target: ConversationId; browser: BrowserPin };
 type RoomBrowserQuestion = RoomBrowserScope & { id: string; memberId: string; name: string; text: string;
   browserSignIn: 'login' | 'verification'; askingRequest: string; createdAt: number; answer?: { action: 'continue' | 'decline' } };
-export type RoomBrowserRequest = { question: RoomBrowserQuestion; deadlineAt: number; active: boolean };
+export type RoomBrowserRequest = { question: RoomBrowserQuestion; deadlineAt: number; active: boolean;memberRevision?:number;workspace?:string };
 type RoomBrowserOptions = {
   taskId: string;
   harness(): Harness;
@@ -566,7 +566,7 @@ async function browserRequest(tx: Tx, turnId: string, questionId: string, now: n
   const active = state.active === key && !turn.outcome && !turn.stop && (turn.stage ?? 0) === question.stage && turn.current.target === question.target &&
     turn.deadlineAt !== undefined && now < turn.deadlineAt && !!turn.limits &&
     await turnStatus(tx, turn) === 'running' && await canContinue(tx, Object.values(state.seats), turn.limits) && asking?.status === 'done';
-  return { question: plain(question), deadlineAt: turn.deadlineAt ?? 0, active };
+  return { question: plain(question), deadlineAt: turn.deadlineAt ?? 0, active,memberRevision:turn.current.revision,...(turn.current.workspace?{workspace:turn.current.workspace}:{}) };
 }
 
 export const originalRoomBrowserRequest = (root: Conversation, turnId: string, questionId: string, context: Context) =>

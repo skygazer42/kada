@@ -12,14 +12,22 @@ const profile = z.string().regex(browserProfilePattern).nullable();
 const field = z.string().max(LOGIN_FIELD_MAX).refine(value => !/[\0\r\n]/.test(value) && Buffer.from(value, 'utf8').toString('utf8') === value);
 const metadataSchema = z.object({ name, origin: z.string(), browserProfile: profile, revision: revision.min(1), updatedAt: z.number().int().nonnegative() }).strict();
 export type BrowserLogin = z.output<typeof metadataSchema>;
+const questionId=z.string().regex(/^\d{1,20}$/),workId=z.string().min(1).max(120),conversationId=z.number().int().nonnegative();
+export const browserLoginTargetSchema=z.discriminatedUnion('kind',[
+  z.object({kind:z.literal('root'),questionId}).strict(),z.object({kind:z.literal('assistant'),workId,questionId}).strict(),z.object({kind:z.literal('room'),turnId:workId,questionId}).strict(),
+]);
+export type BrowserLoginTarget=z.output<typeof browserLoginTargetSchema>;
+const fillScopeSchema=z.discriminatedUnion('kind',[
+  z.object({kind:z.literal('assistant'),workId,conversationId}).strict(),z.object({kind:z.literal('room'),turnId:workId,stage:z.number().int().nonnegative(),conversationId}).strict(),
+]);
 const recordSchema = metadataSchema.extend({ project: z.string(), username: field.optional(), password: field.min(1).optional(), deleted: z.literal(true).optional() }).strict();
 const bindingSchema = z.object({ taskId: z.string().uuid(), questionId: z.string().regex(/^\d{1,20}$/), browserDriver: digest,
-  browserSession: z.string().regex(/^[A-Za-z0-9_-]{1,80}$/), browserProfile: profile, origin: z.string() }).strict();
+  browserSession: z.string().regex(/^[A-Za-z0-9_-]{1,80}$/), browserProfile: profile, origin: z.string(),scope:fillScopeSchema.optional() }).strict();
 export type BrowserLoginBinding = z.output<typeof bindingSchema>;
 const fillSchema = z.object({ name, revision: revision.min(1), requestId }).strict();
 export const browserLoginSaveSchema = z.object({ name, origin: z.string(), browserProfile: profile, username: field, password: field.min(1), expectedRevision: revision, requestId }).strict();
 const fillResultSchema = z.object({ requestId, name, revision: revision.min(1), taskId: z.string().uuid(), questionId: z.string(),
-  state: z.enum(['unknown', 'submitted', 'refused']), text: z.string() }).strict();
+  state: z.enum(['unknown', 'submitted', 'refused']), text: z.string(),scope:fillScopeSchema.optional() }).strict();
 const storeSchema = z.object({ kind: z.literal('kada-browser-logins'), version: z.literal(1), salt: digest, items: z.array(recordSchema).max(256),
   operations: z.array(z.object({ project: z.string(), requestId, digest, result: metadataSchema }).strict()),
   fills: z.array(z.object({ project: z.string(), requestId, digest, result: fillResultSchema }).strict()),
@@ -94,6 +102,12 @@ export class BrowserLogins {
       return receipt.result;
     });
   }
+  targetReceipt(taskId:string,target:BrowserLoginTarget,id:string){
+    if(!z.string().uuid().safeParse(taskId).success||!browserLoginTargetSchema.safeParse(target).success||!requestId.safeParse(id).success)throw new BrowserLoginError(400,'Choose the exact original task, target and fill request.');
+    return this.changes.run(async()=>{const rows=(await this.load()).fills.filter(row=>{const result=row.result,scope=result.scope;return row.requestId===id&&result.taskId===taskId&&result.questionId===target.questionId&&
+      (target.kind==='root'?!scope:target.kind==='assistant'?scope?.kind==='assistant'&&scope.workId===target.workId:scope?.kind==='room'&&scope.turnId===target.turnId);});
+      if(rows.length!==1)throw new BrowserLoginError(rows.length?409:404,'The original target fill receipt is missing or ambiguous. No replacement was sent.');return rows[0]!.result;});
+  }
   fill(project: string, input: unknown, binding: BrowserLoginBinding,
     perform: (value: { origin: string; username: string; password: string; operationId: string }) => Promise<{ ok: boolean }>) {
     projectKey(project); const parsed = fillSchema.safeParse(input);
@@ -106,7 +120,7 @@ export class BrowserLogins {
       const item = saved.items.find(row => row.project === project && row.name === value.name && !row.deleted);
       if (!item || item.revision !== value.revision || item.origin !== binding.origin || item.browserProfile !== binding.browserProfile) throw new BrowserLoginError(409, 'The current login, original browser profile or exact origin does not match.');
       const result: z.output<typeof fillResultSchema> = { name: item.name, revision: item.revision, requestId: value.requestId,
-        taskId: binding.taskId, questionId: binding.questionId, state: 'unknown', text: 'Fill outcome is unresolved. Inspect the original browser; this request will not be sent again.' };
+        taskId: binding.taskId, questionId: binding.questionId,...(binding.scope?{scope:binding.scope}:{}), state: 'unknown', text: 'Fill outcome is unresolved. Inspect the original browser; this request will not be sent again.' };
       saved.fills.push({ project, requestId: value.requestId, digest: hash, result }); await this.persist(saved);
       try {
         const outcome = await perform({ origin: item.origin, username: item.username!, password: item.password!, operationId: hash });
