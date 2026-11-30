@@ -198,6 +198,7 @@ export const workbenchPage = String.raw`<!doctype html>
       <button type="button" class="subtle" data-link="assistants">项目助手</button>
       <button type="button" class="subtle" data-link="teams">项目团队</button>
       <button type="button" class="subtle" data-link="mcp">MCP 工具</button>
+        <button type="button" class="subtle" data-link="pages">页面与小应用</button>
     </div>
   </dialog>
   <dialog class="modal" id="reference-dialog" aria-labelledby="reference-title">

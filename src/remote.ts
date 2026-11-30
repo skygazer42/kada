@@ -28,6 +28,10 @@ import { OrganizationError, type Organizations } from './organizations.js';
 import type { TemplateLibrary } from './template-library.js';
 import { ShareError } from './ports/openmaus-share/folder-disk.js';
 import { NativePush,NativePushError } from './native-push.js';
+import { SavedPages,SavedPageError,type PageActor } from './saved-pages.js';
+import { pagesDocument } from './saved-pages-page.js';
+import { savedPagePreview,type PageAccess } from './saved-page-preview.js';
+import { createPagePreviews } from './page-preview.js';
 
 function sharedWorkItem(item: WorkItem) {
   const { id, title, revision, updatedAt, status, archived, completedAt, priority, dueDate, dueAt, timeZone } = item;
@@ -47,6 +51,7 @@ export interface RemoteDevice {
   sharedAssistantProjects?:string[];
   assistantChatTaskId?:string;
   sharedTemplates?: { slug: string; files?: true }[];
+  sharedPages?:{id:string;comment:boolean;editData:boolean;files:boolean;firstVersion?:number}[];
 }
 
 export interface RemoteOptions {
@@ -62,6 +67,7 @@ export interface RemoteOptions {
   organizations?: Organizations;
   templates?: TemplateLibrary;
   nativePush?:{relayOrigin:string;computerId:string};
+  pages?:SavedPages;
 }
 
 const digest = (value: string | Buffer) => createHash("sha256").update(value).digest("hex");
@@ -346,6 +352,7 @@ export async function quarantineLegacyRemoteTasks(runtime: LocalRuntime, directo
 
 export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOptions) {
   const origin = remoteOrigin(options.origin);
+  const sharedPagePreviews=createPagePreviews(origin.origin,{prefix:'/remote/page-preview',embedded:true});
   const base = options.workspace ?? join(options.directory, "workspaces");
   const queues = new Map<string, { queue: SerialQueue; references: number }>();
   const dispatching = new Set<string>();
@@ -755,8 +762,10 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       "default-src 'none'; script-src 'self'; worker-src 'self'; manifest-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src blob:; media-src blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
     try {
       const method = request.method;
+      if(await sharedPagePreviews.handle(request,response,url))return true;
       const assistantDocument=method==='GET'&&route==='/remote/assistant-settings';
-      const portalDocument = method === "GET" && (route === "/remote" || route === "/remote/" || assistantDocument);
+      const pagesDocumentRequest=method==='GET'&&route==='/remote/pages'&&!!options.pages;
+      const portalDocument = method === "GET" && (route === "/remote" || route === "/remote/" || assistantDocument||pagesDocumentRequest);
       const topLevelNavigation = portalDocument && request.headers["sec-fetch-mode"] === "navigate" &&
         request.headers["sec-fetch-dest"] === "document";
       if (url.origin !== origin.origin || request.headers.host?.toLowerCase() !== origin.host ||
@@ -780,6 +789,10 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
           'Content-Security-Policy':`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`});
         response.end(sharedProjectAssistantsPage.replace('__ASSISTANTS_NONCE__',nonce));return true;
       }
+      if(pagesDocumentRequest){
+        const nonce=randomBytes(18).toString('base64url');response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',
+          'Content-Security-Policy':`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; connect-src 'self'; frame-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`});response.end(pagesDocument(false,nonce));return true;
+      }
       if (portalDocument || method === "GET" && route === "/remote/app.js") {
         const script = route.endsWith(".js");
         response.writeHead(200, { "Content-Type": script ? "text/javascript; charset=utf-8" : "text/html; charset=utf-8" });
@@ -795,6 +808,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       const assistantSettings=/^\/remote\/api\/assistant-projects(?:\/([a-f0-9]{64})\/(state|roles)(?:\/([a-f0-9-]{36}))?)?$/.exec(route);
       const organization = /^\/remote\/api\/organizations(?:\/([a-f0-9-]{36})(?:\/(changes|accept))?)?$/.exec(route);
       const sharedTemplate = /^\/remote\/api\/shared-templates(?:\/([a-z0-9][a-z0-9-]{0,47}))?$/.exec(route);
+      const sharedPage=/^\/remote\/api\/shared-pages(?:\/([a-f0-9-]{36})(?:\/(preview|comments|data|source)(?:\/([a-f0-9]{64}))?)?)?$/.exec(route);
       if (method === "GET" && route === "/remote/api/session") {
         const binding = options.sharedDevices ? await options.sharedDevices.withPairedDevice(tokenHash, async device => ({
           assistantChatTaskId: device.assistantChatTaskId ?? null,
@@ -804,7 +818,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
           ...binding,
           ...(runtime.voiceOutputAvailable ? { voiceOutput: true } : {}),
           ...(options.computers?.length ? { computers: options.computers.map(({name,origin})=>({name,origin})) } : {}),
-          ...(options.organizations ? { organizations: true } : {}), ...(options.templates ? { sharedTemplates: true } : {}),computerDispatch:true,
+          ...(options.organizations ? { organizations: true } : {}), ...(options.templates ? { sharedTemplates: true } : {}),...(options.pages?{sharedPages:true}:{}),computerDispatch:true,
           ...(options.sharedDevices ? { actionApprovals: true, workItems: true, sharedThreads: true, sharedRooms: true,...(options.assistantSettings?{assistantSettings:true}:{}) } : {}) });
       } else if (options.sharedDevices && options.organizations && organization) {
         const [, id, action] = organization;
@@ -817,6 +831,43 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
         }, 'identity');
         if (result === undefined) throw new HttpError(401, 'This device is no longer paired.');
         send(response, 200, JSON.parse(JSON.stringify(result, (_key, value) => typeof value === 'string' ? redactCredentials(value) : value)));
+      } else if(options.sharedDevices&&options.pages&&sharedPage){
+        const [,id,action,commentId]=sharedPage,input=method==='POST'?await json(request,280000):undefined;
+        const access:PageAccess=async work=>{
+          const result=await options.sharedDevices!.withPairedDevice(tokenHash,async device=>{
+            const grant=device.sharedPages?.find(item=>item.id===id);if(!grant)throw new HttpError(404,'Shared page unavailable.');
+              return work({kind:'paired',accountId:device.accountId,canComment:grant.comment,canEditData:grant.editData,canReadSource:grant.files,firstVersion:grant.firstVersion});
+          });if(result===undefined)throw new HttpError(401,'This device is no longer paired.');return result;
+        };
+        if(!id){
+          if(method!=='GET')throw new HttpError(405,'Shared page catalog is read-only.');
+          const rows=await options.sharedDevices.withPairedDevice(tokenHash,device=>options.pages!.sharedCatalog((device.sharedPages??[]).map(item=>item.id)));
+          if(rows===undefined)throw new HttpError(401,'This device is no longer paired.');send(response,200,rows);
+        }else{
+          const result=await access(async actor=>{
+            if(!action&&method==='GET')return options.pages!.view(id,actor);
+            if(action==='preview'&&method==='POST'){
+              if(Object.keys(input!).some(key=>key!=='version')||input!.version!==undefined&&!Number.isSafeInteger(input!.version))throw new HttpError(400,'Choose the original saved version.');
+              return savedPagePreview(options.pages!,sharedPagePreviews,id,actor,undefined,input!.version as number|undefined,access);
+            }
+            if(action==='comments'){
+              if(method==='GET'&&!commentId)return options.pages!.comments(id,actor);
+              if(method==='POST')return commentId?options.pages!.resolveComment(id,commentId,actor,input):options.pages!.comment(id,actor,input);
+            }
+            if(action==='source'&&method==='GET'){
+              if(actor.kind!=='paired'||!actor.canReadSource)throw new HttpError(403,'Source files require a separate current page files grant.');
+              const current=await options.pages!.resource(id);
+              const allowed=await options.pages!.readFor(id,actor,url.searchParams.has('version')?Number(url.searchParams.get('version')):undefined);
+              return {id,title:current.title,version:allowed.version,source:allowed.source};
+            }
+            if(action==='data'){
+              const page=await options.pages!.view(id,actor),binding=await options.pages!.dataBinding(id,actor,page.currentVersion);if(!binding)throw new HttpError(409,'This page data is not enabled for the current access.');
+              if(method==='GET')return {...await options.pages!.readData(id,page.currentVersion,binding.generation,actor),version:page.currentVersion,generation:binding.generation};
+              if(method==='POST'){const {version,generation,...data}=input!;if(version!==page.currentVersion||generation!==binding.generation)throw new HttpError(409,'The original page version or data scope changed.');return options.pages!.writeData(id,page.currentVersion,binding.generation,actor,data);}
+            }
+            throw new HttpError(405,'This shared page action is unavailable.');
+          });send(response,200,result);
+        }
       } else if (options.sharedDevices && options.templates && sharedTemplate) {
         if (method !== 'GET') throw new HttpError(405, 'Shared templates are read-only; install selected components on the host.');
         const slug = sharedTemplate[1];
@@ -1315,7 +1366,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
     } catch (error) {
       if (response.destroyed) return true;
       if (response.headersSent) response.destroy();
-      else if (error instanceof HttpError || error instanceof RemotePushError || error instanceof NativePushError || error instanceof DelegationInputError || error instanceof ApprovalError || error instanceof TaskConflictError || error instanceof QuestionError || error instanceof RoomError || error instanceof WorkItemError || error instanceof VoiceNoteError || error instanceof AssistantError || error instanceof OrganizationError || error instanceof ShareError) send(response, error.status, { error: error.message });
+      else if (error instanceof HttpError || error instanceof RemotePushError || error instanceof NativePushError || error instanceof DelegationInputError || error instanceof ApprovalError || error instanceof TaskConflictError || error instanceof QuestionError || error instanceof RoomError || error instanceof WorkItemError || error instanceof VoiceNoteError || error instanceof AssistantError || error instanceof OrganizationError || error instanceof ShareError||error instanceof SavedPageError) send(response, error.status, { error: error.message });
       else send(response, 500, { error: "The portal could not complete this request." });
     }
     return true;

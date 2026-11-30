@@ -93,7 +93,7 @@ try {
     console.log('应用事件订阅：subscriptions list | catalog 应用名[,应用名] | inventory | save CONFIG.json | inspect ID | sync | remove ID 修订 请求ID | adopt ID REVIEW.json。appEventBroker 仅配置现有服务 HTTPS origin 与 tokenEnv，凭据不写进事件设置。事件沿原 webhook 类型例行规则和已批准修订受理；创建结果未知需先核对远端清单，不盲目重建。');
     console.log('跨电脑派工：computers list | inspect 电脑ID | jobs | send WORK.json | result 工作ID | collect 工作ID FILE.json。原生手机：computers native | discover | pair-native 账户ID 设备ID；先显式配置 nativeMobile:{name,discovery?,relayOrigin?,relayTokenEnv?,pushRelayOrigin?}，默认关闭。pair-native 生成两分钟原生配对链接，不扩大原答复/确认/文件权限。--workspace 指定本机来源项目。remoteComputers 条目可增加 assistant:{taskId,tokenEnv}，目标机先用 remote bind-assistant-chat 绑定同一具名会话并分别授予答复和文件权限。WORK.json 携带 computerId/bindingHash/requestId/message；FILE.json 携带 artifact/destination。不自动批准目标任务，不自动启动云资源。HTTP 电脑驱动可用 computer:{transport:"http",url,tokenEnv?,tools,observationTools?} 连接现成 MCP 端点。');
     console.log('实时通话：voice call 原本机会话ID。需显式配置 realtimeVoice:{provider?:"openai"|"gemini",tokenEnv,model,voice,transcribeModel,maxDurationMinutes?}；返回一次性本机通话页，点击开始才请求麦克风并连接已配置的 OpenAI Realtime 或 Gemini Live。长期 key 留在 daemon，浏览器仅拿短期通话凭据。语音指令进入原 Pi 会话，审批、登录和额度仍用原界面。');
-    console.log('保存页面：pages list | save CONFIG.json | inspect ID | source ID [版本] | preview ID [版本] | change ID CHANGE.json | link ID 修订。所有命令用 --workspace 选择原项目。保存只复制原任务已核验的 HTML/JSX 文件，CONFIG.json 携带 requestId/id?/revision/workspace/title/source:{taskId,index,deliveryId?,sha256}。change 显式改 title/archived/visibility（private|link），link 仅取当前已开启链接；分享为本机可达的持有者链接，不能当作互联网发布。');
+    console.log('保存页面：pages browser | list | save CONFIG.json | inspect ID | source ID [版本] | preview ID [版本] | change ID CHANGE.json | link ID 修订 | comments ID | comment ID COMMENT.json | resolve ID 评论ID CHANGE.json | data ID | write-data ID DATA.json | revisions ID | revise ID REQUEST.json | draft ID 修订ID | preview-draft ID 修订ID | publish-draft ID 修订ID PUBLISH.json。所有命令用 --workspace 选择原项目。保存只复制原任务已核验的 HTML/JSX 文件，CONFIG.json 携带 requestId/id?/revision/workspace/title/source:{taskId,index,deliveryId?,sha256}。change 显式改 title/archived/visibility（private|people|link）和 dataPolicy:{enabled,publicRead,participantWrite}，link 仅取当前已开启链接；分享为本机可达的持有者链接，不能当作互联网发布。');
     console.log('work-items edit 的 JSON 可带 revision、title/objective、status（open/parked/done）、archived（布尔值）、priority（low/normal/high/urgent）、dueDate（YYYY-MM-DD）或 dueAt（带 UTC 偏移的 ISO 时刻）及 timeZone（IANA）。截止用 null 清空，切换种类须清空旧字段。保存、完成或设截止不启动/取消原运行，也不创建提醒。');
     console.log('workbench --workspace 路径　获取本机桌面工作台链接。');
     console.log('新 chat/run 可用 --assistant-directory project|registered 固定当前项目或所有已登记项目的助手目录；不混用 --collaborator，确认后按需派活。');
@@ -237,13 +237,24 @@ try {
       if(!await client.healthy('saved-pages'))throw new Error('Restart the daemon with saved-page support.');
       const query='?workspace='+encodeURIComponent(workspace),path='/v1/pages';
       if(action==='list'&&!rest.length)result=await request(path+query);
+      else if(action==='browser'&&!rest.length)result=await request(path+'/browser-link','POST',{workspace});
       else if(action==='save'&&rest.length===1)result=await request(path,'POST',await json(rest[0]));
       else if(action==='inspect'&&rest.length===1)result=await request(path+'/'+segment(rest[0])+query);
       else if(action==='source'&&(rest.length===1||rest.length===2))result=await request(path+'/'+segment(rest[0])+'/source'+query+(rest[1]?'&version='+encodeURIComponent(rest[1]):''));
       else if(action==='preview'&&(rest.length===1||rest.length===2))result=await request(path+'/'+segment(rest[0])+'/preview'+query,'POST',rest[1]?{version:Number(rest[1])}:{});
       else if(action==='change'&&rest.length===2)result=await request(path+'/'+segment(rest[0])+'/changes'+query,'POST',await json(rest[1]));
       else if(action==='link'&&rest.length===2)result=await request(path+'/'+segment(rest[0])+'/link'+query,'POST',{revision:Number(rest[1])});
-      else throw new Error('Use pages list, save CONFIG.json, inspect ID, source ID [VERSION], preview ID [VERSION], change ID CHANGE.json, or link ID REVISION.');
+      else if(action==='comments'&&rest.length===1)result=await request(path+'/'+segment(rest[0])+'/comments'+query);
+      else if(action==='comment'&&rest.length===2)result=await request(path+'/'+segment(rest[0])+'/comments'+query,'POST',await json(rest[1]));
+      else if(action==='resolve'&&rest.length===3)result=await request(path+'/'+segment(rest[0])+'/comments/'+segment(rest[1])+query,'POST',await json(rest[2]));
+      else if(action==='data'&&rest.length===1)result=await request(path+'/'+segment(rest[0])+'/data'+query);
+      else if(action==='write-data'&&rest.length===2)result=await request(path+'/'+segment(rest[0])+'/data'+query,'POST',await json(rest[1]));
+      else if(action==='revisions'&&rest.length===1)result=await request(path+'/'+segment(rest[0])+'/revisions'+query);
+      else if(action==='revise'&&rest.length===2)result=await request(path+'/'+segment(rest[0])+'/revisions'+query,'POST',await json(rest[1]));
+      else if(action==='draft'&&rest.length===2)result=await request(path+'/'+segment(rest[0])+'/revisions/'+segment(rest[1])+query);
+      else if(action==='preview-draft'&&rest.length===2)result=await request(path+'/'+segment(rest[0])+'/revisions/'+segment(rest[1])+'/preview'+query,'POST',{});
+      else if(action==='publish-draft'&&rest.length===3)result=await request(path+'/'+segment(rest[0])+'/revisions/'+segment(rest[1])+'/publish'+query,'POST',await json(rest[2]));
+      else throw new Error('Use pages list, save CONFIG.json, inspect ID, source ID [VERSION], preview ID [VERSION], change ID CHANGE.json, or link ID REVISION; pages browser opens the page/data/organization/review manager.');
     } else if (command === 'subscriptions') {
       if (!await client.healthy('app-event-subscriptions')) throw new Error('Restart the daemon with app-event subscription support.');
       const path = '/v1/app-event-subscriptions';

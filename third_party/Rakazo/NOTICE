@@ -39,3 +39,12 @@ the existing owner API, atomic JSON and isolated preview. Exact originals
 and changes are in SAVED-PAGE-SOURCES.json and saved-page-source/.
 No original Prisma/identity/collaboration runtime is included; writable
 interactive application data and collaborative editing are not ported.
+
+Page-review comment/version contracts and owner draft-publication flow are also
+adapted into src/ports/page-review-contracts.ts, src/saved-pages.ts and
+src/page-revisions.ts. Existing Kada organization/paired grants and Pi task
+receipts remain the owners of access and execution. A narrow saved-page data
+bridge is newly adapted because the upstream page kit has no general mutable
+app-data API; only owner-enabled bounded JSON is available to the iframe.
+Source and adaptations are recorded in SAVED-PAGE-SOURCES.json. The current
+batch has not been compiled, tested or checked under the user development mode.

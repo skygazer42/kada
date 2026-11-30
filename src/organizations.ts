@@ -6,11 +6,11 @@ import { checkPermission, isOwnerRole, OrganizationRoleSchema, ORGANIZATION_INVI
 
 const uuid = z.string().uuid().regex(/^[a-f0-9-]+$/), account = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/);
 const label = z.string().trim().min(1).max(80).refine(value => !/[\p{Cc}\u2028\u2029]/u.test(value)).transform(value => value.normalize('NFC'));
-const scopeSchema = z.enum(['shared-threads', 'shared-rooms', 'shared-work-items', 'shared-templates']);
+const scopeSchema = z.enum(['shared-threads', 'shared-rooms', 'shared-work-items', 'shared-templates','shared-pages']);
 export type OrganizationScope = z.output<typeof scopeSchema>;
 export const resourcePermissions = {
   'shared-threads': ['files', 'controls', 'queue', 'assistantInput', 'approvals'],
-  'shared-rooms': ['files', 'approvals'], 'shared-work-items': ['controls', 'edits'], 'shared-templates': ['files'],
+  'shared-rooms': ['files', 'approvals'], 'shared-work-items': ['controls', 'edits'], 'shared-templates': ['files'],'shared-pages':['files','edits'],
 } as const;
 const accessSchema = z.object({ role: z.enum(['viewer', 'participant']), files: z.boolean().default(false), controls: z.boolean().default(false),
   edits: z.boolean().default(false), queue: z.boolean().default(false), assistantInput: z.boolean().default(false), approvals: z.boolean().default(false),
@@ -23,7 +23,7 @@ const audienceSchema = z.discriminatedUnion('kind', [z.object({ kind: z.literal(
 const resourceSchema = z.object({ scope: scopeSchema, id: z.string(), label, departmentId: uuid.nullable().default(null),
   maximum: accessSchema, archived: z.boolean().default(false) }).strict();
 const grantSchema = z.object({ id: z.string().regex(/^[a-f0-9]{64}$/), scope: scopeSchema, resourceId: z.string(), audience: audienceSchema,
-  decision: z.enum(['allow', 'deny']), access: accessSchema.optional() }).strict();
+  decision: z.enum(['allow', 'deny']), access: accessSchema.optional(),firstVersion:z.number().int().positive().optional() }).strict();
 const memberSchema = z.object({ accountId: account, role: OrganizationRoleSchema, active: z.boolean(), joinId: uuid }).strict();
 const departmentSchema = z.object({ id: uuid, name: label, parentId: uuid.nullable(), members: z.array(account).max(500) }).strict();
 const invitationSchema = z.object({ id: uuid, accountId: account, departmentIds: z.array(uuid).max(128), createdBy: account.nullable(),
@@ -54,7 +54,7 @@ const changeSchema = z.discriminatedUnion('action', [
   change.extend({ action: z.literal('remove-grant'), id: z.string().regex(/^[a-f0-9]{64}$/) }).strict(),
 ]);
 export class OrganizationError extends Error { constructor(readonly status: number, message: string) { super(message); } }
-export type OrganizationBinding = { organizationId: string; scope: OrganizationScope; id: string; access: OrganizationAccess | null };
+export type OrganizationBinding = { organizationId: string; scope: OrganizationScope; id: string; access: (OrganizationAccess&{firstVersion?:number}) | null };
 const fingerprint = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const resourceKey = (scope: OrganizationScope, id: string) => scope + ':' + id;
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
@@ -100,7 +100,7 @@ function departmentAudience(org: Organization, audience: Extract<Grant['audience
     return false;
   });
 }
-function effectiveAccess(org: Organization, resource: Resource, accountId: string): OrganizationAccess | null {
+function effectiveAccess(org: Organization, resource: Resource, accountId: string): (OrganizationAccess&{firstVersion?:number}) | null {
   if (org.archived || resource.archived || !activeMember(org, accountId)) return null;
   const candidates = org.grants.filter(grant => grant.scope === resource.scope && grant.resourceId === resource.id);
   let selected: Grant[] = [];
@@ -115,7 +115,7 @@ function effectiveAccess(org: Organization, resource: Resource, accountId: strin
   const role = resource.maximum.role === 'participant' && selected.some(grant => grant.access?.role === 'participant') ? 'participant' : 'viewer';
   const result = accessSchema.parse({ role });
   for (const flag of accessFlags) result[flag] = resource.maximum[flag] && (flag === 'files' || role === 'participant') && selected.some(grant => grant.access?.[flag]);
-  return result;
+  return {...result,...(resource.scope==='shared-pages'&&selected.length&&selected.every(grant=>grant.firstVersion!==undefined)?{firstVersion:Math.min(...selected.map(grant=>grant.firstVersion!))}:{})};
 }
 function validateStore(store: Store) {
   const organizations = new Set<string>(), resources = new Set<string>();
@@ -147,7 +147,7 @@ function validateStore(store: Store) {
 export class Organizations {
   private changes = new SerialQueue();
   private path: string;
-  constructor(dataDir: string, private validateResource: (scope: OrganizationScope, id: string) => Promise<void>) { this.path = join(dataDir, 'organizations.json'); }
+  constructor(dataDir: string, private validateResource: (scope: OrganizationScope, id: string) => Promise<void|{version:number}>) { this.path = join(dataDir, 'organizations.json'); }
   private async load(): Promise<Store> {
     const saved = await readJson<unknown>(this.path).catch(error => { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; });
     if (saved === undefined) return { version: 1, organizations: [], operations: [] };
@@ -269,8 +269,10 @@ export class Organizations {
           if (value.audience.kind === 'account' && !activeMember(org, value.audience.accountId)) throw new OrganizationError(400, 'Choose an active organization account.');
           const audienceId = value.audience.kind === 'organization' ? '' : value.audience.kind === 'account' ? value.audience.accountId : value.audience.departmentId;
           const grantId = fingerprint([value.scope, value.resourceId, value.audience.kind, audienceId]);
+          const previous=org.grants.find(row=>row.id===grantId),page=value.scope==='shared-pages'&&value.decision==='allow'?await this.validateResource(value.scope,value.resourceId):undefined;
+          const firstVersion=value.scope==='shared-pages'&&value.decision==='allow'?(previous?.decision==='allow'?previous.firstVersion:undefined)??(page? page.version:undefined):undefined;
           org.grants = org.grants.filter(row => row.id !== grantId); org.grants.push({ id: grantId, scope: value.scope, resourceId: value.resourceId,
-            audience: value.audience, decision: value.decision, ...(value.access ? { access: value.access } : {}) }); extra = { grantId }; break;
+            audience: value.audience, decision: value.decision, ...(value.access ? { access: value.access } : {}),...(firstVersion===undefined?{}:{firstVersion}) }); extra = { grantId }; break;
         }
         case 'remove-grant': org.grants = org.grants.filter(row => row.id !== value.id); break;
       }

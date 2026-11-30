@@ -43,6 +43,8 @@ import { BrowserLogins } from './browser-logins.js';
 import { AppEventSubscriptions } from './app-event-subscriptions.js';
 import { RemoteComputerWork,RemoteComputerError,type RemoteComputerJob } from './remote-computer-work.js';
 import { chatComputersExtension } from './chat-computers.js';
+import { chatPagesExtension } from './chat-pages.js';
+import { SavedPageError,ownerPageActor,type SavedPages } from './saved-pages.js';
 import { beginVoiceCall,endVoiceCall,mintRealtimeVoice,recordVoiceLines,requireVoiceCall,voiceCallId,voiceCallTools,voiceToolClaim,voiceToolDone,VoiceCallError } from './voice-calls.js';
 import { taskHandoff, taskHandoffSummary } from "./task-view.js";
 import { claudeProject, memoryProject } from './memory-sources.js';
@@ -149,6 +151,7 @@ export interface TaskMeta {
   chatWorkflowPatterns?:true;
   chatWorkflowNodes?:true;
   chatComputers?:true;
+  chatPages?:true;
   chatWorkItems?: { project: string };
   chatAssistants?: { project: string };
   chatConsultations?:true|'threads';
@@ -318,7 +321,7 @@ async function catalogStorageVersion(path: string) {
 }
 type ComputerRuntime = Pick<ComputerBridge, 'forTask' | 'release'> &
   Partial<Pick<ComputerBridge, 'status' | 'takeover' | 'returnControl' | 'browserKey' | 'browserSession' | 'savedLoginOrigin' | 'fillSavedLogin'>>;
-export interface RuntimeOptions { models: Models; extensions?: Extension[]; computer?: ComputerRuntime; browserProfiles?: ReadonlyMap<string, ComputerRuntime>;
+export interface RuntimeOptions { models: Models; extensions?: Extension[]; computer?: ComputerRuntime; browserProfiles?: ReadonlyMap<string, ComputerRuntime>;pages?:SavedPages;
   discovery?: DiscoveryOptions; routineClock?: Pick<LocalRoutineOptions, "now" | "setTimer">; routineHttp?: RoutineHttpNetwork; credentialNetwork?: CredentialNetwork; voiceTranscriber?: VoiceTranscriber; voiceSynthesizer?: VoiceSynthesizer; /** Compatibility fixtures only; never changes persisted tasks. */ legacyResources?: boolean }
 type BrowserHold = { taskId: string; questionId: string; scope?: { kind: 'assistant'; workId: string; conversationId: number } |
   { kind: 'room'; turnId: string; stage: number; conversationId: number } };
@@ -1024,7 +1027,7 @@ export class LocalRuntime {
         ...(workItemProject?{chatConsultations:'threads' as const,chatConsultationContext:true as const,chatConsultationQuestions:true as const,chatAssistantThreads:'standing' as const,chatThreadQuestions:true as const,chatThreadApprovals:true as const,chatThreadProjects:true as const}:{}),
         ...(workItemProject ? { chatSkills: { project: workItemProject } } : {}),
         ...(workItemProject ? { projectCatalog: true as const, threadTools: true as const } : {}),
-        ...(localChat ? { historyRecall: true as const, projectTaskCatalog: true as const, chartDelivery: true as const,pageDelivery:true as const,jsxPageDelivery:true as const } : {}),
+        ...(localChat ? { historyRecall: true as const, projectTaskCatalog: true as const, chartDelivery: true as const,pageDelivery:true as const,jsxPageDelivery:true as const,...(this.options.pages?{chatPages:true as const}:{}) } : {}),
         ...(localChat&&credentialProject&&!options.routineOccurrenceId&&thread?.openedBy!=='assistant'&&(!role||role.tools.includes('history_search'))?{automaticHistory:{project:credentialProject}}:{}),
         ...(!room&&(!options.consultation||thread?.reportQuestions) ? { structuredQuestions: true as const } : {}),
         ...(credentialProject ? { credentialProject } : {}),
@@ -1723,6 +1726,10 @@ export class LocalRuntime {
   private async computerSource(sourceId:string,caller:TeamInvocation){
     const source=await this.metadata(sourceId);await this.assertThreadInput(source,caller.input);
     if(!source.chatComputers||(await Workspace.open(source.workspace,{create:false})).root!==source.workspace)throw new RemoteComputerError(409,'Remote computer tools are unavailable in this original chat.');return source;
+  }
+  private async pageSource(sourceId:string,caller:TeamInvocation){
+    const source=await this.metadata(sourceId);await this.assertThreadInput(source,caller.input);
+    if(!source.chatPages||!this.options.pages||(await Workspace.open(source.workspace,{create:false})).root!==source.workspace)throw new SavedPageError(409,'Saved page tools are unavailable in this original local chat.');return {source,pages:this.options.pages};
   }
   private async deliverComputerReport(job:RemoteComputerJob):Promise<boolean>{
     if(!job.sourceTaskId)return true;
@@ -2515,6 +2522,13 @@ export class LocalRuntime {
           costLimit: meta.chatBudget?.costLimit ?? meta.maxEstimatedCostUsd ?? 1 };
       } });
       const chatExtensions = [conversation, ...posts, ...(!remote && meta.chatReminders ? [reminderExtension(this.routines, meta.workspace, meta.id, this.options.routineClock?.now, meta.chatReminders === 'managed')] : []), ...(memory ? [memory] : []),...(recalled?[recalled]:[]),
+        ...(!remote&&meta.chatPages&&this.options.pages?[chatPagesExtension({
+          list:async caller=>{const {source,pages}=await this.pageSource(meta.id,caller);return pages.list(source.workspace);},
+          read:async(id,version,caller)=>{const {source,pages}=await this.pageSource(meta.id,caller),page=await pages.inspect(source.workspace,id),binding=await pages.dataBinding(id,ownerPageActor,page.currentVersion,source.workspace);return {page,source:await pages.read(source.workspace,id,version),comments:await pages.comments(id,ownerPageActor,source.workspace),...(binding?{data:{...await pages.readData(id,page.currentVersion,binding.generation,ownerPageActor,source.workspace),version:page.currentVersion,generation:binding.generation}}:{})};},
+          save:async(input,caller)=>{const {source,pages}=await this.pageSource(meta.id,caller);return pages.save({...input,workspace:source.workspace,requestId:'chat-page-'+createHash('sha256').update(JSON.stringify([source.id,caller.taskId])).digest('hex')});},
+          comment:async(id,input,caller)=>{const {source,pages}=await this.pageSource(meta.id,caller);return pages.comment(id,ownerPageActor,{...input,requestId:'chat-comment-'+createHash('sha256').update(JSON.stringify([source.id,caller.taskId])).digest('hex')},source.workspace);},
+          data:async(id,input,caller)=>{const {source,pages}=await this.pageSource(meta.id,caller),page=await pages.inspect(source.workspace,id),binding=await pages.dataBinding(id,ownerPageActor,page.currentVersion,source.workspace);if(!binding)throw new SavedPageError(409,'The owner has not enabled this page’s data.');if(!input)return {...await pages.readData(id,page.currentVersion,binding.generation,ownerPageActor,source.workspace),version:page.currentVersion,generation:binding.generation};const {version,generation,...value}=input;if(version!==page.currentVersion||generation!==binding.generation)throw new SavedPageError(409,'The source version or data scope changed. Read the current page.');return pages.writeData(id,page.currentVersion,binding.generation,ownerPageActor,{...value,requestId:'chat-data-'+createHash('sha256').update(JSON.stringify([source.id,caller.taskId])).digest('hex')},source.workspace);},
+        })]:[]),
         ...(!remote&&meta.chatComputers?[chatComputersExtension({
           list:async caller=>{const source=await this.computerSource(meta.id,caller);return {computers:await this.remoteComputerWork.catalog(),work:await this.remoteComputerWork.list(source.workspace,source.id)};},
           send:async(input,caller)=>{const source=await this.computerSource(meta.id,caller);return this.remoteComputerWork.dispatch({...input,requestId:'chat-'+caller.taskId},{workspace:source.workspace,sourceTaskId:source.id});},

@@ -20,8 +20,9 @@ export function buildPageKitRuntime():Promise<string>{
 
 export function pageKitGuide(){
   return 'Kada JSX delivery: use native write/edit to save a .jsx file, then submit and verify it as an ordinary artifact. '+
-    'Imports may use react and rakazo/page. Save/read/update examples below use files and native tools in Kada; there is no model save_page tool or writable app store. The owner can explicitly retain verified artifacts as versioned pages with the pages CLI and separately enable or revoke a local bearer share link; do not invent these links or claim internet publication. '+
-    'The preview remains isolated with no network, host storage or action bridge.\n\n'+PAGE_KIT_GUIDE;
+    'Imports may use react and rakazo/page. Save/read/update examples below use files and native tools in Kada; there is no model save_page tool. The owner can explicitly retain verified artifacts as versioned pages through the pages CLI or the workbench Pages entry, enable page-scoped mutable data, and separately choose private/people/link visibility. Do not invent links or claim internet publication. '+
+    'Ordinary artifact previews have no persistent store. Only saved pages with owner-enabled data expose globalThis.kadaPageData: read() resolves {revision,value,updatedAt}; write(revision,nextValue,requestId) resolves the committed revision, using the exact last-read revision and a stable UUID retained across retry. Respect writable before offering edits; public links always read-only and read data only when owner enabled publicRead. Use React useEffect to load, retain a draft separately, save only on user action and show failures without discarding the draft. A version or policy change requires reopening. Values are strict JSON up to 256 KiB. No other file, model, network or host-action API exists. Example: useEffect(()=>{const store=globalThis.kadaPageData;if(store)store.read().then(s=>{setValue(s.value);setRevision(s.revision)}).catch(e=>setError(e.message))},[]); save uses await globalThis.kadaPageData.write(revision,draft,stableRequestId). '+
+    'The preview remains isolated with no network, general host storage or action bridge.\n\n'+PAGE_KIT_GUIDE;
 }
 
 export async function renderJsxPage(source:string){

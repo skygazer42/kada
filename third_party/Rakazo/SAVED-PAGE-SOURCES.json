@@ -44,6 +44,31 @@
       "saved": "saved-page-source/apps/api/src/http/window-counter.ts",
       "gitBlob": "0a9e8c266a188371f25556e740d03ae51ea2e936",
       "sha256": "c84416d3596e7920f38cb0374c0c95ae6e377ab669e6e581462d6ec722059f46"
+    },
+    {
+      "path": "packages/contracts/src/artifacts/page-collaboration.ts",
+      "saved": "saved-page-source/packages/contracts/src/artifacts/page-collaboration.ts",
+      "gitBlob": "b967e8438edd24235788159fd760fb10fb977af4"
+    },
+    {
+      "path": "packages/db/src/artifacts/board-live.ts",
+      "saved": "saved-page-source/packages/db/src/artifacts/board-live.ts",
+      "gitBlob": "fc3203cf29680884448fdde740c6b7b3be315d8a"
+    },
+    {
+      "path": "packages/db/src/artifacts/board.ts",
+      "saved": "saved-page-source/packages/db/src/artifacts/board.ts",
+      "gitBlob": "a1203f688cfd8deb18af17afa50237819abad117"
+    },
+    {
+      "path": "apps/web/src/components/pages/PageReviewHost.tsx",
+      "saved": "saved-page-source/apps/web/src/components/pages/PageReviewHost.tsx",
+      "gitBlob": "0ac98dd68dde4f3e802a2c8e81e93abee9d97370"
+    },
+    {
+      "path": "apps/web/src/components/pages/PageReviewComments.tsx",
+      "saved": "saved-page-source/apps/web/src/components/pages/PageReviewComments.tsx",
+      "gitBlob": "0863da5f6f181eb4704bbbddab564c97af5ded63"
     }
   ],
   "changes": [
@@ -52,6 +77,14 @@
     "Explicit owner-only link visibility reuses cryptographic hash/token concepts with domain-separated HMAC of existing daemon token for replay; no raw share capability saved to model or list",
     "Existing isolated preview reused with current sharing/source authorization recheck; no host/network/application bridge",
     "Collaboration/revision service sources reviewed and retained; reviewer grants/comments and persistent interactive application state not implemented in this checkpoint",
-    "Original bounded per-network windowCounter/throttleKey copied; unauthenticated local page-link entry keeps original 120/minute address limit"
-  ]
+    "Original bounded per-network windowCounter/throttleKey copied; unauthenticated local page-link entry keeps original 120/minute address limit",
+    "G09 follow-on ports page comment/review version guards and original board document compare-and-swap transaction concepts to current SavedPages/atomic JSON; upstream has no general writable page-data bridge, so new narrow page-bound postMessage adapter exposes only explicitly enabled data",
+    "Organization/paired-user page authorization and browser management adapt existing native permissions; no upstream Prisma/auth/runtime introduced",
+    "Original PageCommentBody/section/version schemas extracted, original addPageComment/resolve and owner draft-publication semantics adapted to same native SavedPages document and original Pi task/verified artifacts",
+    "Page manager exposed from owner workbench/CLI and paired remote portal; organization/dept/account current scopes include independent comment/data edit/source grants and first-source-version fence",
+    "Owner requested revision creates original budgeted/confirmation-gated Pi task with fixed copied source; only explicit owner publish retains verified draft as next version and resolves original comment",
+    "New owner data-management UI and shared participant editor use original organization grants with source-version floors; data editing requires participant access including comments",
+    "Owner-selected review comment creates original Pi task and owner-published immutable draft; resolved/superseded uncommitted revision candidates are cancelled without deleting tasks or user history"
+  ],
+  "latestVerification": "No tests, builds, static checks, source integrity checks or code review executed in this batch by explicit user instruction"
 }

@@ -36,18 +36,21 @@ import { createMcpConnectionsAccess } from './mcp-connections-access.js';
 import { runMcpConnectionAction, type McpConnectionAction } from './mcp-connection-actions.js';
 import { TemplateLibrary } from './template-library.js';
 import { Organizations, OrganizationError } from './organizations.js';
-import { SavedPages, SavedPageError } from './saved-pages.js';
+import { SavedPages, SavedPageError,ownerPageActor } from './saved-pages.js';
+import { createSavedPagesAccess } from './saved-pages-access.js';
+import { savedPagePreview } from './saved-page-preview.js';
+import { startPageRevision,readPageRevision,publishPageRevision } from './page-revisions.js';
 import { pageShareTokenFromSlug } from './ports/saved-page-contracts.js';
 import { throttleKey, windowCounter } from './ports/page-share-window-counter.js';
 import { createVoiceCallAccess } from './voice-call-access.js';
 import { NativeMobile } from './native-mobile.js';
 
-async function body(request: IncomingMessage): Promise<Record<string, unknown>> {
+async function body(request: IncomingMessage,limit=65_536): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
   let bytes = 0;
   for await (const chunk of request) {
     bytes += chunk.length;
-    if (bytes > 65_536) throw new Error("Request body exceeds 64 KiB");
+    if (bytes > limit) throw new Error("Request body exceeds its allowed size");
     chunks.push(Buffer.from(chunk));
   }
   const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
@@ -65,6 +68,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
   const templates = new TemplateLibrary(config.dataDir);
   const organizations = new Organizations(config.dataDir, async (scope, id) => {
     if (!runtime) throw new OrganizationError(503, 'The local runtime is not ready.');
+    if(scope==='shared-pages'){const page=await savedPages.resource(id);return {version:page.currentVersion};}
     if (scope === 'shared-templates') { await templates.read(id); return; }
     if (scope === 'shared-work-items') { await runtime.workItems.get(id); return; }
     const meta = await runtime.metadata(id);
@@ -82,6 +86,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
   let snapshotsBrowser: ReturnType<typeof createWorkspaceSnapshotAccess>;
   let mcpConnections: ReturnType<typeof createMcpConnectionsAccess>;
   let voiceCalls:ReturnType<typeof createVoiceCallAccess>;
+  let pagesBrowser:ReturnType<typeof createSavedPagesAccess>;
   let pushRun: Promise<void> | undefined;
   let pushTimer: NodeJS.Timeout | undefined;
   const githubAbort = new AbortController();
@@ -97,7 +102,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
   if (!/^[a-f0-9]{64}$/.test(token)) { await release(); throw new Error("Invalid daemon token file"); }
   let ready = false;
   const chartPreviews = createChartPreviews(`http://127.0.0.1:${config.port}`);
-  const pagePreviews=createPagePreviews(`http://127.0.0.1:${config.port}`);
+  const pagePreviews=createPagePreviews(`http://127.0.0.1:${config.port}`,{embedded:true});
   const savedPages=new SavedPages(config.dataDir,id=>{if(!runtime)throw new SavedPageError(503,'The local runtime is not ready.');return runtime.status(id);},token);
   const sharedPageReads=windowCounter(60_000);
   const server = createServer(async (req, res) => {
@@ -118,13 +123,10 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         const shareToken=pageShareTokenFromSlug(sharedPage[1]!);if(!shareToken)return send(404,{error:'Shared page unavailable.'});
         let source:Awaited<ReturnType<SavedPages['shared']>>;
         try{source=await savedPages.shared(shareToken);}catch{return send(404,{error:'Shared page unavailable.'});}
-        const preview=await pagePreviews.issueSource(source.title,source.source,source.kind==='jsx',async()=>{
-          try{const current=await savedPages.shared(shareToken);return current.id===source.id&&current.version===source.version&&current.sha256===source.sha256;}
-          catch{return false;}
-        });
+        const preview=await savedPagePreview(savedPages,pagePreviews,source.id,{kind:'link',token:shareToken},undefined,source.version);
         res.writeHead(302,{'Location':preview.url,'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow'});res.end();return;
       }
-      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops','template-library','template-install','organizations','organization-sharing','saved-browser-logins','app-event-subscriptions','saved-pages','remote-computer-work','http-computer','realtime-voice','native-mobile'] });
+      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops','template-library','template-install','organizations','organization-sharing','saved-browser-logins','app-event-subscriptions','saved-pages','remote-computer-work','http-computer','realtime-voice','native-mobile','page-data','page-collaboration','saved-pages-browser'] });
       const eventHook=await eventWebhook(req,url.pathname,config.eventWebhooks??[],runtime.routines);
       if(eventHook)return send(eventHook.status,eventHook.data);
       const hook = await githubWebhook(req, url.pathname, config.githubWebhooks ?? [], runtime.routines);
@@ -139,6 +141,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       if (await projectAssistants.handle(req, res, url)) return;
       if(await assistantTeams.handle(req,res,url))return;
       if(await voiceCalls.handle(req,res,url))return;
+      if(await pagesBrowser.handle(req,res,url))return;
       if (url.pathname === '/v1/settings/mcp/oauth/callback' && req.method === 'GET') {
         if (req.headers.host !== new URL(`http://127.0.0.1:${config.port}`).host) return send(403, { error: 'Use the local OAuth callback address.' });
         res.setHeader('Referrer-Policy', 'no-referrer');
@@ -171,27 +174,46 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         if(req.method==='POST'&&computerWork[2])return send(200,await runtime.remoteComputerWork.collect(computerWork[1]!,workspace,await body(req)));
         return send(405,{error:'Method not allowed'});
       }
+      if(url.pathname==='/v1/pages/browser-link'&&req.method==='POST')return send(200,await pagesBrowser.link((await body(req)).workspace));
       if(url.pathname==='/v1/pages'){
         if(req.method==='GET')return send(200,await savedPages.list(url.searchParams.get('workspace')??''));
         if(req.method==='POST')return send(200,await savedPages.save(await body(req)));
         return send(405,{error:'Method not allowed'});
       }
-      const savedPage=/^\/v1\/pages\/([a-f0-9-]{36})(?:\/(source|preview|link|changes))?$/.exec(url.pathname);
+      const pageRevision=/^\/v1\/pages\/([a-f0-9-]{36})\/revisions(?:\/([a-f0-9]{64})(?:\/(publish|preview))?)?$/.exec(url.pathname);
+      if(pageRevision){
+        const [,id,revisionId,action]=pageRevision,workspace=url.searchParams.get('workspace')??'';
+        if(req.method==='GET')return send(200,revisionId?await readPageRevision(savedPages,runtime,workspace,id!,revisionId):await savedPages.revisionRequests(workspace,id!));
+        if(req.method==='POST'&&!revisionId)return send(200,await startPageRevision(savedPages,runtime,workspace,id!,await body(req)));
+        if(req.method==='POST'&&revisionId&&action==='publish')return send(200,await publishPageRevision(savedPages,runtime,workspace,id!,revisionId,await body(req)));
+        if(req.method==='POST'&&revisionId&&action==='preview'){
+          const row=await readPageRevision(savedPages,runtime,workspace,id!,revisionId);if(row.status!=='ready'||!row.output)throw new SavedPageError(409,'The original verified draft is not ready.');
+          return send(200,await pagePreviews.issue(await runtime.status(row.taskId),row.output.index,row.output.deliveryId));
+        }
+        return send(405,{error:'Method not allowed.'});
+      }
+      const savedPage=/^\/v1\/pages\/([a-f0-9-]{36})(?:\/(source|preview|link|changes|comments|data)(?:\/([a-f0-9]{64}))?)?$/.exec(url.pathname);
       if(savedPage){
         const [,id,action]=savedPage,workspace=url.searchParams.get('workspace')??'';
         if(req.method==='GET'&&!action)return send(200,await savedPages.inspect(workspace,id!));
         if(req.method==='GET'&&action==='source')return send(200,await savedPages.read(workspace,id!,url.searchParams.has('version')?Number(url.searchParams.get('version')):undefined));
         if(req.method==='POST'&&action==='changes')return send(200,await savedPages.change(workspace,id!,await body(req)));
+        if(action==='comments'){
+          if(req.method==='GET'&&!savedPage[3])return send(200,await savedPages.comments(id!,ownerPageActor,workspace));
+          if(req.method==='POST')return send(200,savedPage[3]?await savedPages.resolveComment(id!,savedPage[3],ownerPageActor,await body(req),workspace):await savedPages.comment(id!,ownerPageActor,await body(req),workspace));
+        }
+        if(action==='data'){
+          const page=await savedPages.view(id!,ownerPageActor,workspace),binding=await savedPages.dataBinding(id!,ownerPageActor,page.currentVersion,workspace);if(!binding)throw new SavedPageError(409,'Enable data for this page first.');
+          if(req.method==='GET')return send(200,{...await savedPages.readData(id!,page.currentVersion,binding.generation,ownerPageActor,workspace),version:page.currentVersion,generation:binding.generation});
+          if(req.method==='POST'){const {version,generation,...data}=await body(req,280000);if(version!==page.currentVersion||generation!==binding.generation)throw new SavedPageError(409,'The page version or data scope changed.');return send(200,await savedPages.writeData(id!,page.currentVersion,binding.generation,ownerPageActor,data,workspace));}
+        }
         if(req.method==='POST'&&action==='link'){
           const input=await body(req);if(Object.keys(input).some(key=>key!=='revision')||!Number.isSafeInteger(input.revision))throw new SavedPageError(400,'Provide the displayed page revision.');
           return send(200,await savedPages.link(workspace,id!,Number(input.revision),`http://127.0.0.1:${config.port}`));
         }
         if(req.method==='POST'&&action==='preview'){
           const input=await body(req);if(Object.keys(input).some(key=>key!=='version')||input.version!==undefined&&!Number.isSafeInteger(input.version))throw new SavedPageError(400,'Choose an original saved version.');
-          const source=await savedPages.read(workspace,id!,input.version as number|undefined);
-          return send(200,await pagePreviews.issueSource(source.title,source.source,source.kind==='jsx',async()=>{
-            try{const current=await savedPages.read(workspace,id!,source.version);return current.sha256===source.sha256;}catch(error){if(error instanceof SavedPageError)return false;throw error;}
-          }));
+          return send(200,await savedPagePreview(savedPages,pagePreviews,id!,ownerPageActor,workspace,input.version as number|undefined));
         }
         return send(405,{error:'Method not allowed'});
       }
@@ -876,7 +898,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       sessions.add(session);
     }
     const models = options?.models ?? cloudModels();
-    runtime = new LocalRuntime(config, { ...options, models, extensions: [...extensions, ...(options?.extensions ?? [])],
+    runtime = new LocalRuntime(config, { ...options, models,pages:savedPages, extensions: [...extensions, ...(options?.extensions ?? [])],
       computer: config.computer ? computer : options?.computer, browserProfiles: config.browserProfiles ? browserProfiles : options?.browserProfiles });
     workboard = createWorkboardAccess(runtime.workItems, runtime.calendars, devices, `http://127.0.0.1:${config.port}`, body);
     projectModels = createProjectModelAccess(runtime.providers, config.model, `http://127.0.0.1:${config.port}`, body);
@@ -889,12 +911,13 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       workspace => runtime!.providers.selected(config.model, workspace));
     assistantTeams=createAssistantTeamsAccess(runtime,`http://127.0.0.1:${config.port}`,body);
     voiceCalls=createVoiceCallAccess(runtime,`http://127.0.0.1:${config.port}`,body);
+    pagesBrowser=createSavedPagesAccess(savedPages,runtime,pagePreviews,`http://127.0.0.1:${config.port}`,req=>body(req,280000),organizations);
     workbench = createWorkbenchAccess(runtime, `http://127.0.0.1:${config.port}`, body, {
       workboard: workboard.link, model: projectModels.link, assistants: projectAssistants.link,
-      teams: assistantTeams.link, mcp: projectMcp.link,
+      teams: assistantTeams.link, mcp: projectMcp.link,pages:pagesBrowser.link,
     }, pagePreviews.issue);
     remote = createRemoteHandler(runtime,{directory:join(config.dataDir,'remote'),origin:config.remoteOrigin ?? `http://127.0.0.1:${config.port}`,
-      computers:config.remoteComputers,devices:()=>devices.credentials(),sharedDevices:devices,assistantSettings:projectAssistants.settings,organizations,templates,...(config.nativeMobile?.pushRelayOrigin?{nativePush:{relayOrigin:config.nativeMobile.pushRelayOrigin,computerId:String((await nativeMobile.status()).id)}}:{}),push:config.remotePush && Boolean(config.remoteOrigin)});
+      computers:config.remoteComputers,devices:()=>devices.credentials(),sharedDevices:devices,assistantSettings:projectAssistants.settings,organizations,templates,pages:savedPages,...(config.nativeMobile?.pushRelayOrigin?{nativePush:{relayOrigin:config.nativeMobile.pushRelayOrigin,computerId:String((await nativeMobile.status()).id)}}:{}),push:config.remotePush && Boolean(config.remoteOrigin)});
     await nativeMobile.attach(server);
     await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(config.port, "127.0.0.1", resolve); });
     await quarantineLegacyRemoteTasks(runtime,join(config.dataDir,'remote'));

@@ -69,7 +69,7 @@
     "G06": "Existing broker subscription registration/maintenance/revocation, bounded event polling and native routine delivery wired and compiled; real-service/platform-specific renewal, UI and integrated acceptance pending",
     "G07": "protected saved-login storage plus owner-gated original root sign-in fill wired/compiled; current auto-fill stays synthetic local-page only, real/browser/member/room/production/OS acceptance and extension pending",
     "G08": "Canvas and core agent/action/llm/condition/approval/end node schemas, owner/chat entries and original Pi execution stages wired/compiled; trigger/remaining drawing/per-node settings and unified acceptance pending",
-    "G09": "Original page-kit plus verified page source/version storage, owner CLI/API, private/link visibility and revocable local preview/share wired and compiled; writable app state, organization grants, comments/collaboration/UI and unified acceptance pending",
+    "G09": "Original component/version/link path plus owner-enabled JSON page data, organization/department/account sharing, version comments/resolve, owner Pi revision task/draft/publication, owner/remote browser UI and new-chat tools written. Entire current source uncompiled/untested/unchecked. Realtime multi-user editing, offline merge, native page UI, richer data model and full use/recovery/security acceptance remain.",
     "G10": "Codync OpenAI WebRTC and Gemini Live WebSocket/PCM engines, streaming/barge-in/reconnect, original Pi call transcript/tool bridge, local scoped browser page and CLI written. ALL current implementation uncompiled/untested/unchecked. On-device/native mobile ports, normal workbench/mobile entry and real-provider/audio/recovery acceptance remain.",
     "G11": "Native Android Compose and iOS SwiftUI/KadaKit project sources, secure pairing/store/drafts, original chat/confirmation/question/approval/control/upload/file return and APNs/FCM/background registration/notification return paths written. Completely uncompiled/untested/unchecked; no native binaries or install. Native realtime call UX, full team/org/workboard, QR/camera, lockscreen/live activities, signing/deployment and device acceptance remain.",
     "G12": "three private-user adapters and CLI wired/compiled; real-platform and unified acceptance pending; groups/remaining media types/automatic setup remain",
@@ -496,6 +496,43 @@
       "Automatic route selection/address updates; offline mailbox execution and full recovery",
       "iOS Xcode generation/signing and Android build/platform configuration",
       "Actual direct/relay/cross-host/notification device acceptance after user explicitly requests tests"
+    ]
+  },
+  "batchD_G09_data_review": {
+    "state": "Source and complete application entries written; no tests, builds, compilers, source checks or reviews executed",
+    "source": "elie222/rakazo@e64d73292179c16b29e4282b4ce6255e6e05d8be page-collaboration contracts, actual comment/resolve/page-revisions services, original page iframe messages and board storage patterns",
+    "directPort": [
+      "PageVersionNumber/PageSection/PageSectionOccurrence/PageCommentBody source contracts extracted",
+      "Actual original stable comment ID/current-version/rate/owner-author resolution and owner-only draft publication semantics adapted"
+    ],
+    "protocolAdapters": [
+      "Explicit page dataPolicy with generation, bounded 256 KiB JSON and compare-and-swap data revision/request receipts in original SavedPages index",
+      "Narrow opaque iframe postMessage data bridge; no network/files/models/application tool access",
+      "Original shared-pages organization scope and paired native admission; separate participant comments, edits and files permissions",
+      "Source/version floor captured for each new page allow grant; people resharing has page-level floor",
+      "Current pairing/policy/source bound preview rechecks and data request authorization",
+      "Owner-selected current unresolved review comment starts original Pi prepare task with explicit budget and fixed copied source",
+      "Only exact verified original draft artifact becomes ready; explicit owner publish uses page revision/sha256/native save receipt",
+      "New local chat capability gates page tools; reports and remote comments cannot authorize writes or permission changes"
+    ],
+    "entrances": [
+      "Workbench Pages and /saved-pages one-time scoped browser session",
+      "Original remote portal /remote/pages and /remote/api/shared-pages",
+      "CLI pages browser/comments/comment/resolve/data/write-data/revisions/revise/draft/preview-draft/publish-draft",
+      "New-chat pages_list/page_read/page_save/page_comment/page_data",
+      "Owner /v1/pages browser/data/comments/revision endpoints"
+    ],
+    "compileRun": false,
+    "testsRun": false,
+    "checksRun": false,
+    "sourceIntegrityChecksRun": false,
+    "modelsOrServicesStarted": false,
+    "remaining": [
+      "Realtime collaborative editing and offline merge",
+      "Richer application data/query/schema facilities",
+      "Complete native mobile page UI",
+      "Per-person historical grant products beyond current organization grant/version gates",
+      "Actual browser/runtime/concurrency/recovery/authorization and unified G09 acceptance"
     ]
   }
 }

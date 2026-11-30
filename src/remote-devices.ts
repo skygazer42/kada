@@ -34,6 +34,7 @@ function organizationDevice(device: RemoteDevice, bindings: readonly Organizatio
     sharedWorkItemControls: [...(device.sharedWorkItemControls ?? []).filter(id => !ownedWorkItems.has(id)), ...allowedWork.filter(row => row.access!.controls).map(row => row.id)],
     sharedWorkItemEdits: [...(device.sharedWorkItemEdits ?? []).filter(id => !ownedWorkItems.has(id)), ...allowedWork.filter(row => row.access!.edits).map(row => row.id)],
     sharedTemplates: bindings.filter(row => row.scope === 'shared-templates' && row.access).map(row => ({ slug: row.id, ...(row.access!.files ? { files: true as const } : {}) })),
+    sharedPages:bindings.filter(row=>row.scope==='shared-pages'&&row.access).map(row=>({id:row.id,comment:row.access!.role==='participant',editData:row.access!.role==='participant'&&row.access!.edits,files:row.access!.files,firstVersion:row.access!.firstVersion})),
     sharedApprovals: device.sharedApprovals?.filter(grant => {
       const resource = threads.find(row => row.id === grant.taskId);
       return !resource || resource.access?.role === 'participant' && resource.access.approvals;
