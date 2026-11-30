@@ -2,7 +2,7 @@ import { parseArgs } from "node:util";
 import { resolve } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
-import { browserProfilePattern, loadConfig, thinkingLevel as parseThinkingLevel } from "./config.js";
+import { browserProfilePattern, loadConfig, thinkingLevel as parseThinkingLevel, type Config } from "./config.js";
 import { cloudModels } from "./models.js";
 import { errorText } from "./util.js";
 import { createClient, type TaskMeta, type TaskStatus } from "./client.js";
@@ -105,6 +105,7 @@ try {
     console.log("Discord 私信入口用 discord 配置指定用户和令牌环境变量，再运行 npm run harness -- discord。");
     console.log("Slack 私聊入口用 slack 配置指定用户和令牌环境变量，再运行 npm run harness -- slack。");
     console.log("Teams 私聊入口用 teams 配置指定应用、组织、用户和令牌环境变量，再运行 npm run harness -- teams。");
+    console.log('飞书、钉钉、企业微信私聊分别运行 npm run harness -- feishu|dingtalk|wecom；对应配置含 appId、userId、secretEnv、pairingTokenEnv。appId 分别为飞书 App ID、钉钉 Client ID、企业微信 Bot ID。密钥只通过环境变量提供。用 remote bind-assistant-chat 接回具名助手原会话；确认和问题答复使用原消息末尾的 /confirm 或 /answer 指令。');
   } else if (command === "chat") {
     const assistant = selectedAssistant(), collaborators = selectedCollaborators();
     if (id && (assistant || collaborators || browserProfile)) throw new Error('仅新会话可以选择助手、同事和浏览器。');
@@ -114,13 +115,14 @@ try {
     console.log(daemon.started ? `已启动后台服务（PID ${daemon.pid}），退出聊天后任务仍可继续。` : "已连接本地后台服务。");
     await runChat(createClient(config), { taskId: id, workspace: args.values.workspace ? resolve(args.values.workspace) : assistant || collaborators || directoryScope ? process.cwd() : undefined,
       assistant, collaborators, browserProfile, thinkingLevel,assistantDirectory:directoryScope });
-  } else if (command === "telegram" || command === "discord" || command === "slack" || command === "teams") {
+  } else if (command === "telegram" || command === "discord" || command === "slack" || command === "teams" || command === 'feishu' || command === 'dingtalk' || command === 'wecom') {
     const { ensureDaemon } = await import("./daemon.js");
     if (!config[command]) throw new Error("Configure " + command + " before starting the connector.");
     const run = command === "telegram" ? (await import("./telegram.js")).runTelegram
       : command === "discord" ? (await import("./discord.js")).runDiscord
       : command === "slack" ? (await import("./slack.js")).runSlack
-      : (await import("./teams.js")).runTeams;
+      : command === 'teams' ? (await import("./teams.js")).runTeams
+      : (settings: Config, signal: AbortSignal) => import('./domestic-channels.js').then(module => module.runDomesticChannel(settings, command, signal));
     await ensureDaemon(config, args.values.config);
     const controller = new AbortController();
     const stop = () => controller.abort();

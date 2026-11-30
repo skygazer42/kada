@@ -23,6 +23,7 @@ export interface TelegramConfig { userId: number; botTokenEnv: string; pairingTo
 export interface DiscordConfig { userId: string; botTokenEnv: string; pairingTokenEnv: string }
 export interface SlackConfig { userId: string; appTokenEnv: string; botTokenEnv: string; pairingTokenEnv: string }
 export interface TeamsConfig { clientId: string; tenantId: string; userId: string; clientSecretEnv: string; pairingTokenEnv: string }
+export interface DomesticChannelConfig { appId: string; userId: string; secretEnv: string; pairingTokenEnv: string }
 
 export function discordSnowflake(value: unknown): value is string {
   return typeof value === "string" && /^[1-9]\d{0,19}$/.test(value) && BigInt(value) <= 0xffff_ffff_ffff_ffffn;
@@ -66,6 +67,9 @@ export interface Config {
   discord?: DiscordConfig;
   slack?: SlackConfig;
   teams?: TeamsConfig;
+  feishu?: DomesticChannelConfig;
+  dingtalk?: DomesticChannelConfig;
+  wecom?: DomesticChannelConfig;
   githubIssuePolling?: string[];
   githubIssueTokenEnv?: string;
   githubWebhooks?: GithubWebhookConfig[];
@@ -235,9 +239,24 @@ export async function loadConfig(filename = "harness.config.json"): Promise<Conf
       clientSecretEnv: input.clientSecretEnv, pairingTokenEnv: input.pairingTokenEnv };
   }
   const maxEstimatedCostUsd = raw.maxEstimatedCostUsd ?? 1;
+  const domestic: Partial<Record<'feishu' | 'dingtalk' | 'wecom', DomesticChannelConfig>> = {};
+  for (const channel of ['feishu', 'dingtalk', 'wecom'] as const) {
+    if (raw[channel] === undefined) continue;
+    const input = raw[channel] as Partial<DomesticChannelConfig> | null;
+    if (!input || typeof input !== 'object' || Array.isArray(input) ||
+      Object.keys(input).some(key => !['appId', 'userId', 'secretEnv', 'pairingTokenEnv'].includes(key)) ||
+      typeof input.appId !== 'string' || !/^[A-Za-z0-9_-]{1,160}$/.test(input.appId) ||
+      typeof input.userId !== 'string' || !/^[A-Za-z0-9_@.-]{1,160}$/.test(input.userId) ||
+      typeof input.secretEnv !== 'string' || !envName.test(input.secretEnv) ||
+      typeof input.pairingTokenEnv !== 'string' || !envName.test(input.pairingTokenEnv)) {
+      throw new Error(channel + ' requires appId, one private userId, secretEnv and pairingTokenEnv variable names.');
+    }
+    domestic[channel] = { appId: input.appId, userId: input.userId, secretEnv: input.secretEnv, pairingTokenEnv: input.pairingTokenEnv };
+  }
   if (typeof maxEstimatedCostUsd !== "number" || !Number.isFinite(maxEstimatedCostUsd) || maxEstimatedCostUsd <= 0) throw new Error("maxEstimatedCostUsd must be a positive number");
   return {
     dataDir: resolve(process.env.HARNESS_DATA_DIR ?? raw.dataDir as string ?? ".harness"),
+    ...domestic,
     port: positiveInt(process.env.HARNESS_PORT ? Number(process.env.HARNESS_PORT) : raw.port, "port", 4317, 65535),
     model, subagentModel: modelRef(raw.subagentModel, "subagentModel"),
     maxSubagents: positiveInt(raw.maxSubagents, "maxSubagents", 3, 16),

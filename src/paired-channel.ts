@@ -11,7 +11,7 @@ import { atomicJson, readJson, redactCredentials, SerialQueue } from "./util.js"
 type Peer = { accountId: string; deviceId: string };
 type ChannelSession = Peer & { assistantChatTaskId?: string | null };
 type MessageId = number | string;
-type ChannelName = "Telegram" | "Discord" | "Slack" | "Teams";
+export type ChannelName = "Telegram" | "Discord" | "Slack" | "Teams" | 'Feishu' | 'DingTalk' | 'WeCom';
 type Action = { kind: "confirm"; revision: number; digest: string } |
   { kind: "answer"; questionId?: string; cursor: number | null; childId?: number };
 type Outbox = { conversation: string; action?: Action; messageId?: MessageId };
@@ -30,6 +30,7 @@ type ChannelTransport = {
   secrets: readonly string[];
   commandPrefix: "/" | "!";
   textLimit: number;
+  textActions?: true;
   sendText(text: string, action: Action["kind"] | undefined, sendId: string): Promise<MessageId>;
   sendFile(path: string, bytes: ArrayBuffer, sendId: string, href: string): Promise<MessageId>;
 };
@@ -287,6 +288,10 @@ export async function withPairedChannel<State extends PairedState>(
     return true;
   }
   async function consume(message: ChannelMessage) {
+    if (transport.textActions) {
+      const keyed = new RegExp('^' + transport.commandPrefix + '(confirm|answer) ([a-f0-9]{64})(?:\\s+([\\s\\S]+))?$').exec(message.text.trim());
+      if (keyed) message = { ...message, replyKey: keyed[2], confirmation: keyed[1] === 'confirm', text: keyed[3] ?? '' };
+    }
     const source = "message:" + message.id;
     const documents = message.documents ?? [];
     const hasFiles = documents.length > 0;

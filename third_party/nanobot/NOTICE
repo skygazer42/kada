@@ -1,0 +1,4 @@
+nanobot channel transport source, copyright (c) 2025-present Xubin Ren and the nanobot contributors.
+Original MIT LICENSE and exact source files retained beside SOURCES.json.
+Kada ports the listed parsers/platform protocols to its existing paired relay using the official JavaScript SDKs.
+The Python sources are provenance, not an additional running Agent or MessageBus.

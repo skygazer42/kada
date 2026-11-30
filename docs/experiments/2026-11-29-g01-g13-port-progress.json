@@ -58,7 +58,7 @@
       "nanobot/channels/dingtalk/runtime.py",
       "nanobot/channels/wecom/runtime.py"
     ],
-    "state": "actual sources fetched; original channel transport must be adapted without its Agent loop or MessageBus; not yet ported"
+    "state": "MIT sources and license retained byte-identical; selected parsers/protocols ported to original relay with official JS SDKs; no nanobot Agent/MessageBus runtime"
   },
   "remaining": {
     "G01": "code wired and compiled; final integrated functionality/security/recovery acceptance pending",
@@ -72,7 +72,7 @@
     "G09": "first component/compiler/preview code written; functional acceptance,persistent data,sharing and collaboration pending",
     "G10": "voice source modules located; not ported",
     "G11": "native client source trees located; not ported or built",
-    "G12": "MIT nanobot connector sources fetched and license checked; Kada transport adaptation still pending",
+    "G12": "three private-user adapters and CLI wired/compiled; real-platform and unified acceptance pending; groups/remaining media types/automatic setup remain",
     "G13": "team-template source located; not ported"
   },
   "constraints": [
@@ -100,5 +100,34 @@
     "compiler": "npm run build exit0",
     "functionalTestsRun": false,
     "preparedAcceptance": "test/assistant-channel-binding.test.ts: same named history from two devices, receipt replay/conflict, original workspace attachment, separate file access and current revocation; not run"
+  },
+  "batchE_G12": {
+    "state": "three private-user channel parsers/platform transports and CLI wired; TypeScript compiler passes; real platforms and functional acceptance not run",
+    "source": "HKUDS/nanobot@7379c99f71413bdf13bc6644d5a478fda6be990b MIT; original three runtime.py files and LICENSE byte-identical Git blob verified in third_party/nanobot",
+    "adapters": [
+      "src/ports/nanobot-channels.ts",
+      "src/domestic-channels.ts",
+      "src/paired-channel.ts text action anchors"
+    ],
+    "sdkVersions": {
+      "feishu": "@larksuiteoapi/node-sdk@1.77.0",
+      "dingtalk": "dingtalk-stream@2.1.6-beta.1",
+      "wecom": "@wecom/aibot-node-sdk@1.0.7"
+    },
+    "entrances": [
+      "npm run harness -- feishu",
+      "npm run harness -- dingtalk",
+      "npm run harness -- wecom"
+    ],
+    "compiler": "npm run build exit0",
+    "functionalTestsRun": false,
+    "realPlatformAccountsUsed": false,
+    "preparedAcceptance": "test/domestic-channels.test.ts: original text/rich/mixed/media parsing, sender/bot/group refusals and stable same-named-chat input; not executed",
+    "remaining": [
+      "real account connection/file/confirmation/question/recovery/revoke acceptance",
+      "group channels",
+      "remaining cards/audio/video types",
+      "automatic platform setup/subscriptions"
+    ]
   }
 }

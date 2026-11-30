@@ -1,0 +1,43 @@
+{
+  "repository": "https://github.com/HKUDS/nanobot",
+  "commit": "7379c99f71413bdf13bc6644d5a478fda6be990b",
+  "license": "MIT",
+  "files": [
+    {
+      "path": "nanobot/channels/feishu/runtime.py",
+      "saved": "channels/feishu/runtime.py",
+      "gitBlob": "083f82ab517eae099ba476b57bae9300ddb2555c",
+      "sha256": "0bc2d145693a3f785507c94da21b9f99c3442b39ea5b3a4109a0e6286419264b"
+    },
+    {
+      "path": "nanobot/channels/dingtalk/runtime.py",
+      "saved": "channels/dingtalk/runtime.py",
+      "gitBlob": "3d79ece69796e36b3056db9faaa4d062cbd68ae6",
+      "sha256": "0ffb40700c6a608f7ed54ed2ade2bcde54e88e68c2fd135ce6c6badc6329f052"
+    },
+    {
+      "path": "nanobot/channels/wecom/runtime.py",
+      "saved": "channels/wecom/runtime.py",
+      "gitBlob": "2f1ff2a1e7c1d59af61726dd2edcf623fe1e0702",
+      "sha256": "137a03bca3149cb63e913309586b21e33dc7a474a2cd48c2025cb4f2e9a07918"
+    },
+    {
+      "path": "LICENSE",
+      "saved": "LICENSE",
+      "gitBlob": "e06eb24cf4abdc5b46d354fc7d1c9531b2f52dfa",
+      "sha256": "f69260cd9a0a4e074c3d5e7140989303042fa3626a7564d9bb6893043e0d4fce"
+    }
+  ],
+  "adapters": {
+    "src/ports/nanobot-channels.ts": [
+      "Feishu _extract_post_content/_on_message",
+      "NanobotDingTalkHandler.process",
+      "WecomChannel._process_message"
+    ],
+    "src/domestic-channels.ts": [
+      "DingTalk _send_batch_message/_send_markdown_text/_download_dingtalk_file",
+      "Feishu _send_message_sync/_upload_file_sync/_download_file_sync",
+      "WeCom send/_download_and_save_media/_sanitize_filename"
+    ]
+  }
+}

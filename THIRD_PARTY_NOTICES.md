@@ -9,6 +9,9 @@ Kada's LICENSE applies to Kada-owned code and repository-owned character artwork
 | @earendil-works/pi-coding-agent | 1.4.0 | MIT |
 | @earendil-works/pi-durable | 1.4.0 | MIT |
 | @modelcontextprotocol/sdk | 1.32.2 | MIT |
+| @larksuiteoapi/node-sdk | 1.77.0 | MIT |
+| dingtalk-stream | 2.1.6-beta.1 | MIT |
+| @wecom/aibot-node-sdk | 1.0.7 | MIT |
 | croner | 11.0.1 | MIT |
 | jsonc-parser | 3.3.1 | MIT |
 | proper-lockfile | 4.1.2 | MIT |
@@ -18,6 +21,8 @@ Kada's LICENSE applies to Kada-owned code and repository-owned character artwork
 The lockfile records declared licenses for transitive packages. Keep their copyright and license files when redistributing installed dependencies; this table is not a replacement for those files. Development-only Python requirements are listed separately in scripts/cases/requirements.txt.
 
 ## Acknowledgments and external inputs
+
+- Domestic channel parsers and platform protocols are adapted from [HKUDS/nanobot](https://github.com/HKUDS/nanobot) at `7379c99f71413bdf13bc6644d5a478fda6be990b` (MIT). Exact original runtime sources, LICENSE, NOTICE and a Git-blob/SHA-256 manifest are retained in `third_party/nanobot`. Kada uses its existing paired-channel relay and Pi runtime; the original Python Agent and MessageBus are not run.
 
 - Pi provides the actual model/tool/session/runtime mechanisms. Kada is not endorsed by Pi's maintainers.
 - DeepSeek APIs and optional Agent Reach are external network/service integrations with their own terms, credentials and potential fees.
