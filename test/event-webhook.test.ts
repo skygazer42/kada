@@ -23,6 +23,35 @@ const payload=(id='delivery42',recordId='record42',region='east')=>JSON.stringif
 async function freePort(){const socket=createServer();await new Promise<void>(resolve=>socket.listen(0,'127.0.0.1',resolve));const port=(socket.address() as {port:number}).port;await new Promise<void>(resolve=>socket.close(()=>resolve()));return port;}
 const headers=(raw:string|Buffer,key=secret)=>({'Content-Type':'application/json','X-Kada-Signature-256':'sha256='+createHmac('sha256',key).update(raw).digest('hex')});
 
+test('ported webhook payload filter matches nested lists before model admission while original signed receipts and native file delivery survive reopen',async t=>{
+  let executions=0;
+  const f=await scriptedFixture(context=>{
+    const rows=resultsOf(context);assert.doesNotMatch(JSON.stringify(context.messages),/UNSELECTED_PRIVATE_BODY|UNSELECTED_OVERRIDE_INSTRUCTIONS|LOCAL_FILTER_ONLY_LABEL/);
+    if(!rows.length){executions++;return call('write',{path:'filtered-event.txt',content:'Original matching record42 only.'});}
+    return call('task_submit',{summary:'Original matching event delivered.',artifacts:['filtered-event.txt']});
+  },{maxDurationMs:120000});let config:Config={...f.settings,port:await freePort()},server=await serve(config,{models:f.models}),runtime=server.runtime;
+  const previous=process.env[variable];process.env[variable]=secret;t.after(async()=>{await server.close();await f.close();if(previous===undefined)delete process.env[variable];else process.env[variable]=previous;});
+  const rule=await runtime.routines.create({id:'filter-port',action:'task',workspace:f.workspace,objective:'Write the original matching record to filtered-event.txt.',schedule:{kind:'event'},event,budget:{...budget,maxTotalTokens:100000}}),file=join(f.directory,'ported-webhook.json');
+  const filter={'inventory.status':' READY ','labels.name':'LOCAL_FILTER_ONLY_LABEL','inventory.active':'false','inventory.count':'0'};
+  await writeFile(file,JSON.stringify({...config,eventWebhooks:[{...grant(rule.id),payloadFilter:filter}]}));config=await loadConfig(file);assert.deepEqual(config.eventWebhooks![0]!.payloadFilter,{...filter,'inventory.status':'READY'});
+  await server.close();server=await serve(config,{models:f.models});runtime=server.runtime;
+  const matched={...JSON.parse(payload()),inventory:{...JSON.parse(payload()).inventory,status:'ready'},labels:[{name:'other'},{name:'local_filter_only_label'}]},send=async(input:unknown,sign=true)=>{const raw=JSON.stringify(input),response=await fetch('http://127.0.0.1:'+config.port+'/hooks/events/warehouse',{method:'POST',headers:headers(raw,sign?secret:'wrong'),body:raw});return {status:response.status,body:await response.json()};};
+  const unrelated={delivery:{id:'ignored-original'},inventory:{status:'idle'},labels:[]};assert.equal((await send(unrelated,false)).status,401);assert.deepEqual(await send(unrelated),{status:200,body:{accepted:false,filtered:true}});assert.equal(executions,0);assert.deepEqual(await runtime.list(),[]);assert.deepEqual(await runtime.routines.history(rule.id),[]);
+  assert.equal((await send(matched)).status,202);const task=await until(async()=>(await runtime.list()).find(row=>row.routineOccurrenceId),Boolean);const done=await until(()=>runtime.status(task!.id),row=>['completed','failed','needs_attention'].includes(row.status));assert.equal(done.status,'completed',done.goal?.reason);assert.equal(executions,1);assert.equal(await readFile(join(f.workspace,'filtered-event.txt'),'utf8'),'Original matching record42 only.');
+  await server.close();server=await serve(config,{models:f.models});runtime=server.runtime;assert.equal((await send(matched)).status,202);assert.equal(executions,1);assert.deepEqual(await send(unrelated),{status:200,body:{accepted:false,filtered:true}});assert.equal((await runtime.list()).length,1);
+  const changed={...matched,inventory:{...matched.inventory,id:'record73'}};assert.equal((await send(changed)).status,409);assert.equal((await send({...matched,delivery:{id:'wrong-region'},inventory:{...matched.inventory,region:'west'}})).status,200);assert.equal(executions,1);
+  await writeFile(file,JSON.stringify({...config,eventWebhooks:[{...grant(rule.id),payloadFilter:{}}]}));config=await loadConfig(file);assert.equal(config.eventWebhooks![0]!.payloadFilter,undefined);await server.close();server=await serve(config,{models:f.models});runtime=server.runtime;assert.equal((await send({...JSON.parse(payload()),delivery:{id:'no-filter-new'}})).status,202);
+  await until(async()=>(await runtime.list()).filter(row=>row.routineOccurrenceId),rows=>rows.length===2&&rows.every(row=>row.status==='completed'));assert.equal(executions,2);await until(()=>runtime.routines.history(rule.id),rows=>rows.filter(row=>row.status==='started').length===2);
+});
+
+test('ported webhook configuration keeps upstream field/value bounds and clearing semantics',async t=>{
+  const f=await scriptedFixture(()=>assert.fail('Configuration must not invoke a model.'));t.after(()=>f.close());const file=join(f.directory,'payload-filter-config.json');
+  for(const payloadFilter of [{a:{nested:1}},['invalid'],Object.fromEntries(Array.from({length:11},(_,index)=>['field'+index,'x'])),{['x'.repeat(201)]:'value'},{field:'x'.repeat(201)}]){
+    await writeFile(file,JSON.stringify({...f.settings,eventWebhooks:[{...grant('inventory'),payloadFilter}]}));await assert.rejects(loadConfig(file),/payload.*filter/i);
+  }
+  for(const payloadFilter of [null,{}, {' ':'skip',unused:'  '}]){await writeFile(file,JSON.stringify({...f.settings,eventWebhooks:[{...grant('inventory'),payloadFilter}]}));assert.equal((await loadConfig(file)).eventWebhooks![0]!.payloadFilter,undefined);}
+});
+
 test('chat event rule receives a signed selected business event and delivers an original file/report once through HTTP restart and response loss',async t=>{
   let args:Record<string,unknown>={},phase='create',seen:ToolResultMessage[]=[],reports=0,executions=0;
   const f=await scriptedFixture(context=>{

@@ -1,0 +1,20 @@
+OpenMausBot
+Copyright 2026 Milind Soni and OpenMausBot contributors
+
+OpenMausBot was relicensed from the MIT License to the Apache License,
+Version 2.0, with the consent of all contributors whose copyright was
+incorporated before the transition.
+
+The functions cleanPayloadFilter, valuesAt and unmatchedPayloadField in
+src/webhook-payload-filter.ts are extracted from server/webhooks.ts at
+https://github.com/milind-soni/OpenMausBot/blob/3aec210054cd/server/webhooks.ts#L227
+and used under Apache License 2.0 (see LICENSE in this directory).
+
+Kada modifications: export the cleaner as a standalone module, replace its
+HTTP-specific error with Error, and adapt indexed-path typing for strict
+TypeScript. The matching algorithm is retained. The upstream Vitest matching
+examples are adapted to node:test in test/webhook-payload-filter.test.ts.
+
+Upstream LICENSE, LICENSING.md and NOTICE were checked at this same revision.
+This extraction is outside enterprise/ and does not include that directory,
+other upstream components or trademarks.

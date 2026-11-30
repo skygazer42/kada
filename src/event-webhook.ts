@@ -3,6 +3,7 @@ import type { IncomingMessage } from 'node:http';
 import { eventWebhookPath,type EventWebhookConfig } from './config.js';
 import { rawBody,WebhookError } from './github-webhook.js';
 import { RoutineError,type LocalRoutines } from './routines.js';
+import {unmatchedPayloadField} from './webhook-payload-filter.js';
 
 function selected(payload:unknown,path:string):unknown {
   let value=payload;
@@ -29,6 +30,7 @@ export async function eventWebhook(request:IncomingMessage,path:string,grants:re
     if(!payload||typeof payload!=='object'||Array.isArray(payload))throw new WebhookError(400,'Provide a JSON object webhook.');
     const deliveryId=selected(payload,grant.eventIdPath);
     if(typeof deliveryId!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(deliveryId))throw new WebhookError(400,'Provide the original stable webhook event ID.');
+    if(unmatchedPayloadField(grant.payloadFilter,payload)!==null)return {status:200,data:{accepted:false,filtered:true}};
     const data=Object.fromEntries(Object.entries(grant.fields).map(([name,pointer])=>[name,selected(payload,pointer)]));
     const eventId='webhook-'+createHash('sha256').update(JSON.stringify([grant.id,deliveryId])).digest('hex');
     const result=await routines.receiveEvent(grant.routineId,{source:'webhook',type:grant.type,eventId,data},grant.revision,{id:grant.id,deliveryId});

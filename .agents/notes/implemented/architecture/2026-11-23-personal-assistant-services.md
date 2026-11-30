@@ -8,6 +8,10 @@ Status: implemented
 
 ## Decision
 
+按用户要求，成熟兼容模块优先直接移植固定源码。本轮 src/webhook-payload-filter.ts 提取 OpenMausBot `3aec210054cd` server/webhooks.ts 的 cleanPayloadFilter、valuesAt、unmatchedPayloadField，保留 Apache-2.0 许可证/相关署名；实际函数体与原文核对，仅增加导出、替换宿主 HTTP 错误并适配严格 TypeScript 索引。配置可选 payloadFilter 复用原10字段/200字符及清理语义，签名/JSON/稳定ID检查后按点路径、列表和大小写无关文本匹配，不匹配不创建发生项或模型任务。匹配仍沿原字段投影、equals、Pi受理/回执和预算，不搬入上游协调器或日志状态库。
+
+原聊天例行任务的自动发生项使用 openedBy=owner 的回传线程，且进入 create 前及派发前继续调用 requireRoutineAdmission。它不属于新的即时独立派工，因此独立工作准备检查只对原发生项ID、原授权回调和owner来源三者同时存在的路径例外；普通具名派工仍必须确认准备。实际回归曾观察到此检查误拦截合法自动工作，现恢复原已授权执行/回传，未给普通工具或HTTP请求增权。[源码移植与原合同](../../../../docs/superpowers/specs/2026-11-29-signed-event-webhooks-design.md)
+
 手机助手配置使用原设备文档的可选 sharedAssistantProjects，由 owner API/CLI 明确授予当前 account/device 的 canonical 项目配置管理；覆盖该项目当前及未来助手，不继承任务、队列、账户 participant、执行确认或应用批准。原 withPairedDevice 在同一串行边界先查当前授权和原项目，再读/改原 Assistants；撤回或重新配对后的旧成功请求也不能取回回执。原目录缺失不重建，撤回不依赖目录仍存在；Windows 撤回可匹配大小写变体，有多个候选则要求确切原路径。
 
 配置请求 ID 按当前 pairingId、项目和原 requestId 派生，复用原 Assistants.operations 与配置原子保存，不增回执库。远程只投影必要模型目录、Skill 名/版本、浏览器名称/连接状态；逐字符串沿原脱敏，不把整段 JSON 当作可解析的脱敏文本。含保护值的角色只能在本机编辑，远程输入也拒绝保护值，避免覆盖遮盖文本。仅此配置写入入口使用 128 KiB，容纳原 16,000 字符指令和 128 个工具名；其他远程 JSON 保持 64 KiB。[合同和固定源码](../../../../docs/superpowers/specs/2026-11-29-phone-assistant-settings-design.md)
@@ -130,6 +134,8 @@ thread_questions/thread_answer 要求原来源真实 owner 输入的 UserEntry.t
 
 ## Alternatives considered
 
+重新写一个路径匹配器最容易按当前类型定制，却重复上游已有列表/大小写/标量边界；直接保留纯函数并适配调用更少代码。复制整个WebhookManager可同时获得尝试日志和排队，但会重复 Pi/LocalRoutines，因此只接无状态过滤和原执行入口。省略例行授权回调检查可修复自动派工，却允许其他 owner 线程绕过准备；例外必须同时绑定已受理发生项与原回调。
+
 让任务 controls 或账户角色自动管理助手可以少一个授权，却扩大旧设备权限。逐角色授权范围更细，但不能覆盖创建新助手，故以明确的项目配置管理授权承接该完整流程，不授执行或应用批准。另建手机配置副本或回执库可以独立演进，却重复原项目归属、revision 和 operations，且易使重放覆盖后来编辑；只增加原配对命名空间即可。
 
 扩大旧 controls 能少一个字段，却会让已获暂停/继续的设备自动获得修改未来要求和预算的能力，故单列 queue。复用裸 requestId 最少接线，但会与其他设备、重配对或 owner 相撞，按当前配对隔离原身份即可。直接回写脱敏文本会破坏保护值，因此这些项仍可取消/排序/停止，内容在本机修改。
@@ -237,6 +243,8 @@ GitHub 规则接受事件时从安全标量投影仓库与编号，随原发生�
 通过修改完整定义实现暂停能复用更新入口，但恢复会重置预检基线。周期暂停只移除原生定时任务，恢复时保留原定义。手机直接复用本机恢复入口会获得一轮新预算。手机接回只继续原提交。
 
 ## Consequences
+
+直接移植的原匹配例子、两项新签名HTTP核心与既有事件/具名例行/即时派工组合18项通过，构建通过。非匹配正文不触发模型或发生项；匹配事件写真实文件，重启/原回执重放不重做，选中字段变参仍拒绝，清除过滤后仍能执行。既有自动助手回传先观察到failed且原因是独立派工准备检查，修复后原文件和来源回传一次；另一个原30秒/10000token合成多轮夹具正常在token到限停止，测试grant改为20000后通过，生产限额及专门额度停止验证没改。没有真实平台账号/模型质量或独立审查结论。[验收与移植证明](../../../../docs/experiments/2026-11-29-webhook-filter-port.json)
 
 手机助手配置 3 项最终核心通过，覆盖真实 HTTP/CLI 授权/撤回、创建/完整编辑/归档恢复、原修订冲突、响应丢失重放/重启、设备和项目拒绝、保护值不覆盖、完整 UTF-8 配置、目录消失不重建及 Windows 异大小写撤回。初始 114 项相关组合通过；载荷上限修正后原远程与新核心 32 项通过，最终 grant 修正后三项再通过，构建通过。真实 Chromium 390×844 经原配对页面进入同一编辑器，保存模型/推理/私有记忆/固定 Skill、409 保留草稿、重新读取及归档恢复到 revision 4，撤权后入口消失且无横向溢出；配置页面模型请求为零。实体手机、真实账号/模型、专属 SIGKILL 和独立审查未验证。[验收记录](../../../../docs/experiments/2026-11-29-phone-assistant-settings.json)
 

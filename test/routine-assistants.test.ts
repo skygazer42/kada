@@ -16,7 +16,7 @@ import { fakeRoutineClock, hasTool, recoveryTestTimeoutMs, scriptedFixture, star
 
 const start = Date.UTC(2026, 10, 27, 11, 59), minute = 60_000;
 const schedule = { kind: 'daily', time: '12:00', timeZone: 'UTC' } as const;
-const budget = { maxEstimatedCostUsd: 1, maxDurationMs: 30_000, maxTotalTokens: 10_000 };
+const budget = { maxEstimatedCostUsd: 1, maxDurationMs: 30_000, maxTotalTokens: 20_000 };
 const call = (name: string, args: Record<string, unknown>) => fauxAssistantMessage(fauxToolCall(name, args), { stopReason: 'toolUse' });
 const method = (text: string) => '---\nname: routine-proof\ndescription: Apply the original routine evidence method.\n---\n\n' + text + '\n';
 

@@ -1,0 +1,49 @@
+{
+  "date": "2026-11-29",
+  "request": "Directly reuse mature reference code, reduce redesign and retain only necessary verification",
+  "source": {
+    "repository": "milind-soni/OpenMausBot",
+    "commit": "3aec210054cd",
+    "path": "server/webhooks.ts:227-259",
+    "functions": ["cleanPayloadFilter","valuesAt","unmatchedPayloadField"],
+    "license": "Apache-2.0 outside enterprise/; fixed LICENSE, LICENSING.md and NOTICE inspected",
+    "copiedTo": "src/webhook-payload-filter.ts",
+    "sourceBodySha256": "ad1ac4305b6e8eb9eb095d5735b4a5b7fa4524b203d8f230ee3a783d4bde77dd",
+    "comparison": "Extracted body equals original source after only documented export, host-specific error and strict indexed-path typing edits; no matcher rewrite",
+    "licenseBytesIdentical": true,
+    "attribution": "third_party/OpenMausBot/LICENSE and NOTICE; matching examples adapted from upstream test to original node:test",
+    "dependenciesAdded": 0
+  },
+  "implemented": [
+    "Existing eventWebhooks configuration accepts optional payloadFilter with original10-field/200-character string-key/value bounds and trim/empty/null clearing behavior",
+    "Original HMAC, raw body/type/UTF-8/JSON and stable-event-ID checks occur before matching. Original matcher searches dotted object/list paths and compares string/number/boolean/null text without case sensitivity; no inherited-property match",
+    "Unmatched delivery returns accepted=false/filtered=true before business projection and creates no occurrence, task or model work. Matches retain original selected fields, rule.equals, Pi receipt/permission/budget/approval and restart behavior; no complete raw payload is retained or injected",
+    "routines_info adds only payloadFilterConfigured for an actual filter, exposing no filter comparison values",
+    "The original automatic named routine report path is distinguished from new immediate assistant work only when original routineOccurrenceId, requireRoutineAdmission callback and owner-opened thread all exist. Existing callback rechecks the original scheduled occurrence and report source; ordinary immediate work still requires preparation/confirmation"
+  ],
+  "redAndCorrections": [
+    "New integration and configuration cases initially failed because payloadFilter was not accepted",
+    "An initial source extraction command did not create its files; build/test correctly reported missing module. Extraction was rerun through the available Node runtime, and module plus exact license were verified",
+    "Existing named webhook routine accepted its event but recorded failed with the exact independent-work preparation error, before any task/model started. Corrected the shared admission guard for original pre-authorized routine occurrences; original source file/report flow then passed",
+    "Affected named-routine multi-turn fixture reached token budget_limited at10000 while preserving its original role, as production limits require. Synthetic fixture grant changed to20000; production budget logic and dedicated event budget-stop test unchanged"
+  ],
+  "verification": {
+    "command": "npx tsx --test --test-concurrency=1 test/webhook-payload-filter.test.ts test/event-webhook.test.ts test/routine-event.test.ts test/chat-execution-routines.test.ts test/routine-assistants.test.ts test/assistant-work-threads.test.ts",
+    "passed": 18,
+    "failed": 0,
+    "skipped": 0,
+    "build": "npm run build exit0 after final production changes",
+    "checks": "20 active Notes passed tree/format,0 archived seals; git diff --check, experiment JSON parse and the original895-file candidate private-path/credential/conflict scan passed",
+    "actualEffects": "Signed irrelevant event with missing selected business fields is ignored only after correct signature and ID; wrong signature still401, zero occurrences/tasks/models. Relevant nested-list/scalar event writes the real filtered-event.txt through original Pi. Server close/reopen and same delivery replay keep one execution; changed selected content remains409, original rule mismatch stays ignored, clearing payloadFilter admits another actual completed run. Unselected/filter-only body labels never appear in model messages. Original chat-selected named webhook task now writes actual webhook-record42.txt and returns one original source report through receipt loss/restart; original team human checkpoint,0/false,input and file flow also passes",
+    "recoveryScope": "New filter flow uses real server close/reopen. Existing named-routine actual SIGKILL runs in the affected combination; no new filter-specific process-kill claim",
+    "privateEvidence": [".harness/webhook-filter-port-source-proof.json",".harness/webhook-filter-port-red.log",".harness/webhook-filter-port-core.log",".harness/webhook-filter-port-legacy-diagnostic.log",".harness/webhook-filter-port-regression.log",".harness/webhook-filter-port-build.log"],
+    "cleanup": "All own test/build handles completed, temporary local runtimes/HTTP servers closed by helpers; no E:/kada modification"
+  },
+  "review": "Author compared actual extracted source and copied license, inspected HMAC-before-filter order, unchanged projection/receipt identity, configuration bounds and exact routine admission exception. No independent review success claim; known transport/scanner failures were not retried.",
+  "limits": [
+    "Owner config controls this raw-payload filter; no new subscription platform, graphical filter editor or upstream attempts-log manager was copied",
+    "Matched events continue to depend on the original configured business-field projection and rule permissions. A payload-level ignored event has no new routine history entry; its response explicitly says filtered",
+    "Actual local Pi/HTTP/files use a scripted provider. No new paid-model, real SaaS account, full-suite or cost/completion-rate claim",
+    "Overall reference-capability goal remains active"
+  ]
+}

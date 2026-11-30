@@ -86,6 +86,8 @@
 
 ## 尚有差距的产品能力
 
+已直接移植 OpenMausBot `3aec210054cd` [Webhook过滤的原函数](https://github.com/milind-soni/OpenMausBot/blob/3aec210054cd/server/webhooks.ts#L227)，支持点路径、列表匹配和大小写无关标量比较，只有匹配的已签名事件进入原任务；含原许可证和署名。实际匹配/不匹配、原文件交付、回执重放、清除过滤及既有自动助手回传已验，18项必要组合和构建通过。[移植事实](../experiments/2026-11-29-webhook-filter-port.json)。第三方订阅、真实应用事件/写入和其他下列能力仍保留原缺口。
+
 | 能力 | Kada 现状与验收条件 | 固定源码参考 |
 | --- | --- | --- |
 | 原生手机后台接回 | 手机 Web 已能在配对后打开原任务和附件。Chromium 有真实推送入站记录，合成通知已验收跳转。实体 Android、iOS 需在应用关闭后收到待答通知，点击进入有权限的原任务，提交一次答复并收到原交付。 | [Codync 的 Android 通知接收和跳转](https://github.com/leepokai/Codync/blob/9dae3e2bec9b/apps/android/app/src/main/kotlin/com/codync/android/PushService.kt#L175) · [nanoMuse 的会话历史](https://github.com/nano-muse/nanoMuse/blob/09850259cab0/android/src/android/app/src/main/java/com/openminis/app/sandbox/offload/SessionsOffloadHandler.kt#L37) |
