@@ -11,6 +11,7 @@ import { computerConfig, type ComputerConfig } from "./config.js";
 import { SerialQueue } from "./util.js";
 import { VERSION } from "./version.js";
 import { Questions, saveQuestion } from "./questions.js";
+import { boatDesktopBudgetMs } from './ports/boat-desktop-commands.js';
 
 const browserAdapter = "kada-agent-browser-cli";
 export const cloudComputerAdapter='kada-boat-desktop';
@@ -77,6 +78,7 @@ export class ComputerBridge {
   private takingOver = false;
   private activeTool?: string;
   private uncertain = false;
+  private cloudCallAbort?:AbortController;
   constructor(private readonly namedProfile = false) {}
 
   async connect(config: ComputerConfig): Promise<Extension> {
@@ -205,6 +207,7 @@ export class ComputerBridge {
 
   async takeover() {
     this.mode = "user";
+    this.cloudCallAbort?.abort();
     this.generation++;
     this.lease = undefined;
     this.takingOver = this.activeTool !== undefined;
@@ -291,21 +294,24 @@ export class ComputerBridge {
         const observation = this.observer(currentTool);
         const lease = owner ? this.lease : undefined;
         const input = args as Record<string, unknown>;
+        const cloud=current.getServerVersion()?.name===cloudComputerAdapter,timeout=cloud?boatDesktopBudgetMs(tool.name):60_000,cloudAbort=cloud?new AbortController():undefined;
+        if(cloudAbort)this.cloudCallAbort=cloudAbort;
+        if(cloud&&lease)lease.expiresAt=Date.now()+Math.max(this.config?.leaseMs??120_000,timeout+5000);
         this.activeTool = tool.name;
         let result: CallToolResult;
         try {
-          const cloud=current.getServerVersion()?.name===cloudComputerAdapter;
-          if(cloud&&(api.taskId===undefined||api.taskId===null))throw new Error('A cloud desktop action requires its original Pi tool task identity.');
+          if(cloud&&(api.taskId===undefined||api.taskId===null||!owner))throw new Error('A cloud desktop action requires its original Pi tool task and owner identity.');
           result = await current.callTool(
-            { name: tool.name, arguments: input,...(cloud?{_meta:{kadaActionId:createHash('sha256').update(JSON.stringify([this.browserKey(),owner??null,String(api.taskId),tool.name])).digest('hex')}}:{}) },
+            { name: tool.name, arguments: input,...(cloud?{_meta:{kadaActionId:createHash('sha256').update(JSON.stringify([this.browserKey(),owner,String(api.taskId),tool.name])).digest('hex'),kadaOwner:createHash('sha256').update(owner!).digest('hex')}}:{}) },
             undefined,
-            { timeout: 60_000 },
+            { timeout,...(cloudAbort?{signal:AbortSignal.any([cloudAbort.signal,...(context.abortSignal?[context.abortSignal]:[])])}:{}) },
           ) as CallToolResult;
         } catch (error) {
           if (lease) lease.observed = false;
           if (!observation) this.uncertain = true;
           throw error;
         } finally {
+          if(this.cloudCallAbort===cloudAbort)this.cloudCallAbort=undefined;
           this.activeTool = undefined;
         }
         const validLease = !lease || (lease === this.lease && lease.expiresAt > Date.now());
@@ -407,6 +413,7 @@ export class ComputerBridge {
     return defineExtension({ name: binding?.name ?? "local_computer", tools: [...remote, ...lease, ...signIn, ...guides], hooks });
   }
   async close(): Promise<void> {
+    this.cloudCallAbort?.abort();
     const client = this.client;
     this.client = undefined;
     this.ready = false;

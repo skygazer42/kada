@@ -14,11 +14,21 @@ const schemas={
   key_press:z.object({key:z.string().regex(/^[A-Za-z0-9_+]{1,100}$/)}).strict(),
   scroll:z.object({x:coordinate,y:coordinate,direction:z.enum(['up','down','left','right']),amount:z.number().int().min(1).max(30).optional()}).strict(),
   open_url:z.object({url:z.string().max(2000).refine(value=>{const url=URL.parse(value);return !!url&&['http:','https:'].includes(url.protocol)&&!url.username&&!url.password;},'Use an HTTP or HTTPS address without embedded credentials.')}).strict(),
+  exec:z.object({command:z.string().min(1).max(4000),background:z.boolean().optional()}).strict(),
+  exec_status:z.object({process_id:z.string().regex(/^bg-[a-f0-9]{64}$/),wait_seconds:z.number().int().min(0).max(60).optional()}).strict(),
+  copy_from_computer:z.object({path:z.string().min(1).max(4096),to:z.string().min(1).max(1000).optional()}).strict(),
+  copy_to_computer:z.object({from:z.string().min(1).max(1000),path:z.string().min(1).max(4096)}).strict(),
 };
 type Name=keyof typeof schemas;
-const descriptions:Record<Name,string>={screenshot:'See the assigned cloud desktop at native pixel resolution.',get_screen_size:'Get the assigned cloud desktop width and height.',click:'Click a point on the assigned cloud desktop.',move:'Move the assigned cloud mouse pointer.',drag:'Drag on the assigned cloud desktop.',type_text:'Type Unicode text into the focused cloud application.',key_press:'Press an X11 key or shortcut on the assigned cloud computer.',scroll:'Scroll at a point on the assigned cloud desktop.',open_url:'Request opening an HTTP or HTTPS URL in the assigned cloud browser; take a screenshot to confirm it loaded.'};
-export const boatDesktopTools:Tool[]=Object.entries(schemas).map(([name,schema])=>({name,description:descriptions[name as Name],inputSchema:z.toJSONSchema(schema) as Tool['inputSchema'],annotations:{readOnlyHint:name==='screenshot'||name==='get_screen_size'}}));
-export const boatDesktopObservers=['screenshot','get_screen_size'];
+const descriptions:Record<Name,string>={screenshot:'See the assigned cloud desktop at native pixel resolution.',get_screen_size:'Get the assigned cloud desktop width and height.',click:'Click a point on the assigned cloud desktop.',move:'Move the assigned cloud mouse pointer.',drag:'Drag on the assigned cloud desktop.',type_text:'Type Unicode text into the focused cloud application.',key_press:'Press an X11 key or shortcut on the assigned cloud computer.',scroll:'Scroll at a point on the assigned cloud desktop.',open_url:'Request opening an HTTP or HTTPS URL in the assigned cloud browser; take a screenshot to confirm it loaded.',
+  exec:'Run a shell command on the original cloud computer. Use background:true for long work; follow the returned process_id with exec_status. Running or unknown does not mean finished. Never start another copy after an interrupted answer. No automatic wake or completion notification is provided.',
+  exec_status:'Read or wait up to 60 seconds for an original command from this same task/member and cloud computer. Use its exact process_id. No command is started or retried; this does not replace a fresh desktop screenshot.',
+  copy_from_computer:'Stream one file of up to 2 GiB from /home/user or /tmp on the original cloud computer into a relative local workspace path. An existing different file is retained; choose another destination. Secret/state folders and transfer links are never delivered.',
+  copy_to_computer:'Stream one regular file of up to 2 GiB from the original local workspace to /home/user or /tmp on the same cloud computer. A complete upload replaces that remote file. Unknown uploads are not automatically repeated. Secret/state folders and credentials cannot be transferred.'};
+export const boatDesktopObservers=['screenshot','get_screen_size','exec_status'];
+export const boatWorkspaceTools=['exec','exec_status','copy_from_computer','copy_to_computer'];
+export const boatDesktopTools:Tool[]=Object.entries(schemas).map(([name,schema])=>({name,description:descriptions[name as Name],inputSchema:z.toJSONSchema(schema) as Tool['inputSchema'],annotations:{readOnlyHint:boatDesktopObservers.includes(name)}}));
+export const boatDesktopBudgetMs=(name:string)=>name.startsWith('copy_')?9*60_000:name==='exec_status'?75_000:60_000;
 const quote=(value:string)=>"'"+value.replace(/'/g,"'\\''")+"'";
 const mouseButtons:Record<string,number>={left:1,middle:2,right:3},scrollButtons:Record<string,number>={up:4,down:5,left:6,right:7};
 export function isolatedRemoteCommand(command:string){return ['exec env -i','HOME="$HOME"','USER="${USER:-$(id -un)}"','LOGNAME="${LOGNAME:-${USER:-$(id -un)}}"','PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"','DISPLAY="${DISPLAY:-:0}"','XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}"','XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"','DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-}"','/bin/bash -c',quote(command)].join(' ');}

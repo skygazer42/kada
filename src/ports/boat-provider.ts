@@ -33,6 +33,11 @@ export class BoatProvider{
     if(!response.ok||value.ok===false)throw new BoatError(response.ok?400:response.status,'The original cloud provider refused this request.',response.status>=500||response.status===409||value.code==='idempotency_in_progress');
     return body;
   }
+  /** Provider-issued path-specific transfer links deliberately receive no account headers. */
+  async transfer(link:string,init:RequestInit,signal:AbortSignal){const url=URL.parse(link),api=new URL(this.config.api),headers=new Headers(init.headers),loopback=api.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(api.hostname);
+    if(!url||url.username||url.password||url.hash||url.protocol!=='https:'&&!(loopback&&url.protocol==='http:'&&url.hostname===api.hostname)||['authorization','proxy-authorization','cookie'].some(name=>headers.has(name)))throw new BoatError(502,'The original cloud transfer link is unusable.');
+    try{return await this.send(url,{...init,headers,signal,redirect:'error'});}catch{throw new BoatError(503,'The original cloud file transfer was interrupted; its outcome must be read from the same receipt.',init.method==='PUT');}
+  }
   private machine(body:unknown){const value=body&&typeof body==='object'&&'sandbox'in body?(body as {sandbox:unknown}).sandbox:body,result=boatMachineSchema.safeParse(value);if(!result.success||result.data.name?.includes(this.token))throw new BoatError(502,'The original cloud computer identity is invalid.',true);return result.data;}
   async get(id:string,signal?:AbortSignal){boatId.parse(id);try{return this.machine(await this.request('/sandboxes/'+id,{},signal));}catch(error){if(error instanceof BoatError&&[404,410].includes(error.status))return null;throw error;}}
   async list(signal?:AbortSignal){const machines:BoatMachine[]=[];let cursor:string|undefined;const seen=new Set<string>();

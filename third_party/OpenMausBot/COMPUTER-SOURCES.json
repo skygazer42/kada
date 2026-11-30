@@ -27,7 +27,8 @@
     "G03 queued/deferred fixed-sendId ownership follows original channel-queue.ts, adapted to original paired receipts/Pi input and existing maintenance rather than donor MessageDB/host queue",
     "Native receiver waits without transcript/control changes and derives new computer input IDs from original pairing/task/message; no accepted execution is restarted",
     "G02 BoatProvider/CloudComputers: explicit Boat v1 configuration, original create idempotency body/key, saved box ID before naming and sent-before-effect power/delete journal adapted to original bounded project business receipts; owner page/API/CLI only, desktop driver integration pending. No automatic VM scheduler, replacement, deployment or calls.",
-    "G02 assistant cloud desktop source wired through original named computer profiles and owner project page/API/CLI; screenshot is required to unlock coordinates, screen size alone is not observation. Manual screen streaming, cloud files/background commands and account adoption remain unimplemented; no runtime/provider calls or validation performed."
+    "G02 assistant cloud desktop source wired through original named computer profiles and owner project page/API/CLI; screenshot is required to unlock coordinates, screen size alone is not observation. Manual screen streaming, cloud files/background commands and account adoption remain unimplemented; no runtime/provider calls or validation performed.",
+    "G02 cloud terminal/background status and 2 GiB bidirectional file transport source written. Source process handles additionally bind native actor/tool task/account/driver; old nine-tool connections remain unchanged by default. Unknown command starts/uploads never automatically repeat. No provider/driver/model/browser/runtime/dependency/validation actions were performed."
   ],
   "verification": "Not run: user forbids all checks, tests and compilation until explicit instruction",
   "additionalSourceFiles": [
@@ -72,6 +73,18 @@
       "saved": "computer-source/server/boat-command.ts",
       "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
       "sourceMethod": "Original fixed-commit git show bytes retained without blob/hash verification"
+    },
+    {
+      "path": "server/cloud-computer-background.ts",
+      "saved": "computer-source/server/cloud-computer-background.ts",
+      "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+      "sourceMethod": "Original fixed-commit git show bytes retained without blob/hash verification"
+    },
+    {
+      "path": "server/cloud-computer-files.ts",
+      "saved": "computer-source/server/cloud-computer-files.ts",
+      "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+      "sourceMethod": "Original fixed-commit git show bytes retained without blob/hash verification"
     }
   ],
   "adaptedSymbols": [
@@ -94,6 +107,21 @@
       "source": "server/shared-computer-control.ts and original Kada ComputerBridge",
       "target": "src/boat-desktop.ts; src/computer.ts; src/cloud-computers.ts; src/runtime.ts",
       "change": "Installed SDK in-memory MCP adapter reuses original Pi/task/member scopes, lease/takeover/return/generation/budget/unsafe replay. Scope-bound named profiles, same-instance reconnection and opt-in local-only startup restore"
+    },
+    {
+      "source": "server/cloud-computer-background.ts startInBackground/backgroundStatus/tail and server/boat-command.ts runToEnd",
+      "target": "src/ports/boat-desktop-processes.ts startBoatCommand/readBoatCommand; src/ports/boat-desktop-work.ts; src/cloud-computers.ts",
+      "change": "Actual original detached provider process/status contract and bounded Unicode tails, adapted to same Pi actor/native action receipts and opaque original handles; no automatic wake/watch/host scheduler or duplicate starts"
+    },
+    {
+      "source": "server/cloud-computer-files.ts copyFromComputer/copyToComputer/transferLink/usableLink/land",
+      "target": "src/ports/boat-desktop-files.ts runBoatCopy/copyFrom/copyTo/transferLink/localPath; src/ports/boat-provider.ts transfer",
+      "change": "Original 2 GiB GET/PUT streams, secret 300-second links and 256 MiB reserve; original Kada project/state/credential boundaries and no-overwrite atomic native file publication, no whole-file buffering or credential header forwarding"
+    },
+    {
+      "source": "server/cloud-computer-tools.ts exec/exec_status/copy_from_computer/copy_to_computer schemas and original shared control",
+      "target": "src/boat-desktop.ts; src/computer.ts; src/cloud-computers-access.ts",
+      "change": "Explicit additional workspace tool grant on same original cloud identity, native owner/task digest, bounded long-call lease/cancellation, short receipt transactions and owner original process/result page/API/CLI"
     }
   ]
 }
