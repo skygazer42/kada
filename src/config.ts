@@ -48,7 +48,13 @@ export interface TelegramConfig { userId: number; botTokenEnv: string; pairingTo
 export interface DiscordConfig { userId: string; botTokenEnv: string; pairingTokenEnv: string }
 export interface SlackConfig { userId: string; appTokenEnv: string; botTokenEnv: string; pairingTokenEnv: string }
 export interface TeamsConfig { clientId: string; tenantId: string; userId: string; clientSecretEnv: string; pairingTokenEnv: string }
-export interface DomesticChannelConfig { appId: string; userId: string; secretEnv: string; pairingTokenEnv: string }
+export interface DomesticGroupConfig {
+  chatId: string;
+  allowedUserIds: string[];
+  assistantChatTaskId: string;
+  botOpenId?: string;
+}
+export interface DomesticChannelConfig { appId: string; userId: string; secretEnv: string; pairingTokenEnv: string; group?: DomesticGroupConfig }
 
 export function discordSnowflake(value: unknown): value is string {
   return typeof value === "string" && /^[1-9]\d{0,19}$/.test(value) && BigInt(value) <= 0xffff_ffff_ffff_ffffn;
@@ -299,14 +305,28 @@ export async function loadConfig(filename = "harness.config.json"): Promise<Conf
     if (raw[channel] === undefined) continue;
     const input = raw[channel] as Partial<DomesticChannelConfig> | null;
     if (!input || typeof input !== 'object' || Array.isArray(input) ||
-      Object.keys(input).some(key => !['appId', 'userId', 'secretEnv', 'pairingTokenEnv'].includes(key)) ||
+      Object.keys(input).some(key => !['appId', 'userId', 'secretEnv', 'pairingTokenEnv', 'group'].includes(key)) ||
       typeof input.appId !== 'string' || !/^[A-Za-z0-9_-]{1,160}$/.test(input.appId) ||
       typeof input.userId !== 'string' || !/^[A-Za-z0-9_@.-]{1,160}$/.test(input.userId) ||
       typeof input.secretEnv !== 'string' || !envName.test(input.secretEnv) ||
       typeof input.pairingTokenEnv !== 'string' || !envName.test(input.pairingTokenEnv)) {
-      throw new Error(channel + ' requires appId, one private userId, secretEnv and pairingTokenEnv variable names.');
+      throw new Error(channel + ' requires appId, the private user or group approver userId, secretEnv and pairingTokenEnv variable names.');
     }
-    domestic[channel] = { appId: input.appId, userId: input.userId, secretEnv: input.secretEnv, pairingTokenEnv: input.pairingTokenEnv };
+    const group = input.group;
+    if (group !== undefined && (!group || typeof group !== 'object' || Array.isArray(group) ||
+      Object.keys(group).some(key => !['chatId', 'allowedUserIds', 'assistantChatTaskId', 'botOpenId'].includes(key)) ||
+      typeof group.chatId !== 'string' || !/^[A-Za-z0-9_@.+=/-]{1,256}$/.test(group.chatId) ||
+      typeof group.assistantChatTaskId !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(group.assistantChatTaskId) ||
+      !Array.isArray(group.allowedUserIds) || !group.allowedUserIds.length || group.allowedUserIds.length > 200 ||
+      group.allowedUserIds.some(id => typeof id !== 'string' || !/^[A-Za-z0-9_@.-]{1,160}$/.test(id)) ||
+      new Set(group.allowedUserIds).size !== group.allowedUserIds.length || !group.allowedUserIds.includes(input.userId) ||
+      (channel === 'feishu' ? !group.chatId.startsWith('oc_') || typeof group.botOpenId !== 'string' || !/^ou_[A-Za-z0-9_-]{1,157}$/.test(group.botOpenId) : group.botOpenId !== undefined))) {
+      throw new Error(channel + ' group requires one chatId, an explicit member allowlist containing userId, and the exact paired assistantChatTaskId; Feishu also requires botOpenId.');
+    }
+    domestic[channel] = { appId: input.appId, userId: input.userId, secretEnv: input.secretEnv, pairingTokenEnv: input.pairingTokenEnv,
+      ...(group ? { group: { chatId: group.chatId, allowedUserIds: [...group.allowedUserIds], assistantChatTaskId: group.assistantChatTaskId,
+        ...(group.botOpenId ? { botOpenId: group.botOpenId } : {}) } } : {}),
+    };
   }
   if (typeof maxEstimatedCostUsd !== "number" || !Number.isFinite(maxEstimatedCostUsd) || maxEstimatedCostUsd <= 0) throw new Error("maxEstimatedCostUsd must be a positive number");
   return {

@@ -534,5 +534,41 @@
       "Per-person historical grant products beyond current organization grant/version gates",
       "Actual browser/runtime/concurrency/recovery/authorization and unified G09 acceptance"
     ]
+  },
+  "batchH_G12_groups_G13_components": {
+    "date": "2026-11-30",
+    "state": "Source implementation and native entry mappings written; completely unverified",
+    "sources": [
+      "HKUDS/nanobot@7379c99f71413bdf13bc6644d5a478fda6be990b (MIT)",
+      "milind-soni/OpenMausBot@3aec210054cdbafec0701100796335f0de1a5b8e (Apache-2.0)"
+    ],
+    "g12": [
+      "Configured single-group Feishu/DingTalk/WeCom inbound admission and native group text/file recipients",
+      "Explicit shared assistant chat pin, member allowlist, designated approval-code sender, independent group state and existing private paths retained",
+      "Feishu bot mention gate/stripping and original post files/folder handling; DingTalk at-list and conversation ID; WeCom bot/group identity",
+      "Original paired relay and per-action permissions/receipts reused; group organization management disabled"
+    ],
+    "g13": [
+      "Explicit source room selections create native two-to-eight-member teams with all original members",
+      "Original playbook summary, triggers and full instruction bytes map to native Pi Skills with bounded auxiliary files and explicit assistant assignment",
+      "Original routine schedules map to native LocalRoutines; same Pi document transaction creates paused rules without an execution timer",
+      "Owner selects local target, timezone where absent, per-run budget and skip overlap; original cloud/startup/automatic enabling is not inherited",
+      "Original install CLI/API, package preview, native receipts and partial-retry path extended without replacing runtime or erasing local changes"
+    ],
+    "notMapped": [
+      "Multiple simultaneous group routes, full platform media/cards, automatic platform setup",
+      "Source room bulletin/default responder behavior; retained in source and adaptation receipt",
+      "Connection credential slots, presets, appearance and seed memory",
+      "Remote installation, version upgrades and rollback"
+    ],
+    "testsRun": false,
+    "compilationRun": false,
+    "checksRun": false,
+    "sourceIntegrityChecksRun": false,
+    "automaticReviewRun": false,
+    "realAccountsUsed": false,
+    "serverRestarted": false,
+    "deploymentRun": false,
+    "acceptance": "Only after the user explicitly requests testing; current sources are not claimed to compile or work"
   }
 }

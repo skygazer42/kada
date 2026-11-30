@@ -94,6 +94,16 @@
     "server/share.ts folder reader/writer extracted without host Agent services",
     "server/atomic.ts atomic write/Windows rename extracted without performance instrumentation",
     "team-templates.ts uses local adapters and exact team-files/templates path constants; malformed existing index fails instead of appearing empty",
-    "memberFromAgent is extracted for persona-only import; store/Agent installer is adapted to native Kada Assistants/SkillStore/room APIs"
-  ]
+    "memberFromAgent is extracted for persona-only import; store/Agent installer is adapted to native Kada Assistants/SkillStore/room APIs",
+    "G13 component additions adapt package-import playbookByKey/group member mapping/enabled:false routines to native Pi Skills, Kada rooms and transactionally paused LocalRoutines; original sources retained, no new integrity checks run"
+  ],
+  "adapters": {
+    "src/ports/openmaus-share/native-components.ts": [
+      "Original playbook summary/triggers/instructions become native Pi Skill files within existing byte limits",
+      "Original package routine schedule shapes become existing Kada schedules with explicit missing timezone"
+    ],
+    "src/template-install.ts": [
+      "Original source room member mapping and paused routine installation flow adapted to native receipts/services; no donor runtime/store or destructive rollback"
+    ]
+  }
 }

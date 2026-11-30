@@ -1,6 +1,6 @@
 # 便携模板库源码移植
 
-G13 接入本机 owner 模板库和显式组件安装：读取他人提供的 OpenMausBot 便携文件夹，预览、保存、检查版本摘要、导出和撤回；另一个明确安装请求才把选定角色、Skills 和团队交给原 Kada/Pi 服务。当前只有编译证据，功能用例留待整批统一验收。[组织策略](2026-11-29-organizations-port.md)已接配对账户的只读目录与独立文件许可，远程安装和跨主机目录仍未提供。
+G13 接入本机 owner 模板库和显式组件安装：读取他人提供的 OpenMausBot 便携文件夹，预览、保存、检查版本摘要、导出和撤回；另一个明确安装请求把选定角色、Skills、playbooks、来源团队及暂停日程交给原 Kada/Pi 服务。本批仅写入源码，未运行测试、编译或检查；早期编译记录不代表当前代码。[组织策略](2026-11-29-organizations-port.md)已接配对账户的只读目录与独立文件许可，远程安装和跨主机目录仍未提供。
 
 ## 真实代码出处
 
@@ -57,4 +57,27 @@ CLI：`templates list`、`templates preview FOLDER`、`templates inspect SLUG`�
 
 源文件先固定在目标工作区 `.kada/template-imports/<请求内容摘要>`，每个 Skill 再用原 Pi 文件树版本检查，原 importVersion 在复制前复查该审阅版本。原角色创建回执和群组请求 ID 防止提交后断线造成重复。安装业务回执位于 dataDir 的 `template-library/installations`；只保存选择结果、原项目/摘要和进度，没有新执行器或后台调度。部分失败不删除已经创建或被用户编辑的配置；原请求重试沿原服务回执接回，后来编辑的角色会明确阻止旧安装继续覆盖。
 
-完成只指这份明确组件选择，回执 `notInstalled` 列出未选择角色/Skills、来源群组、例行规则、playbooks、连接、presets、外观和种子记忆。目录撤回阻止新的安装；已受理安装保留审阅过的副本，既有实例不被静默删除或升级。Skills 使用原 owner 管理目录与启用规则，已有 authored Skill 和原禁用状态不能被导入绕过。现有会话要使用新角色时仍通过 G01 的显式名单刷新接入，不自动扩大旧任务范围。
+完成只指这份明确组件选择，回执 `notInstalled` 列出未选择及未映射组件，`adaptations` 说明与原生行为的差异。目录撤回阻止新的安装；已受理安装保留审阅过的副本，既有实例不被静默删除或升级。Skills 使用原 owner 管理目录与启用规则，已有 authored Skill 和原禁用状态不能被导入绕过。现有会话要使用新角色时仍通过 G01 的显式名单刷新接入，不自动扩大旧任务范围。
+
+## Playbooks、来源团队和暂停日程
+
+沿固定 `server/package-import.ts` 的 `playbookByKey`、群组成员映射及 `enabled: false` 安装流程适配，实际代码在 `src/ports/openmaus-share/native-components.ts` 和原安装器，不引入上游 store 或 RoutineManager。预览额外返回组件 key、成员/负责人和来源日程。安装计划可增加以下选择，示例 key 必须来自实际包，团队成员及日程负责人须同时选入 `agents`：
+
+```json
+{
+  "playbooks": [{ "key": "evidence-guide", "name": "imported-evidence-guide" }],
+  "rooms": [{ "key": "research-room", "title": "研究协作" }],
+  "routines": [{
+    "key": "daily-brief", "runOn": "local", "timeZone": "Asia/Shanghai", "overlapPolicy": "skip",
+    "budget": { "maxEstimatedCostUsd": 0.5, "maxDurationMs": 600000, "maxTotalTokens": 20000 }
+  }]
+}
+```
+
+角色选择增加 `playbooks: ["evidence-guide"]` 后绑定相应版本固定的原生 Pi Skill。`SKILL.md` 保留摘要，完整触发词写入 `TRIGGERS.md`，完整说明按 UTF-8 文件上限分片并要求按顺序读取，不静默截断。转换目录 `.kada/template-playbooks/<请求摘要>` 与原审阅副本分开；已有文件不同或夹入额外文件时拒绝导入。
+
+`rooms` 创建包含完整来源成员的 2–8 人原生团队。源 bulletin/defaultResponder 保留在审阅副本及回执说明中，不改变 Kada 原生成员派工行为；单人或超大团队明确拒绝，不裁剪成员。原 `team` 字段仍可创建用户自行选员的额外团队。
+
+日程通过原 `LocalRoutines` 的 Pi 文档事务创建为 `paused`，创建时不写执行计时任务。原生任务/团队 ID、成员修订、预算和后续 resume 门禁继续生效；暂停的一次性导入规则可经原 resume 接口恢复，时间必须仍在未来。来源 daily/interval 缺少时区，需明确提供 IANA 时区；daily 的 weekdays 转为原 cron，cron 保留源时区，once/interval 保留原时间。来源 cloud 仅在明确选择 `runOn: local` 时转到本机，使用计划指定预算和 skip 重叠，不继承自动启用或开机执行。
+
+回执增加 `playbooks/rooms/routines` 到原生名称、版本及 ID 的对应，旧回执继续可读。原请求重试不会重置后来修改或启用的日程，也不删除部分安装结果。连接及凭据槽、preset 注册、外观/种子记忆、远程安装和升级/回滚仍未映射，本批未实际执行安装入口。

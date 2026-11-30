@@ -1075,7 +1075,7 @@ export class LocalRoutines {
     await this.options.validateWorkflow(details.workspace!, details.room!, details.workflow, details.originChat);
   }
 
-  async create(input: RoutineInput,sourceFingerprint?:string): Promise<Routine> {
+  async create(input: RoutineInput,sourceFingerprint?:string,initialStatus: 'scheduled' | 'paused' = 'scheduled'): Promise<Routine> {
     const details = definition(input);
     const id = input.id === undefined ? randomUUID() : inputId(input.id);
     const { harness, conversationId, timer } = await this.open();
@@ -1101,8 +1101,8 @@ export class LocalRoutines {
       }
       checkRoutineSource(binding,sourceFingerprint);
       await this.validateTarget(details);
-      const next: StoredRoutine = { ...details, ...binding, id, revision: 1, status: "scheduled" };
-      if (details.schedule.kind !== "event") {
+      const next: StoredRoutine = { ...details, ...binding, id, revision: 1, status: initialStatus };
+      if (initialStatus === 'scheduled' && details.schedule.kind !== "event") {
         const firstAt = firstTime(details.schedule, this.now());
         next.nextRunAt = new Date(firstAt).toISOString();
         next.timerId = await tx.createTask(timer, { routineId: id, revision: 1, firstAt }, {
@@ -1400,8 +1400,8 @@ export class LocalRoutines {
       const rule = snapshot(rules[key]);
       if (!rule) throw new RoutineError(404, "Routine not found.");
       if (request && rule.revision !== request.expectedRevision) throw new RoutineError(409, 'The routine changed. Read it again before changing its status.');
-      if (rule.schedule.kind === "once" || (rule.status !== "scheduled" && rule.status !== "paused")) {
-        throw new RoutineError(409, "Only a scheduled or paused recurring rule can change its pause status.");
+      if (rule.schedule.kind === "once" && (paused || rule.status !== 'paused') || (rule.status !== "scheduled" && rule.status !== "paused")) {
+        throw new RoutineError(409, "Only a scheduled recurring rule or a paused imported rule can change its pause status.");
       }
       if (paused) {
         if (rule.status === "paused") return { routine: await receipt(toRoutine(rule)) };

@@ -25,8 +25,11 @@ function preview(snapshot: ReturnType<typeof packageFolder>) {
   return { digest: snapshot.digest, scope: snapshot.scope, id: pkg.id, release: pkg.release, name: pkg.name, author: pkg.author,
     license: pkg.license, tagline: pkg.tagline, summary: pkg.summary, files: snapshot.inventory,
     agents: pkg.agents.map(({ key, name, description, skills }) => ({ key, name, description, skills: skills ?? [] })),
-    rooms: (pkg.rooms ?? []).map(({ key, name }) => ({ key, name })),
+    rooms: (pkg.rooms ?? []).map(({ key, name, members, bulletin, defaultResponder }) => ({ key, name, members, bulletin, defaultResponder })),
     skills: (pkg.skills?.entries ?? []).map(({ name, description }) => ({ name, description })),
+    playbooks: (pkg.playbooks ?? []).map(({ key, name, summary, triggers }) => ({ key, name, summary, triggers })),
+    routines: (pkg.routines ?? []).map(({ key, name, agent, room, runOn, schedule, durationMinutes, timeoutMinutes, overlap, continuity, runOnStartup }) =>
+      ({ key, name, agent, room, runOn, schedule, durationMinutes, timeoutMinutes, overlap, continuity, runOnStartup, installStatus: 'paused' as const })),
     counts: { agents: pkg.agents.length, rooms: pkg.rooms?.length ?? 0, skills: pkg.skills?.entries.length ?? 0,
       routines: pkg.routines?.length ?? 0, playbooks: pkg.playbooks?.length ?? 0, connections: pkg.connections?.length ?? 0, presets: pkg.presets?.length ?? 0 },
     installed: false,

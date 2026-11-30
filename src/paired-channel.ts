@@ -109,7 +109,7 @@ export async function readChannelBytes(response: Response, service: ChannelName)
 export async function withPairedChannel<State extends PairedState>(
   config: Config,
   signal: AbortSignal,
-  settings: { pairingToken: string; file: string; prefix: string; transport: ChannelTransport;
+  settings: { pairingToken: string; file: string; prefix: string; transport: ChannelTransport; assistantChatTaskId?: string;
     log: (line: string) => void; initial(peer: Peer): State | Promise<State> },
   run: (state: State, relay: Relay) => Promise<void>,
 ) {
@@ -150,7 +150,10 @@ export async function withPairedChannel<State extends PairedState>(
     existing.messageId = messageId;
     await save();
   }
-  const view = async (conversation: string) => (await (await portal(route(conversation))).json()) as PortalView;
+  const view = async (conversation: string) => {
+    if (settings.assistantChatTaskId && await currentBinding() !== conversation) throw new Error('This shared channel can only deliver its explicitly selected assistant chat.');
+    return (await (await portal(route(conversation))).json()) as PortalView;
+  };
   const anchor = (id?: MessageId) => id === undefined ? undefined : Object.values(state.outbox).find(post => post.messageId === id);
   const keepOpen = (conversation: string) => { if (!state.open.includes(conversation)) state.open.push(conversation); };
   async function readArtifact(href: string) {
@@ -303,6 +306,11 @@ export async function withPairedChannel<State extends PairedState>(
     if (!post && binding && state.current !== binding) { state.current = binding; await save(); }
     const conversation = post?.conversation ?? state.current;
 
+    if (settings.assistantChatTaskId && (command === commandPrefix + 'organizations' || command.startsWith(commandPrefix + 'join '))) {
+      await say(conversation, source, 'Manage organization membership in the host workbench or a private paired channel.');
+      return;
+    }
+
     if (message.confirmation) {
       let accepted = false;
       try { accepted = await confirm(message.replyTo, message.replyKey); }
@@ -434,6 +442,7 @@ export async function withPairedChannel<State extends PairedState>(
   async function currentBinding(session?: ChannelSession) {
     const current = session ?? await (await portal('/remote/api/session')).json() as ChannelSession;
     if (current.accountId !== state.peer.accountId || current.deviceId !== state.peer.deviceId) throw new Error('The channel pairing identity changed.');
+    if (settings.assistantChatTaskId && current.assistantChatTaskId !== settings.assistantChatTaskId) throw new Error('Bind this group pairing to the exact explicitly shared assistant chat before starting its connector.');
     if (!current.assistantChatTaskId) return;
     if (!/^[a-f0-9-]{36}$/.test(current.assistantChatTaskId)) throw new Error('Kada returned an invalid original assistant chat binding.');
     return 'assistant:' + current.assistantChatTaskId;
@@ -453,6 +462,10 @@ export async function withPairedChannel<State extends PairedState>(
       throw new Error("The " + transport.name + " relay is already bound to another paired device.");
     }
     const binding = await currentBinding(peer);
+    if (settings.assistantChatTaskId && (state.current !== prefix + 'initial' && state.current !== binding ||
+      state.open.some(id => id !== binding) || Object.values(state.outbox).some(post => post.conversation !== binding))) {
+      throw new Error('The shared channel state contains another conversation; preserve it and use a separate group pairing.');
+    }
     if (binding) { state.current = binding; keepOpen(binding); await save(); }
     await run(state, { async consume(message) {
       try { await consume(message); }
