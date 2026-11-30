@@ -32,7 +32,7 @@ import { ModelProposalError, ProviderSettings, type ModelProposalDecision } from
 import { McpProposalError, McpTools, type McpConnectionProposalInput, type McpPin, type McpProposalDecision, type ProjectMcpTool } from "./mcp-tools.js";
 import { gmailAttachmentTool, gmailMutations, ProjectGmail, projectGmailExtension, projectGmailFiles, projectGmailWrites, type GmailMutation, type RoutineGmailMatch } from './project-gmail.js';
 import { calendarFreeBusyTool,calendarOptionsTool, calendarMutations, ProjectCalendars, projectCalendarExtension, projectCalendarWrites, type CalendarMutation,type RoutineCalendarMatch } from './project-calendars.js';
-import { LocalRoutines, type LocalRoutineOptions, type RoutineOccurrence, type RoutineRoomRun, type RoutineRoomTarget, type RoutineWorkflowTarget,type EventIdentity,type RoutinePreviousRun } from "./routines.js";
+import { LocalRoutines, type LocalRoutineOptions, type RoutineInput, type RoutineOccurrence, type RoutineRoomRun, type RoutineRoomTarget, type RoutineWorkflowTarget,type EventIdentity,type RoutinePreviousRun } from "./routines.js";
 import type { RoutineHttpNetwork } from './routine-http.js';
 import { WorkItems, type WorkItemLink } from "./work-items.js";
 import { NotificationStore, taskNotifications } from "./notifications.js";
@@ -58,7 +58,7 @@ import { modelAccountRefusal, type AccountRefusal } from './routine-account-back
 import { reminderExtension } from './reminders.js';
 import { chatRoutinesExtension } from './chat-routines.js';
 import { chatTeamsExtension, type TeamInvocation } from './chat-teams.js';
-import { isWorkflowApproval,workflowUsesNodes,workflowUsesNodeConfig,validateWorkflowNodeModels,workflowUsesPatterns,workflowEntryMember,parseWorkflowSave,readTeamWorkflows,saveTeamWorkflow,teamWorkflowExtension,type TeamWorkflow,type WorkflowDecision } from './team-workflows.js';
+import { isWorkflowApproval,workflowUsesNodes,workflowUsesNodeConfig,validateWorkflowNodeModels,workflowUsesTriggers,validateWorkflowTriggerBinding,workflowUsesPatterns,workflowEntryMember,parseWorkflowSave,readTeamWorkflows,saveTeamWorkflow,teamWorkflowExtension,type TeamWorkflow,type WorkflowDecision } from './team-workflows.js';
 import { workflowObjectInput } from './workflow-context.js';
 import { MemberApplications, memberAppKey,readOnlyAppPin,type MemberAppPin } from './member-apps.js';
 import { historyExtension, historyInstructions, historyMatch, historyQuery, type HistoryMessage } from './history.js';
@@ -151,6 +151,7 @@ export interface TaskMeta {
   chatWorkflowPatterns?:true;
   chatWorkflowNodes?:true;
   chatWorkflowNodeConfig?:true;
+  chatWorkflowTriggers?:true;
   chatComputers?:true;
   chatPages?:true;
   chatWorkItems?: { project: string };
@@ -360,6 +361,7 @@ export class LocalRuntime {
   private closing = false;
   private ticking = false;
   private appEventMaintenanceReady = false;
+  private messageTriggerNextAt = 0;
   private timer: NodeJS.Timeout;
   private methodStore?: Promise<MethodStore>;
   private skillStore?: Promise<SkillStore>;
@@ -393,7 +395,8 @@ export class LocalRuntime {
     this.inbox = new NotificationStore(config.dataDir);
     this.routines = new LocalRoutines({...options.routineClock,dataDir:config.dataDir,mcp:this.mcp,gmail:this.gmail,calendar:this.calendars,assistants:this.assistants,http:options.routineHttp,lastUserActivity:workspace => this.lastUserActivity(workspace),
       validateReportTo: (workspace, id,continuity) => this.requireRoutineReportTarget(workspace, id,continuity),previousRun:occurrence=>this.previousRoutineRun(occurrence),
-      validateWorkflow: async (workspace, room, workflow, originChat) => { await this.requireRoutineWorkflow(workspace, room, workflow, originChat); },
+      validateWorkflow: async (workspace, room, workflow, originChat,binding) => { await this.requireRoutineWorkflow(workspace, room, workflow, originChat,binding); },
+      validateMessageSource:async(workspace,id)=>{const active=await this.requireWorkflowMessageSource(workspace,id),page=await active.storage.scanSubmissions({conversationId:active.root.id,order:'descending'},1,undefined,ctx);return Number(page.items[0]?.id??0);},
       validateRoom: (workspace, room,workflow) => this.requireRoutineRoom(workspace, room,!!workflow), roomOverview: room => this.routineRoomOverview(room), taskOverview:async id => {
       try { return await this.taskOverview(id); }
       catch (error) {
@@ -416,6 +419,7 @@ export class LocalRuntime {
     },execute:async (occurrence,signal) => {
       signal.throwIfAborted();
       const requireRoutineAdmission = async () => {
+        if(occurrence.message)await this.requireWorkflowMessageSource(occurrence.workspace!,occurrence.message.taskId);
         if (occurrence.reportTo) await this.requireRoutineReportTarget(occurrence.workspace!, occurrence.reportTo,occurrence.continuity);
         if (occurrence.originChat) await this.requireRoutineReportTarget(occurrence.workspace!, occurrence.originChat,occurrence.continuity);
         if(occurrence.precheck&&'tool' in occurrence.precheck){const {track:_track,...query}=occurrence.precheck.tool;await this.mcp.validatePrecheck(occurrence.workspace!,query);}
@@ -468,6 +472,7 @@ export class LocalRuntime {
       this.ticking = true;
       void this.changes.run(async () => {
         if (this.closing) return;
+        if(this.appEventMaintenanceReady&&Date.now()>=this.messageTriggerNextAt){this.messageTriggerNextAt=Date.now()+1000;await this.pollWorkflowMessages();}
         for (const active of this.active.values()) if (active.enabled) {
           try { await this.supervise(active); }
           catch (error) {
@@ -497,6 +502,45 @@ export class LocalRuntime {
     return join(this.config.dataDir, "tasks", id);
   }
   private metaFile(id: string): string { return join(this.directory(id), "task.json"); }
+  private async requireWorkflowMessageSource(workspace:string,id:string){
+    const meta=await this.metadata(id);
+    if(this.closing||meta.initializationError||meta.workspace!==workspace||meta.entrypoint!=='chat'||meta.remotePolicy||meta.room||meta.consultation||meta.thread?.sourceTaskId||meta.thread?.archivedAt||meta.control!=='active'||(await Workspace.open(workspace,{create:false})).root!==workspace)throw new TaskConflictError('Choose an active original local chat in this exact project for message triggers.');
+    return this.open(meta,false);
+  }
+  async workflowMessageSources(workspace:string){return this.changes.run(async()=>{
+    const root=(await Workspace.open(workspace,{create:false})).root;
+    return (await this.metadataList()).filter(meta=>meta.workspace===root&&meta.entrypoint==='chat'&&!meta.initializationError&&!meta.remotePolicy&&!meta.room&&!meta.consultation&&!meta.thread?.sourceTaskId&&!meta.thread?.archivedAt&&meta.control==='active').map(meta=>({id:meta.id,title:meta.thread?.title??meta.objective.slice(0,80)}));
+  });}
+  private async pollWorkflowMessages(){
+    for(const watch of await this.routines.messageWatches()){
+      let after=watch.cursor;
+      try{
+        const active=await this.requireWorkflowMessageSource(watch.workspace,watch.message.taskId),records:SubmissionRecord[]=[];
+        let cursor:Cursor|undefined;
+        do{const page=await active.storage.scanSubmissions({conversationId:active.root.id,order:'descending'},200,cursor,ctx);
+          records.push(...page.items.filter(row=>Number(row.id)>after));
+          if(page.items.some(row=>Number(row.id)<=after))break;cursor=page.next;
+        }while(cursor);
+        const questions=(await active.harness.snapshot(Questions,active.root.id,ctx))?.questions??{},protectedRequests=new Set(Object.values(questions).filter(question=>question.credential||question.browserSignIn).flatMap(question=>question.answer?[question.answer.requestId]:[]));
+        for(const record of records.reverse().slice(0,50)){
+          const id=Number(record.id),human=record.type==='input'&&record.requestId?.startsWith('user:')&&!record.requestId.startsWith('user:browser-sign-in-')&&!protectedRequests.has(record.requestId);
+          if(human&&record.status==='queued')break;
+          if(human&&record.entry!==undefined){
+            const entry=await active.storage.entry(record.entry,ctx);
+            if(!entry)throw new TaskConflictError('The original message transcript is unavailable.');
+            if(UserEntry.is(entry)){
+              const text=redactCredentials((entry.model??[]).flatMap(message=>message.role==='user'?(typeof message.content==='string'?[message.content]:message.content.flatMap(part=>part.type==='text'?[part.text]:[])):[]).join('\n'));
+              if(text.length>32000)throw new TaskConflictError('The original message exceeds its native trigger payload bound.');
+              const observation={taskId:watch.message.taskId,submissionId:id,text},eventId='message-'+createHash('sha256').update(JSON.stringify([observation.taskId,id])).digest('hex');
+              await this.routines.receiveEvent(watch.id,{source:'message',type:'user.message',eventId,data:{chatId:observation.taskId,keywordMatched:text.toLowerCase().includes(watch.message.keyword.toLowerCase())}},watch.revision,undefined,observation);
+              after=id;continue;
+            }
+          }
+          await this.routines.advanceMessage(watch.id,watch.revision,after,id);after=id;
+        }
+      }catch(error){const source=await this.routines.messageSource(watch.id);if(source?.revision===watch.revision&&source.status==='scheduled')await this.routines.advanceMessage(watch.id,watch.revision,source.cursor,source.cursor,redactCredentials(errorText(error)));}
+    }
+  }
   async localSetup(refresh = false) {
     const empty = { enabled: this.config.discovery === true, agents: 0, skills: 0, plugins: 0, overview: null, catalogue: null, memory: null, memoryFacts: 0, notices: [] as string[] };
     if (!empty.enabled) return empty;
@@ -1027,7 +1071,7 @@ export class LocalRuntime {
         ...(this.config.discovery === true && !this.options.legacyResources && localChat ? { discovery: true, userMemory: true as const, memoryTracking: true as const } : {}),
         ...(!room && !options.consultation&&(options.prepare || options.chat) ? { preparation: true } : {}),
         ...(options.chat ? { entrypoint: "chat" as const } : {}),
-        ...(options.chat && localChat ? { chatReminders: 'managed' as const, chatRoutines: 'workflows' as const,chatRoutineEvents:true as const,chatRoutineContinuity:true as const,chatRoutineWatch:'mcp' as const, chatTeams: 'projects' as const,chatTeamEdits:true as const,chatTeamQuestions:true as const,chatTeamStops:true as const,chatTeamApprovals:true as const,chatTeamWorkflows:'context' as const,chatWorkflowPatterns:true as const,chatWorkflowNodes:true as const,chatWorkflowNodeConfig:true as const,chatComputers:true as const } : {}),
+        ...(options.chat && localChat ? { chatReminders: 'managed' as const, chatRoutines: 'workflows' as const,chatRoutineEvents:true as const,chatRoutineContinuity:true as const,chatRoutineWatch:'mcp' as const, chatTeams: 'projects' as const,chatTeamEdits:true as const,chatTeamQuestions:true as const,chatTeamStops:true as const,chatTeamApprovals:true as const,chatTeamWorkflows:'context' as const,chatWorkflowPatterns:true as const,chatWorkflowNodes:true as const,chatWorkflowNodeConfig:true as const,chatWorkflowTriggers:true as const,chatComputers:true as const } : {}),
         ...(workItemProject ? { chatWorkItems: { project: workItemProject } } : {}),
         ...(options.chat && gmail ? { chatGmail:gmail.fingerprint } : {}),
         ...(gmail && gmailTools.length ? { gmailWrite:{fingerprint:gmail.fingerprint,tools:gmailTools} } : {}),
@@ -1671,7 +1715,7 @@ export class LocalRuntime {
     });
   }
 
-  private async requireRoutineWorkflow(workspace: string, room: RoutineRoomTarget, ref: RoutineWorkflowTarget, originChat?: string) {
+  private async requireRoutineWorkflow(workspace: string, room: RoutineRoomTarget, ref: RoutineWorkflowTarget, originChat?: string,binding?:Pick<RoutineInput,'schedule'|'event'|'message'>) {
     const meta = await this.metadata(room.id);
     if (!isRoom(meta) || meta.remotePolicy || meta.workspace !== workspace) throw new RoomError(409, 'The original workflow room changed.');
     if (originChat) {
@@ -1699,8 +1743,10 @@ export class LocalRuntime {
       if(workflowUsesPatterns(workflow)&&!source.chatWorkflowPatterns)throw new RoomError(409,'Workflow regular expression patterns are unavailable in this original chat.');
       if(workflowUsesNodes(workflow)&&!source.chatWorkflowNodes)throw new RoomError(409,'Independent workflow nodes are unavailable in this original chat.');
       if(workflowUsesNodeConfig(workflow)&&!source.chatWorkflowNodeConfig)throw new RoomError(409,'Workflow node model settings are unavailable in this original chat.');
+      if(workflowUsesTriggers(workflow)&&!source.chatWorkflowTriggers)throw new RoomError(409,'Workflow trigger nodes are unavailable in this original chat.');
     }
     validateWorkflowNodeModels(workflow,meta.room,this.options.models);
+    if(binding)validateWorkflowTriggerBinding(workflow,binding);
     await this.requireRoutineRoom(workspace,room,workflow.steps.some(isWorkflowApproval)||workflowUsesNodes(workflow));
     return workflow;
   }
@@ -1721,7 +1767,7 @@ export class LocalRuntime {
           occurrence.toolWatch?{source:'mcp',type:'query.changed',eventId:occurrence.id,mcp:occurrence.toolWatch}:undefined);
         await sendRoomMessage(active.root, { id: run.id, workspace: active.workspace, ...this.roomExecution(meta) },
           roomMessageInput({ memberId: run.memberId, message: occurrence.objective, requestId: run.turnId, roomRevision: run.revision }), blocked, ctx, true,
-          { occurrenceId: occurrence.id, budget: occurrence.budget!, requireAdmission, ...(workflow ? { workflow } : {}),...(occurrence.previousRun?{previousRun:occurrence.previousRun}:{}),
+          { occurrenceId: occurrence.id, budget: occurrence.budget!, requireAdmission,...(occurrence.trigger?{trigger:occurrence.trigger}:{}), ...(workflow ? { workflow } : {}),...(occurrence.previousRun?{previousRun:occurrence.previousRun}:{}),
             ...(event?{event}:{}),...(occurrence.workflow?.input===undefined?{}:{workflowInput:occurrence.workflow.input}) });
       }
       if (meta.control === 'active') { active.enabled = true; active.harness.resume(); }
@@ -1844,6 +1890,7 @@ export class LocalRuntime {
             if(input.workflow&&workflowUsesPatterns(input.workflow)&&!source.chatWorkflowPatterns)throw new RoomError(409,'Workflow regular expression patterns are unavailable in this original chat.');
             if(input.workflow&&workflowUsesNodes(input.workflow)&&!source.chatWorkflowNodes)throw new RoomError(409,'Independent workflow nodes are unavailable in this original chat.');
             if(input.workflow&&workflowUsesNodeConfig(input.workflow)&&!source.chatWorkflowNodeConfig)throw new RoomError(409,'Workflow node model settings are unavailable in this original chat.');
+            if(input.workflow&&workflowUsesTriggers(input.workflow)&&!source.chatWorkflowTriggers)throw new RoomError(409,'Workflow trigger nodes are unavailable in this original chat.');
             if(input.workflow)validateWorkflowNodeModels(input.workflow,target.room,this.options.models);
             if(input.scope!==undefined||!sameTeamWorkspace(roomSummary(target),source.workspace)) {
               const scope=input.scope?.map(assistantCollaboratorRef);
@@ -2576,14 +2623,14 @@ export class LocalRuntime {
           input => this.assertThreadInput(this.active.get(meta.id)!.meta, input), this.options.routineClock?.now,
           async () => (await this.listRooms()).filter(room => room.workspace === meta.workspace), meta.chatRoutines === 'workflows',meta.chatTeamWorkflows==='context',
           meta.chatRoutineEvents?rule=>{const grant=this.config.githubWebhooks?.find(entry=>entry.routineId===rule.id),webhooks=this.config.eventWebhooks?.filter(entry=>entry.routineId===rule.id)??[];return {
-            ownerApi:{method:'POST',path:'/v1/routines/'+encodeURIComponent(rule.id)+'/events',requiresOwnerAuthentication:true},
+            ...(rule.message?{messageSource:{native:true,taskId:rule.message.taskId,keyword:rule.message.keyword}}:{ownerApi:{method:'POST',path:'/v1/routines/'+encodeURIComponent(rule.id)+'/events',requiresOwnerAuthentication:true}}),
             githubWebhook:{configured:!!grant,credentialsAvailable:!!grant&&!!process.env[grant.secretEnv]},
             webhook:{configured:webhooks.some(entry=>entry.revision===rule.revision&&rule.event?.source==='webhook'&&rule.event.type===entry.type),endpoints:webhooks.map(entry=>({id:entry.id,path:'/hooks/events/'+entry.id,revision:entry.revision,matchesRule:entry.revision===rule.revision&&rule.event?.source==='webhook'&&rule.event.type===entry.type,credentialsAvailable:!!process.env[entry.secretEnv],...(entry.payloadFilter?{payloadFilterConfigured:true}:{})}))},
             githubFeed:{configured:!!this.config.githubIssuePolling?.includes(rule.id)}};}:undefined,
           meta.chatRoutineWatch?async()=>{const {source}=await this.gmail.source(meta.workspace),calendar=typeof meta.chatRoutineWatch==='string'?(await this.calendars.source(meta.workspace)).source:undefined;return {
             gmail:source?{configured:true,id:source.id,revision:source.revision,email:source.email}:{configured:false},
             ...(typeof meta.chatRoutineWatch==='string'?{calendar:calendar?{configured:true,id:calendar.id,revision:calendar.revision,account:calendar.account,calendarId:calendar.calendarId,timeZone:calendar.timeZone,allowAssistant:calendar.allowAssistant===true}:{configured:false}}:{})};}:undefined,typeof meta.chatRoutineWatch==='string',meta.chatRoutineWatch==='files'||meta.chatRoutineWatch==='mcp',
-          meta.chatRoutineWatch==='mcp'?offset=>this.mcp.watchCatalogue(meta.workspace,offset):undefined,meta.chatRoutineContinuity===true)] : []),
+          meta.chatRoutineWatch==='mcp'?offset=>this.mcp.watchCatalogue(meta.workspace,offset):undefined,meta.chatRoutineContinuity===true,meta.chatWorkflowTriggers===true)] : []),
         ...(!remote && meta.chatTeams ? [chatTeamsExtension({
           list: async (offset, caller) => {
             const source = await this.chatTeamSource(meta.id, caller), items = (await this.listRooms()).filter(room => room.workspace===source.workspace&&(source.chatTeams==='projects'||sameTeamWorkspace(room,source.workspace)))
@@ -2623,6 +2670,7 @@ export class LocalRuntime {
             if(workflowUsesPatterns(input)&&!source.chatWorkflowPatterns)throw new RoomError(409,'Workflow regular expression patterns are unavailable in this original chat.');
             if(workflowUsesNodes(input)&&!source.chatWorkflowNodes)throw new RoomError(409,'Independent workflow nodes are unavailable in this original chat.');
       if(workflowUsesNodeConfig(input)&&!source.chatWorkflowNodeConfig)throw new RoomError(409,'Workflow node model settings are unavailable in this original chat.');
+      if(workflowUsesTriggers(input)&&!source.chatWorkflowTriggers)throw new RoomError(409,'Workflow trigger nodes are unavailable in this original chat.');
             return saveTeamWorkflow(active.harness,input,team.roomRevision??1,team.room,'chat-'+meta.id+'-workflow-'+caller.taskId,ctx,this.options.models);
           }),
           read:async(id,workflowId,revision,caller)=>{
@@ -2634,6 +2682,7 @@ export class LocalRuntime {
             if(workflowUsesPatterns(found)&&!source.chatWorkflowPatterns)throw new RoomError(409,'Workflow regular expression patterns are unavailable in this original chat.');
             if(workflowUsesNodes(found)&&!source.chatWorkflowNodes)throw new RoomError(409,'Independent workflow nodes are unavailable in this original chat.');
       if(workflowUsesNodeConfig(found)&&!source.chatWorkflowNodeConfig)throw new RoomError(409,'Workflow node model settings are unavailable in this original chat.');
+      if(workflowUsesTriggers(found)&&!source.chatWorkflowTriggers)throw new RoomError(409,'Workflow trigger nodes are unavailable in this original chat.');
             return found;
           },
           run:async(input,workflow,caller)=>{
@@ -2650,7 +2699,7 @@ export class LocalRuntime {
             const receipt=await decideRoomWorkflow(active.root,input.request_id,input.approval_id,input.decision,input.digest,input.notes,()=>team.control==='active',ctx);
             if(team.control==='active'){active.enabled=true;active.harness.resume();}return receipt;
           }),
-        },typeof meta.chatTeamWorkflows==='string',meta.chatTeamWorkflows==='approvals'||meta.chatTeamWorkflows==='context',meta.chatTeamWorkflows==='context',meta.chatWorkflowPatterns===true,meta.chatWorkflowNodes===true,meta.chatWorkflowNodeConfig===true)]:[]),
+        },typeof meta.chatTeamWorkflows==='string',meta.chatTeamWorkflows==='approvals'||meta.chatTeamWorkflows==='context',meta.chatTeamWorkflows==='context',meta.chatWorkflowPatterns===true,meta.chatWorkflowNodes===true,meta.chatWorkflowNodeConfig===true,meta.chatWorkflowTriggers===true)]:[]),
         ...(credentialManagement ? [credentialManagement] : []),
         ...(questions ? [questions] : []),
         ...(!remote && meta.chatWorkItems ? [chatWorkItemsExtension(this.workItems, meta.workspace, meta.chatWorkItems.project, meta.id)] : []),

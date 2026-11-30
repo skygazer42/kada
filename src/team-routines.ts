@@ -36,13 +36,14 @@ function mutation(raw:Record<string,unknown>) {
   if(typeof raw.requestId!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(raw.requestId)||!Number.isSafeInteger(raw.revision)||Number(raw.revision)<1)throw new RoomError(400,'Provide the original routine request and displayed revision.');
   return {expectedRevision:Number(raw.revision),requestId:raw.requestId};
 }
+export const teamRoutineRequestId=(workspace:string,teamId:string,requestId:string)=>'team-'+createHash('sha256').update(JSON.stringify([workspace,teamId,requestId])).digest('hex');
 
 export async function saveTeamRoutine(runtime:LocalRuntime,workspace:string,teamId:string,raw:Record<string,unknown>,id?:string) {
-  if(Object.keys(raw).some(key=>!['requestId','revision','roomRevision','memberId','objective','workflow','input','scope','schedule','budget','precheck','sourceFingerprint','continuity'].includes(key))||
+  if(Object.keys(raw).some(key=>!['requestId','revision','roomRevision','memberId','objective','workflow','input','scope','schedule','budget','precheck','sourceFingerprint','continuity','event','message'].includes(key))||
     typeof raw.requestId!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(raw.requestId)||!Number.isSafeInteger(raw.roomRevision)||Number(raw.roomRevision)<1||
     typeof raw.memberId!=='string'||!raw.memberId||!id&&raw.revision!==undefined)throw new RoomError(400,'Provide the original team, member, routine request and per-run budget.');
   const request=id?{...mutation(raw),inputFingerprint:createHash('sha256').update(stableJson([workspace,teamId,raw])).digest('hex')}:undefined;
-  const routineId=id??'team-'+createHash('sha256').update(JSON.stringify([workspace,teamId,raw.requestId])).digest('hex');
+  const routineId=id??teamRoutineRequestId(workspace,teamId,raw.requestId);
   const previous=id?await teamRoutine(runtime,workspace,teamId,id):(await teamRoutines(runtime,workspace,teamId)).find(rule=>rule.id===routineId);
   const room=await runtime.roomDetails(teamId);
   if(raw.scope!==undefined&&!Array.isArray(raw.scope))throw new RoomError(400,'Provide the original member scope.');
@@ -63,6 +64,8 @@ export async function saveTeamRoutine(runtime:LocalRuntime,workspace:string,team
     schedule:schedule as RoutineSchedule,budget:raw.budget as RoutineBudget,...(workflow?{workflow}:{}),
     ...(id&&previous?preservedSettings(previous):{})};
   if(raw.continuity!==undefined){if(typeof raw.continuity!=='boolean')throw new RoomError(400,'Choose whether to reference the previous completed report.');input.continuity=raw.continuity;}
+  if(raw.event!==undefined){if(raw.event===null)delete input.event;else input.event=raw.event as RoutineInput['event'];}
+  if(raw.message!==undefined){if(raw.message===null){delete input.message;if(input.event?.source==='message')delete input.event;}else input.message=raw.message as RoutineInput['message'];}
   const check=raw.precheck;
   if(check!==undefined&&check!==null&&(!check||typeof check!=='object'||Array.isArray(check)||Object.keys(check).length!==1||!Object.keys(check).every(key=>['files','gmail','calendar','tool','http'].includes(key))))throw new RoomError(400,'Choose one supported original watch condition.');
   if(check===null)delete input.precheck;else if(check!==undefined)input.precheck=check as RoutineInput['precheck'];
@@ -78,8 +81,8 @@ export async function saveTeamRoutine(runtime:LocalRuntime,workspace:string,team
 }
 
 function preservedSettings(rule:Routine):Partial<RoutineInput> {
-  const {originChat,acceptance,missedPolicy,budgetPolicy,overlapPolicy,notifyOnChange,precheck,activity,accountBackoff,event,continuity}=rule;
-  return {originChat,acceptance,missedPolicy,budgetPolicy,overlapPolicy,notifyOnChange,precheck,activity,accountBackoff,event,continuity};
+  const {originChat,acceptance,missedPolicy,budgetPolicy,overlapPolicy,notifyOnChange,precheck,activity,accountBackoff,event,continuity,message}=rule;
+  return {originChat,acceptance,missedPolicy,budgetPolicy,overlapPolicy,notifyOnChange,precheck,activity,accountBackoff,event,continuity,message};
 }
 
 export async function controlTeamRoutine(runtime:LocalRuntime,workspace:string,teamId:string,id:string,action:string,raw:Record<string,unknown>) {

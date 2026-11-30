@@ -44,4 +44,4 @@ Agent/LLM 节点可填写 `model: { provider, modelId }`。LLM 可另填 `effort
 - 新本机聊天固定 `chatWorkflowNodeConfig: true`，其 `team_workflow_save` 接受新字段；`team_workflow_models` 提供带 provider/search/offset 的有界目录。旧聊天没有该能力，工具 schema 和保存/读取/运行/例行受理均不扩权。
 - 原 owner 保存、正常聊天派工和例行工作流使用同一已固定定义与原生回执，不新增调度器或数据库。
 
-本批没有真实模型、账号、浏览器、依赖安装、服务重启或部署。准备的验收源码尚未执行，不能据此声明可用。完整触发节点、其余文字/自由绘图/媒体端口和 G08/G01–G13 统一验收仍待推进。
+本批没有真实模型、账号、浏览器、依赖安装、服务重启或部署。准备的验收源码尚未执行，不能据此声明可用。触发节点及实际原生绑定的后续源码见同日 workflow-triggers spec，同样全未验证；其余文字/自由绘图/媒体端口和 G08/G01–G13 统一验收仍待推进。

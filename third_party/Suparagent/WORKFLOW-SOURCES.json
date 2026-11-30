@@ -26,6 +26,11 @@
       "saved": "workflow-source/backend/app/services/workflow_service.py",
       "gitBlob": "fae2ceaacd656111fd4148c1b53558a9355b2bf0",
       "sha256": "e29388a6a90dc452db37e7dc7c0da656e821cd010603058f096ddc0105aa707a"
+    },
+    {
+      "path": "backend/app/routers/workflows.py",
+      "saved": "workflow-source/backend/app/routers/workflows.py",
+      "integrity": "Retained from fixed source; no source-integrity checks performed"
     }
   ],
   "changes": [
@@ -38,6 +43,9 @@
     "src/ports/workflow-connections.ts adapts original hasPathInWorkflow/validateConnection and port routing to the existing native WorkflowStep indices. All edits require explicit 1-64 maxVisits; native bounded cycles remain supported rather than donor blanket cycle refusal.",
     "Existing SVG editor adds output/input/reverse/click/keyboard wire gestures, pointer-cancel retention, selected-branch rewire and explicit-null disconnect. One shared native field mapping, text-result ports only, no donor graph/runtime. No source integrity or execution checks run.",
     "workflow.py AgentStep.model/LLMStep.model,effort,system_prompt and workflow_service.py create_thread/send_turn mapped to native Pi configuration-specific member seats. Models/thinking come from the installed Pi catalog; original member instructions and scopes remain.",
-    "Source canvas availableModels/node editors adapted to existing owner page; new-chat chatWorkflowNodeConfig schema, bounded team_workflow_models, save/read/run/routine gates and original native stage transitions connected. No approval_mode/permission/tool/account/budget overrides. No source verification or runtime checks performed."
+    "Source canvas availableModels/node editors adapted to existing owner page; new-chat chatWorkflowNodeConfig schema, bounded team_workflow_models, save/read/run/routine gates and original native stage transitions connected. No approval_mode/permission/tool/account/budget overrides. No source verification or runtime checks performed.",
+    "TriggerStep trigger_type/next_step_id and actual workflow_service.py trigger pass-through mapped to native trigger marker/control phase and original next index. The original service only marks a trigger; actual automatic binding uses the existing Pi LocalRoutines and signed/native event delivery, not a copied Python scheduler.",
+    "Schedule/webhook/message source selection and exact pinned workflow/per-run budget use original team routine APIs. Native message watch reads original Pi user submissions after a durable binding cursor, excludes reports/model/protected responses, and uses native occurrence receipts with original input proof.",
+    "Unknown browser trigger writes retain original request; native same-document retirement markers fence late creation/update without deleting accepted rules/work. No tests, compilation, checks, source verification or runtime/API/model calls performed."
   ]
 }

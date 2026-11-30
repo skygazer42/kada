@@ -67,9 +67,10 @@ type Turn = { current: Speaker; memberId: string; candidates: Speaker[]; message
   browserQuestions?: Record<string, RoomBrowserQuestion>; continuation?: string;questions?:Record<string,RoomQuestion>;questionContinuation?:string; startedAt?: number; finishedAt?: number;
   budget?: RoutineBudget; budgetExhausted?: true; browserRequest?:string; reportTo?: { sourceTaskId: string; revision: number; reported?: true;questions?:true;approvals?:true };
   workflow?:{definition:TeamWorkflow;speakers:Speaker[];roomId?:string;input?:JsonObject;currentStep?:number;limitReached?:true;stopReason?:string;pending?:string;approvals?:Record<string,WorkflowApproval>;
-    results:{step:number;visit?:number;route?:WorkflowRoute;memberId?:string;type?:'approval'|'condition'|'end';decision?:WorkflowDecision;title:string;summary:string;messageEntryId:EntryId;truncated?:true}[]};
-  event?:EventIdentity;previousRun?:RoutinePreviousRun;routine?: { occurrenceId: string; budget: RoutineBudget; exhausted?: true; settled?: true } };
+    results:{step:number;visit?:number;route?:WorkflowRoute;memberId?:string;type?:'approval'|'condition'|'end'|'trigger';decision?:WorkflowDecision;title:string;summary:string;messageEntryId:EntryId;truncated?:true}[]};
+  event?:EventIdentity;previousRun?:RoutinePreviousRun;routine?: { occurrenceId: string; budget: RoutineBudget;trigger?:'manual'|'event'; exhausted?: true; settled?: true } };
 export type RoomWorkAdmission = { occurrenceId?: string; budget: RoutineBudget; requireAdmission(): Promise<void>;
+  trigger?:'manual'|'event';
   reportTo?: { sourceTaskId: string; revision: number;questions?:true;approvals?:true };workflow?:TeamWorkflow;workflowInput?:JsonObject;event?:EventIdentity;previousRun?:RoutinePreviousRun;browserRequest?:string };
 export type RoomRoutineAdmission = RoomWorkAdmission & { occurrenceId: string };
 type Limits = { tokenLimit: number | null; costLimit: number };
@@ -464,6 +465,7 @@ function roomDelivery(options?: RoomBrowserOptions) { return defineTask<Delivery
       let output:string,route:WorkflowRoute;
       try {
         if(step.type==='end'){output=flow.definition.context?renderWorkflowTemplate(step.message,await workflowData(tx,turn,input)):step.message;output=output||step.title;route={next:null};}
+        else if(step.type==='trigger'){route=workflowRoute(flow.definition,checkpoint.step,'');output=JSON.stringify({declared:step.triggerType,actual:turn.event?(turn.event.message?'message':turn.event.webhook?'webhook':'event'):turn.routine&&turn.routine.trigger!=='manual'?'schedule':'manual',...(turn.event?{source:turn.event.source,eventId:turn.event.eventId}:{}),next:route.next});}
         else{route=workflowRoute(flow.definition,checkpoint.step,'',await workflowData(tx,turn,input));output=JSON.stringify({matched:route.matched,next:route.next});}
       }catch(error){
         if(!(error instanceof WorkflowContextError))throw error;
@@ -1164,7 +1166,7 @@ export async function sendRoomMessage(root: Conversation, room: RoomExecution & 
       memberId: member.id, revision: member.revision, name: member.name, at: now, ...(attachmentList.length ? { attachments: attachmentList } : {}) } });
     const turn: Turn = { current: speaker, memberId: member.id, candidates, messageEntryId: userEntry.id, fingerprint, fileWorkId,
       ...(attachments.length ? { attachments } : {}) };
-    if (work?.occurrenceId) turn.routine = { occurrenceId: work.occurrenceId, budget: { ...work.budget } };
+    if (work?.occurrenceId) turn.routine = { occurrenceId: work.occurrenceId, budget: { ...work.budget },...(work.trigger?{trigger:work.trigger}:{}) };
     else if (work) turn.budget = { ...work.budget };
     if (work?.reportTo) turn.reportTo = { ...work.reportTo };
     if(work?.event)turn.event=plain(work.event);

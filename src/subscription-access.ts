@@ -9,6 +9,7 @@ import { subscriptionDocument } from './subscription-page.js';
 import { Workspace } from './workspace.js';
 
 const eventRule = z.object({ requestId: z.string().uuid(), action: z.enum(['notify', 'task']), objective: z.string().trim().min(1).max(16000),
+  equals:z.record(z.string().regex(/^[A-Za-z0-9_-]{1,80}$/),z.union([z.string().max(1024),z.number(),z.boolean(),z.null()])).refine(value=>Object.keys(value).length>=1&&Object.keys(value).length<=32),
   assistant: z.object({ id: z.string().uuid(), revision: z.number().int().positive() }).strict().optional(),
   budget: z.object({ maxEstimatedCostUsd: z.number().positive().max(1000), maxDurationMs: z.number().int().positive().max(24 * 60 * 60_000) }).strict().optional(),
 }).strict();
@@ -62,7 +63,7 @@ export function createSubscriptionAccess(runtime: LocalRuntime, origin: string, 
       if (value.assistant && !(await runtime.assistants.list(workspace)).some(row => row.id === value.assistant!.id && row.revision === value.assistant!.revision)) throw new SubscriptionError(409, 'The selected project assistant changed.');
       return send(201, await runtime.routines.create({ id: 'app-event-' + value.requestId, action: value.action, objective: value.objective, workspace,
         ...(value.assistant ? { assistant: value.assistant } : {}), ...(value.budget ? { budget: value.budget } : {}),
-        schedule: { kind: 'event' }, event: { source: 'webhook', type: 'app-event', equals: {} }, overlapPolicy: 'skip', budgetPolicy: 'pause' }));
+        schedule: { kind: 'event' }, event: { source: 'webhook', type: 'app-event', equals: value.equals }, overlapPolicy: 'skip', budgetPolicy: 'pause' }));
     }
     if (url.pathname === prefix + '/subscriptions' && req.method === 'POST') return send(200, await subscriptions.save(await readBody(req)));
     const operation = /^\/app-subscriptions\/operations\/([A-Za-z0-9_-]{1,120})$/.exec(url.pathname);

@@ -17,6 +17,7 @@ import type { CalendarReminder, ProjectCalendars } from './project-calendars.js'
 import { assistantCollaboratorRef, assistantRef, type AssistantCollaboratorRef, type AssistantRef, type Assistants } from './assistants.js';
 import { normalizeRoutineHttp, sampleRoutineHttp, type RoutineHttpCheck, type RoutineHttpNetwork } from './routine-http.js';
 import { workflowObjectInput } from './workflow-context.js';
+import { redactCredentials } from './util.js';
 import { normalizeRoutineFiles,sampleRoutineFiles,routineFilesChange,type RoutineFilesCheck,type RoutineFilesSample,type RoutineFilesChange } from './routine-files.js';
 
 export { nextRoutineTime, type RoutineSchedule } from "./routine-schedule.js";
@@ -30,7 +31,9 @@ export type RoutineRoomTarget = { id: string; revision: number; memberId: string
 export type RoutineRoomRun = RoutineRoomTarget & { turnId: string };
 export type RoutineWorkflowTarget = { id: string; revision: number; scope?: AssistantCollaboratorRef[];input?:JsonObject };
 export type RoutinePreviousRun={occurrenceId:string;completedAt:number;summary:string;truncated?:true;taskId?:string;room?:RoutineRoomRun};
-export type EventIdentity = { source: string; type: string; eventId: string; issue?: GithubIssue; pullRequest?: GithubPullRequest;gmail?:{messageIds:string[]};calendar?:{events:Pick<CalendarReminder,'id'|'start'>[]};files?:RoutineFilesChange;mcp?:McpWatchChange;webhook?:{id:string;deliveryId:string;data:EventData} };
+export type RoutineMessageWatch={taskId:string;keyword:string};
+export type RoutineMessageObservation={taskId:string;submissionId:number;text:string};
+export type EventIdentity = { source: string; type: string; eventId: string; issue?: GithubIssue; pullRequest?: GithubPullRequest;gmail?:{messageIds:string[]};calendar?:{events:Pick<CalendarReminder,'id'|'start'>[]};files?:RoutineFilesChange;mcp?:McpWatchChange;webhook?:{id:string;deliveryId:string;data:EventData};message?:RoutineMessageObservation&{sha256:string} };
 type EventData = Record<string, string | number | boolean | null>;
 type RoutineEvent = { source: string; type: string; equals: EventData };
 
@@ -56,6 +59,7 @@ export type RoutineInput = {
   accountBackoff?: true;
   continuity?:boolean;
   event?: RoutineEvent;
+  message?:RoutineMessageWatch;
 };
 
 type RoutineDefinition = Omit<RoutineInput, "id" | "acceptance" | "missedPolicy" | "budgetPolicy" | "notifyOnChange"> & {
@@ -293,6 +297,8 @@ type StoredRoutine = Routine & {
   firstSlotAfterResume?: string;
   pendingHttp?: HttpPending[];
   lastFilesSnapshot?:RoutineFilesSample;
+  messageCursor?:number;
+  messageProblem?:string;
 };
 
 export interface LocalRoutineOptions {
@@ -306,7 +312,8 @@ export interface LocalRoutineOptions {
   assistants?: Pick<Assistants, 'select'>;
   validateReportTo?(workspace: string, taskId: string,continuity?:boolean): Promise<void>;
   validateRoom?(workspace: string, room: RoutineRoomTarget, workflow?:RoutineWorkflowTarget): Promise<void>;
-  validateWorkflow?(workspace: string, room: RoutineRoomTarget, workflow: RoutineWorkflowTarget, originChat?: string): Promise<void>;
+  validateWorkflow?(workspace: string, room: RoutineRoomTarget, workflow: RoutineWorkflowTarget, originChat?: string,binding?:Pick<RoutineInput,'schedule'|'event'|'message'>): Promise<void>;
+  validateMessageSource?(workspace:string,taskId:string):Promise<number>;
   http?: RoutineHttpNetwork;
   httpApplied?(pending: HttpPending): Promise<boolean>;
   lastUserActivity?(workspace: string): Promise<number | undefined>;
@@ -325,7 +332,7 @@ const routinesDoc = defineDoc({
   scope: "session",
   kind: "local.routines",
   version: 1,
-  initial: (): { rules: Record<string, StoredRoutine> } => ({ rules: {} }),
+  initial: (): { rules: Record<string, StoredRoutine>;retired?:Record<string,true> } => ({ rules: {} }),
   checkpointWhen: () => true,
 });
 
@@ -352,7 +359,7 @@ function snapshot<T>(value: T): T {
 
 function toRoutine({ timerId: _timer, claim: _claim, manual: _manual, lastPrecheckSha256: _baseline, lastPrecheckScheduledAt: _sample,
   gmailMailbox: _mailbox, gmailBaseline: _gmailBaseline, calendarSource: _calendar, lastStarted: _lastStarted, lastStartedAt: _lastStartedAt,
-  lastAccountResult: _accountResult, firstSlotAfterResume: _resumed, pendingHttp: _pendingHttp,lastFilesSnapshot:_files, ...routine }: StoredRoutine): Routine {
+  lastAccountResult: _accountResult, firstSlotAfterResume: _resumed, pendingHttp: _pendingHttp,lastFilesSnapshot:_files,messageCursor:_messageCursor,messageProblem:_messageProblem, ...routine }: StoredRoutine): Routine {
   const nextTiming=routine.nextRunAt ? routineTiming(routine.schedule,Date.parse(routine.nextRunAt)) : undefined;
   return { ...routine, notifyOnChange: routine.notifyOnChange ?? false,...(nextTiming ? {nextTiming} : {}) };
 }
@@ -427,6 +434,15 @@ function definition(input: RoutineInput): RoutineDefinition {
     workflow = { id: selectedWorkflow.id, revision: selectedWorkflow.revision, ...(scope ? { scope } : {}),
       ...(selectedWorkflow.input===undefined?{}:{input:workflowObjectInput(selectedWorkflow.input)}) };
   }
+  let message:RoutineMessageWatch|undefined;
+  if(input.message!==undefined){const selected=input.message;
+    if(input.action!=='room'||!workflow||!input.workspace||!selected||typeof selected!=='object'||Array.isArray(selected)||Object.keys(selected).some(key=>!['taskId','keyword'].includes(key))||
+      typeof selected.taskId!=='string'||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(selected.taskId)||typeof selected.keyword!=='string'||!selected.keyword.trim()||selected.keyword.length>200||/[\p{Cc}]/u.test(selected.keyword))throw new RoutineError(400,'A message trigger needs one original project chat, a bounded keyword and an exact workflow/per-run budget.');
+    message={taskId:selected.taskId,keyword:selected.keyword.trim()};
+  }
+  const selectedEvent=message?{source:'message',type:'user.message',equals:{chatId:message.taskId,keywordMatched:true}}:input.event;
+  if(message&&input.event!==undefined&&JSON.stringify(eventRule(input.event))!==JSON.stringify(eventRule(selectedEvent!)))throw new RoutineError(400,'Message trigger filters are derived from the exact source chat and keyword.');
+  if(!message&&input.event?.source==='message')throw new RoutineError(400,'Only a native message watch may receive original chat input.');
   let schedule: RoutineSchedule;
   let acceptance: AcceptanceCheck[];
   try {
@@ -435,9 +451,10 @@ function definition(input: RoutineInput): RoutineDefinition {
   } catch (error) {
     throw new RoutineError(400, error instanceof Error ? error.message : "Invalid routine schedule.");
   }
-  if (schedule.kind === "event" && input.event === undefined) {
+  if (schedule.kind === "event" && selectedEvent === undefined) {
     throw new RoutineError(400, "An event-only routine requires an event filter.");
   }
+  if(message&&schedule.kind!=='event')throw new RoutineError(400,'A message watch uses an event-only native schedule.');
   if(input.continuity!==undefined&&(typeof input.continuity!=='boolean'||input.continuity&&(input.action==='notify'||!input.workspace||schedule.kind==='once')))throw new RoutineError(400,'Continuity requires a recurring project task or team and an explicit boolean.');
   const missedPolicy = input.missedPolicy === undefined
     ? (schedule.kind === "once" ? "run_once" : "skip")
@@ -532,7 +549,7 @@ function definition(input: RoutineInput): RoutineDefinition {
     ...(input.accountBackoff ? { accountBackoff: true as const } : {}),
     ...(input.continuity?{continuity:true}:{}),
     notifyOnChange: input.notifyOnChange ?? false,
-    ...(input.event === undefined ? {} : { event: eventRule(input.event) }),
+    ...(selectedEvent === undefined ? {} : { event: eventRule(selectedEvent) }),...(message?{message}:{}),
     ...(precheck ? { precheck } : {}),
     ...(budget ? {
       budget: {
@@ -1077,25 +1094,31 @@ export class LocalRoutines {
   private async validateWorkflow(details: RoutineDefinition) {
     if (!details.workflow) return;
     if (!this.options.validateWorkflow) throw new RoutineError(400, 'Saved workflow routines are unavailable for this host.');
-    await this.options.validateWorkflow(details.workspace!, details.room!, details.workflow, details.originChat);
+    await this.options.validateWorkflow(details.workspace!, details.room!, details.workflow, details.originChat,details);
+  }
+  private async messageBaseline(details:RoutineDefinition){
+    if(!details.message)return undefined;
+    if(!this.options.validateMessageSource)throw new RoutineError(400,'Native message sources are unavailable on this host.');
+    const cursor=await this.options.validateMessageSource(details.workspace!,details.message.taskId);
+    if(!Number.isSafeInteger(cursor)||cursor<0)throw new RoutineError(409,'The original message source cursor is invalid.');return cursor;
   }
 
   async create(input: RoutineInput,sourceFingerprint?:string,initialStatus: 'scheduled' | 'paused' = 'scheduled'): Promise<Routine> {
     const details = definition(input);
     const id = input.id === undefined ? randomUUID() : inputId(input.id);
     const { harness, conversationId, timer } = await this.open();
-    if(sourceFingerprint!==undefined) {
-      const replay=await harness.commit(async tx=>{const saved=snapshot((await tx.doc(routinesDoc)).rules[keyFor(id)]);if(!saved)return;
+    {
+      const replay=await harness.commit(async tx=>{const state=await tx.doc(routinesDoc),saved=snapshot(state.rules[keyFor(id)]);if(!saved){if(state.retired?.[keyFor(id)])throw new RoutineError(409,'This original creation request was retired.');return;}
         if(JSON.stringify(definition(saved))!==JSON.stringify(details))throw new RoutineError(409,'This routine ID already belongs to a different request.');checkRoutineSource(saved,sourceFingerprint);return toRoutine(saved);},context);
       if(replay)return replay;
     }
-    const binding = await this.validatePrecheck(details);
+    const binding = await this.validatePrecheck(details),messageCursor=await this.messageBaseline(details);
     // Cross-session reads stay outside this transaction; room admission checks this rule inside its own transaction.
     if (details.workflow && !(await harness.commit(async tx => Boolean((await tx.doc(routinesDoc)).rules[keyFor(id)]), context))) {
       await this.validateWorkflow(details);
     }
     const routine = await harness.commit(async (tx) => {
-      const { rules } = await tx.doc(routinesDoc);
+      const state=await tx.doc(routinesDoc),{rules}=state;
       const key = keyFor(id);
       const previous = snapshot(rules[key]);
       if (previous) {
@@ -1104,9 +1127,10 @@ export class LocalRoutines {
         }
         checkRoutineSource(previous,sourceFingerprint);return toRoutine(previous);
       }
+      if(state.retired?.[key])throw new RoutineError(409,'This original creation request was retired; no rule was registered.');
       checkRoutineSource(binding,sourceFingerprint);
       await this.validateTarget(details);
-      const next: StoredRoutine = { ...details, ...binding, id, revision: 1, status: initialStatus };
+      const next: StoredRoutine = { ...details, ...binding, id, revision: 1, status: initialStatus,...(messageCursor===undefined?{}:{messageCursor}) };
       if (initialStatus === 'scheduled' && details.schedule.kind !== "event") {
         const firstAt = firstTime(details.schedule, this.now());
         next.nextRunAt = new Date(firstAt).toISOString();
@@ -1127,6 +1151,22 @@ export class LocalRoutines {
       const { rules } = await tx.doc(routinesDoc);
       return Object.values(snapshot(rules)).map(toRoutine);
     }, context);
+  }
+  async messageWatches(){const {harness}=await this.open();return harness.commit(async tx=>Object.values(snapshot((await tx.doc(routinesDoc)).rules)).filter(rule=>rule.message&&rule.status==='scheduled').map(rule=>({id:rule.id,revision:rule.revision,workspace:rule.workspace!,message:rule.message!,cursor:rule.messageCursor??0})),context);}
+  async updateOperation(id:string,requestId:string){inputId(id);inputId(requestId);const {harness,conversationId}=await this.open();return harness.commit(tx=>updateReceipt(tx,conversationId,id,requestId),context);}
+  async retireOperation(id:string,requestId:string,creation=false){inputId(id);inputId(requestId);const {harness,conversationId}=await this.open();
+    return harness.commit(async tx=>{const state=await tx.doc(routinesDoc),key=creation?keyFor(id):'update:'+id+':'+requestId;
+      state.retired??={};state.retired[key]=true;
+      const saved=state.rules[keyFor(id)];return {routine:saved?toRoutine(snapshot(saved)):null,operation:creation?null:await updateReceipt(tx,conversationId,id,requestId)??null};
+    },context);
+  }
+  async messageSource(id:string){const {harness}=await this.open();return harness.commit(async tx=>{const rule=(await tx.doc(routinesDoc)).rules[keyFor(inputId(id))];if(!rule)throw new RoutineError(404,'Routine not found.');return rule.message?{revision:rule.revision,status:rule.status,...rule.message,cursor:rule.messageCursor??0,problem:rule.messageProblem??null}:null;},context);}
+  async advanceMessage(id:string,revision:number,after:number,next:number,problem?:string){
+    if(!Number.isSafeInteger(next)||next<after)throw new RoutineError(400,'Keep the original message source cursor.');
+    const {harness}=await this.open();await harness.commit(async tx=>{const state=await tx.doc(routinesDoc),rule=state.rules[keyFor(inputId(id))];
+      if(!rule?.message||rule.revision!==revision||rule.status!=='scheduled'||(rule.messageCursor??0)!==after)throw new RoutineError(409,'The original message trigger changed.');
+      rule.messageCursor=next;if(problem)rule.messageProblem=problem;else delete rule.messageProblem;
+    },context);
   }
   previewSchedule(schedule: RoutineSchedule, status: 'scheduled' | 'paused'): RoutineSchedule {
     const normalized = normalizeRoutineSchedule(schedule);
@@ -1186,7 +1226,7 @@ export class LocalRoutines {
     return accepted;
   }
 
-  async receiveEvent(id: string, input: unknown, expectedRevision?: number,webhook?:{id:string;deliveryId:string}): Promise<{ outcome: "filtered" | "accepted"; receipt?: RoutineOccurrenceRecord }> {
+  async receiveEvent(id: string, input: unknown, expectedRevision?: number,webhook?:{id:string;deliveryId:string},message?:RoutineMessageObservation): Promise<{ outcome: "filtered" | "accepted"; receipt?: RoutineOccurrenceRecord }> {
     const key = keyFor(inputId(id));
     if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).some(field =>
       !["source", "type", "eventId", "data"].includes(field))) throw new RoutineError(400, "Invalid event delivery.");
@@ -1196,8 +1236,9 @@ export class LocalRoutines {
     }
     const event = { source: eventName(value.source), type: eventName(value.type), eventId: inputId(value.eventId as string) };
     const data = eventData(value.data);
+    if(event.source==='message'&&(!message||expectedRevision===undefined)||message&&(event.source!=='message'||event.type!=='user.message'||!Number.isSafeInteger(message.submissionId)||message.submissionId<1||typeof message.text!=='string'||message.text.length>32000||event.eventId!=='message-'+createHash('sha256').update(JSON.stringify([message.taskId,message.submissionId])).digest('hex')||data.chatId!==message.taskId))throw new RoutineError(400,'Only original native chat input may deliver a message event.');
     if(webhook&&(event.source!=='webhook'||expectedRevision===undefined||event.eventId!=='webhook-'+createHash('sha256').update(JSON.stringify([inputId(webhook.id),inputId(webhook.deliveryId)])).digest('hex')))throw new RoutineError(400,'Invalid original webhook identity.');
-    const fingerprint = createHash("sha256").update(JSON.stringify({ ...event, data,...(webhook?{webhook}:{}) })).digest("hex");
+    const fingerprint = createHash("sha256").update(JSON.stringify({ ...event, data,...(webhook?{webhook}:{}),...(message?{message}:{}) })).digest("hex");
     const requestKey = "event-" + createHash("sha256").update(JSON.stringify([event.source, event.eventId])).digest("hex");
     const { harness, conversationId, timer } = await this.open();
     const result = await harness.commit(async tx => {
@@ -1216,13 +1257,17 @@ export class LocalRoutines {
       if(webhook&&(rule.event.source!=='webhook'||rule.event.type!==event.type))throw new RoutineError(409,'The original webhook rule changed.');
       if (rule.event.source !== event.source || rule.event.type !== event.type) return { outcome: "filtered" as const };
       if (rule.status !== "scheduled") throw new RoutineError(409, "Only a scheduled rule can receive a new event.");
+      if(message){if(!rule.message||rule.message.taskId!==message.taskId)throw new RoutineError(409,'The original message source changed.');
+        if(message.submissionId<=(rule.messageCursor??0))return {outcome:'filtered' as const};
+        if(data.keywordMatched!==message.text.toLowerCase().includes(rule.message.keyword.toLowerCase()))throw new RoutineError(400,'The original message keyword result changed.');
+      }
       const matches = Object.entries(rule.event.equals).every(([field, expected]) => Object.hasOwn(data, field) && data[field] === expected);
       if (matches && rule.manual) throw new RoutineError(409, "An immediate run for this rule is still being admitted.");
       const now = this.now();
       const issue = event.source === "github" && event.type === "issues.opened" ? githubIssueTarget(data.repository, data.number) : undefined;
       const pullRequest = event.source === 'github' && githubPullRequestEvents.has(event.type) ? githubPullRequestTarget(data) : undefined;
       if (event.source === 'github' && githubPullRequestEvents.has(event.type) && !pullRequest) throw new RoutineError(400, 'Invalid GitHub pull request metadata.');
-      const identity = { ...event, ...(issue ? { issue } : {}), ...(pullRequest ? { pullRequest } : {}),...(webhook?{webhook:{...webhook,data}}:{}) };
+      const identity = { ...event, ...(issue ? { issue } : {}), ...(pullRequest ? { pullRequest } : {}),...(webhook?{webhook:{...webhook,data}}:{}),...(message?{message:{...message,text:redactCredentials(message.text),sha256:createHash('sha256').update(message.text).digest('hex')}}:{}) };
       const occurrence = { ...occurrenceFor(rule, now, requestKey), trigger: "event" as const, event: identity };
       const receipt: Receipt = { id: occurrence.id, scheduledAt: occurrence.scheduledAt, trigger: "event", event: identity,
         eventFingerprint: fingerprint, status: matches ? "claimed" : "skipped",
@@ -1233,6 +1278,7 @@ export class LocalRoutines {
         });
         rules[key] = { ...rule, manual: { timerId, accepted: receipt } };
       }
+      if(message){rules[key]!.messageCursor=message.submissionId;delete rules[key]!.messageProblem;}
       return { outcome: matches ? "accepted" as const : "filtered" as const,
         receipt: await recordOccurrence(tx, conversationId, rule, receipt, now) };
     }, context);
@@ -1291,12 +1337,12 @@ export class LocalRoutines {
       const replay=await harness.commit(tx=>updateReceipt(tx,conversationId,id,request.requestId),context);
       if(replay){if(replay.fingerprint!==fingerprint)throw new RoutineError(409,'This update request already has different content.');return replay.result;}
     }
-    const binding = await this.validatePrecheck(details);
+    const binding = await this.validatePrecheck(details),messageCursor=await this.messageBaseline(details);
     if (details.workflow && (!request || !(await harness.commit(tx => updateReceipt(tx, conversationId, id, request.requestId), context)))) {
       await this.validateWorkflow(details);
     }
     const result = await harness.commit(async (tx) => {
-      const { rules } = await tx.doc(routinesDoc);
+      const state=await tx.doc(routinesDoc),{rules}=state;
       const previous = snapshot(rules[key]);
       if (request) {
         const receipt = await updateReceipt(tx, conversationId, id, request.requestId);
@@ -1304,6 +1350,7 @@ export class LocalRoutines {
           if (receipt.fingerprint !== fingerprint) throw new RoutineError(409, 'This update request already has different content.');
           return { routine: receipt.result };
         }
+        if(state.retired?.['update:'+id+':'+request.requestId])throw new RoutineError(409,'This original update request was retired; the existing rule and admitted work remain.');
       }
       if (!previous) throw new RoutineError(404, "Routine not found.");
       if (request && previous.revision !== request.expectedRevision) throw new RoutineError(409, 'The reminder changed. Read the current reminder before editing it.');
@@ -1328,6 +1375,7 @@ export class LocalRoutines {
       const next: StoredRoutine = {
         ...details, id, revision, status: keepPaused ? 'paused' : 'scheduled',
         ...binding,
+        ...(messageCursor===undefined?{}:{messageCursor:JSON.stringify(previous.message)===JSON.stringify(details.message)?previous.messageCursor??messageCursor:messageCursor}),
         ...(previous.lastOccurrence ? { lastOccurrence: previous.lastOccurrence } : {}),
         ...(previous.lastStartedAt === undefined ? {} : { lastStartedAt: previous.lastStartedAt }),
         ...(previous.accountCooldown ? { accountCooldown: previous.accountCooldown } : {}),

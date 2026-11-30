@@ -83,9 +83,10 @@ function editSubscription(row,initialRule){
   readFields=pairs(f.content,'交给任务的字段',row?.spec.fields,32,'fields');readFilter=pairs(f.content,'接收过滤条件',row?.spec.payloadFilter,10,'filters');lock();
 }
 function createRule(){
-  if(busy||pending())return;sequence++;currentId=null;const panel=byId('detail');panel.replaceChildren();let action,assistant,objective,cost,minutes;
-  const f=form(panel,'创建原生事件任务','保存事件任务',()=>{const body={requestId:crypto.randomUUID(),action:action.value,objective:objective.value.trim()};if(body.action==='task'){body.budget={maxEstimatedCostUsd:Number(cost.value),maxDurationMs:Number(minutes.value)*60000};if(assistant.value){const row=state.assistants.find(row=>row.id===assistant.value);body.assistant={id:row.id,revision:row.revision};}}return send({kind:'rule',path:'/rules',body,title:'创建事件任务'});});
+  if(busy||pending())return;sequence++;currentId=null;const panel=byId('detail');panel.replaceChildren();let action,assistant,objective,cost,minutes,equals;
+  const f=form(panel,'创建原生事件任务','保存事件任务',()=>{const body={requestId:crypto.randomUUID(),action:action.value,objective:objective.value.trim(),equals:JSON.parse(equals.value)};if(body.action==='task'){body.budget={maxEstimatedCostUsd:Number(cost.value),maxDurationMs:Number(minutes.value)*60000};if(assistant.value){const row=state.assistants.find(row=>row.id===assistant.value);body.assistant={id:row.id,revision:row.revision};}}return send({kind:'rule',path:'/rules',body,title:'创建事件任务'});});
   action=select(f.content,'事件到达后',[{id:'task',label:'交给助手完成任务'},{id:'notify',label:'只发通知'}]);objective=input(f.content,'任务要求或通知内容','',true);objective.required=true;objective.maxLength=16000;
+  equals=input(f.content,'精确匹配的交付字段（JSON 对象，至少一项）','',true);equals.required=true;equals.placeholder='{"objectId":"所选对象"}';el('p','随后在订阅的“交给任务的字段”中映射这些名称。只接收来源与这些字段都匹配的事件。',f.content).className='muted';
   const settings=el('div',undefined,f.content);assistant=select(settings,'当前项目助手',[{id:'',label:'项目默认助手'},...state.assistants.map(row=>({id:row.id,label:row.name+' · 修订 '+row.revision}))]);
   cost=input(settings,'每次预算（美元）','0.5');cost.type='number';cost.min='0.001';cost.max='1000';cost.step='0.001';minutes=input(settings,'每次最长运行（分钟）','10');minutes.type='number';minutes.min='1';minutes.max='1440';minutes.step='1';
   function mode(){settings.hidden=action.value!=='task';cost.required=minutes.required=action.value==='task';}action.addEventListener('change',mode);mode();

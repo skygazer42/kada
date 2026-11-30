@@ -35,3 +35,11 @@ Status: implemented
 2026-11-30 补入原 Suparagent 端口/BFS/接线交互的原生草稿适配，见[连线 spec](../../../../docs/specs/2026-11-30-workflow-wires.md)。单输出、条件和人工分支直接修改原 next/onTrue/onFalse/onApprove/onReject，断开必须写 null，避免隐式顺序复活。输入允许多来源，取消手势不移除旧边；回环沿既有显式总访问上限和原执行预算。只展示现有文字结果端口，不复制另一个 graph 存储或执行器。
 
 节点设置追加见[节点配置 spec](../../../../docs/specs/2026-11-30-workflow-node-settings.md)。原 Suparagent create_thread 的模型/effort/system_prompt 适配为原 RoomState/Anchor/Pi configure，配置不同的成员席位隔离，配置相同可复用历史。避免在每次交接覆盖唯一成员会话并依赖恢复，原角色和旧席位不会受到节点设置影响。保存与实际受理核对本机模型/推理；首步与三类交接复用同一固定席位选择，已声明配置缺失不降级。新 `chatWorkflowNodeConfig` 快照把新增字段隔离于旧聊天，原权限/审批/预算不增加。此批同样未测试、编译、检查或执行，完整触发与其余绘图继续保留。
+
+## 2026-11-30 触发节点与自动绑定追加
+
+原 Suparagent TriggerStep、实际 trigger 控制分支和 router 代码已映射原 Pi control phase，实际定时/Webhook/消息受理由原 Native Routine 负责，见[触发 spec](../../../../docs/specs/2026-11-30-workflow-triggers.md)。上游记录触发文字不证明已登记自动来源，因此本机明确分开保存定义与按原修订/预算启用；首标记匹配原生绑定，后续标记不新增监听。
+
+消息来源读取已安装 Pi 的公开原 submission/immutable user entry，建立原位置后只接新的真实人类输入，排除报告、模型和受保护答复。游标与原发生项在同一 Pi 事务保存，源后来失效不换身份，不从 payload 推断授权。固定文本字段仅为数据；原成员/项目/工具/预算和每次动作审批保持。
+
+未知触发写入沿同一原请求；停止继续时在原 Pi routines 文档保留退役标记，阻止迟到提交而不删除已受理规则和工作。没有另一个 scheduler/消息库，真实状态由原回执提供。页面/新聊天快照和正常绑定入口已写入，全部未测试、编译、检查或执行。触发源码不再列为完全缺失，绘图/文字/形状/媒体端口及统一验收仍待。
