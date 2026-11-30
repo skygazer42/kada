@@ -147,7 +147,7 @@ function createInput(input: unknown, request?: AssistantMutation) {
 export class Assistants {
   private readonly path: string;
   private readonly changes = new SerialQueue();
-  constructor(dataDir: string, private readonly models: Models, private readonly browserProfiles: () => readonly string[] = () => [],
+  constructor(dataDir: string, private readonly models: Models, private readonly browserProfiles: (workspace?:string) => readonly string[] = () => [],
     private readonly defaultModel: (workspace: string) => Promise<ModelRef | undefined> = async () => undefined) {
     this.path = join(dataDir, 'assistants.json');
   }
@@ -190,8 +190,8 @@ export class Assistants {
     if (model) try { validateModel(this.models, model); }
     catch { throw new AssistantError(400, 'Choose an assistant model from the installed Pi catalog.'); }
   }
-  private checkBrowserProfile(profile?: string) {
-    if (profile && !this.browserProfiles().includes(profile)) throw new AssistantError(400, 'Choose a configured browser profile.');
+  private checkBrowserProfile(profile:string|undefined,workspace:string) {
+    if (profile && !this.browserProfiles(workspace).includes(profile)) throw new AssistantError(400, 'Choose a configured computer profile in this original project.');
   }
   private async checkThinking(workspace: string, settings: Pick<Definition, 'model' | 'thinkingLevel'>) {
     if (settings.thinkingLevel === undefined) return;
@@ -218,7 +218,7 @@ export class Assistants {
       await mutationScope(request);
       const project = await assistantProject(value.workspace);
       if (request && project !== request.project) throw new AssistantError(409, 'The original assistant project changed.');
-      this.checkModel(settings.model); this.checkBrowserProfile(settings.browserProfile); this.unique(items, project, settings.name);
+      this.checkModel(settings.model); this.checkBrowserProfile(settings.browserProfile,project); this.unique(items, project, settings.name);
       await this.checkThinking(project, settings);
       const now = Date.now(), next: Assistant = { ...settings, project, id: randomUUID(), revision: 1, archived: false, createdAt: now, updatedAt: now };
       await atomicJson(this.path, [...items, { ...next, ...(request ? { operations: [{ requestId: request.requestId, fingerprint, result: next }] } : {}) }]); return next;
@@ -232,7 +232,7 @@ export class Assistants {
       await mutationScope(request);
       const project = await assistantProject(value.workspace);
       if (request && project !== request.project) throw new AssistantError(409, 'The original assistant project changed.');
-      this.checkModel(settings.model); this.checkBrowserProfile(settings.browserProfile); this.unique(items, project, settings.name);
+      this.checkModel(settings.model); this.checkBrowserProfile(settings.browserProfile,project); this.unique(items, project, settings.name);
       await this.checkThinking(project, settings);
       return { ...settings, project, existing: undefined };
     });
@@ -261,7 +261,7 @@ export class Assistants {
       if (request && previous.project !== request.project) throw new AssistantError(404, 'Assistant not found in this project.');
       if (previous.revision !== expected) throw new AssistantError(409, 'The assistant changed. Read its latest revision.');
       if (Object.hasOwn(patch, 'model')) this.checkModel(patch.model!);
-      if (Object.hasOwn(patch, 'browserProfile') && patch.browserProfile !== previous.browserProfile) this.checkBrowserProfile(patch.browserProfile);
+      if (Object.hasOwn(patch, 'browserProfile') && patch.browserProfile !== previous.browserProfile) this.checkBrowserProfile(patch.browserProfile,previous.project);
       this.unique(items, previous.project, patch.name ?? previous.name, id);
       const next: Assistant = { ...previous, ...patch };
       if (Object.hasOwn(patch, 'model') || Object.hasOwn(patch, 'thinkingLevel')) await this.checkThinking(previous.project, next);

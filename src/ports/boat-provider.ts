@@ -20,14 +20,14 @@ export class BoatProvider{
     const token=process.env[config.tokenEnv];if(!token||token.length>8192||/[^\x21-\x7e]/.test(token))throw new BoatError(503,'The original configured cloud provider credential is unavailable.');
     this.token=token;this.credentialHash=createHash('sha256').update(token).digest('hex');
   }
-  async request(path:string,init:RequestInit={},signal?:AbortSignal){
+  async request(path:string,init:RequestInit={},signal?:AbortSignal,maxBytes=1024*1024){
     const base=this.config.api.replace(/\/$/,''),url=new URL(base+path),origin=new URL(base).origin;
     if(!path.startsWith('/')||url.origin!==origin)throw new BoatError(400,'The original cloud provider endpoint changed.');
     let response:Response;
     try{response=await this.send(url,{...init,headers:{...Object.fromEntries(new Headers(init.headers)),Authorization:'Bearer '+this.token,'Content-Type':'application/json'},redirect:'error',signal:AbortSignal.any([...(signal?[signal]:[]),AbortSignal.timeout(45000)])});}
     catch{throw new BoatError(503,'The cloud provider did not return an answer.',init.method!==undefined&&init.method!=='GET');}
     const reader=response.body?.getReader(),chunks:Uint8Array[]=[];let bytes=0;
-    if(reader)try{for(;;){const part=await reader.read();if(part.done)break;bytes+=part.value.length;if(bytes>1024*1024)throw new BoatError(502,'The cloud provider response exceeds its original bound.',init.method!==undefined&&init.method!=='GET');chunks.push(part.value);}}finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
+    if(reader)try{for(;;){const part=await reader.read();if(part.done)break;bytes+=part.value.length;if(bytes>maxBytes)throw new BoatError(502,'The cloud provider response exceeds its original bound.',init.method!==undefined&&init.method!=='GET');chunks.push(part.value);}}finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
     let body:unknown={};try{if(bytes)body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)));}catch(error){if(error instanceof BoatError)throw error;throw new BoatError(502,'The cloud provider returned an invalid response.',init.method!==undefined&&init.method!=='GET');}
     const value=body&&typeof body==='object'?body as Record<string,unknown>:{};
     if(!response.ok||value.ok===false)throw new BoatError(response.ok?400:response.status,'The original cloud provider refused this request.',response.status>=500||response.status===409||value.code==='idempotency_in_progress');

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
 import { Type, type Message, type TSchema } from "@earendil-works/pi-ai";
 import { defineExtension, defineTool, GenerationTask, hook, type Extension, type ToolExecutionApi, type ToolExecutionResult } from "@earendil-works/pi-durable";
@@ -12,6 +13,9 @@ import { VERSION } from "./version.js";
 import { Questions, saveQuestion } from "./questions.js";
 
 const browserAdapter = "kada-agent-browser-cli";
+export const cloudComputerAdapter='kada-boat-desktop';
+type EmbeddedComputer={transport:'embedded';tools:string[];observationTools:string[];leaseMs?:number};
+type EmbeddedIdentity={key:string;session:string;workspace:string};
 
 export type BrowserPin = { profile?: string; session: string; driver: string };
 export const assistantBrowserOwner = (taskId: string, conversationId: number, workId: string) => `${taskId}:member:${conversationId}:${workId}`;
@@ -64,7 +68,8 @@ export class ComputerBridge {
   private handoff = new SerialQueue();
   private tools: Tool[] = [];
   private resources: { uri: string; name: string }[] = [];
-  private config?: ComputerConfig;
+  private config?: ComputerConfig|EmbeddedComputer;
+  private embeddedIdentity?:EmbeddedIdentity;
   private lease?: { id: string; owner: string; expiresAt: number; observed: boolean };
   private mode: "agent" | "user" = "agent";
   private generation = 0;
@@ -76,10 +81,18 @@ export class ComputerBridge {
 
   async connect(config: ComputerConfig): Promise<Extension> {
     config=computerConfig(config,'computer');
+    return this.connectDriver(config);
+  }
+  /** An installed MCP transport keeps cloud commands inside the same task/lease/control boundary. */
+  async connectTransport(config:Omit<EmbeddedComputer,'transport'>,transport:Transport,identity:EmbeddedIdentity):Promise<Extension>{
+    return this.connectDriver({transport:'embedded',...config},transport,identity);
+  }
+  private async connectDriver(config:ComputerConfig|EmbeddedComputer,transport?:Transport,identity?:EmbeddedIdentity):Promise<Extension>{
     if (this.client) await this.close();
     this.tools = [];
     this.resources = [];
     this.config = config;
+    this.embeddedIdentity=identity;
     const client = new Client({ name: "local-pi-harness", version: VERSION });
     this.client = client;
     client.onclose = () => {
@@ -89,7 +102,8 @@ export class ComputerBridge {
       this.lease = undefined;
       this.generation++;
     };
-    if(config.transport==='http'){
+    if(transport)await client.connect(transport);
+    else if(config.transport==='http'){
       const fixed=config,endpoint=new URL(fixed.url);
       await client.connect(new StreamableHTTPClientTransport(endpoint,{requestInit:{redirect:'error'},fetch:async(input,init)=>{
         const target=new URL(input instanceof Request?input.url:String(input));
@@ -98,7 +112,8 @@ export class ComputerBridge {
         if(fixed.tokenEnv){const token=process.env[fixed.tokenEnv];if(!token||!/[\x21-\x7e]/.test(token)||/[\x00-\x20\x7f]/.test(token)||token.length>8192)throw new Error('The configured remote computer credentials are unavailable.');headers.set('Authorization','Bearer '+token);}
         return fetch(target,{...init,headers,redirect:'error',signal:AbortSignal.any([...(init?.signal?[init.signal]:[]),AbortSignal.timeout(100_000)])});
       }}));
-    }else await client.connect(new StdioClientTransport({ command: config.command, args: config.args, env: config.env, stderr: "inherit" }));
+    }else if(config.transport!=='embedded')await client.connect(new StdioClientTransport({ command: config.command, args: config.args, env: config.env, stderr: "inherit" }));
+    else throw new Error('The embedded computer requires its original MCP transport.');
     const available: Tool[] = [];
     let cursor: string | undefined;
     do { const page = await client.listTools({ cursor }); available.push(...page.tools); cursor = page.nextCursor; } while (cursor);
@@ -119,7 +134,9 @@ export class ComputerBridge {
   release(owner: string): void { if (this.lease?.owner === owner) this.lease = undefined; }
 
   browserKey() {
+    if(this.ready&&this.embeddedIdentity&&this.client?.getServerVersion()?.name===cloudComputerAdapter)return this.embeddedIdentity.key;
     if (!this.ready || this.client?.getServerVersion()?.name !== browserAdapter || !this.config) return undefined;
+    if(this.config.transport==='embedded')return undefined;
     const { command, args, env, tools, observationTools } = this.config;
     const identity = [command, args, env?.AGENT_BROWSER_SESSION ?? null,...(this.config.transport==='http'?[this.config.url,this.config.tokenEnv??null]:[])];
     if (this.namedProfile) {
@@ -131,6 +148,7 @@ export class ComputerBridge {
   }
 
   browserSession(): string | undefined {
+    if(this.ready&&this.embeddedIdentity&&this.client?.getServerVersion()?.name===cloudComputerAdapter)return this.embeddedIdentity.session;
     if (!this.ready || this.client?.getServerVersion()?.name !== browserAdapter) return;
     try {
       const data = JSON.parse(this.client.getInstructions() ?? 'null') as { browserSession?: unknown } | null;
@@ -139,6 +157,7 @@ export class ComputerBridge {
       // The original single-browser adapter can run without advertising a named session.
     }
   }
+  scopeWorkspace(){return this.embeddedIdentity?.workspace;}
 
   savedLoginOrigin(): string | undefined {
     if (!this.ready || this.client?.getServerVersion()?.name !== browserAdapter) return;
@@ -275,8 +294,10 @@ export class ComputerBridge {
         this.activeTool = tool.name;
         let result: CallToolResult;
         try {
+          const cloud=current.getServerVersion()?.name===cloudComputerAdapter;
+          if(cloud&&(api.taskId===undefined||api.taskId===null))throw new Error('A cloud desktop action requires its original Pi tool task identity.');
           result = await current.callTool(
-            { name: tool.name, arguments: input },
+            { name: tool.name, arguments: input,...(cloud?{_meta:{kadaActionId:createHash('sha256').update(JSON.stringify([this.browserKey(),owner??null,String(api.taskId),tool.name])).digest('hex')}}:{}) },
             undefined,
             { timeout: 60_000 },
           ) as CallToolResult;
@@ -296,17 +317,18 @@ export class ComputerBridge {
         this.requireAgentControl(generation);
         context.abortSignal?.throwIfAborted();
         if (!validLease) throw new Error("Desktop lease expired. Reacquire and observe before acting.");
-        if (!result.isError && observation) {
+        const freshObservation=observation&&(current.getServerVersion()?.name!==cloudComputerAdapter||tool.name==='screenshot');
+        if (!result.isError && freshObservation) {
           if (lease) lease.observed = true;
           this.uncertain = false;
         }
-        // Only the fixed-session adapter identifies whole snapshots and separable screenshot images.
+        // Fixed-session adapters identify separable observations without rewriting original Pi history.
         let browserObservation: string | undefined;
-        if (lease && observation && !result.isError && current.getServerVersion()?.name === browserAdapter) {
+        if (lease && observation && !result.isError && [browserAdapter,cloudComputerAdapter].includes(current.getServerVersion()?.name??'')) {
           const first = result.content[0];
           if (tool.name === "agent_browser_snapshot" && result.content.length === 1 && first?.type === "text" && first.text.trim()) {
             browserObservation = `${lease.id}:${input.interactive === false ? "full" : "interactive"}`;
-          } else if (tool.name === "agent_browser_screenshot" && result.content.some(block => block.type === "image")) {
+          } else if (["agent_browser_screenshot",'screenshot'].includes(tool.name) && result.content.some(block => block.type === "image")) {
             browserObservation = `${lease.id}:screenshot`;
           }
         }
@@ -371,13 +393,14 @@ export class ComputerBridge {
           this.requireBrowserDriver(browserDriver);
           if (!args.uri) return { output: [{ type: "text" as const, text: JSON.stringify(this.resources) }] };
           if (!this.resources.some(r => r.uri === args.uri)) throw new Error("Resource URI was not advertised by this driver");
-          const result = await client.readResource({ uri: args.uri }, { signal: context.abortSignal, timeout: 30_000 });
+          const current=this.client;if(!current||!this.ready)throw new Error('The original computer driver is not connected.');
+          const result = await current.readResource({ uri: args.uri }, { signal: context.abortSignal, timeout: 30_000 });
           return { output: result.contents.flatMap(c => "text" in c ? [{ type: "text" as const, text: c.text }] : []) };
         };
         return binding ? run(api, context, readGuide) : readGuide();
       },
     })] : [];
-    const hooks = owner && client.getServerVersion()?.name === browserAdapter ? [hook(GenerationTask, {
+    const hooks = owner && [browserAdapter,cloudComputerAdapter].includes(client.getServerVersion()?.name??'') ? [hook(GenerationTask, {
       // Replacing a previously sent block can invalidate the provider's cached prefix.
       beforeRequest: ({ messages }) => pruneBrowserObservations(messages),
     })] : [];

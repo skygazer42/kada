@@ -8,7 +8,7 @@ import { ComputerBridge } from "./computer.js";
 import { CloudComputers,CloudComputerError } from './cloud-computers.js';
 import { createCloudComputerAccess } from './cloud-computers-access.js';
 import { VERSION } from "./version.js";
-import { LocalRuntime, type RuntimeOptions } from "./runtime.js";
+import { LocalRuntime, type RuntimeOptions,type ComputerRuntime } from "./runtime.js";
 import { AssistantError,assistantProject,assistantDirectoryScope, type AssistantRef, type AssistantCollaboratorRef } from './assistants.js';
 import { AssistantPeerError } from './assistant-peer-state.js';
 import { RoomError } from './assistant-rooms.js';
@@ -74,6 +74,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
   const release = await lockfile.lock(config.dataDir, { stale: 5000, update: 1000, retries: { retries: 6, minTimeout: 1000, maxTimeout: 1000 } });
   const computer = new ComputerBridge();
   const browserProfiles = new Map<string, ComputerBridge>();
+  const runtimeProfiles=new Map<string,ComputerRuntime>(config.browserProfiles?[]:options?.browserProfiles??[]);
   const closeComputers = () => Promise.all([computer.close(), ...[...browserProfiles.values()].map(profile => profile.close())]);
   let runtime: LocalRuntime | undefined;
   const templates = new TemplateLibrary(config.dataDir);
@@ -88,8 +89,11 @@ export async function serve(config: Config, options?: RuntimeOptions) {
   const devices = new RemoteDevices(config.dataDir, organizations);
   const nativeMobile=new NativeMobile(config.dataDir,config.nativeMobile,config.remoteOrigin??`http://127.0.0.1:${config.port}`,config.port,devices);
   const nativeComputerLinks=new NativeComputerLinks(config.dataDir,config.remoteComputers??[],()=>nativeMobile.candidates());
-  const cloudComputers=new CloudComputers(config.dataDir,config.cloudComputers??[]);
-  const cloudComputerBrowser=createCloudComputerAccess(cloudComputers,`http://127.0.0.1:${config.port}`,body);
+  const cloudComputers=new CloudComputers(config.dataDir,config.cloudComputers??[],{desktopChanged:(profile,bridge)=>{
+    if(bridge){if(Object.hasOwn(config.browserProfiles??{},profile)||runtimeProfiles.has(profile)&&runtimeProfiles.get(profile)!==browserProfiles.get(profile))throw new CloudComputerError(409,'The original cloud desktop profile name is already owned by another driver.');browserProfiles.set(profile,bridge);runtimeProfiles.set(profile,bridge);}
+    else{const original=browserProfiles.get(profile);if(original&&runtimeProfiles.get(profile)===original)runtimeProfiles.delete(profile);browserProfiles.delete(profile);}
+  }});
+  const cloudComputerBrowser=createCloudComputerAccess(cloudComputers,`http://127.0.0.1:${config.port}`,body,async(profile,driver,action)=>{if(!runtime)throw new CloudComputerError(503,'The original runtime is not ready.');return runtime.computerControl(action,profile,driver);});
   let remote: ReturnType<typeof createRemoteHandler>;
   let workboard: ReturnType<typeof createWorkboardAccess>;
   let workbench: ReturnType<typeof createWorkbenchAccess>;
@@ -146,7 +150,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         const preview=await savedPagePreview(savedPages,pagePreviews,source.id,{kind:'link',token:shareToken},undefined,source.version);
         res.writeHead(302,{'Location':preview.url,'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow'});res.end();return;
       }
-      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','workflow-triggers','workflow-message-triggers','room-questions','room-work-stops','template-library','template-install','template-components','template-install-requests','template-versions','template-version-browser','organizations','organization-sharing','organization-browser','saved-browser-logins','app-event-subscriptions','app-event-subscriptions-browser','saved-pages','remote-computer-work','computer-delivery-outbox','computer-work-browser','native-computer-routing','http-computer','cloud-computers','realtime-voice','native-mobile','page-data','page-collaboration','saved-pages-browser'] });
+      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','workflow-triggers','workflow-message-triggers','room-questions','room-work-stops','template-library','template-install','template-components','template-install-requests','template-versions','template-version-browser','organizations','organization-sharing','organization-browser','saved-browser-logins','app-event-subscriptions','app-event-subscriptions-browser','saved-pages','remote-computer-work','computer-delivery-outbox','computer-work-browser','native-computer-routing','http-computer','cloud-computers','cloud-desktop','realtime-voice','native-mobile','page-data','page-collaboration','saved-pages-browser'] });
       const eventHook=await eventWebhook(req,url.pathname,config.eventWebhooks??[],runtime.routines);
       if(eventHook)return send(eventHook.status,eventHook.data);
       const hook = await githubWebhook(req, url.pathname, config.githubWebhooks ?? [], runtime.routines);
@@ -192,6 +196,8 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       if(cloudResume&&req.method==='POST')return send(200,await cloudComputers.resume(url.searchParams.get('workspace')??'',cloudResume[1]!));
       const cloudRefresh=/^\/v1\/cloud-computers\/providers\/([a-z][a-z0-9_-]{0,31})\/refresh$/.exec(url.pathname);
       if(cloudRefresh&&req.method==='POST')return send(200,await cloudComputers.refresh(url.searchParams.get('workspace')??'',cloudRefresh[1]!));
+      const cloudDesktop=/^\/v1\/cloud-computers\/providers\/([a-z][a-z0-9_-]{0,31})\/desktop$/.exec(url.pathname);
+      if(cloudDesktop&&req.method==='POST')return send(200,await cloudComputers.desktop(url.searchParams.get('workspace')??'',cloudDesktop[1]!,await body(req)));
       if(url.pathname==='/v1/computers/native-links'&&req.method==='GET')return send(200,await nativeComputerLinks.list());
       const nativeComputerEnroll=/^\/v1\/computers\/([a-f0-9]{64})\/native-enroll$/.exec(url.pathname);
       if(nativeComputerEnroll&&req.method==='POST')return send(200,await nativeComputerLinks.enroll(nativeComputerEnroll[1]!,await body(req)));
@@ -973,6 +979,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       if (!browserProfilePattern.test(name)) throw new Error('Invalid browser profile name.');
       const profile = new ComputerBridge(true);
       browserProfiles.set(name, profile);
+      runtimeProfiles.set(name,profile);
       try { await profile.connect(driver); }
       catch {
         await profile.close();
@@ -984,12 +991,13 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       if (sessions.has(session)) throw new Error('Browser profiles cannot use the same browser session.');
       sessions.add(session);
     }
+    for(const entry of await cloudComputers.restoreDesktops())console.warn('Cloud desktop '+entry.profile+' is unavailable: '+entry.problem);
     const models = options?.models ?? cloudModels();
     runtime = new LocalRuntime(config, { ...options, models,pages:savedPages, extensions: [...extensions, ...(options?.extensions ?? [])],
       remoteComputerRequest:async(peer,path,body,signal)=>{try{return await nativeComputerLinks.request(peer,path,body,signal)??await options?.remoteComputerRequest?.(peer,path,body,signal);}
         catch(error){if(error instanceof NativeComputerLinkError)throw new RemoteComputerError(error.status,error.message,error.kind);throw error;}},
       remoteComputerRouteInfo:async peer=>await nativeComputerLinks.routeInfo(peer)??await options?.remoteComputerRouteInfo?.(peer),
-      computer: config.computer ? computer : options?.computer, browserProfiles: config.browserProfiles ? browserProfiles : options?.browserProfiles });
+      computer: config.computer ? computer : options?.computer, browserProfiles:runtimeProfiles });
     workboard = createWorkboardAccess(runtime.workItems, runtime.calendars, devices, `http://127.0.0.1:${config.port}`, body);
     projectModels = createProjectModelAccess(runtime.providers, config.model, `http://127.0.0.1:${config.port}`, body);
     projectMcp = createProjectMcpAccess(runtime.mcp, { gmail:runtime.gmail, calendar:runtime.calendars },
@@ -997,7 +1005,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
     snapshotsBrowser = createWorkspaceSnapshotAccess(runtime, `http://127.0.0.1:${config.port}`, body);
     mcpConnections = createMcpConnectionsAccess(runtime.mcp, `http://127.0.0.1:${config.port}`, body);
     projectAssistants = createProjectAssistantsAccess(runtime.assistants, models, `http://127.0.0.1:${config.port}`, body,
-      workspace => runtime!.skillCatalog(workspace), () => runtime!.computerProfiles().map(({ name, connected }) => ({ name, connected })),
+      workspace => runtime!.skillCatalog(workspace), workspace => runtime!.computerProfiles(workspace).map(({ name, connected }) => ({ name, connected })),
       workspace => runtime!.providers.selected(config.model, workspace));
     assistantTeams=createAssistantTeamsAccess(runtime,`http://127.0.0.1:${config.port}`,body);
     voiceCalls=createVoiceCallAccess(runtime,`http://127.0.0.1:${config.port}`,body);

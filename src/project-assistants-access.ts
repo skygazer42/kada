@@ -12,13 +12,13 @@ const prefix = '/project-assistants';
 export function createProjectAssistantsAccess(assistants: Assistants, models: Models, origin: string,
   readBody: (request: IncomingMessage) => Promise<Record<string, unknown>>,
   skills: (workspace: string) => Promise<SkillCatalogEntry[]>,
-  browserProfiles: () => { name: string; connected: boolean }[], defaultModel: (workspace: string) => Promise<ModelRef | undefined>) {
+  browserProfiles: (workspace:string) => { name: string; connected: boolean }[], defaultModel: (workspace: string) => Promise<ModelRef | undefined>) {
   const host = new URL(origin).host, sessions = createLocalBrowserSessions();
   const settings = {
     async state(project:string) {
       return {project,windows:process.platform==='win32',roles:await assistants.list(project,project),
         models:models.getModels().map(model=>({provider:model.provider,modelId:model.id,name:model.name,thinkingLevels:getSupportedThinkingLevels(model)})),
-        defaultModel:await defaultModel(project)??null,skills:await skills(project),browserProfiles:browserProfiles()};
+        defaultModel:await defaultModel(project)??null,skills:await skills(project),browserProfiles:browserProfiles(project)};
     },
     async role(project:string,id:string) {
       if(await assistantProject(project)!==project)throw new AssistantError(409,'The original assistant project changed.');

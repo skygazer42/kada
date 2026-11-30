@@ -26,7 +26,8 @@
     "G02 existing MCP transport expanded with installed SDK HTTP client; G03 native named-assistant dispatch and bounded original-result/file transport",
     "G03 queued/deferred fixed-sendId ownership follows original channel-queue.ts, adapted to original paired receipts/Pi input and existing maintenance rather than donor MessageDB/host queue",
     "Native receiver waits without transcript/control changes and derives new computer input IDs from original pairing/task/message; no accepted execution is restarted",
-    "G02 BoatProvider/CloudComputers: explicit Boat v1 configuration, original create idempotency body/key, saved box ID before naming and sent-before-effect power/delete journal adapted to original bounded project business receipts; owner page/API/CLI only, desktop driver integration pending. No automatic VM scheduler, replacement, deployment or calls."
+    "G02 BoatProvider/CloudComputers: explicit Boat v1 configuration, original create idempotency body/key, saved box ID before naming and sent-before-effect power/delete journal adapted to original bounded project business receipts; owner page/API/CLI only, desktop driver integration pending. No automatic VM scheduler, replacement, deployment or calls.",
+    "G02 assistant cloud desktop source wired through original named computer profiles and owner project page/API/CLI; screenshot is required to unlock coordinates, screen size alone is not observation. Manual screen streaming, cloud files/background commands and account adoption remain unimplemented; no runtime/provider calls or validation performed."
   ],
   "verification": "Not run: user forbids all checks, tests and compilation until explicit instruction",
   "additionalSourceFiles": [
@@ -71,6 +72,28 @@
       "saved": "computer-source/server/boat-command.ts",
       "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
       "sourceMethod": "Original fixed-commit git show bytes retained without blob/hash verification"
+    }
+  ],
+  "adaptedSymbols": [
+    {
+      "source": "server/cloud-computer-tools.ts CLOUD_COMPUTER_TOOLS/runCloudComputerTool",
+      "target": "src/ports/boat-desktop-commands.ts boatDesktopTools/boatDesktopCommand/runBoatDesktopTool",
+      "change": "Original nine desktop schemas and xdotool/xclip/xdg-open commands; no donor runtime/retry/scheduler"
+    },
+    {
+      "source": "server/boat.ts isolatedRemoteCommand/panelShotCommand/readFileBase64",
+      "target": "src/ports/boat-desktop-commands.ts isolatedRemoteCommand/panelShotCommand/runBoatDesktopTool",
+      "change": "Original clean desktop environment/native-size JPEG; fixed bounded frame path, files base64 endpoint with streaming JSON bound, no driver installation"
+    },
+    {
+      "source": "server/cloud-computer-once.ts onceCommand",
+      "target": "src/ports/boat-desktop-commands.ts onceDesktopCommand",
+      "change": "Original remote mkdir claim adapted to stable original Pi tool task/owner/driver/tool identity; refuses unclaimed first action, retains claims, never blind resends"
+    },
+    {
+      "source": "server/shared-computer-control.ts and original Kada ComputerBridge",
+      "target": "src/boat-desktop.ts; src/computer.ts; src/cloud-computers.ts; src/runtime.ts",
+      "change": "Installed SDK in-memory MCP adapter reuses original Pi/task/member scopes, lease/takeover/return/generation/budget/unsafe replay. Scope-bound named profiles, same-instance reconnection and opt-in local-only startup restore"
     }
   ]
 }

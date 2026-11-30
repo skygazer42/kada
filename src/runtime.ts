@@ -322,8 +322,8 @@ async function catalogStorageVersion(path: string) {
   const [database,wal] = await Promise.all([version(path),version(path+'-wal')]);
   return database === undefined ? undefined : database + '/' + (wal ?? '');
 }
-type ComputerRuntime = Pick<ComputerBridge, 'forTask' | 'release'> &
-  Partial<Pick<ComputerBridge, 'status' | 'takeover' | 'returnControl' | 'browserKey' | 'browserSession' | 'savedLoginOrigin' | 'fillSavedLogin'>>;
+export type ComputerRuntime = Pick<ComputerBridge, 'forTask' | 'release'> &
+  Partial<Pick<ComputerBridge, 'status' | 'takeover' | 'returnControl' | 'browserKey' | 'browserSession' | 'savedLoginOrigin' | 'fillSavedLogin' | 'scopeWorkspace'>>;
 export interface RuntimeOptions { models: Models; extensions?: Extension[]; computer?: ComputerRuntime; browserProfiles?: ReadonlyMap<string, ComputerRuntime>;pages?:SavedPages;
   remoteComputerRequest?:(peer:RemoteComputerPeer,path:string,body:unknown,signal:AbortSignal)=>Promise<Response|undefined>;
   remoteComputerRouteInfo?:(peer:RemoteComputerPeer)=>Promise<unknown>;
@@ -375,7 +375,7 @@ export class LocalRuntime {
     this.memberApps = new MemberApplications(this.mcp, this.gmail, this.calendars);
     this.credentials = new ApplicationCredentials(config.dataDir, options.credentialNetwork);
     this.browserLogins = new BrowserLogins(config.dataDir);
-    this.assistants = new Assistants(config.dataDir, options.models, () => [...(this.options.browserProfiles?.keys() ?? [])],
+    this.assistants = new Assistants(config.dataDir, options.models, workspace => this.computerProfiles(workspace).map(row=>row.name),
       workspace => this.providers.selected(config.model, workspace));
     this.snapshots = new WorkspaceSnapshots(config.dataDir);
     this.workItems = new WorkItems<TaskMeta>(config.dataDir, {
@@ -861,8 +861,8 @@ export class LocalRuntime {
     const apps = await this.memberApps.pin(pin.workspace ?? workspace, pin.tools);
     if (apps) pin = { ...pin, apps };
     if (!pin.tools.some(name => name.startsWith('computer_'))) return pin;
-    const computer = this.computerFor(pin.browserProfile);
-    if (!computer) return pin;
+    const computer = this.computerFor(pin.browserProfile,pin.workspace??workspace);
+    if (!computer){if(pin.browserProfile)throw new AssistantError(409,'The selected member computer is unavailable in its original project.');return pin;}
     const driver = computer.browserKey?.(), session = computer.browserSession?.();
     if (!driver || !session) throw new AssistantError(409, 'Reconnect the selected member browser before authorizing its tools.');
     if (!computer.forTask('member-browser-catalog', true, driver).tools?.some(tool => pin.tools.includes(tool.name))) return pin;
@@ -979,11 +979,11 @@ export class LocalRuntime {
       if (requestedBrowserProfile === undefined && inheritedBrowser?.browserDriver && !this.browserConnectionMatches(inheritedBrowser)) {
         throw new QuestionError(409, 'Reconnect the original browser driver before opening related work.');
       }
-      const taskComputer = localChat ? this.computerFor(browserProfile) : undefined;
+      const files = await Workspace.open(requestedWorkspace, { create: !thread && !room });
+      const taskComputer = localChat ? this.computerFor(browserProfile,files.root) : undefined;
       const browserDriver = taskComputer?.browserKey?.();
       const browserSession = browserProfile ? taskComputer?.browserSession?.() : undefined;
       if (browserProfile && (!browserDriver || !browserSession)) throw new QuestionError(409, 'The selected browser profile is unavailable.');
-      const files = await Workspace.open(requestedWorkspace, { create: !thread && !room });
       const workItemProject = options.chat && localChat ? await memoryProject(files.root) : undefined;
       const credentialProject = localChat ? workItemProject ?? await memoryProject(files.root) : undefined;
       const gmail = credentialProject ? await this.gmail.assistantMailbox(credentialProject) : undefined;
@@ -1716,7 +1716,7 @@ export class LocalRuntime {
       if ((await Workspace.open(path, { create: false })).root !== path) throw new RoomError(409, 'The original room workspace changed.');
     }
     for (const member of meta.room) if (member.browser&&!deferMemberTools) {
-      const computer = this.computerFor(member.browser.profile);
+      const computer = this.computerFor(member.browser.profile,member.workspace??meta.workspace);
       if (computer?.browserKey?.() !== member.browser.driver || computer.browserSession?.() !== member.browser.session) {
         throw new RoomError(409, 'Reconnect the original room member browser before scheduling work.');
       }
@@ -2735,7 +2735,7 @@ export class LocalRuntime {
             .map(tool => [tool.name, { name: tool.name, description: (tool.description ?? '').slice(0, 300) }]));
           return { currentModel: meta.model, defaultModel: await this.providers.selected(this.config.model, meta.chatAssistants!.project) ?? null,
             models: this.options.models.getModels().map(model => ({ provider: model.provider, modelId: model.id, name: model.name, thinkingLevels: getSupportedThinkingLevels(model) })), tools: [...tools.values()],
-            skills: await this.skillCatalog(meta.workspace), browserProfiles: this.computerProfiles().map(({ name, connected }) => ({ name, connected })) };
+            skills: await this.skillCatalog(meta.workspace), browserProfiles: this.computerProfiles(meta.workspace).map(({ name, connected }) => ({ name, connected })) };
         })] : []),
         ...(!remote && meta.chatSkills ? [chatSkillsExtension(meta.workspace, meta.chatSkills.project, async () =>
           (this.skillStore ??= SkillStore.open(this.config.dataDir)))] : []),
@@ -2771,7 +2771,7 @@ export class LocalRuntime {
         return goal.costLimit !== undefined && used.estimatedCostUsd < goal.costLimit * 0.8 &&
           (goal.tokenLimit === null || used.totalTokens < goal.tokenLimit * 0.8) && Date.now() + 10_000 < this.deadline(current, goal);
       } }) : undefined;
-      const taskComputer = this.computerFor(meta.browserProfile);
+      const taskComputer = this.computerFor(meta.browserProfile,meta.workspace);
       const extra = (remote ? [] : this.options.extensions ?? []).filter(e => !(meta.schemaVersion === 3 &&
         (this.options.computer || meta.browserProfile) && e.name === "local_computer"));
       if (rolePolicy) extra.push(rolePolicy);
@@ -3163,13 +3163,14 @@ export class LocalRuntime {
     const notice = await settleLearning(active.methods, active.workspace, active.meta.id, state, taskUsage(await active.harness.usage(ctx)).estimatedCostUsd);
     await this.updateGoal(active, goal => { if (goal.learning) { goal.learning.settledRevision = state.revision; if (notice) goal.learning.notice = notice; } });
   }
-  private computerFor(profile?: string) {
-    return profile === undefined ? this.options.computer : this.options.browserProfiles?.get(profile);
+  private computerFor(profile?: string,workspace?:string) {
+    const computer=profile === undefined ? this.options.computer : this.options.browserProfiles?.get(profile),scope=computer?.scopeWorkspace?.();
+    return scope&&workspace!==undefined&&scope!==workspace?undefined:computer;
   }
 
   private browserConnectionMatches(meta: TaskMeta) {
     if (meta.browserProfile && !meta.browserDriver) return false;
-    return !meta.browserDriver || this.computerFor(meta.browserProfile)?.browserKey?.() === meta.browserDriver;
+    return !meta.browserDriver || this.computerFor(meta.browserProfile,meta.workspace)?.browserKey?.() === meta.browserDriver;
   }
 
   private instructions(meta: TaskMeta, preparing = false): string {
@@ -4415,13 +4416,14 @@ export class LocalRuntime {
     if (profile !== undefined && !computer) throw new QuestionError(404, 'Browser profile not found.');
     return computer?.status?.() ?? { connected: false, mode: 'disabled', owner: null, observed: false, busy: false, takingOver: false };
   }
-  computerProfiles() {
-    return [...(this.options.browserProfiles?.keys() ?? [])].map(name => ({ name, ...this.computerStatus(name) }));
+  computerProfiles(workspace?:string) {
+    return [...(this.options.browserProfiles?.keys() ?? [])].filter(name=>this.computerFor(name,workspace)).map(name => ({ name, ...this.computerStatus(name) }));
   }
-  computerControl(action: 'takeover' | 'return', profile?: string) {
+  computerControl(action: 'takeover' | 'return', profile?: string,expectedDriver?:string) {
     return this.computerCommands.run(async () => {
       const computer = this.computerFor(profile);
       if (profile !== undefined && !computer) throw new QuestionError(404, 'Browser profile not found.');
+      if(expectedDriver&&computer?.browserKey?.()!==expectedDriver)throw new QuestionError(409,'The original computer changed before this control action.');
       if (!computer?.takeover || !computer.returnControl) throw new Error('Computer control is disabled. Select an existing driver before taking control.');
       const session = computer.browserSession?.();
       if (profile !== undefined && !session) throw new QuestionError(409, 'The selected browser profile is unavailable.');
