@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { ModelThinkingLevel } from '@earendil-works/pi-ai';
 import {cleanPayloadFilter,PAYLOAD_FILTER_MAX_FIELDS} from './webhook-payload-filter.js';
+import { boatProviderSchema,type BoatProviderConfig } from './ports/boat-provider.js';
 
 export const thinkingLevels = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
 export function thinkingLevel(value: unknown): ModelThinkingLevel | undefined {
@@ -108,6 +109,7 @@ export interface Config {
   /** Canonical origin of an already configured HTTPS reverse proxy. */
   remoteOrigin?: string;
   remoteComputers?: RemoteComputer[];
+  cloudComputers?:BoatProviderConfig[];
   remotePush?: boolean;
   telegram?: TelegramConfig;
   discord?: DiscordConfig;
@@ -173,6 +175,8 @@ export async function loadConfig(filename = "harness.config.json"): Promise<Conf
   let raw: Record<string, unknown> = {};
   try { raw = JSON.parse(await readFile(filename, "utf8")); }
   catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+  const cloudComputers=raw.cloudComputers===undefined?undefined:boatProviderSchema.array().max(16).parse(raw.cloudComputers);
+  if(cloudComputers&&new Set(cloudComputers.map(row=>row.id)).size!==cloudComputers.length)throw new Error('Cloud computer provider IDs must be distinct.');
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("Configuration must be a JSON object");
   const model = process.env.MODEL_PROVIDER && process.env.MODEL_ID
     ? { provider: process.env.MODEL_PROVIDER, modelId: process.env.MODEL_ID }
@@ -357,6 +361,7 @@ export async function loadConfig(filename = "harness.config.json"): Promise<Conf
     discovery: optionalBoolean(raw.discovery, "discovery", true),
     ...(optionalBoolean(raw.remotePush, "remotePush", false) ? { remotePush: true } : {}),
     ...(remoteComputers?.length ? { remoteComputers } : {}),
+    ...(cloudComputers?.length?{cloudComputers}:{}),
     ...(telegram ? { telegram } : {}),
     ...(discord ? { discord } : {}),
     ...(slack ? { slack } : {}),

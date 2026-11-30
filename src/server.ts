@@ -5,6 +5,8 @@ import { isAbsolute,join,resolve } from "node:path";
 import lockfile from "proper-lockfile";
 import { browserProfilePattern, thinkingLevel, type Config } from "./config.js";
 import { ComputerBridge } from "./computer.js";
+import { CloudComputers,CloudComputerError } from './cloud-computers.js';
+import { createCloudComputerAccess } from './cloud-computers-access.js';
 import { VERSION } from "./version.js";
 import { LocalRuntime, type RuntimeOptions } from "./runtime.js";
 import { AssistantError,assistantProject,assistantDirectoryScope, type AssistantRef, type AssistantCollaboratorRef } from './assistants.js';
@@ -86,6 +88,8 @@ export async function serve(config: Config, options?: RuntimeOptions) {
   const devices = new RemoteDevices(config.dataDir, organizations);
   const nativeMobile=new NativeMobile(config.dataDir,config.nativeMobile,config.remoteOrigin??`http://127.0.0.1:${config.port}`,config.port,devices);
   const nativeComputerLinks=new NativeComputerLinks(config.dataDir,config.remoteComputers??[],()=>nativeMobile.candidates());
+  const cloudComputers=new CloudComputers(config.dataDir,config.cloudComputers??[]);
+  const cloudComputerBrowser=createCloudComputerAccess(cloudComputers,`http://127.0.0.1:${config.port}`,body);
   let remote: ReturnType<typeof createRemoteHandler>;
   let workboard: ReturnType<typeof createWorkboardAccess>;
   let workbench: ReturnType<typeof createWorkbenchAccess>;
@@ -142,7 +146,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         const preview=await savedPagePreview(savedPages,pagePreviews,source.id,{kind:'link',token:shareToken},undefined,source.version);
         res.writeHead(302,{'Location':preview.url,'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow'});res.end();return;
       }
-      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','workflow-triggers','workflow-message-triggers','room-questions','room-work-stops','template-library','template-install','template-components','template-install-requests','template-versions','template-version-browser','organizations','organization-sharing','organization-browser','saved-browser-logins','app-event-subscriptions','app-event-subscriptions-browser','saved-pages','remote-computer-work','computer-delivery-outbox','computer-work-browser','native-computer-routing','http-computer','realtime-voice','native-mobile','page-data','page-collaboration','saved-pages-browser'] });
+      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','workflow-triggers','workflow-message-triggers','room-questions','room-work-stops','template-library','template-install','template-components','template-install-requests','template-versions','template-version-browser','organizations','organization-sharing','organization-browser','saved-browser-logins','app-event-subscriptions','app-event-subscriptions-browser','saved-pages','remote-computer-work','computer-delivery-outbox','computer-work-browser','native-computer-routing','http-computer','cloud-computers','realtime-voice','native-mobile','page-data','page-collaboration','saved-pages-browser'] });
       const eventHook=await eventWebhook(req,url.pathname,config.eventWebhooks??[],runtime.routines);
       if(eventHook)return send(eventHook.status,eventHook.data);
       const hook = await githubWebhook(req, url.pathname, config.githubWebhooks ?? [], runtime.routines);
@@ -160,6 +164,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       if(await pagesBrowser.handle(req,res,url))return;
       if(await templateBrowser.handle(req,res,url))return;
       if(await computerWorkBrowser.handle(req,res,url))return;
+      if(await cloudComputerBrowser.handle(req,res,url))return;
       if(await organizationBrowser.handle(req,res,url))return;
       if(await subscriptionBrowser.handle(req,res,url))return;
       if (url.pathname === '/v1/settings/mcp/oauth/callback' && req.method === 'GET') {
@@ -179,6 +184,14 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       const voiceCallLink=/^\/v1\/tasks\/([a-f0-9-]{36})\/voice-call-link$/.exec(url.pathname);
       if(voiceCallLink&&req.method==='POST')return send(200,await voiceCalls.link(voiceCallLink[1]!));
       if(url.pathname==='/v1/computers'&&req.method==='GET')return send(200,await runtime.remoteComputerWork.catalog());
+      if(url.pathname==='/v1/cloud-computers/browser-link'&&req.method==='POST')return send(200,await cloudComputerBrowser.link((await body(req)).workspace));
+      if(url.pathname==='/v1/cloud-computers'&&req.method==='GET')return send(200,await cloudComputers.state(url.searchParams.get('workspace')??''));
+      const cloudAction=/^\/v1\/cloud-computers\/(preview|apply)$/.exec(url.pathname);
+      if(cloudAction&&req.method==='POST'){const {workspace,...input}=await body(req);if(typeof workspace!=='string')throw new CloudComputerError(400,'Choose the original project.');return send(200,cloudAction[1]==='preview'?await cloudComputers.preview(workspace,input):await cloudComputers.apply(workspace,input));}
+      const cloudResume=/^\/v1\/cloud-computers\/operations\/([a-f0-9]{64})\/resume$/.exec(url.pathname);
+      if(cloudResume&&req.method==='POST')return send(200,await cloudComputers.resume(url.searchParams.get('workspace')??'',cloudResume[1]!));
+      const cloudRefresh=/^\/v1\/cloud-computers\/providers\/([a-z][a-z0-9_-]{0,31})\/refresh$/.exec(url.pathname);
+      if(cloudRefresh&&req.method==='POST')return send(200,await cloudComputers.refresh(url.searchParams.get('workspace')??'',cloudRefresh[1]!));
       if(url.pathname==='/v1/computers/native-links'&&req.method==='GET')return send(200,await nativeComputerLinks.list());
       const nativeComputerEnroll=/^\/v1\/computers\/([a-f0-9]{64})\/native-enroll$/.exec(url.pathname);
       if(nativeComputerEnroll&&req.method==='POST')return send(200,await nativeComputerLinks.enroll(nativeComputerEnroll[1]!,await body(req)));
@@ -1003,7 +1016,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
     templateRequests = new TemplateInstallRequests(config.dataDir, templates, runtime, templateAccess);
     templateVersions = new TemplateVersions(config.dataDir, templates, runtime);
     templateBrowser = createTemplateInstallAccess(templateRequests, templateVersions, templates, runtime, `http://127.0.0.1:${config.port}`, req => body(req, 1_100_000));
-    computerWorkBrowser = createComputerWorkAccess(runtime.remoteComputerWork,nativeComputerLinks, `http://127.0.0.1:${config.port}`, body);
+    computerWorkBrowser = createComputerWorkAccess(runtime.remoteComputerWork,nativeComputerLinks, `http://127.0.0.1:${config.port}`, body,cloudComputerBrowser.link);
     organizationBrowser = createOrganizationAccess(organizations, runtime, devices, templates, savedPages, `http://127.0.0.1:${config.port}`, body);
     subscriptionBrowser = createSubscriptionAccess(runtime, `http://127.0.0.1:${config.port}`, body);
     workbench = createWorkbenchAccess(runtime, `http://127.0.0.1:${config.port}`, body, {
@@ -1033,6 +1046,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
   } catch (error) {
     server.close();
     await nativeComputerLinks.close();
+    await cloudComputers.close();
     await runtime?.close();
     await nativeMobile.close();
     await closeComputers();
@@ -1049,6 +1063,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       clearInterval(pushTimer);
       githubAbort.abort();
       await nativeComputerLinks.close();
+      await cloudComputers.close();
       await nativeMobile.close();
       server.closeAllConnections();
       await new Promise<void>(resolve => server.close(() => resolve()));

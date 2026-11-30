@@ -3,7 +3,7 @@ import { kadaWebTheme } from './web-theme.js';
 export function computerWorkDocument(nonce:string){return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>跨电脑派工 · Kada</title>
 <style>${kadaWebTheme}main{max-width:1080px;margin:auto;padding:20px}h1{font-size:1.4rem}.layout{display:grid;grid-template-columns:minmax(200px,300px) minmax(0,1fr);gap:20px}nav{display:grid;align-content:start;gap:8px}nav button{text-align:left;white-space:normal;overflow-wrap:anywhere}section,form,fieldset{min-width:0}fieldset{border:1px solid var(--line);border-radius:var(--control-radius);padding:14px}label{display:grid;gap:7px;margin:12px 0}input,select,textarea{width:100%;box-sizing:border-box}textarea{min-height:9rem}pre{white-space:pre-wrap;overflow-wrap:anywhere}.actions{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}.muted{color:var(--muted)}.error{color:#a2342d}[hidden]{display:none!important}@media(max-width:720px){main{padding:14px}.layout{grid-template-columns:minmax(0,1fr)}nav{max-height:230px;overflow:auto}input,select,textarea{font-size:16px}}</style></head>
 <body class="kada-desktop"><main class="kada-window"><header class="kada-titlebar"><h1>跨电脑派工</h1><p id="project" class="muted"></p></header><p id="notice" role="status" aria-live="polite"></p>
-<div class="actions"><button id="reload" type="button">刷新任务</button><button id="compose" type="button">新建派工</button><button id="connections" type="button">电脑连接</button></div><div class="layout"><nav id="jobs" aria-label="原派工记录"></nav><section id="detail"><p>选择原任务查看投递、执行结果或文件。</p></section></div></main><script nonce="${nonce}">${computerWorkScript}</script></body></html>`;}
+<div class="actions"><button id="reload" type="button">刷新任务</button><button id="compose" type="button">新建派工</button><button id="connections" type="button">电脑连接</button><button id="cloud" type="button" hidden>云电脑</button></div><div class="layout"><nav id="jobs" aria-label="原派工记录"></nav><section id="detail"><p>选择原任务查看投递、执行结果或文件。</p></section></div></main><script nonce="${nonce}">${computerWorkScript}</script></body></html>`;}
 
 const computerWorkScript=String.raw`
 'use strict';
@@ -16,7 +16,7 @@ function input(parent,label,value,type='text'){const wrap=el('label',label,paren
 async function api(path,body){const response=await fetch(prefix+path,{method:body===undefined?'GET':'POST',headers:{Authorization:'Bearer '+token,...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(45000)});const value=await response.json();if(!response.ok){const error=new Error(value.error||'操作未完成');error.status=response.status;throw error;}return value;}
 function label(job){if(job.delivery&&!job.delivery.enabled&&!job.delivery.acknowledged)return '补投已停止 / 待处理';return ({queued:'等待连接或目标空闲',blocked:'原绑定或来源需处理',unknown:'原结果未知',submitted:'目标已接收',settled:'原执行已结束',interrupted:'原提交中断',pending:'等待投递'})[job.state]||job.state;}
 function pendingKey(){return 'kada-computer-send:'+state.workspace;}
-async function refresh(){if(busy)return;state=await api('/state');field('project').textContent=state.workspace;const list=field('jobs');list.replaceChildren();for(const job of [...state.jobs].reverse())button(list,job.computer+' · '+label(job),()=>openJob(job.id));if(!state.jobs.length)el('p','当前项目暂无跨电脑派工。',list);}
+async function refresh(){if(busy)return;state=await api('/state');field('project').textContent=state.workspace;field('cloud').hidden=!state.cloud;const list=field('jobs');list.replaceChildren();for(const job of [...state.jobs].reverse())button(list,job.computer+' · '+label(job),()=>openJob(job.id));if(!state.jobs.length)el('p','当前项目暂无跨电脑派工。',list);}
 async function compose(){
   if(busy)return;version++;const panel=field('detail');panel.replaceChildren();el('h2','选择电脑和原助手',panel);
   const computers=state.computers.filter(row=>row.dispatch),form=el('form',undefined,panel),fields=el('fieldset',undefined,form),select=el('select',undefined,el('label','执行电脑',fields));
@@ -74,6 +74,7 @@ async function connections(){
   }
 }
 field('connections').addEventListener('click',()=>connections().catch(error=>notice(error.message,true)));
+field('cloud').addEventListener('click',()=>api('/cloud-link',{}).then(value=>{location.href=value.url;}).catch(error=>notice(error.message,true)));
 field('compose').addEventListener('click',()=>compose().catch(error=>notice(error.message,true)));field('reload').addEventListener('click',()=>refresh().then(()=>notice('任务列表已读取。')).catch(error=>notice(error.message,true)));
 (async()=>{if(location.hash){const response=await fetch(prefix+'/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticket:location.hash.slice(1)})}),value=await response.json();if(!response.ok)throw new Error(value.error);token=value.token;sessionStorage.setItem(sessionKey,token);history.replaceState(null,'',location.pathname);}if(!token)throw new Error('请从原项目工作台打开跨电脑派工。');await refresh();})().catch(error=>notice(error.message,true));
 `;

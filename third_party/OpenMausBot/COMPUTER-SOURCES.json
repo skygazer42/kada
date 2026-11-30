@@ -25,13 +25,50 @@
     "No upstream queue, scheduler, cloud provisioning, runtime or system driver installed",
     "G02 existing MCP transport expanded with installed SDK HTTP client; G03 native named-assistant dispatch and bounded original-result/file transport",
     "G03 queued/deferred fixed-sendId ownership follows original channel-queue.ts, adapted to original paired receipts/Pi input and existing maintenance rather than donor MessageDB/host queue",
-    "Native receiver waits without transcript/control changes and derives new computer input IDs from original pairing/task/message; no accepted execution is restarted"
+    "Native receiver waits without transcript/control changes and derives new computer input IDs from original pairing/task/message; no accepted execution is restarted",
+    "G02 BoatProvider/CloudComputers: explicit Boat v1 configuration, original create idempotency body/key, saved box ID before naming and sent-before-effect power/delete journal adapted to original bounded project business receipts; owner page/API/CLI only, desktop driver integration pending. No automatic VM scheduler, replacement, deployment or calls."
   ],
   "verification": "Not run: user forbids all checks, tests and compilation until explicit instruction",
   "additionalSourceFiles": [
     {
       "path": "server/channel-queue.ts",
       "saved": "computer-source/server/channel-queue.ts",
+      "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+      "sourceMethod": "Original fixed-commit git show bytes retained without blob/hash verification"
+    },
+    {
+      "path": "server/boat.ts",
+      "saved": "computer-source/server/boat.ts",
+      "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+      "sourceMethod": "Original fixed-commit git show bytes retained without blob/hash verification"
+    },
+    {
+      "path": "server/boat-create-idempotency.ts",
+      "saved": "computer-source/server/boat-create-idempotency.ts",
+      "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+      "sourceMethod": "Original fixed-commit git show bytes retained without blob/hash verification"
+    },
+    {
+      "path": "server/boat-delete-journal.ts",
+      "saved": "computer-source/server/boat-delete-journal.ts",
+      "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+      "sourceMethod": "Original fixed-commit git show bytes retained without blob/hash verification"
+    },
+    {
+      "path": "server/cloud-computer-tools.ts",
+      "saved": "computer-source/server/cloud-computer-tools.ts",
+      "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+      "sourceMethod": "Original fixed-commit git show bytes retained without blob/hash verification"
+    },
+    {
+      "path": "server/cloud-computer-once.ts",
+      "saved": "computer-source/server/cloud-computer-once.ts",
+      "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+      "sourceMethod": "Original fixed-commit git show bytes retained without blob/hash verification"
+    },
+    {
+      "path": "server/boat-command.ts",
+      "saved": "computer-source/server/boat-command.ts",
       "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
       "sourceMethod": "Original fixed-commit git show bytes retained without blob/hash verification"
     }

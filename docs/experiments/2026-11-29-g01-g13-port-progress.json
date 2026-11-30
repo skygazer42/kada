@@ -1446,5 +1446,37 @@
     "dependencyInstallRun": false,
     "serverRestarted": false,
     "deploymentRun": false
+  },
+  "batchAF_G02_cloud_lifecycle": {
+    "date": "2026-11-30",
+    "previousCheckpoint": "8e09d5f",
+    "state": "Boat v1 original project/account/idempotency lifecycle, unknown-result receipts and owner page/API/CLI source written; completely unverified",
+    "sources": [
+      "OpenMausBot@3aec210054cdbafec0701100796335f0de1a5b8e server/boat.ts, boat-create-idempotency.ts, boat-delete-journal.ts (Apache-2.0)",
+      "Fixed cloud-computer-tools.ts/cloud-computer-once.ts/boat-command.ts preserved for same ComputerBridge follow-up"
+    ],
+    "implementation": [
+      "Explicit provider env-reference configuration; bounded redirection-free API with exact ID/state and actual pageInfo.nextCursor inventory contract",
+      "Same original create body/key for unknown response; save provider ID before name change; 24-hour unknown-ID recovery fence",
+      "Original machine/account/name/config binding and sent-before-effect start/stop/delete; no blind repeat or replacement; delete confirmed only by original target absence",
+      "Project owner workbench navigation, ticket page, action preview/apply, immutable receipts/continuation, API/CLI and deferred acceptance source"
+    ],
+    "remaining": [
+      "Actual cloud desktop tools via original ComputerBridge/Pi/task/lease/takeover/budget",
+      "Explicit original account rebind and unknown-create expired inventory adoption; cloud files/background tasks/human desktop entry",
+      "All G01-G13 remaining scopes and integrated acceptance"
+    ],
+    "testsRun": false,
+    "compilationRun": false,
+    "checksRun": false,
+    "sourceIntegrityChecksRun": false,
+    "automaticReviewRun": false,
+    "browserRun": false,
+    "realModelsInvoked": false,
+    "realAccountsUsed": false,
+    "realServicesInvoked": false,
+    "dependencyInstallRun": false,
+    "serverRestarted": false,
+    "deploymentRun": false
   }
 }
