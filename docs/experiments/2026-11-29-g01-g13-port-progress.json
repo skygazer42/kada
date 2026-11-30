@@ -68,7 +68,7 @@
     "G05": "Organization/department/member/invitation/resource/allow-deny management page, paired invitation inbox, exact original operation receipts and policy-derived effective access reader written into existing native APIs. Entire current source uncompiled/untested/unchecked. Project ownership/transfers, enterprise identity, cross-host organization synchronization, full native management and integrated acceptance remain.",
     "G06": "Existing broker registration/reconciliation/revocation/poll/native delivery plus OpenMaus event descriptor, complete owner event-task/subscription editing/lifecycle/unknown-identity adoption UI, explicit stale-binding pause and exact operation readers written. Current source uncompiled/untested/unchecked. Provider-specific direct renewal/callback reconciliation, service/account setup and integrated acceptance remain.",
     "G07": "protected saved-login storage plus owner-gated original root sign-in fill wired/compiled; current auto-fill stays synthetic local-page only, real/browser/member/room/production/OS acceptance and extension pending",
-    "G08": "Canvas and core agent/action/llm/condition/approval/end node schemas, owner/chat entries and original Pi execution stages wired/compiled; trigger/remaining drawing/per-node settings and unified acceptance pending",
+    "G08": "Original canvas/core agent/action/llm/condition/approval/end execution plus direct output/input/reverse/keyboard wire editing and native bounded routing source written. Current source uncompiled/untested/unchecked. Per-node model/effort/system prompt, complete trigger/drawing/media ports and integrated acceptance remain.",
     "G09": "Original component/version/link path plus owner-enabled JSON page data, organization/department/account sharing, version comments/resolve, owner Pi revision task/draft/publication, owner/remote browser UI and new-chat tools written. Entire current source uncompiled/untested/unchecked. Realtime multi-user editing, offline merge, native page UI, richer data model and full use/recovery/security acceptance remain.",
     "G10": "Codync OpenAI WebRTC and Gemini Live WebSocket/PCM engines, streaming/barge-in/reconnect, original Pi call transcript/tool bridge, local scoped browser page and CLI written. ALL current implementation uncompiled/untested/unchecked. On-device/native mobile ports, normal workbench/mobile entry and real-provider/audio/recovery acceptance remain.",
     "G11": "Native Android Compose and iOS SwiftUI/KadaKit project sources, secure pairing/store/drafts, original chat/confirmation/question/approval/control/upload/file return and APNs/FCM/background registration/notification return paths written. Completely uncompiled/untested/unchecked; no native binaries or install. Native realtime call UX, full team/org/workboard, QR/camera, lockscreen/live activities, signing/deployment and device acceptance remain.",
@@ -881,6 +881,38 @@
     "realModelsInvoked": false,
     "externalServiceCallsRun": false,
     "dependencyInstallRun": false,
+    "serverRestarted": false,
+    "deploymentRun": false
+  },
+  "batchQ_G08_native_wire_editing": {
+    "date": "2026-11-30",
+    "previousCheckpoint": "181c531",
+    "state": "Original port/BFS and direct SVG wire editing adapters written; completely unverified",
+    "source": "Suparagent@f2ae9d0f5cc40e9acca9133be1b7abe9cb9af4fc frontend/components/workflows/WorkflowCanvas.tsx (Apache-2.0)",
+    "implementation": [
+      "Shared original port/BFS/native next/condition/approval target mutation functions, without another graph store",
+      "Output-to-input and reverse drag, sequential port click, Tab/Enter selection and temporary curve preview",
+      "Exact output rewiring and selected-wire Delete/Backspace/button disconnect write explicit null rather than restoring implicit sequential routes",
+      "Gesture cancellation preserves original edges; reorder/delete/type/branch-mode changes clear obsolete selection",
+      "Every wire change uses explicit 1-64 maxVisits; existing bounded native loops/cost/duration remain intact",
+      "Normal owner team workflow save/read/run path reused, no automatic execution or member authority changes"
+    ],
+    "entryPoints": [
+      "Existing owner project team workflow editor and saved workflow API"
+    ],
+    "remaining": [
+      "Per-node model/effort/system prompt",
+      "Complete trigger and remaining drawing/media-port workflows",
+      "Other G01-G13 gaps and all integrated acceptance"
+    ],
+    "testsRun": false,
+    "compilationRun": false,
+    "checksRun": false,
+    "sourceIntegrityChecksRun": false,
+    "automaticReviewRun": false,
+    "browserRun": false,
+    "realAccountsUsed": false,
+    "realModelsInvoked": false,
     "serverRestarted": false,
     "deploymentRun": false
   }

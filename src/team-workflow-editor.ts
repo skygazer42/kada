@@ -1,4 +1,5 @@
 import { workflowCanvasGeometryScript } from './ports/workflow-canvas.js';
+import { workflowConnectionScript } from './ports/workflow-connections.js';
 
 export const workflowEditorStyle=String.raw`
 .wf-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 1fr); gap: 16px; }
@@ -11,6 +12,9 @@ export const workflowEditorStyle=String.raw`
 #wf-graph g:focus-visible rect { stroke: var(--focus); stroke-width: 3; }
 #wf-graph text { font: 13px var(--ui-font); fill: var(--ink); }
 #wf-graph .wf-edge { font-size: 11px; fill: var(--muted); }
+#wf-graph .wf-port { cursor: crosshair; fill: var(--surface); stroke: var(--muted); stroke-width: 2; }
+#wf-graph .wf-port:focus-visible,#wf-graph .wf-wire:focus-visible { outline: none; stroke: var(--focus); stroke-width: 4; }
+#wf-graph .wf-wire { cursor: pointer; pointer-events: stroke; }
 #wf-graph [data-wf-resize] { cursor: nwse-resize; }
 #wf-graph .wf-section { fill: var(--selected); fill-opacity: .35; stroke-dasharray: 8 5; }
 #wf-graph .wf-note { fill: var(--surface); }
@@ -33,16 +37,16 @@ export const workflowEditorMarkup=String.raw`
 <p class="muted">点击节点查看和修改。条件、人工决定或显式跳转需要访问上限；删除节点后须修正指向它的连线与变量。布局、注释和区域框随流程一同保存。</p>
 <div class="actions"><button id="wf-add-member" type="button">增加成员步骤</button><button id="wf-add-llm" type="button">增加 LLM 节点</button><button id="wf-add-action" type="button">增加动作节点</button><button id="wf-add-condition" type="button">增加条件节点</button><button id="wf-add-approval" type="button">增加人工节点</button><button id="wf-add-end" type="button">增加结束节点</button></div>
 <div class="wf-layout"><div>
-<div class="actions" aria-label="画布操作"><button id="wf-zoom-out" type="button" aria-label="缩小画布">−</button><output id="wf-zoom" aria-label="画布缩放">100%</output><button id="wf-zoom-in" type="button" aria-label="放大画布">＋</button><button id="wf-fit" type="button">适应画布</button><button id="wf-add-note" type="button">添加注释</button><button id="wf-add-section" type="button">添加区域框</button></div>
-<p id="wf-canvas-help" class="muted">拖动节点或空白区域；Ctrl / ⌘ 加滚轮缩放。节点聚焦后用方向键移动，Shift 加速；区域框带动框内节点，Alt 加方向键调整框大小。注释不参与执行。</p>
+<div class="actions" aria-label="画布操作"><button id="wf-zoom-out" type="button" aria-label="缩小画布">−</button><output id="wf-zoom" aria-label="画布缩放">100%</output><button id="wf-zoom-in" type="button" aria-label="放大画布">＋</button><button id="wf-fit" type="button">适应画布</button><button id="wf-add-note" type="button">添加注释</button><button id="wf-add-section" type="button">添加区域框</button><button id="wf-unlink" type="button" disabled>断开所选连线</button><button id="wf-cancel-wire" type="button" disabled>取消接线</button></div>
+<p id="wf-canvas-help" class="muted">从右侧输出拖到左侧输入，或依次点击端口接线；可从输入反向连接。Tab 聚焦端口后按回车选择，Escape 取消，选中连线后 Delete 断开。断开表示此分支结束。拖空白移动画布，Ctrl / ⌘ 加滚轮缩放；节点用方向键移动，Shift 加速。</p>
 <svg id="wf-graph" role="group" tabindex="0" aria-label="流程节点与分支画布" aria-describedby="wf-canvas-help"></svg></div><div>
 <div class="actions" id="wf-node-actions"><button id="wf-up" type="button">前移节点</button><button id="wf-down" type="button">后移节点</button><button id="wf-delete" type="button">删除节点</button></div>
 <fieldset id="wf-node-editor"></fieldset><fieldset id="wf-annotation-editor" hidden disabled></fieldset></div></div>
 <div class="actions"><button id="wf-save" class="primary" type="submit">保存流程</button><button id="wf-cancel" type="button">取消流程编辑</button></div>
 </fieldset></form></section>
 `;
-export const workflowEditorScript=workflowCanvasGeometryScript+String.raw`
-let workflowEditing,workflowPending,wfNode=0,wfAnnotation,wfDrag;
+export const workflowEditorScript=workflowCanvasGeometryScript+workflowConnectionScript+String.raw`
+let workflowEditing,workflowPending,wfNode=0,wfAnnotation,wfDrag,wfWire,wfConnecting;
 const wfOperators=[['contains','包含'],['not_contains','不包含'],['equals','相等'],['not_equals','不等'],['is_empty','为空'],['is_not_empty','非空'],['matches_regex','正则匹配（忽略大小写）']];
 function renderWorkflowCatalog(){
   const selected=el('workflow-list').value;el('workflow-list').replaceChildren();
@@ -78,11 +82,14 @@ function syncWorkflowControls(){
   el('wf-delete').textContent=wfAnnotation?'删除注释或区域框':'删除节点';
   for(const type of ['member','llm','action','condition','approval','end'])el('wf-add-'+type).disabled=workflowEditing.steps.length>=8;
   el('wf-add-note').disabled=workflowEditing.canvas.annotations.length>=32;el('wf-add-section').disabled=workflowEditing.canvas.annotations.length>=32;
+  el('wf-unlink').disabled=!wfWire||!workflowPorts(workflowEditing.steps,wfWire.source).some(row=>row.port===wfWire.port&&typeof row.target==='number');
+  el('wf-cancel-wire').disabled=!wfConnecting;
 }
 function renderWorkflowNode(){
   el('wf-node-editor').hidden=false;el('wf-node-editor').disabled=false;el('wf-annotation-editor').hidden=true;el('wf-annotation-editor').disabled=true;
   const step=workflowEditing.steps[wfNode],container=el('wf-node-editor');container.replaceChildren();
   container.append(node('h3','第 '+(wfNode+1)+' 步'),wfSelect('节点类型','wf-node-type',[['member','成员步骤'],['agent','Agent 节点'],['llm','LLM · 无工具'],['action','动作 · 成员执行'],['condition','独立条件'],['approval','人工决定'],['end','结束']],step.type||'member',value=>{
+    wfCancelConnection();wfWire=undefined;
     if(wfMemberStep(step)&&['member','agent','llm','action'].includes(value)){const next={...step};if(value==='member')delete next.type;else next.type=value;workflowEditing.steps[wfNode]=next;}
     else workflowEditing.steps[wfNode]=wfNewStep(value,step.title);
     if(value==='condition'){workflowEditing.context=true;el('wf-context').checked=true;}
@@ -107,6 +114,7 @@ function renderWorkflowNode(){
       wfText('步骤指令','wf-node-text',step.instructions,value=>{step.instructions=value;},{area:true,required:true}),
       ...(step.type==='llm'?[node('p','沿用所选成员的模型与指令；本节点不提供任何可执行工具。','muted')]:step.type==='action'?[node('p','交给所选成员执行此动作任务，沿用其原工具、应用范围及每次审批。','muted')]:[]),
       wfSelect('后续规则','wf-route-mode',[['next','顺序或明确跳转'],['condition','按输出/字段条件分支']],step.when?'condition':'next',value=>{
+        wfCancelConnection();wfWire=undefined;
         if(value==='condition'){delete step.next;step.when={operator:'contains',value:'',onTrue:null,onFalse:null};}else delete step.when;
         renderWorkflowNode();drawWorkflowGraph();
       }));
@@ -138,23 +146,55 @@ function drawWorkflowGraph(){
   };
   canvas.annotations.filter(item=>item.type==='section').forEach(annotation);
   const entry=canvas.positions[0];world.append(shape('text',{x:entry.x,y:entry.y-13},'入口：第 1 步'));
-  const wires=shape('g',{'aria-hidden':'true'}),nodes=shape('g',{});world.append(wires,nodes);
+  const wires=shape('g',{}),nodes=shape('g',{});world.append(wires,nodes);
   steps.forEach((step,index)=>{
-    const {x,y}=canvas.positions[index],center=y+28;
-    const condition=step.type==='condition'?step:step.when;
-    const routes=step.type==='end'?[]:step.type==='approval'?[['批准',step.onApprove],['拒绝',step.onReject]]:condition?[['符合',condition.onTrue],['不符',condition.onFalse]]:[['继续',step.next===undefined?(index+1<steps.length?index+1:null):step.next]];
-    routes.forEach(([label,target],port)=>{
-      if(typeof target==='number'&&target>=0&&target<steps.length){const destination=canvas.positions[target];wires.append(shape('path',{d:wfCurvePath(x+260,center+port*7,destination.x,destination.y+28),fill:'none',stroke:port?'var(--warning)':'var(--muted)','stroke-width':1.5,'marker-end':'url(#wf-arrow)'}),shape('text',{x:x+268+port*48,y:center-8+port*20,class:'wf-edge'},label+' → '+(target+1)));}
-      else wires.append(shape('text',{x:x+268,y:center-7+port*19,class:'wf-edge'},label+'：'+(target===null?'结束':'目标失效')));
+    const {x,y}=canvas.positions[index],routes=workflowPorts(steps,index);
+    routes.forEach(({label,target,port},position)=>{
+      const cy=y+(routes.length===1?29:position===0?17:43),selected=wfWire?.source===index&&wfWire.port===port;
+      if(typeof target==='number'&&target>=0&&target<steps.length){const destination=canvas.positions[target],path=wfCurvePath(x+260,cy,destination.x,destination.y+29);
+        wires.append(shape('path',{d:path,fill:'none',stroke:'transparent','stroke-width':14,class:'wf-wire','data-wf-wire':index,'data-wf-port':port,role:'button',tabindex:0,'aria-label':'第 '+(index+1)+' 步'+label+'到第 '+(target+1)+' 步，Delete 断开','aria-pressed':selected}),shape('path',{d:path,fill:'none',stroke:selected?'var(--focus)':position?'var(--warning)':'var(--muted)','stroke-width':selected?3:1.5,'marker-end':'url(#wf-arrow)','pointer-events':'none'}),shape('text',{x:x+274,y:cy-7,class:'wf-edge','pointer-events':'none'},label+' → '+(target+1)));}
+      else wires.append(shape('text',{x:x+274,y:cy-7,class:'wf-edge','pointer-events':'none'},label+'：'+(target===null?'结束':'目标失效')));
     });
-    const selected=!wfAnnotation&&index===wfNode,group=shape('g',{'data-wf-step':index,role:'button',tabindex:0,'aria-label':'第 '+(index+1)+' 步 '+step.title});
+    const selected=!wfAnnotation&&index===wfNode,group=shape('g',{'data-wf-step':index,role:'group',tabindex:0,'aria-label':'第 '+(index+1)+' 步 '+step.title});
     group.append(shape('rect',{x,y,width:260,height:58,rx:8,fill:selected?'var(--selected)':'var(--surface)',stroke:selected?'var(--focus)':'var(--control-line)'}),
       shape('text',{x:x+13,y:y+23},(index+1)+'. '+(step.title.length>17?step.title.slice(0,17)+'…':step.title)),
-      shape('text',{x:x+13,y:y+45},step.type==='approval'?'人工决定':step.type==='condition'?'独立条件 · '+step.target:step.type==='end'?(step.status==='failed'?'失败结束':'完成结束'):(step.type==='llm'?'LLM · ':step.type==='action'?'动作 · ':step.when?'条件 · ':'')+(current.members.find(member=>member.id===step.memberId)?.name||'原成员已不可用')));nodes.append(group);
+      shape('text',{x:x+13,y:y+45},step.type==='approval'?'人工决定':step.type==='condition'?'独立条件 · '+step.target:step.type==='end'?(step.status==='failed'?'失败结束':'完成结束'):(step.type==='llm'?'LLM · ':step.type==='action'?'动作 · ':step.when?'条件 · ':'')+(current.members.find(member=>member.id===step.memberId)?.name||'原成员已不可用')));
+    group.append(shape('circle',{cx:x,cy:y+29,r:8,class:'wf-port','data-wf-input':index,role:'button',tabindex:0,'aria-label':'连接到第 '+(index+1)+' 步输入'}));
+    routes.forEach(({port,label},position)=>group.append(shape('circle',{cx:x+260,cy:y+(routes.length===1?29:position===0?17:43),r:8,class:'wf-port','data-wf-output':index,'data-wf-port':port,role:'button',tabindex:0,'aria-label':'第 '+(index+1)+' 步'+label+'输出','aria-pressed':wfWire?.source===index&&wfWire.port===port})));nodes.append(group);
   });
   canvas.annotations.filter(item=>item.type==='note').forEach(annotation);
+  if(wfConnecting){const start=wfConnectionPoint(wfConnecting),end=wfConnecting.point??start,reverse=wfConnecting.direction==='input';world.append(shape('path',{d:reverse?wfCurvePath(end.x,end.y,start.x,start.y):wfCurvePath(start.x,start.y,end.x,end.y),fill:'none',stroke:'var(--focus)','stroke-width':2,'stroke-dasharray':'6 4','pointer-events':'none'}));}
+  syncWorkflowControls();
 }
 function wfBound(value){return Math.max(-100000,Math.min(100000,Math.round(value)));}
+function wfConnectionPoint(connection){
+  const point=workflowEditing.canvas.positions[connection.index];
+  if(connection.direction==='input')return {x:point.x,y:point.y+29};
+  const ports=workflowPorts(workflowEditing.steps,connection.index),index=ports.findIndex(row=>row.port===connection.port);
+  return {x:point.x+260,y:point.y+(ports.length===1?29:index===0?17:43)};
+}
+function wfFocusPort(direction,index,port){
+  const selector=direction==='input'?'[data-wf-input="'+index+'"]':'[data-wf-output="'+index+'"][data-wf-port="'+port+'"]';el('wf-graph').querySelector(selector)?.focus();
+}
+function wfCancelConnection(){
+  const id=wfConnecting?.pointerId;wfConnecting=undefined;
+  const svg=el('wf-graph');if(id!==undefined&&svg.hasPointerCapture(id))svg.releasePointerCapture(id);
+}
+function wfCommitConnection(source,port,target){
+  try{const result=connectWorkflowPort(workflowEditing.steps,source,port,target,Number(el('wf-limit').value));
+    wfCancelConnection();wfWire={source,port};wfNode=source;wfAnnotation=undefined;renderWorkflowNode();drawWorkflowGraph();
+    report(result.changed?target===null?'已断开此分支，保存后该分支结束。':result.cycle?'已连接回环，执行仍受原总访问上限与预算限制。':'已修改草稿连线，保存后使用此分支。':'原连线保持。');return true;
+  }catch(error){report(error.message,true);return false;}
+}
+function wfUsePort(target){
+  const direction=target.hasAttribute('data-wf-input')?'input':'output',index=Number(target.getAttribute(direction==='input'?'data-wf-input':'data-wf-output')),port=target.getAttribute('data-wf-port');
+  if(wfConnecting&&wfConnecting.direction!==direction){const source=direction==='input'?wfConnecting.index:index,output=direction==='input'?wfConnecting.port:port,destination=direction==='input'?index:wfConnecting.index;
+    if(wfCommitConnection(source,output,destination))wfFocusPort('output',source,output);return;}
+  wfCancelConnection();wfConnecting={direction,index,...(direction==='output'?{port}: {})};wfWire=direction==='output'?{source:index,port}:undefined;
+  wfNode=index;wfAnnotation=undefined;renderWorkflowNode();drawWorkflowGraph();wfFocusPort(direction,index,port);
+  report(direction==='output'?'已选输出，请选择目标输入端口。':'已选输入，请选择来源输出端口。');
+}
+function wfDisconnect(){if(wfWire)wfCommitConnection(wfWire.source,wfWire.port,null);}
 function wfApplyView(view){workflowEditing.canvas.viewport={x:wfBound(view.x),y:wfBound(view.y),zoom:view.zoom};drawWorkflowGraph();}
 function wfFitCanvas(){
   const svg=el('wf-graph'),canvas=workflowEditing.canvas;
@@ -194,6 +234,11 @@ function wfFinishDrag(cancel=false){
 }
 el('wf-graph').addEventListener('pointerdown',event=>{
   if(!workflowEditing||el('wf-fields').disabled||![0,1].includes(event.button)||wfDrag)return;
+  const port=event.button===0?event.target.closest('[data-wf-input],[data-wf-output]'):null;
+  if(port){event.preventDefault();wfUsePort(port);if(wfConnecting){wfConnecting.pointerId=event.pointerId;wfConnecting.clientX=event.clientX;wfConnecting.clientY=event.clientY;el('wf-graph').setPointerCapture(event.pointerId);}return;}
+  const wire=event.button===0?event.target.closest('[data-wf-wire]'):null;
+  if(wire){event.preventDefault();wfCancelConnection();wfWire={source:Number(wire.getAttribute('data-wf-wire')),port:wire.getAttribute('data-wf-port')};wfNode=wfWire.source;wfAnnotation=undefined;renderWorkflowNode();drawWorkflowGraph();el('wf-graph').querySelector('[data-wf-wire="'+wfWire.source+'"][data-wf-port="'+wfWire.port+'"]')?.focus();return;}
+  wfCancelConnection();wfWire=undefined;
   const svg=el('wf-graph'),canvas=workflowEditing.canvas,target=event.button===0?event.target.closest('[data-wf-step],[data-wf-annotation]'):null;
   if(target)wfSelectCanvasItem(target);
   const item=target?(wfAnnotation?canvas.annotations.find(item=>item.id===wfAnnotation):canvas.positions[wfNode]):undefined;
@@ -202,22 +247,35 @@ el('wf-graph').addEventListener('pointerdown',event=>{
   event.preventDefault();svg.focus();svg.setPointerCapture(event.pointerId);svg.dataset.dragging='true';drawWorkflowGraph();
 });
 el('wf-graph').addEventListener('pointermove',event=>{
+  if(wfConnecting?.pointerId===event.pointerId&&workflowEditing){const rect=el('wf-graph').getBoundingClientRect();wfConnecting.point=wfWorldPoint(event.clientX-rect.left,event.clientY-rect.top,workflowEditing.canvas.viewport);drawWorkflowGraph();return;}
   const drag=wfDrag;if(!drag||drag.pointerId!==event.pointerId||!workflowEditing)return;
   const canvas=workflowEditing.canvas,view=drag.snapshot.viewport,dx=(event.clientX-drag.clientX)/view.zoom,dy=(event.clientY-drag.clientY)/view.zoom;
   if(!drag.item){wfApplyView({...view,x:view.x+event.clientX-drag.clientX,y:view.y+event.clientY-drag.clientY});return;}
   const target=drag.annotation?canvas.annotations.find(item=>item.id===drag.annotation):canvas.positions[drag.step],start=drag.annotation?drag.snapshot.annotations.find(item=>item.id===drag.annotation):drag.snapshot.positions[drag.step];
   if(drag.resize)Object.assign(target,wfResizeAnnotation(start,dx,dy));else wfMoveItem(canvas,drag.snapshot,start,target,dx,dy,drag.contained);drawWorkflowGraph();
 });
-el('wf-graph').addEventListener('pointerup',event=>{if(wfDrag?.pointerId===event.pointerId){const item=wfDrag.item;wfFinishDrag();if(item)wfFocusCanvasItem();else el('wf-graph').focus();}});
-el('wf-graph').addEventListener('pointercancel',event=>{if(wfDrag?.pointerId===event.pointerId)wfFinishDrag(true);});
-el('wf-graph').addEventListener('lostpointercapture',event=>{if(wfDrag?.pointerId===event.pointerId)wfFinishDrag(true);});
+el('wf-graph').addEventListener('pointerup',event=>{
+  if(wfConnecting?.pointerId===event.pointerId){const connection=wfConnecting,moved=Math.hypot(event.clientX-connection.clientX,event.clientY-connection.clientY)>5;
+    delete connection.pointerId;const target=document.elementFromPoint(event.clientX,event.clientY)?.closest(connection.direction==='output'?'[data-wf-input]':'[data-wf-output]');
+    if(target)wfUsePort(target);else if(moved)wfCancelConnection();else delete connection.point;
+    const svg=el('wf-graph');if(svg.hasPointerCapture(event.pointerId))svg.releasePointerCapture(event.pointerId);drawWorkflowGraph();if(wfConnecting)wfFocusPort(connection.direction,connection.index,connection.port);return;
+  }
+  if(wfDrag?.pointerId===event.pointerId){const item=wfDrag.item;wfFinishDrag();if(item)wfFocusCanvasItem();else el('wf-graph').focus();}
+});
+el('wf-graph').addEventListener('pointercancel',event=>{if(wfConnecting?.pointerId===event.pointerId){wfCancelConnection();drawWorkflowGraph();}if(wfDrag?.pointerId===event.pointerId)wfFinishDrag(true);});
+el('wf-graph').addEventListener('lostpointercapture',event=>{if(wfConnecting?.pointerId===event.pointerId){wfCancelConnection();drawWorkflowGraph();}if(wfDrag?.pointerId===event.pointerId)wfFinishDrag(true);});
 el('wf-graph').addEventListener('wheel',event=>{
-  if(!workflowEditing||el('wf-fields').disabled||wfDrag)return;event.preventDefault();
+  if(!workflowEditing||el('wf-fields').disabled||wfDrag||wfConnecting?.pointerId!==undefined)return;event.preventDefault();
   const view=workflowEditing.canvas.viewport,rect=el('wf-graph').getBoundingClientRect();
   wfApplyView(event.ctrlKey||event.metaKey?wfZoomAt(view,event.deltaY<0?0.08:-0.08,event.clientX-rect.left,event.clientY-rect.top):{...view,x:view.x-event.deltaX,y:view.y-event.deltaY});
 },{passive:false});
 el('wf-graph').addEventListener('keydown',event=>{
   if(!workflowEditing||el('wf-fields').disabled||wfDrag)return;
+  if(event.key==='Escape'&&wfConnecting){event.preventDefault();wfCancelConnection();drawWorkflowGraph();report('已取消接线，原分支保留。');return;}
+  const port=event.target.closest('[data-wf-input],[data-wf-output]'),wire=event.target.closest('[data-wf-wire]');
+  if(port&&['Enter',' '].includes(event.key)){event.preventDefault();wfUsePort(port);return;}
+  if(wire&&['Enter',' '].includes(event.key)){event.preventDefault();wfWire={source:Number(wire.getAttribute('data-wf-wire')),port:wire.getAttribute('data-wf-port')};wfNode=wfWire.source;wfAnnotation=undefined;renderWorkflowNode();drawWorkflowGraph();el('wf-unlink').focus();return;}
+  if(['Delete','Backspace'].includes(event.key)&&(wire||wfWire)){event.preventDefault();if(wire)wfWire={source:Number(wire.getAttribute('data-wf-wire')),port:wire.getAttribute('data-wf-port')};wfDisconnect();el('wf-graph').focus();return;}
   const target=event.target.closest('[data-wf-step],[data-wf-annotation]'),delta=event.shiftKey?50:10;
   if(target&&['Enter',' '].includes(event.key)){event.preventDefault();wfSelectCanvasItem(target);drawWorkflowGraph();el(wfAnnotation?'wf-annotation-text':'wf-node-title').focus();return;}
   if(['+','=','-','0','Home'].includes(event.key)){event.preventDefault();if(['0','Home'].includes(event.key))wfFitCanvas();else{const svg=el('wf-graph');wfApplyView(wfZoomAt(workflowEditing.canvas.viewport,event.key==='-'?-0.1:0.1,svg.clientWidth/2,svg.clientHeight/2));}if(target)wfFocusCanvasItem();return;}
@@ -231,6 +289,8 @@ el('wf-graph').addEventListener('keydown',event=>{
 });
 for(const [id,delta] of [['wf-zoom-in',0.1],['wf-zoom-out',-0.1]])el(id).addEventListener('click',()=>{const svg=el('wf-graph');wfApplyView(wfZoomAt(workflowEditing.canvas.viewport,delta,svg.clientWidth/2,svg.clientHeight/2));});
 el('wf-fit').addEventListener('click',wfFitCanvas);
+el('wf-unlink').addEventListener('click',wfDisconnect);
+el('wf-cancel-wire').addEventListener('click',()=>{wfCancelConnection();drawWorkflowGraph();report('已取消接线，原分支保留。');});
 for(const [id,type] of [['wf-add-note','note'],['wf-add-section','section']])el(id).addEventListener('click',()=>{
   const canvas=workflowEditing.canvas;if(canvas.annotations.length>=32)return;
   const center=wfWorldPoint(el('wf-graph').clientWidth/2,el('wf-graph').clientHeight/2,canvas.viewport),cfg=wfAnnotationSizes[type];
@@ -238,6 +298,7 @@ for(const [id,type] of [['wf-add-note','note'],['wf-add-section','section']])el(
   canvas.annotations.push(item);wfAnnotation=item.id;renderWorkflowAnnotation();drawWorkflowGraph();el('wf-annotation-text').focus();
 });
 function remapWorkflowNodes(order){
+  wfCancelConnection();wfWire=undefined;
   const positions=new Map(order.map((old,index)=>[old,index])),mapTarget=value=>typeof value==='number'?(positions.has(value)?positions.get(value):'missing'):value;
   const path=value=>value.replace(/^(steps\.)([0-7])(?=\.|$)|^(\/steps\/)([0-7])(?=\/|$)/,(match,dot,index,pointer,other)=>{const old=Number(index??other);return (dot||pointer)+(positions.has(old)?positions.get(old):'deleted');});
   workflowEditing.steps=order.map(old=>{
@@ -253,7 +314,7 @@ function remapWorkflowNodes(order){
 async function beginWorkflow(id){
   if(editing||workflowEditing||routineEditing)throw new Error('先保存或取消当前编辑。');
   const definition=id?await request(roomPath()+'/workflows/'+encodeURIComponent(id)):{id:'flow-'+crypto.randomUUID().slice(0,8),revision:0,title:'',maxVisits:8,steps:[{memberId:current.members[0].id,title:'成员步骤',instructions:''}]};
-  workflowEditing={...structuredClone(definition),roomRevision:current.revision};workflowPending=undefined;wfNode=0;wfAnnotation=undefined;wfDrag=undefined;
+  workflowEditing={...structuredClone(definition),roomRevision:current.revision};workflowPending=undefined;wfNode=0;wfAnnotation=undefined;wfDrag=undefined;wfWire=undefined;wfConnecting=undefined;
   workflowEditing.canvas??={positions:workflowEditing.steps.map((_step,index)=>({x:25,y:index*100+35})),viewport:{x:10,y:10,zoom:1},annotations:[]};
   el('wf-heading').textContent=id?'编辑原流程':'新建流程';el('wf-version').textContent='标识 '+definition.id+' · 流程修订 '+definition.revision+' · 当前团队修订 '+current.revision+(id&&definition.roomRevision!==current.revision?'。团队已变化，请核对全部节点成员。':'');
   el('wf-title').value=definition.title;el('wf-limit').value=definition.maxVisits??'';el('wf-context').checked=definition.context===true;
@@ -271,7 +332,7 @@ for(const [type,title] of [['member','成员步骤'],['llm','LLM 节点'],['acti
 });
 for(const [id,offset] of [['wf-up',-1],['wf-down',1]])el(id).addEventListener('click',()=>{const next=wfNode+offset;if(next<0||next>=workflowEditing.steps.length)return;const order=workflowEditing.steps.map((_step,index)=>index);[order[wfNode],order[next]]=[order[next],order[wfNode]];remapWorkflowNodes(order);wfNode=next;renderWorkflowNode();drawWorkflowGraph();});
 el('wf-delete').addEventListener('click',()=>{if(wfAnnotation){workflowEditing.canvas.annotations=workflowEditing.canvas.annotations.filter(item=>item.id!==wfAnnotation);wfAnnotation=undefined;renderWorkflowNode();drawWorkflowGraph();return;}if(workflowEditing.steps.length<=1)return;remapWorkflowNodes(workflowEditing.steps.map((_step,index)=>index).filter(index=>index!==wfNode));wfNode=Math.min(wfNode,workflowEditing.steps.length-1);renderWorkflowNode();drawWorkflowGraph();report('已从草稿删除节点。原引用若失效，请重新选择目标或修正变量。');});
-el('wf-cancel').addEventListener('click',()=>void perform(async()=>{workflowEditing=undefined;workflowPending=undefined;el('workflow-editor').hidden=true;await loadTeam();report('已取消流程编辑，保存的原定义未变。');}));
+el('wf-cancel').addEventListener('click',()=>void perform(async()=>{wfCancelConnection();wfWire=undefined;workflowEditing=undefined;workflowPending=undefined;el('workflow-editor').hidden=true;await loadTeam();report('已取消流程编辑，保存的原定义未变。');}));
 el('workflow-form').addEventListener('submit',event=>{event.preventDefault();void perform(async()=>{
   const invalid=workflowEditing.steps.findIndex(step=>!step.title.trim()||(step.type==='condition'?!step.target.trim():step.type==='end'?false:!step[wfStepText(step)].trim()));
   if(invalid>=0){wfNode=invalid;wfAnnotation=undefined;renderWorkflowNode();drawWorkflowGraph();throw new Error('请补全第 '+(invalid+1)+' 步的名称和说明。');}

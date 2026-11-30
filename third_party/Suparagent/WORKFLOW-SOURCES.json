@@ -34,6 +34,8 @@
     "Original coordinate and note/section size contracts translated to bounded owner-only Pi workflow presentation metadata; positions remap with original step identity",
     "Execution graph, membership, original receipts, approvals and budgets remain owned by native Kada/Pi",
     "workflow.py action/llm/agent/condition/end contracts and workflow_service.py actual dispatch/control transitions adapted to original Pi member/delivery/approval stages; no Python polling, database, engine, permissive approval modes or simulated success copied",
-    "LLM nodes deliberately disable native executable tools; action nodes retain original member approvals and account/tool scope; old chat node schema/capability does not expand"
+    "LLM nodes deliberately disable native executable tools; action nodes retain original member approvals and account/tool scope; old chat node schema/capability does not expand",
+    "src/ports/workflow-connections.ts adapts original hasPathInWorkflow/validateConnection and port routing to the existing native WorkflowStep indices. All edits require explicit 1-64 maxVisits; native bounded cycles remain supported rather than donor blanket cycle refusal.",
+    "Existing SVG editor adds output/input/reverse/click/keyboard wire gestures, pointer-cancel retention, selected-branch rewire and explicit-null disconnect. One shared native field mapping, text-result ports only, no donor graph/runtime. No source integrity or execution checks run."
   ]
 }
