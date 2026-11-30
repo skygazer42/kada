@@ -39,7 +39,7 @@ G12 代码提供飞书、钉钉和企业微信的指定用户私聊，以及显�
 
 入站先核对配置的私聊/群目标、真人成员及平台身份，不匹配时不启动任务、不下载附件。回执和待处理消息使用原原子文件与队列，消息 ID 以稳定摘要进入原 remote 受理记录；出站结果未知时沿原 outbox 记录，不自动重发。文件下载仅允许平台域名、HTTPS、禁止重定向和携带第三方凭据，沿原 5 MiB 附件限制及 SHA-256/安全路径检查。企业微信媒体密钥只用于本地解密，不进入模型文本。
 
-之前准备的 `test/domestic-channels.test.ts` 不覆盖本批全部群流程，本批未新增或运行测试。真实连接、断网/重启、文件额度、确认/问题码、撤回和旧渠道回归留待统一验收。多群同时路由、全部飞书卡片/音视频、平台登录/订阅自动配置仍未提供，不能称为完整参考项目对齐。
+之前准备的 `test/domestic-channels.test.ts` 不覆盖全部群流程。真实连接、断网/重启、文件额度、确认/问题码、撤回和旧渠道回归留待统一验收。多群同时路由源码追加见下文；全部飞书卡片/音视频、平台登录/订阅自动配置仍未提供，不能称为完整参考项目对齐。
 
 ## 显式单群配置
 
@@ -63,3 +63,48 @@ G12 代码提供飞书、钉钉和企业微信的指定用户私聊，以及显�
 钉钉 `chatId` 使用 `conversationId/openConversationId`，企业微信使用 `chatid`，二者不提供 `botOpenId`。飞书要求明确 @ 配置的机器人，去掉开头 bot mention；钉钉要求 `isInAtList`，企业微信沿机器人回调的身份和群字段。飞书另接原 `_extract_post_attachments` 的顶层/语言块 `files`，普通文件进入原下载流程，文件夹只报告名称。
 
 成员名单必须包含 `userId`；成员可交付文本/附件，普通文本标注平台成员 ID。只有 `userId` 能使用群内 `/confirm` 和 `/answer` 码；群内不展示账户组织目录或受理 `/join`，组织管理留在原工作台/私聊。私聊状态文件名保留，群状态按群和明确共享会话隔离，不迁入旧私聊 outbox；未处理入站消息再次核对当前成员名单。
+
+## 2026-11-30 多群路由追加
+
+继续沿固定 nanobot `7379c99f71413bdf13bc6644d5a478fda6be990b` 的飞书原群/mention 判断、钉钉 `handle_message` 的 `group:conversationId` 和 `_send_batch_message` 目标选择，以及企业微信 `_process_message` 的 `chatid/chattype` 与 `send` 原接收者协议。原 MIT 源码和适配位置沿 `third_party/nanobot/SOURCES.json` 保存，本批未执行完整性检查。
+
+原 `group` 可改成 1–32 项的 `groups`，两者不能同时使用；群 ID 必须唯一。每群保留显式成员名单、准确具名会话和飞书机器人 ID，可另设本群 `approverUserId`、`pairingTokenEnv`；省略时沿连接器原 `userId` 和 `pairingTokenEnv`。有效审批人必须在本群成员名单中。配置仍只存环境变量名。
+
+```json
+{
+  "feishu": {
+    "appId": "cli_replace_app",
+    "userId": "ou_default_approver",
+    "secretEnv": "KADA_FEISHU_SECRET",
+    "pairingTokenEnv": "KADA_FEISHU_DEFAULT_PAIR",
+    "groups": [
+      {
+        "chatId": "oc_research",
+        "allowedUserIds": ["ou_research_owner", "ou_research_member"],
+        "approverUserId": "ou_research_owner",
+        "pairingTokenEnv": "KADA_FEISHU_RESEARCH_PAIR",
+        "assistantChatTaskId": "11111111-1111-4111-8111-111111111111",
+        "botOpenId": "ou_target_bot"
+      },
+      {
+        "chatId": "oc_delivery",
+        "allowedUserIds": ["ou_delivery_owner"],
+        "approverUserId": "ou_delivery_owner",
+        "pairingTokenEnv": "KADA_FEISHU_DELIVERY_PAIR",
+        "assistantChatTaskId": "22222222-2222-4222-8222-222222222222",
+        "botOpenId": "ou_target_bot"
+      }
+    ]
+  }
+}
+```
+
+这些示例均为占位标识。每个群 token 对应原已配对、已共享且绑定完全一致的具名会话；为不同群建立独立设备 token。全部群已覆盖 token 引用时不读取未使用的默认 token 值。选择相同会话意味着明确复用该会话历史；需要历史隔离时选择不同具名会话，不能把共享一个会话宣称为隔离副本。
+
+平台连接只建立一次；等待各群的原配对状态接入后开始接收，再由现成解析器匹配准确群和成员。各群沿原 `withPairedChannel`、原子 inbox/outbox、消息/动作 ID 与恢复文件分别处理。出站文本、文件和精确确认/答复来自固定本群适配器，缺少群目标时不猜第一个群。Feishu chat_id、DingTalk groupMessages/openConversationId、WeCom chatid 均沿原协议回到对应群。
+
+某一群的配对被撤回、权限/原绑定失效或状态不可受理时，仅停用该群并保留待处理记录，其他群继续使用共同连接；平台连接本身失败则影响其所有当前群。被停群恢复配置后重新启动原连接器续办，不自动换 token、换会话或重发未知出站结果。
+
+旧私聊与单群的状态身份算法保持原样；迁入 `groups` 且实际 App、审批人、token、群 ID 和会话都相同时沿用原群文件。改审批人、token 或目标会话使用不同原状态身份，旧历史和未知 outbox 仍留在原处。配置 `groups` 后只接显式群，不额外开放私聊、未列出的群或企业目录；群成员仍不是自动取得组织管理身份。
+
+本批全部未测试、未编译、未检查、未运行连接器、未调用真实平台/账号/模型、未重启或部署。`test/domestic-multi-group.test.ts` 仅保留后续验收场景，未执行。完整卡片/音视频、平台自动设置、多私聊/群私聊同时接入及企业成员映射继续保留为后续范围。

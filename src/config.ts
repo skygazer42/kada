@@ -53,8 +53,10 @@ export interface DomesticGroupConfig {
   allowedUserIds: string[];
   assistantChatTaskId: string;
   botOpenId?: string;
+  approverUserId?: string;
+  pairingTokenEnv?: string;
 }
-export interface DomesticChannelConfig { appId: string; userId: string; secretEnv: string; pairingTokenEnv: string; group?: DomesticGroupConfig }
+export interface DomesticChannelConfig { appId: string; userId: string; secretEnv: string; pairingTokenEnv: string; group?: DomesticGroupConfig; groups?: DomesticGroupConfig[] }
 
 export function discordSnowflake(value: unknown): value is string {
   return typeof value === "string" && /^[1-9]\d{0,19}$/.test(value) && BigInt(value) <= 0xffff_ffff_ffff_ffffn;
@@ -305,27 +307,32 @@ export async function loadConfig(filename = "harness.config.json"): Promise<Conf
     if (raw[channel] === undefined) continue;
     const input = raw[channel] as Partial<DomesticChannelConfig> | null;
     if (!input || typeof input !== 'object' || Array.isArray(input) ||
-      Object.keys(input).some(key => !['appId', 'userId', 'secretEnv', 'pairingTokenEnv', 'group'].includes(key)) ||
+      Object.keys(input).some(key => !['appId', 'userId', 'secretEnv', 'pairingTokenEnv', 'group', 'groups'].includes(key)) ||
       typeof input.appId !== 'string' || !/^[A-Za-z0-9_-]{1,160}$/.test(input.appId) ||
       typeof input.userId !== 'string' || !/^[A-Za-z0-9_@.-]{1,160}$/.test(input.userId) ||
       typeof input.secretEnv !== 'string' || !envName.test(input.secretEnv) ||
       typeof input.pairingTokenEnv !== 'string' || !envName.test(input.pairingTokenEnv)) {
       throw new Error(channel + ' requires appId, the private user or group approver userId, secretEnv and pairingTokenEnv variable names.');
     }
-    const group = input.group;
-    if (group !== undefined && (!group || typeof group !== 'object' || Array.isArray(group) ||
-      Object.keys(group).some(key => !['chatId', 'allowedUserIds', 'assistantChatTaskId', 'botOpenId'].includes(key)) ||
+    if(input.group!==undefined&&input.groups!==undefined||input.groups!==undefined&&(!Array.isArray(input.groups)||!input.groups.length||input.groups.length>32))throw new Error(channel+' requires either one group or 1–32 explicit groups.');
+    const groups=input.groups??(input.group===undefined?[]:[input.group]);
+    for(const group of groups)if (!group || typeof group !== 'object' || Array.isArray(group) ||
+      Object.keys(group).some(key => !['chatId', 'allowedUserIds', 'assistantChatTaskId', 'botOpenId', 'approverUserId', 'pairingTokenEnv'].includes(key)) ||
       typeof group.chatId !== 'string' || !/^[A-Za-z0-9_@.+=/-]{1,256}$/.test(group.chatId) ||
       typeof group.assistantChatTaskId !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(group.assistantChatTaskId) ||
       !Array.isArray(group.allowedUserIds) || !group.allowedUserIds.length || group.allowedUserIds.length > 200 ||
       group.allowedUserIds.some(id => typeof id !== 'string' || !/^[A-Za-z0-9_@.-]{1,160}$/.test(id)) ||
-      new Set(group.allowedUserIds).size !== group.allowedUserIds.length || !group.allowedUserIds.includes(input.userId) ||
-      (channel === 'feishu' ? !group.chatId.startsWith('oc_') || typeof group.botOpenId !== 'string' || !/^ou_[A-Za-z0-9_-]{1,157}$/.test(group.botOpenId) : group.botOpenId !== undefined))) {
-      throw new Error(channel + ' group requires one chatId, an explicit member allowlist containing userId, and the exact paired assistantChatTaskId; Feishu also requires botOpenId.');
+      group.approverUserId!==undefined&&(typeof group.approverUserId!=='string'||!/^[A-Za-z0-9_@.-]{1,160}$/.test(group.approverUserId)) ||
+      group.pairingTokenEnv!==undefined&&(typeof group.pairingTokenEnv!=='string'||!envName.test(group.pairingTokenEnv)) ||
+      new Set(group.allowedUserIds).size !== group.allowedUserIds.length || !group.allowedUserIds.includes(group.approverUserId??input.userId) ||
+      (channel === 'feishu' ? !group.chatId.startsWith('oc_') || typeof group.botOpenId !== 'string' || !/^ou_[A-Za-z0-9_-]{1,157}$/.test(group.botOpenId) : group.botOpenId !== undefined)) {
+      throw new Error(channel + ' group requires one chatId, a member allowlist containing its approver, the exact paired assistantChatTaskId and valid environment references; Feishu also requires botOpenId.');
     }
+    if(new Set(groups.map(group=>group.chatId)).size!==groups.length)throw new Error(channel+' group chat IDs must be distinct.');
+    const normalized=groups.map(group=>({chatId:group.chatId,allowedUserIds:[...group.allowedUserIds],assistantChatTaskId:group.assistantChatTaskId,
+      ...(group.botOpenId?{botOpenId:group.botOpenId}:{}),...(group.approverUserId?{approverUserId:group.approverUserId}:{}),...(group.pairingTokenEnv?{pairingTokenEnv:group.pairingTokenEnv}:{})}));
     domestic[channel] = { appId: input.appId, userId: input.userId, secretEnv: input.secretEnv, pairingTokenEnv: input.pairingTokenEnv,
-      ...(group ? { group: { chatId: group.chatId, allowedUserIds: [...group.allowedUserIds], assistantChatTaskId: group.assistantChatTaskId,
-        ...(group.botOpenId ? { botOpenId: group.botOpenId } : {}) } } : {}),
+      ...(input.groups?{groups:normalized}:input.group?{group:normalized[0]}:{}),
     };
   }
   if (typeof maxEstimatedCostUsd !== "number" || !Number.isFinite(maxEstimatedCostUsd) || maxEstimatedCostUsd <= 0) throw new Error("maxEstimatedCostUsd must be a positive number");

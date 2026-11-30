@@ -5,7 +5,7 @@ import type { Config, DomesticChannelConfig } from './config.js';
 import { hash, readChannelBytes, TransportError, withPairedChannel, type ChannelDocument, type ChannelName, type PairedState } from './paired-channel.js';
 import { attachmentLimit } from './remote.js';
 import { SerialQueue } from './util.js';
-import { dingTalkMessage, feishuMessage, wecomMessage, type DomesticMedia, type DomesticMessage } from './ports/nanobot-channels.js';
+import { domesticRoutes,routedDomesticMessage, type DomesticMedia, type DomesticMessage } from './ports/nanobot-channels.js';
 
 export type DomesticChannel = 'feishu' | 'dingtalk' | 'wecom';
 const names = { feishu: 'Feishu', dingtalk: 'DingTalk', wecom: 'WeCom' } as const;
@@ -13,8 +13,8 @@ type DomesticState = PairedState & { appId: string; userId: string; inbox: Recor
 export type DomesticAdapter = {
   start(receive: (message: DomesticMessage) => Promise<void>, fail: () => void): Promise<void>;
   stop(): void;
-  text(text: string, sendId: string): Promise<string>;
-  file(name: string, bytes: ArrayBuffer, sendId: string): Promise<string>;
+  text(text: string, sendId: string,routeId?:string): Promise<string>;
+  file(name: string, bytes: ArrayBuffer, sendId: string,routeId?:string): Promise<string>;
   document(messageId: string, media: DomesticMedia): Promise<ChannelDocument | undefined>;
 };
 
@@ -32,7 +32,8 @@ function mediaUrl(value: string, channel: DomesticChannel) {
 async function openDomesticAdapter(channel: DomesticChannel, settings: DomesticChannelConfig, secret: string, signal: AbortSignal,
   log: (line: string) => void): Promise<DomesticAdapter> {
   const name = names[channel];
-  const recipient = settings.group?.chatId ?? settings.userId;
+  const routes=domesticRoutes(settings);
+  function destination(routeId?:string){const selected=routeId===undefined&&routes.length===1?routes[0]:routes.find(route=>route.id===routeId);if(!selected)throw new TransportError(name,400);return {recipient:selected.settings.group?.chatId??selected.settings.userId,group:!!selected.settings.group};}
   const logger = { debug() {}, info() {}, trace() {}, warn() { log(name + ' SDK warning.'); }, error() { log(name + ' SDK error.'); } };
   async function request(url: string | URL, init?: RequestInit) {
     let response: Response;
@@ -53,9 +54,10 @@ async function openDomesticAdapter(channel: DomesticChannel, settings: DomesticC
     let failed = () => {};
     const socket = new lark.WSClient({ appId: settings.appId, appSecret: secret, logger, httpInstance,
       handshakeTimeoutMs: 15_000, onError: () => failed() });
-    async function post(type: string, content: object, sendId: string) {
-      const result = await client.im.message.create({ params: { receive_id_type: settings.group ? 'chat_id' : 'open_id' }, data: {
-        receive_id: recipient, msg_type: type, content: JSON.stringify(content), uuid: (settings.group ? hash(JSON.stringify([recipient, sendId])) : sendId).slice(0, 50),
+    async function post(type: string, content: object, sendId: string,routeId?:string) {
+      const {recipient,group}=destination(routeId);
+      const result = await client.im.message.create({ params: { receive_id_type: group ? 'chat_id' : 'open_id' }, data: {
+        receive_id: recipient, msg_type: type, content: JSON.stringify(content), uuid: (group ? hash(JSON.stringify([recipient, sendId])) : sendId).slice(0, 50),
       } });
       if (result.code !== 0 || !result.data?.message_id) throw new TransportError(name, result.code === 99991663 ? 401 : 400);
       return result.data.message_id;
@@ -64,17 +66,17 @@ async function openDomesticAdapter(channel: DomesticChannel, settings: DomesticC
       async start(receive, fail) {
         failed = fail;
         const dispatcher = new lark.EventDispatcher({ logger }).register({ 'im.message.receive_v1': async (data: unknown) => {
-          const message = feishuMessage(data, settings.userId, settings.group);
+          const message = routedDomesticMessage(channel,data,settings);
           if (message) await receive(message).catch(() => { fail(); throw new TransportError(name); });
         } });
         await socket.start({ eventDispatcher: dispatcher });
       },
       stop() { socket.close({ force: true }); },
-      text(text, sendId) { return post('text', { text }, sendId); },
-      async file(path, bytes, sendId) {
+      text(text, sendId,routeId) { return post('text', { text }, sendId,routeId); },
+      async file(path, bytes, sendId,routeId) {
         const uploaded = await client.im.file.create({ data: { file_type: 'stream', file_name: basename(path), file: Buffer.from(bytes) } });
         if (!uploaded?.file_key) throw new TransportError(name, 400);
-        return post('file', { file_key: uploaded.file_key }, sendId);
+        return post('file', { file_key: uploaded.file_key }, sendId,routeId);
       },
       async document(messageId, media) {
         if (media.channel !== 'feishu') throw new TransportError(name, 400);
@@ -102,10 +104,11 @@ async function openDomesticAdapter(channel: DomesticChannel, settings: DomesticC
       return access.token;
     }
     // nanobot DingTalkChannel._send_batch_message selects the original group or private API.
-    async function send(msgKey: string, msgParam: object, sendId: string) {
-      const response = await request('https://api.dingtalk.com/v1.0/robot/' + (settings.group ? 'groupMessages/send' : 'oToMessages/batchSend'), { method: 'POST',
+    async function send(msgKey: string, msgParam: object, sendId: string,routeId?:string) {
+      const {recipient,group}=destination(routeId);
+      const response = await request('https://api.dingtalk.com/v1.0/robot/' + (group ? 'groupMessages/send' : 'oToMessages/batchSend'), { method: 'POST',
         headers: { 'x-acs-dingtalk-access-token': await token(), 'Content-Type': 'application/json' },
-        body: JSON.stringify({ robotCode: settings.appId, ...(settings.group ? { openConversationId: recipient } : { userIds: [recipient] }), msgKey, msgParam: JSON.stringify(msgParam) }) });
+        body: JSON.stringify({ robotCode: settings.appId, ...(group ? { openConversationId: recipient } : { userIds: [recipient] }), msgKey, msgParam: JSON.stringify(msgParam) }) });
       const result = await response.json() as { processQueryKey?: string; invalidStaffIdList?: string[]; flowControlledStaffIdList?: string[] };
       if (!result.processQueryKey || result.invalidStaffIdList?.length || result.flowControlledStaffIdList?.length) throw new TransportError(name, 400);
       return sendId;
@@ -115,7 +118,7 @@ async function openDomesticAdapter(channel: DomesticChannel, settings: DomesticC
         client.registerCallbackListener(TOPIC_ROBOT, event => {
           void (async () => {
             let data: unknown; try { data = JSON.parse(event.data); } catch { throw new TransportError(name, 400); }
-            const message = dingTalkMessage(data, settings.userId, settings.group);
+            const message = routedDomesticMessage(channel,data,settings);
             if (message) await receive(message);
             client.socketCallBackResponse(event.headers.messageId, { status: 'SUCCESS', message: 'OK' });
           })().catch(() => fail());
@@ -124,13 +127,13 @@ async function openDomesticAdapter(channel: DomesticChannel, settings: DomesticC
         if (!client.connected) { client.disconnect(); throw new TransportError(name); }
       },
       stop() { client.disconnect(); },
-      text(text, sendId) { return send('sampleMarkdown', { text, title: 'Kada' }, sendId); },
-      async file(path, bytes, sendId) {
+      text(text, sendId,routeId) { return send('sampleMarkdown', { text, title: 'Kada' }, sendId,routeId); },
+      async file(path, bytes, sendId,routeId) {
         const form = new FormData(); form.append('media', new Blob([bytes]), basename(path));
         const url = new URL('https://oapi.dingtalk.com/media/upload'); url.searchParams.set('access_token', await token()); url.searchParams.set('type', 'file');
         const uploaded = await (await request(url, { method: 'POST', body: form })).json() as { errcode?: number; media_id?: string };
         if (uploaded.errcode !== 0 || !uploaded.media_id) throw new TransportError(name, 400);
-        return send('sampleFile', { mediaId: uploaded.media_id, fileName: basename(path), fileType: extname(path).slice(1) || 'bin' }, sendId);
+        return send('sampleFile', { mediaId: uploaded.media_id, fileName: basename(path), fileType: extname(path).slice(1) || 'bin' }, sendId,routeId);
       },
       async document(_messageId, media) {
         if (media.channel !== 'dingtalk') throw new TransportError(name, 400);
@@ -148,21 +151,21 @@ async function openDomesticAdapter(channel: DomesticChannel, settings: DomesticC
   return {
     async start(receive, fail) {
       client.on('message', frame => {
-        const message = wecomMessage(frame.body, settings.userId, settings.appId, settings.group);
+        const message = routedDomesticMessage(channel,frame.body,settings);
         if (message) void receive(message).catch(() => fail());
       });
       client.on('error', error => { if (error instanceof WSAuthFailureError || error instanceof WSReconnectExhaustedError) fail(); });
       client.connect();
     },
     stop() { client.disconnect(); },
-    async text(text, sendId) {
-      const result = await client.sendMessage(recipient, { msgtype: 'markdown', markdown: { content: text } });
+    async text(text, sendId,routeId) {
+      const result = await client.sendMessage(destination(routeId).recipient, { msgtype: 'markdown', markdown: { content: text } });
       if (result.errcode !== 0) throw new TransportError(name, 400);
       return sendId;
     },
-    async file(path, bytes, sendId) {
+    async file(path, bytes, sendId,routeId) {
       const uploaded = await client.uploadMedia(Buffer.from(bytes), { type: 'file', filename: basename(path) });
-      const result = await client.sendMediaMessage(recipient, 'file', uploaded.media_id);
+      const result = await client.sendMediaMessage(destination(routeId).recipient, 'file', uploaded.media_id);
       if (result.errcode !== 0) throw new TransportError(name, 400);
       return sendId;
     },
@@ -177,19 +180,65 @@ async function openDomesticAdapter(channel: DomesticChannel, settings: DomesticC
   };
 }
 
+export function createDomesticAdapterMux(adapter:DomesticAdapter,routeIds:readonly string[],signal:AbortSignal,name:ChannelName) {
+  const receivers=new Map<string,{receive:(message:DomesticMessage)=>Promise<void>;fail:()=>void}>();
+  const enabled=new Set(routeIds);
+  let ready:Promise<void>|undefined,resolveReady:(()=>void)|undefined,rejectReady:((error:unknown)=>void)|undefined,started=false;
+  const abort=()=>rejectReady?.(new TransportError(name));signal.addEventListener('abort',abort,{once:true});
+  function startConnection(){
+    if(signal.aborted||started||!enabled.size||receivers.size!==enabled.size)return;started=true;
+    void Promise.resolve().then(()=>adapter.start(async message=>{
+      if(signal.aborted)return;
+      const destination=message.routeId??(routeIds.length===1?routeIds[0]:undefined);
+      if(destination&&!enabled.has(destination))return;
+      const receiver=destination?receivers.get(destination):undefined;
+      if(!receiver)throw new TransportError(name,400);
+      await receiver.receive(message);
+    },()=>{for(const receiver of receivers.values())receiver.fail();})).then(()=>resolveReady!(),error=>rejectReady!(error));
+  }
+  function route(id:string):DomesticAdapter {
+    if(!routeIds.includes(id))throw new TransportError(name,400);
+    return {
+      async start(receive,fail){
+        signal.throwIfAborted();
+        if(receivers.has(id))throw new TransportError(name,409);
+        ready??=new Promise<void>((resolve,reject)=>{resolveReady=resolve;rejectReady=reject;});
+        receivers.set(id,{receive,fail});
+        startConnection();
+        await ready;
+      },
+      stop(){receivers.delete(id);},
+      text(text,sendId){return adapter.text(text,sendId,id);},
+      file(path,bytes,sendId){return adapter.file(path,bytes,sendId,id);},
+      document(messageId,media){return adapter.document(messageId,media);},
+    };
+  }
+  return {route,unavailable(id:string){enabled.delete(id);receivers.delete(id);startConnection();},dispose(){signal.removeEventListener('abort',abort);}};
+}
+
 export async function runDomesticChannel(config: Config, channel: DomesticChannel, signal: AbortSignal, options: {
   log?: (line: string) => void;
   openAdapter?: typeof openDomesticAdapter;
 } = {}) {
   const settings = config[channel];
   if (!settings) throw new Error('Configure ' + channel + ' before starting its connector.');
-  const secret = process.env[settings.secretEnv]?.trim(), pairingToken = process.env[settings.pairingTokenEnv]?.trim();
-  if (!secret || !pairingToken || !/^[A-Za-z0-9_-]{43}$/.test(pairingToken)) throw new Error('Provide the configured platform secret and Kada pairing token environment variables.');
-  const name: ChannelName = names[channel], log = options.log ?? console.warn;
+  const secret=process.env[settings.secretEnv]?.trim(),routes=domesticRoutes(settings),log=options.log??console.warn;
+  if(!secret)throw new Error('Provide the configured platform secret environment variable.');
+  const prepared=routes.map(route=>{const pairingToken=process.env[route.settings.pairingTokenEnv]?.trim();if(!pairingToken||!/^[A-Za-z0-9_-]{43}$/.test(pairingToken))throw new Error('Provide every configured group/private Kada pairing token environment variable.');return {...route,pairingToken};});
+  const controller=new AbortController(),activeSignal=AbortSignal.any([signal,controller.signal]);
+  const adapter=await (options.openAdapter??openDomesticAdapter)(channel,settings,secret,activeSignal,log),mux=createDomesticAdapterMux(adapter,routes.map(route=>route.id),activeSignal,names[channel]);
+  const runs=prepared.map(route=>runDomesticRoute(config,channel,route.settings,activeSignal,mux.route(route.id),log,secret,route.pairingToken).catch(error=>{
+    mux.unavailable(route.id);if(!activeSignal.aborted)log(names[channel]+' route '+hash(route.id).slice(0,12)+' stopped; original pending state retained.');throw error;
+  }));
+  try{const results=await Promise.allSettled(runs);if(!signal.aborted&&results.some(row=>row.status==='rejected'))throw new TransportError(names[channel]);}
+  finally{controller.abort();mux.dispose();adapter.stop();}
+}
+
+async function runDomesticRoute(config:Config,channel:DomesticChannel,settings:DomesticChannelConfig,signal:AbortSignal,adapter:DomesticAdapter,log:(line:string)=>void,secret:string,pairingToken:string) {
+  const name: ChannelName = names[channel];
   // Keep existing private state filenames; group delivery requires an explicitly pinned shared chat.
   const identity = hash(JSON.stringify([settings.appId, settings.userId, pairingToken,
     ...(settings.group ? [settings.group.chatId, settings.group.assistantChatTaskId] : [])])), prefix = channel + '-' + identity.slice(0, 12) + '-';
-  const adapter = await (options.openAdapter ?? openDomesticAdapter)(channel, settings, secret, signal, log);
   async function platform<T>(run: () => Promise<T>) {
     try { return await run(); } catch (error) { if (error instanceof TransportError) throw error; throw new TransportError(name); }
   }

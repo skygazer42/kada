@@ -1,10 +1,22 @@
 // Adapted from HKUDS/nanobot@7379c99f71413bdf13bc6644d5a478fda6be990b (MIT).
 // Original methods and license are retained in third_party/nanobot/SOURCES.json.
-import type { DomesticGroupConfig } from '../config.js';
+import type { DomesticGroupConfig,DomesticChannelConfig } from '../config.js';
 export type DomesticMedia = { channel: 'feishu'; key: string; type: 'file' | 'image'; name: string } |
   { channel: 'dingtalk'; downloadCode: string; name: string } |
   { channel: 'wecom'; url: string; aesKey?: string; name: string };
-export type DomesticMessage = { id: string; text: string; replyTo?: string; media: DomesticMedia[]; senderId?: string };
+export type DomesticMessage = { id: string; text: string; replyTo?: string; media: DomesticMedia[]; senderId?: string; routeId?:string };
+export function domesticRoutes(settings:DomesticChannelConfig):{id:string;settings:DomesticChannelConfig}[] {
+  const groups=settings.groups??(settings.group?[settings.group]:undefined);
+  return groups?groups.map(group=>({id:'group:'+group.chatId,settings:{appId:settings.appId,userId:group.approverUserId??settings.userId,
+    secretEnv:settings.secretEnv,pairingTokenEnv:group.pairingTokenEnv??settings.pairingTokenEnv,group}})):[{id:'private',settings}];
+}
+export function routedDomesticMessage(channel:'feishu'|'dingtalk'|'wecom',raw:unknown,settings:DomesticChannelConfig):DomesticMessage|undefined {
+  for(const route of domesticRoutes(settings)) {
+    const config=route.settings,message=channel==='feishu'?feishuMessage(raw,config.userId,config.group):channel==='dingtalk'?dingTalkMessage(raw,config.userId,config.group):wecomMessage(raw,config.userId,config.appId,config.group);
+    if(message)return {...message,routeId:route.id};
+  }
+  return;
+}
 const record = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const string = (value: unknown) => typeof value === 'string' ? value : '';
 const items = (value: unknown): unknown[] => Array.isArray(value) ? value : [];

@@ -34,13 +34,16 @@
       "NanobotDingTalkHandler.process",
       "WecomChannel._process_message",
       "Feishu _extract_post_attachments/_is_group_message_for_bot/_strip_leading_bot_mention; explicit bot/member target admission",
-      "DingTalk handle_message group conversation routing and WeCom _process_message chatid/chattype"
+      "DingTalk handle_message group conversation routing and WeCom _process_message chatid/chattype",
+      "Existing exact Feishu mention/group, DingTalk group:conversationId and WeCom chatid/chattype admission now select one explicitly configured route; per-group approver/token references keep native binding identity."
     ],
     "src/domestic-channels.ts": [
       "DingTalk _send_batch_message/_send_markdown_text/_download_dingtalk_file",
       "Feishu _send_message_sync/_upload_file_sync/_download_file_sync",
       "WeCom send/_download_and_save_media/_sanitize_filename",
-      "Original Feishu chat_id, DingTalk groupMessages/send openConversationId and WeCom chatid recipients; existing paired relay with an explicitly pinned shared assistant chat"
+      "Original Feishu chat_id, DingTalk groupMessages/send openConversationId and WeCom chatid recipients; existing paired relay with an explicitly pinned shared assistant chat",
+      "One original SDK connection multiplexes 1-32 configured group routes into independent existing withPairedChannel inbox/outbox/state; outbound original API destination is fixed per route, no first-group fallback.",
+      "Failed/revoked group stops only its paired route while other groups retain the shared SDK; no nanobot MessageBus/runtime copied. No source integrity or runtime validation performed in this batch."
     ]
   }
 }
