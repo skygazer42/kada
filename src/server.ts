@@ -36,6 +36,7 @@ import { createMcpConnectionsAccess } from './mcp-connections-access.js';
 import { runMcpConnectionAction, type McpConnectionAction } from './mcp-connection-actions.js';
 import { TemplateLibrary } from './template-library.js';
 import { TemplateInstallRequests, type TemplateRequestAccess } from './template-install-requests.js';
+import { TemplateVersions } from './template-versions.js';
 import { createTemplateInstallAccess } from './template-install-access.js';
 import { ShareError } from './ports/openmaus-share/folder-disk.js';
 import { Organizations, OrganizationError } from './organizations.js';
@@ -91,6 +92,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
   let voiceCalls:ReturnType<typeof createVoiceCallAccess>;
   let pagesBrowser:ReturnType<typeof createSavedPagesAccess>;
   let templateRequests: TemplateInstallRequests;
+  let templateVersions: TemplateVersions;
   let templateBrowser: ReturnType<typeof createTemplateInstallAccess>;
   let pushRun: Promise<void> | undefined;
   let pushTimer: NodeJS.Timeout | undefined;
@@ -131,7 +133,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         const preview=await savedPagePreview(savedPages,pagePreviews,source.id,{kind:'link',token:shareToken},undefined,source.version);
         res.writeHead(302,{'Location':preview.url,'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow'});res.end();return;
       }
-      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops','template-library','template-install','template-components','template-install-requests','organizations','organization-sharing','saved-browser-logins','app-event-subscriptions','saved-pages','remote-computer-work','http-computer','realtime-voice','native-mobile','page-data','page-collaboration','saved-pages-browser'] });
+      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops','template-library','template-install','template-components','template-install-requests','template-versions','organizations','organization-sharing','saved-browser-logins','app-event-subscriptions','saved-pages','remote-computer-work','http-computer','realtime-voice','native-mobile','page-data','page-collaboration','saved-pages-browser'] });
       const eventHook=await eventWebhook(req,url.pathname,config.eventWebhooks??[],runtime.routines);
       if(eventHook)return send(eventHook.status,eventHook.data);
       const hook = await githubWebhook(req, url.pathname, config.githubWebhooks ?? [], runtime.routines);
@@ -260,6 +262,20 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       if (url.pathname === '/v1/template-install-requests/link' && req.method === 'POST') {
         if (req.headers.host !== `127.0.0.1:${config.port}`) return send(403, { error: 'Use the local installation address.' });
         return send(200, await templateBrowser.link((await body(req)).workspace));
+      }
+      const templateVersion = /^\/v1\/template-versions\/([A-Za-z0-9_-]{1,100})(?:\/(preview|apply|cancel)|\/operations\/([a-f0-9]{64}))?$/.exec(url.pathname);
+      if (templateVersion) {
+        const [, installation, action, operation] = templateVersion;
+        if (req.method === 'GET' && !action) {
+          const workspace = url.searchParams.get('workspace'); if (!workspace) throw new ShareError('Choose the original installation project.');
+          return send(200, operation ? await templateVersions.operation(workspace, installation!, operation) : await templateVersions.history(workspace, installation!));
+        }
+        if (req.method === 'POST' && action) {
+          const { workspace, ...value } = await body(req, 1_100_000); if (typeof workspace !== 'string') throw new ShareError('Choose the original installation project.');
+          return send(200, action === 'preview' ? await templateVersions.preview(workspace, installation!, value)
+            : action === 'apply' ? await templateVersions.apply(workspace, installation!, value) : await templateVersions.cancel(workspace, installation!, value));
+        }
+        return send(405, { error: 'Method not allowed' });
       }
       const templateRequest = /^\/v1\/template-install-requests\/([a-f0-9]{64})(?:\/(decision))?$/.exec(url.pathname);
       if (templateRequest) {
@@ -952,6 +968,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       return admitted.value;
     };
     templateRequests = new TemplateInstallRequests(config.dataDir, templates, runtime, templateAccess);
+    templateVersions = new TemplateVersions(config.dataDir, templates, runtime);
     templateBrowser = createTemplateInstallAccess(templateRequests, runtime, `http://127.0.0.1:${config.port}`, req => body(req, 1_100_000));
     workbench = createWorkbenchAccess(runtime, `http://127.0.0.1:${config.port}`, body, {
       workboard: workboard.link, model: projectModels.link, assistants: projectAssistants.link,

@@ -292,6 +292,7 @@ try {
       if ((action === 'install' || action === 'installation') && !await client.healthy('template-install')) throw new Error('Restart the daemon with template-install support.');
       if (action === 'presets' && !await client.healthy('template-components')) throw new Error('Restart the daemon with template component support.');
       if (['requests', 'request', 'decide', 'browser'].includes(action ?? '') && !await client.healthy('template-install-requests')) throw new Error('Restart the daemon with template installation request support.');
+      if (action?.startsWith('version-') && !await client.healthy('template-versions')) throw new Error('Restart the daemon with template version support.');
       const path = '/v1/templates';
       if (action === 'list' && !rest.length) result = await request(path);
       else if (action === 'presets' && !rest.length) result = await request('/v1/template-presets');
@@ -299,6 +300,9 @@ try {
       else if (action === 'request' && rest.length === 1) result = await request('/v1/template-install-requests/' + segment(rest[0]) + '?' + new URLSearchParams({ workspace }));
       else if (action === 'decide' && rest.length === 2) result = await request('/v1/template-install-requests/' + segment(rest[0]) + '/decision', 'POST', { workspace, ...await json(rest[1]) });
       else if (action === 'browser' && !rest.length) result = await request('/v1/template-install-requests/link', 'POST', { workspace });
+      else if (action === 'version-history' && rest.length === 1) result = await request('/v1/template-versions/' + segment(rest[0]) + '?' + new URLSearchParams({ workspace }));
+      else if (action === 'version-operation' && rest.length === 2) result = await request('/v1/template-versions/' + segment(rest[0]) + '/operations/' + segment(rest[1]) + '?' + new URLSearchParams({ workspace }));
+      else if (['version-preview', 'version-apply', 'version-cancel'].includes(action ?? '') && rest.length === 2) result = await request('/v1/template-versions/' + segment(rest[0]) + '/' + action!.slice('version-'.length), 'POST', { workspace, ...await json(rest[1]) });
       else if (action === 'preview' && rest.length === 1) result = await request(path + '/preview', 'POST', { folder: resolve(rest[0]!) });
       else if (action === 'inspect' && rest.length === 1) result = await request(path + '/' + segment(rest[0]));
       else if (action === 'add' && rest.length === 2) result = await request(path + '/' + segment(rest[0]), 'PUT', await json(rest[1]));
@@ -306,7 +310,7 @@ try {
       else if (action === 'export' && rest.length === 2) result = await request(path + '/' + segment(rest[0]) + '/export', 'POST', { workspace, ...await json(rest[1]) });
       else if (action === 'install' && rest.length === 2) result = await request(path + '/' + segment(rest[0]) + '/install', 'POST', { workspace, ...await json(rest[1]) });
       else if (action === 'installation' && rest.length === 1) result = await request('/v1/template-installs?' + new URLSearchParams({ workspace, requestId: rest[0]! }));
-      else throw new Error('Use templates list, presets, requests, request ID, decide ID DECISION.json, browser, preview FOLDER, inspect SLUG, add SLUG CHANGE.json, remove SLUG DIGEST, export SLUG CHANGE.json, install SLUG PLAN.json, or installation REQUEST_ID.');
+      else throw new Error('Use templates list, presets, requests, request ID, decide ID DECISION.json, browser, version-history INSTALL_ID, version-operation INSTALL_ID OP_ID, version-preview|version-apply|version-cancel INSTALL_ID PLAN.json, preview FOLDER, inspect SLUG, add SLUG CHANGE.json, remove SLUG DIGEST, export SLUG CHANGE.json, install SLUG PLAN.json, or installation REQUEST_ID.');
     } else if (command === 'assistants') {
       if (!await client.healthy('named-assistants')) throw new Error('后台尚不支持命名助手；请重启到当前版本。');
       const path = '/v1/assistants';

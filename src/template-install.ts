@@ -41,6 +41,8 @@ export type TemplateInstallPlan = z.output<typeof templateInstallPlanSchema>;
 export type TemplateMutationAccess = <T>(work: () => Promise<T>) => Promise<T>;
 const refSchema = z.object({ id: uuid, revision: z.number().int().positive(), name: z.string() }).strict();
 const skillSchema = z.object({ name: skillName, version: digest }).strict();
+const roleBaselineSchema = z.object({ name: z.string(), description: z.string(), instructions: z.string(),
+  skills: z.array(skillSchema).optional() }).strict();
 const receiptSchema = z.object({
   version: z.literal(1), workspace: z.string(), project: z.string(), requestId, slug: z.string(), digest, fingerprint: digest,
   status: z.enum(['pending', 'complete']), agents: z.record(key, refSchema), skills: z.record(skillName, skillSchema),
@@ -50,6 +52,7 @@ const receiptSchema = z.object({
   routines: z.record(key, z.object({ id: requestId, revision: z.number().int().positive(), name: z.string(), status: z.enum(['scheduled', 'paused', 'completed', 'cancelled']) }).strict()).optional(),
   connections: z.record(connectionKey, z.object({ id: connectionId, revision: uuid, enabled: z.boolean() }).strict()).optional(),
   presets: z.record(key, refSchema).optional(),
+  baseline: z.object({ agents: z.record(key, roleBaselineSchema), presets: z.record(key, roleBaselineSchema) }).strict().optional(),
   adaptations: z.array(z.object({ part: z.string(), detail: z.string() }).strict()).optional(),
   notInstalled: z.record(z.string(), z.number().int().nonnegative()),
 }).strict();
@@ -63,7 +66,7 @@ async function savedReceipt(path: string) {
   if (!saved.success) throw new ShareError('The existing template installation receipt is invalid.', 409);
   return saved.data;
 }
-async function stagePlaybook(workspace: Workspace, path: string, files: Record<string, string>) {
+export async function stagePlaybook(workspace: Workspace, path: string, files: Record<string, string>) {
   const directory = await workspace.path(path);
   await mkdir(directory, { recursive: true });
   for (const [name, text] of Object.entries(files)) {
@@ -184,6 +187,7 @@ export async function installTemplate(dataDir: string, library: TemplateLibrary,
   };
   receipt.playbooks ??= {}; receipt.rooms ??= {}; receipt.routines ??= {};
   receipt.connections ??= {}; receipt.presets ??= {};
+  const baselines = receipt.baseline ??= { agents: {}, presets: {} };
   // shortcut: source room bulletin/responders stay in the package until native room settings support them.
   receipt.adaptations ??= [
     ...rooms.map(room => ({ part: 'rooms[' + room.key + ']', detail: 'Native Kada team and explicit member dispatch; source bulletin/defaultResponder remain in the reviewed source, without changing native team behavior.' })),
@@ -214,6 +218,8 @@ export async function installTemplate(dataDir: string, library: TemplateLibrary,
       const installed = await apply(() => runtime.assistants.create(role.definition, role.request)), current = await runtime.assistants.get(installed.id);
       if (current.revision !== installed.revision || current.archived) throw new ShareError('An imported assistant changed after this installation started. Its current settings were preserved.', 409);
       (role.kind === 'agent' ? receipt.agents : receipt.presets!)[role.key] = { id: installed.id, revision: installed.revision, name: installed.name }; await save();
+      baselines[role.kind === 'agent' ? 'agents' : 'presets'][role.key] = { name: current.name, description: current.description, instructions: current.instructions,
+        ...(current.skills === undefined ? {} : { skills: current.skills }) }; await save();
     }
     if (plan.team) {
       const room = await apply(() => runtime.createBrowserRoom(workspace.root, { requestId: 'template-team-' + hash([workspace.root, plan.requestId]).slice(0, 64), title,

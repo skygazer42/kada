@@ -711,6 +711,12 @@ export class LocalRuntime {
     await (await (this.skillStore ??= SkillStore.open(this.config.dataDir))).rollback(ref);
     return {ok:true};
   }
+  async managedSkillHead(name: string) {
+    return (await (this.skillStore ??= SkillStore.open(this.config.dataDir))).managedHead(name);
+  }
+  async selectManagedSkillVersion(ref: { name: string; version: string }, expectedVersion: string) {
+    return (await (this.skillStore ??= SkillStore.open(this.config.dataDir))).selectVersion(ref, expectedVersion);
+  }
   async importSkill(workspace: string, path: string, version?: string, sourceVersion?: string) {
     const store = await (this.skillStore ??= SkillStore.open(this.config.dataDir));
     return store.importVersion(await Workspace.open(workspace, { create: false }), path, version, await this.discoveredSkills(workspace), sourceVersion);

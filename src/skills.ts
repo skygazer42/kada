@@ -227,7 +227,7 @@ export class SkillStore {
     if (old?.published.includes(ref.version)) return;
     if ((!old && Object.keys(heads).length >= 32) || (old?.published.length ?? 0) >= 32) throw new Error("Local Skill catalogue/revision limit reached");
     await this.files.write(`${ref.name}/${ref.version}.source.json`, JSON.stringify(source));
-    heads[ref.name] = { version: ref.version, published: [...(old?.published ?? []), ref.version], ...(old && !old.disabled ? { previous: old.version } : {}) };
+    heads[ref.name] = { version: ref.version, published: [...(old?.published ?? []), ref.version], ...(old && !old.disabled ? { previous: old.version } : {}), ...(old?.disabled ? { disabled: true } : {}) };
     await this.files.write("heads.json", JSON.stringify(heads));
   }
 
@@ -329,6 +329,24 @@ export class SkillStore {
       if (!head || head.version !== ref.version) return;
       heads[ref.name] = head.previous ? { version: head.previous, published: head.published } : { ...head, disabled: true };
       await this.files.write("heads.json", JSON.stringify(heads));
+    });
+  }
+  async managedHead(name: string) {
+    if (!validName.test(name) || name.length > 64) throw new Error('Choose a native managed Skill name.');
+    const head = (await this.heads())[name];
+    return head ? { version: head.version, disabled: head.disabled === true } : undefined;
+  }
+  async selectVersion(ref: { name: string; version: string }, expectedVersion: string) {
+    if (!validName.test(ref.name) || !/^[a-f0-9]{64}$/.test(ref.version) || !/^[a-f0-9]{64}$/.test(expectedVersion)) throw new Error('Choose the original managed Skill and exact versions.');
+    return this.changes.run(async () => {
+      const heads = await this.heads(), head = heads[ref.name];
+      if (!head || !head.published.includes(ref.version)) throw new Error('This managed Skill version is not available.');
+      if ((await tree(this.files, join(this.files.root, ref.name, ref.version))).root.sha256 !== ref.version) throw new Error('The stored managed Skill version changed.');
+      if (head.version === ref.version) return ref;
+      if (head.version !== expectedVersion) throw new Error('The managed Skill head changed after the original selection.');
+      heads[ref.name] = { ...head, previous: head.version, version: ref.version };
+      await this.files.write('heads.json', JSON.stringify(heads));
+      return ref;
     });
   }
 }

@@ -1,6 +1,6 @@
 # 便携模板库源码移植
 
-G13 接入本机 owner 模板库和显式组件安装：读取他人提供的 OpenMausBot 便携文件夹，预览、保存、检查版本摘要、导出和撤回；另一个明确安装请求把选定角色、Skills、playbooks、来源团队及暂停日程交给原 Kada/Pi 服务。本批仅写入源码，未运行测试、编译或检查；早期编译记录不代表当前代码。[组织策略](2026-11-29-organizations-port.md)已接配对账户的只读目录与独立文件许可，远程安装和跨主机目录仍未提供。
+G13 接入本机 owner 模板库和显式组件安装：读取他人提供的 OpenMausBot 便携文件夹，预览、保存、检查版本摘要、导出和撤回；另一个明确安装请求把选定角色、Skills、playbooks、来源团队及暂停日程交给原 Kada/Pi 服务。本批仅写入源码，未运行测试、编译或检查；早期编译记录不代表当前代码。[组织策略](2026-11-29-organizations-port.md)已接配对账户的只读目录与独立文件许可，远程申请与本机批准沿原安装服务接线，跨主机目录同步仍待做。
 
 ## 真实代码出处
 
@@ -143,3 +143,37 @@ Preset 沿原 `Assistants.previewCreate/create` 创建新具名助手，名称/�
 必要意图和进度保存在 dataDir 的 `template-library/install-requests.json`，上限 200 条，满时保留原历史并拒绝新记录。owner 浏览器用原一次票据、项目会话、Host/Origin 和 CSP；配对页用原设备会话。返回配对端的结果不含宿主路径、完整计划、凭据引用或内部错误，不自动赋予新实例访问权。日程仍暂停，连接首次登记仍禁用，原有回执重放时不重置后来的授权。
 
 本批只写入源码和入口，未运行测试、编译、检查、真实账号/模型调用、服务重启或部署。跨主机目录自动同步、无人批准的远程管理、升级/回滚、默认人设和完整外观/记忆迁移仍未提供，完整 G13 未验收。
+
+## 助手、Preset 与 Skills 的版本升级和回滚
+
+本增量直接保留并移植固定提交的 `server/package-parts.ts`，只改变相对 import；从 `server/org-library-releases.ts` 提取原 `takesRelease` 函数。后者完整源码亦保留，原“来源 r / 本机上次写入 w”字段形状和判定不改；未对新源码运行摘要、完整性、类型或其他检查。新版处理的是已安装助手/Preset 的人设字段、已有 Skills/作业说明及其具名助手绑定，不把团队/日程/连接或所有 G13 范围称为已升级。
+
+新安装回执增加原生角色初始人设和 Skill 绑定快照。旧完成回执继续可读且不改写，版次记录位于 dataDir 的 `template-library/versions/<原安装身份>.json`，固定原项目、安装请求和原回执内容摘要。没有初始快照的旧回执，仅在原角色修订仍与创建回执相同时采用当前字段；已被后来修改且缺少初始证据的角色默认保留，owner 可在明确审阅后选择冲突字段采用来源值，不把猜测当基线。
+
+来源预览将同一 package ID 的明确 digest 缓存在工作区 `.kada/template-releases`，保留原包门禁与 Skill 文件版本。每个字段只有来源变化且本机仍等于上次 w 时采用新值；安装时明确选择的名称/人设覆盖，以及后来的本机编辑默认保留。来源超出 Kada 字段上限时列为未采用，不截断。来源删除的角色或 Skill 保留，未选择的新依赖列出缺口，不自动安装连接、变更工具/模型或提高审批权限。
+
+受管 Skill 仅在当前 head 仍属于这份来源记录时升级；本机换过的版本、删除/被 authored 名称覆盖的 Skill 保留。本机和全局禁用状态不因新版本导入恢复启用。历史版本选择在原 SkillStore 队列内验证原版本和目标版本，复用原版本目录，不增加第二套 Skill 运行时。助手已有且仍属于模板的版本固定绑定随对应 Skill 更新；本机改变或移除的绑定保留，正常会话/团队仍通过原 G01/成员修订入口明确刷新。
+
+owner CLI/API：
+
+- `templates version-preview INSTALL_ID TARGET.json`：`TARGET` 使用 `direction: upgrade`、当前 `slug/digest` 和可选 `force` 字段路径，返回具体 before/patch、保留项、当前 revision 和 `previewDigest`。
+- `templates version-apply INSTALL_ID PLAN.json`：沿相同目标加入稳定 requestId、原 revision 和 previewDigest，来源或受影响的原生配置变化时拒绝旧计划。
+- `templates version-history INSTALL_ID` / `version-operation INSTALL_ID OP_ID`：读取当前版次、未完成操作和原始受理计划。
+- `templates version-cancel INSTALL_ID CHANGE.json`：用 `operationId/revision` 停止已报错待续的原操作，保留已应用部分和未知结果，不自动删除或撤销配置。
+
+对应 owner 路径为 `/v1/template-versions/:installationRequestId`、`/operations/:id` 及 POST `/preview`、`/apply`、`/cancel`，目标项目沿原 workspace。配对 token 不取得这些 owner 操作。升级目标示意：
+
+```json
+{
+  "direction": "upgrade",
+  "slug": "research-kit",
+  "digest": "替换为该版本预览返回的完整摘要",
+  "force": []
+}
+```
+
+例如 `force: ["agent:researcher:instructions"]` 明确采用已审阅的来源人设，覆盖该字段冲突；工具、模型、浏览器等始终不在版本 patch 中。回滚预览使用 `direction: rollback`，不传 slug/digest，目标为当前版次操作之前的快照。仅恢复仍等于该操作写入值的字段或受管 head；操作后新增的本机修改保留。回滚也写入同一版次历史，原安装回执和此前版次记录不覆盖。
+
+每次原生写入前持久化原操作、预期修订和稳定子请求，结果沿原 Assistants 更新回执或 SkillStore head 比较继续。未知结果留原计划与动作标记；结束后一次原子推进业务版次。取消未完成操作只记录已知已应用部分，未知结果继续列出，旧动作不会被新请求冒充完成。历史上限 32 条，与受管 Skill 的原版本上限相同，满时保留记录并拒绝新增，不清理用户历史。
+
+本增量未测试、编译、检查或运行上述入口。团队/日程的字段升级及成员修订迁移、连接版本、版本管理浏览器界面、新增完整依赖、外观/记忆和跨主机目录继续保留为缺口；完整 G13 和 G01–G13 总目标仍未完成。
