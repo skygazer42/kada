@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import { isAbsolute,join } from 'node:path';
 import { createRemoteCredential, type RemoteDevice } from './remote.js';
 import { atomicJson, readJson, SerialQueue } from './util.js';
@@ -242,12 +243,14 @@ export class RemoteDevices {
   private validate(accountId:unknown,deviceId:unknown):asserts accountId is string {
     if (![accountId,deviceId].every(id => typeof id === 'string' && pairingId.test(id))) throw new Error('Use 1–80 letters, numbers, underscores or hyphens for account and device IDs.');
   }
-  async pair(accountId:string,deviceId:string) {
+  async pair(accountId:string,deviceId:string,nativeToken?:string) {
     this.validate(accountId,deviceId);
     return this.changes.run(async () => {
       const devices = await this.credentials();
-      if (devices.some(device => device.accountId === accountId && device.deviceId === deviceId)) throw new Error('Device already paired. Revoke it before pairing again.');
-      const {token,tokenHash} = createRemoteCredential();
+      if(nativeToken!==undefined&&!/^[A-Za-z0-9_-]{43}$/.test(nativeToken))throw new Error('Invalid native pairing token.');
+      const generated=createRemoteCredential(),token=nativeToken??generated.token,tokenHash=nativeToken?createHash('sha256').update(nativeToken).digest('hex'):generated.tokenHash;
+      const existing=devices.find(device=>device.accountId===accountId&&device.deviceId===deviceId);
+      if(existing){if(nativeToken&&existing.tokenHash===tokenHash)return {accountId,deviceId,token};throw new Error('Device already paired. Revoke it before pairing again.');}
       await atomicJson(this.path,[...devices,{accountId,deviceId,tokenHash}]);
       return {accountId,deviceId,token};
     });

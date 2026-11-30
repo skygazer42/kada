@@ -1,0 +1,154 @@
+import SwiftUI
+import KadaKit
+import UserNotifications
+import BackgroundTasks
+import UniformTypeIdentifiers
+import UIKit
+
+@main struct KadaApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @StateObject private var model = MobileModel()
+    @StateObject private var notices = NativeNotices.shared
+    @Environment(\.scenePhase) private var scenePhase
+    init() { BackgroundUpdates.register() }
+    var body: some Scene {
+        WindowGroup { ContentView().environmentObject(model).onOpenURL { url in model.pairing = url.absoluteString }.onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in if let url = activity.webpageURL { model.pairing = url.absoluteString } }.onReceive(notices.$target) { if let target = $0 { model.openNotice(target) } } }
+        .onChange(of: scenePhase) { _, phase in if phase == .background { BackgroundUpdates.schedule() } }
+    }
+}
+
+@MainActor final class MobileModel: ObservableObject {
+    @Published var hosts: [PortalHost] = []
+    @Published var selected: PortalHost?
+    @Published var pairing = ""
+    @Published var relay = false
+    @Published var problem = ""
+    @Published var busy = false
+    @Published var conversations: [[String: Any]] = []
+    @Published var conversation: String?
+    @Published var view: [String: Any] = [:]
+    @Published var session: [String: Any] = [:]
+    @Published var approvals: [[String: Any]] = []
+    @Published var text = ""
+    @Published var attachments: [String] = []
+    @Published var sharedFile: URL?
+    @Published var discovered: [String: [String]] = [:]
+    private let store = DeviceStore()
+    private var identity: DeviceIdentity?
+    private var client: PortalClient?
+    private var refreshTask: Task<Void, Never>?
+    init() { do { hosts = try store.hosts(); identity = try DeviceIdentity.load() } catch { problem = error.localizedDescription } }
+    func perform(_ work: @escaping @MainActor () async throws -> Void) {
+        guard !busy else { return }; busy = true; problem = ""
+        Task { do { try await work() } catch { problem = error.localizedDescription }; busy = false }
+    }
+    func pair() { perform { let host = try await Pairing.redeem(self.pairing, identity: self.requireIdentity()); try self.store.save(host); self.hosts = try self.store.hosts(); self.pairing = "" } }
+    func discover() { Task { discovered = await LocalDiscovery.shared.candidates() } }
+    func openNotice(_ target: [String: String]) {
+        guard let id = target["computer"], let host = hosts.first(where: { $0.id == id }), let conversation = target["conversation"] else { return }
+        perform { await self.client?.close(); self.selected = host; self.client = PortalClient(host: host, identity: try self.requireIdentity(), relayFirst: self.relay); self.conversation = conversation; self.text = try self.store.draft(self.draftKey); try await self.refresh(); self.refreshTask?.cancel(); self.refreshTask = Task { [weak self] in while !Task.isCancelled { try? await Task.sleep(for: .seconds(2.5)); guard let self else { return }; if !self.busy { try? await self.refresh() } } } }
+    }
+    func choose(_ host: PortalHost) { perform {
+        await self.client?.close(); self.selected = host; self.conversation = nil; self.view = [:]; self.attachments = []
+        self.client = PortalClient(host: host, identity: try self.requireIdentity(), relayFirst: self.relay)
+        try await self.refresh(); self.refreshTask?.cancel()
+        Task { await NativePush.registerAll() }
+        self.refreshTask = Task { [weak self] in while !Task.isCancelled { try? await Task.sleep(for: .seconds(2.5)); guard let self else { return }; if !self.busy { do { try await self.refresh() } catch { self.problem = error.localizedDescription } } } }
+    } }
+    func disconnect() { refreshTask?.cancel(); refreshTask = nil; Task { await client?.close() }; client = nil; selected = nil; conversation = nil; view = [:] }
+    func remove(_ host: PortalHost) { do { try store.remove(host.id); hosts = try store.hosts() } catch { problem = error.localizedDescription } }
+    func refresh() async throws {
+        guard let client else { return }; session = try await client.session(); conversations = try await client.conversations()
+        approvals = (try await client.request("/remote/api/action-approvals") as? [[String: Any]]) ?? []
+        if let conversation { view = try await client.history(conversation) }
+    }
+    func open(_ id: String) { conversation = id; view = [:]; attachments = []; do { text = try store.draft(draftKey) } catch { problem = error.localizedDescription }; perform { self.view = try await self.requireClient().history(id) } }
+    func newConversation() { conversation = UUID().uuidString; text = ""; view = [:]; attachments = [] }
+    var draftKey: String { (selected?.id ?? "") + ":" + (conversation ?? "") }
+    func saveDraft() { do { try store.draft(draftKey, text: text) } catch { problem = error.localizedDescription } }
+    func send() { perform {
+        guard let conversation = self.conversation else { return }; let client = try self.requireClient()
+        let text = self.text, attachments = self.attachments, key = self.draftKey
+        let id = try self.store.requestID(key, text: text + attachments.joined()), task = self.view["task"] as? [String: Any]
+        if task?["status"] as? String == "waiting_user", let question = task?["userQuestion"] as? [String: Any], let questionID = question["id"] as? String { try await client.answer(conversation, questionID: questionID, text: text, requestID: id) }
+        else { try await client.send(conversation, text: text, requestID: id, attachments: attachments) }
+        if self.conversation == conversation && self.text == text && self.attachments == attachments { self.text = ""; self.attachments = []; try self.store.draft(key, text: "") }; try await self.refresh()
+    } }
+    func confirm(_ brief: [String: Any], digest: String) { perform { guard let id = self.conversation, let revision = brief["revision"] as? Int else { return }; try await self.requireClient().confirm(id, revision: revision, digest: digest); try await self.refresh() } }
+    func control(_ action: String, version: String) { perform { guard let conversation = self.conversation else { return }; try await self.requireClient().control(conversation, action: action, version: version); try await self.refresh() } }
+    func answerChild(_ question: [String: Any]) { perform {
+        guard let conversation = self.conversation, let child = question["childId"] as? Int, let id = question["questionId"] as? String else { throw PortalError("原子任务问题已变化。") }
+        let text = self.text, key = self.draftKey, request = try self.store.requestID(key + ":child:" + id, text: text)
+        try await self.requireClient().answerChild(conversation, childID: child, questionID: id, text: text, requestID: request)
+        if self.text == text && self.conversation == conversation { self.text = ""; try self.store.draft(key, text: "") }; try await self.refresh()
+    } }
+    func decide(_ approval: [String: Any], decision: String) { perform {
+        guard let taskID = approval["taskId"] as? String, let id = approval["approvalId"], let digest = approval["digest"] as? String else { throw PortalError("原审批身份不可用。") }
+        _ = try await self.requireClient().request("/remote/api/action-approvals/\(taskID)/\(id)", method: "POST", value: ["decision": decision, "digest": digest]); try await self.refresh()
+    } }
+    func attach(_ url: URL) { perform { guard let conversation = self.conversation else { return }; let granted = url.startAccessingSecurityScopedResource(); defer { if granted { url.stopAccessingSecurityScopedResource() } }; let id = try await self.requireClient().upload(conversation, file: url); self.attachments.append(id) } }
+    func download(_ artifact: [String: Any]) { perform { self.sharedFile = try await self.requireClient().download(artifact) } }
+    private func requireIdentity() throws -> DeviceIdentity { guard let identity else { throw PortalError("本机身份不可用。") }; return identity }
+    private func requireClient() throws -> PortalClient { guard let client else { throw PortalError("请先连接原电脑。") }; return client }
+}
+
+struct ContentView: View {
+    @EnvironmentObject private var model: MobileModel
+    @State private var choosingFile = false
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 12) {
+                if !model.problem.isEmpty { Text(model.problem).foregroundStyle(.red).padding(.horizontal).accessibilityLabel("操作失败：" + model.problem) }
+                if model.selected == nil { computers }
+                else if model.conversation == nil { conversations }
+                else { chat }
+                if model.busy { ProgressView().accessibilityLabel("正在处理") }
+            }
+            .navigationTitle(model.selected?.computer.name ?? "Kada")
+            .toolbar { if model.selected != nil { ToolbarItem(placement: .topBarLeading) { Button("电脑") { model.disconnect() } }; ToolbarItem(placement: .topBarTrailing) { Button("刷新") { model.perform { try await model.refresh() } }.disabled(model.busy) } } }
+            .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.data]) { result in if case let .success(url) = result { model.attach(url) } else if case let .failure(error) = result { model.problem = error.localizedDescription } }
+            .sheet(item: Binding(get: { model.sharedFile.map(FileShare.init) }, set: { if $0 == nil { model.sharedFile = nil } })) { file in ShareSheet(file: file.url) }
+        }
+    }
+    private var computers: some View {
+        VStack {
+            Text("选择执行电脑").font(.headline)
+            Toggle("通过原电脑配置的中继连接", isOn: $model.relay).padding(.horizontal)
+            Button("发现局域网电脑") { model.discover() }
+            ForEach(model.discovered.keys.sorted(), id: \.self) { id in Text(id + " · " + (model.discovered[id] ?? []).joined(separator: ", ") + "（仍需原电脑配对链接）").font(.caption).padding(.horizontal) }
+            List { ForEach(model.hosts) { host in VStack(alignment: .leading) { Button(host.computer.name) { model.choose(host) }.disabled(model.busy); Text(host.origin.absoluteString).font(.caption).foregroundStyle(.secondary) }.swipeActions { Button("移除本机配对", role: .destructive) { model.remove(host) } } } }
+            TextField("粘贴原电脑的 kada://pair 链接", text: $model.pairing, axis: .vertical).textInputAutocapitalization(.never).autocorrectionDisabled().textFieldStyle(.roundedBorder).padding(.horizontal)
+            Button("配对电脑") { model.pair() }.buttonStyle(.borderedProminent).disabled(model.pairing.isEmpty || model.busy)
+            Button("开启后台提醒") { Task { do { let allowed = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound]); if allowed { UIApplication.shared.registerForRemoteNotifications(); BackgroundUpdates.schedule() } } catch { model.problem = error.localizedDescription } } }.padding(.bottom)
+        }
+    }
+    private var conversations: some View {
+        List {
+            Button("新对话") { model.newConversation() }
+            if let task = model.session["assistantChatTaskId"] as? String { Button("原具名助手") { model.open("assistant:" + task) } }
+            ForEach(Array(model.conversations.enumerated()), id: \.offset) { _, item in Button { if let id = item["conversationId"] as? String { model.open(id) } } label: { VStack(alignment: .leading) { Text(item["title"] as? String ?? "对话"); if let task = item["task"] as? [String: Any] { Text(task["status"] as? String ?? "").font(.caption) } } } }
+            if !model.approvals.isEmpty { Section("待处理动作") { ForEach(Array(model.approvals.enumerated()), id: \.offset) { _, approval in approvalCard(approval) } } }
+        }
+    }
+    private var chat: some View {
+        let task = model.view["task"] as? [String: Any] ?? [:], messages = model.view["messages"] as? [[String: Any]] ?? []
+        return VStack {
+            HStack { Button("对话列表") { model.conversation = nil; model.view = [:] }; Spacer(); Text(task["status"] as? String ?? "新对话").font(.caption) }.padding(.horizontal)
+            ScrollView { LazyVStack(alignment: .leading, spacing: 14) {
+                ForEach(Array(messages.enumerated()), id: \.offset) { _, item in VStack(alignment: .leading) { Text(item["role"] as? String == "user" ? "你" : "助手").font(.caption).foregroundStyle(.secondary); Text(item["text"] as? String ?? "").textSelection(.enabled) }.frame(maxWidth: .infinity, alignment: .leading).padding(12).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12)) }
+                if let brief = task["brief"] as? [String: Any], let digest = task["briefDigest"] as? String { VStack(alignment: .leading) { Text("任务确认").font(.headline); Text(brief["outcome"] as? String ?? ""); Text(String(data: (try? JSONSerialization.data(withJSONObject: brief, options: [.prettyPrinted, .sortedKeys])) ?? Data(), encoding: .utf8) ?? "").font(.caption).textSelection(.enabled); Button("确认本次任务") { model.confirm(brief, digest: digest) }.disabled(model.busy) }.padding() }
+                ForEach(Array((task["childQuestions"] as? [[String: Any]] ?? []).enumerated()), id: \.offset) { _, question in VStack(alignment: .leading) { Text(question["text"] as? String ?? ""); Button("将输入框内容答复给此子任务") { model.answerChild(question) }.disabled(model.busy || model.text.isEmpty) }.padding() }
+                if let delivery = task["delivery"] as? [String: Any], let files = delivery["artifacts"] as? [[String: Any]] { ForEach(Array(files.enumerated()), id: \.offset) { _, item in Button("下载 / 分享 " + (item["name"] as? String ?? "文件")) { model.download(item) }.disabled(model.busy) } }
+                ForEach(Array(model.approvals.enumerated()), id: \.offset) { _, approval in approvalCard(approval) }
+            }.padding(.horizontal) }
+            if let question = task["question"] as? String { Text(question).padding(.horizontal) }
+            if let conversation = model.conversation, !conversation.hasPrefix("assistant:"), let version = task["controlVersion"] as? String { HStack { ForEach(task["controls"] as? [String] ?? [], id: \.self) { action in Button(["pause": "暂停", "continue": "继续", "cancel": "取消任务"][action] ?? action) { model.control(action, version: version) }.disabled(model.busy) } } }
+            if !model.attachments.isEmpty { Text("已附加 \(model.attachments.count) 个文件").font(.caption) }
+            TextField("消息或原问题答复", text: $model.text, axis: .vertical).lineLimit(1...5).textFieldStyle(.roundedBorder).padding(.horizontal).onChange(of: model.text) { _, _ in model.saveDraft() }
+            HStack { Button("附件") { choosingFile = true }.disabled(model.busy || model.attachments.count >= 4); Spacer(); Button("发送") { model.send() }.buttonStyle(.borderedProminent).disabled(model.busy || model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && model.attachments.isEmpty) }.padding([.horizontal, .bottom])
+        }
+    }
+    private func approvalCard(_ item: [String: Any]) -> some View { VStack(alignment: .leading) { Text(item["tool"] as? String ?? "应用动作").font(.headline); Text(item["argumentsPreview"] as? String ?? "请核对原审批参数").font(.caption).textSelection(.enabled); HStack { Button("允许本次") { model.decide(item, decision: "allow") }; Button("拒绝", role: .destructive) { model.decide(item, decision: "deny") } }.disabled(model.busy) }.padding() }
+}
+private struct FileShare: Identifiable { let url: URL; var id: URL { url }; init(_ url: URL) { self.url = url } }
+private struct ShareSheet: UIViewControllerRepresentable { let file: URL; func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: [file], applicationActivities: nil) }; func updateUIViewController(_ controller: UIActivityViewController, context: Context) {} }

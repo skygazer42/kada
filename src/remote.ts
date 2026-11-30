@@ -27,6 +27,7 @@ import {sharedProjectAssistantsPage} from './project-assistants-page.js';
 import { OrganizationError, type Organizations } from './organizations.js';
 import type { TemplateLibrary } from './template-library.js';
 import { ShareError } from './ports/openmaus-share/folder-disk.js';
+import { NativePush,NativePushError } from './native-push.js';
 
 function sharedWorkItem(item: WorkItem) {
   const { id, title, revision, updatedAt, status, archived, completedAt, priority, dueDate, dueAt, timeZone } = item;
@@ -60,6 +61,7 @@ export interface RemoteOptions {
   assistantSettings?:ProjectAssistantSettings;
   organizations?: Organizations;
   templates?: TemplateLibrary;
+  nativePush?:{relayOrigin:string;computerId:string};
 }
 
 const digest = (value: string | Buffer) => createHash("sha256").update(value).digest("hex");
@@ -358,6 +360,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
     (await pairedDevices()).map(device => ({
       pairingId: pairingIdFor(device), accountId: device.accountId, deviceId: device.deviceId,
     })), pushEvents, options.pushSender) : undefined;
+  const nativePush=options.nativePush?new NativePush(options.directory,options.nativePush.relayOrigin,options.nativePush.computerId,async()=>(await pairedDevices()).map(device=>({pairingId:pairingIdFor(device),accountId:device.accountId,deviceId:device.deviceId})),pushEvents):undefined;
 
   async function exclusive<T>(path: string, action: () => Promise<T>) {
     const entry = queues.get(path) ?? { queue: new SerialQueue(), references: 0 };
@@ -467,6 +470,14 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       } catch (error) {
         if (!isMissing(error) && !(error instanceof HttpError && error.status === 409)) throw error;
       }
+    }
+    if(options.sharedDevices){
+      const original=(await pairedDevices()).find(device=>device.accountId===scope.accountId&&device.deviceId===scope.deviceId&&pairingIdFor(device)===scope.pairingId);
+      if(original)await options.sharedDevices.withPairedDevice(original.tokenHash,async device=>{
+        const id=device.assistantChatTaskId;if(!id||!device.sharedThreads?.some(grant=>grant.taskId===id&&grant.replies))return;
+        const status=await runtime.status(id),messages=await runtime.conversationHistory(id,cursors[id] as EntryId|undefined),recent=messages?.messages.filter(message=>message.role==='assistant'&&message.timestamp>since).at(-1);
+        if(recent&&['answered','completed','waiting_user','awaiting_confirmation','failed'].includes(status.status))events.push({taskId:id,conversationId:'assistant:'+id,sequence:recent.sequence});
+      });
     }
     return events;
   }
@@ -1185,6 +1196,14 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
         if (!receipt) throw new HttpError(401, "Enter this device’s pairing token.");
         send(response, 200, receipt);
       }
+      else if(route==='/remote/api/native-push'){
+        if(!nativePush)throw new HttpError(503,'Native push relay is not configured on this host.');
+        const pairing={...scope,pairingId};
+        if(method==='GET')send(response,200,await nativePush.status(pairing));
+        else if(method==='POST')send(response,200,await nativePush.subscribe(pairing,await json(request)));
+        else if(method==='DELETE')send(response,200,await nativePush.unsubscribe(pairing));
+        else throw new HttpError(405,'Unsupported native push method.');
+      }
       else if (route === "/remote/api/push") {
         const pairing = { ...scope, pairingId };
         if (method === "GET") send(response, 200, push ? await push.status(pairing) : { publicKey: null, subscribed: false });
@@ -1296,10 +1315,10 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
     } catch (error) {
       if (response.destroyed) return true;
       if (response.headersSent) response.destroy();
-      else if (error instanceof HttpError || error instanceof RemotePushError || error instanceof DelegationInputError || error instanceof ApprovalError || error instanceof TaskConflictError || error instanceof QuestionError || error instanceof RoomError || error instanceof WorkItemError || error instanceof VoiceNoteError || error instanceof AssistantError || error instanceof OrganizationError || error instanceof ShareError) send(response, error.status, { error: error.message });
+      else if (error instanceof HttpError || error instanceof RemotePushError || error instanceof NativePushError || error instanceof DelegationInputError || error instanceof ApprovalError || error instanceof TaskConflictError || error instanceof QuestionError || error instanceof RoomError || error instanceof WorkItemError || error instanceof VoiceNoteError || error instanceof AssistantError || error instanceof OrganizationError || error instanceof ShareError) send(response, error.status, { error: error.message });
       else send(response, 500, { error: "The portal could not complete this request." });
     }
     return true;
   }
-  return Object.assign(handleRemote, { pollPush: () => push?.poll() });
+  return Object.assign(handleRemote, { pollPush: () => Promise.all([push?.poll(),nativePush?.poll()]).then(()=>{}) });
 }

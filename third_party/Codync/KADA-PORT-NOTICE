@@ -17,3 +17,12 @@ src/voice-call-access.ts and voice-call-browser.ts provide the scoped local
 owner entry. The original Codync IPC, host store and Agent runtime are not
 included. Long-lived provider credentials remain in daemon environment
 references; browsers receive only ephemeral call credentials.
+
+Native device crypto/handshake/frame/selection/discovery and Keychain sources are
+also ported into mobile/android/core and mobile/ios/KadaKit. Original private
+relay and APNs/FCM service trees are retained with local entries in relay/ and
+push-relay/. MOBILE-SOURCES.json records fixed sources and protocol adapters.
+Compose/SwiftUI business screens and host NativeMobile/NativePush map into
+existing Kada paired portal requests and Pi tasks, not another Agent runtime.
+All new native/relay source is uncompiled, untested and unchecked by explicit
+user instruction; no mobile build, install, provider or relay deployment run.

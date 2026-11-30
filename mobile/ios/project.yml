@@ -1,0 +1,30 @@
+name: Kada
+options:
+  bundleIdPrefix: app.kada
+  deploymentTarget:
+    iOS: "17.0"
+packages:
+  KadaKit:
+    path: KadaKit
+targets:
+  Kada:
+    type: application
+    platform: iOS
+    sources: [Kada]
+    dependencies:
+      - package: KadaKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.kada.mobile
+        INFOPLIST_FILE: Kada/Info.plist
+        SWIFT_VERSION: "5.9"
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_ENTITLEMENTS: Kada/Kada.entitlements
+      configs:
+        Debug:
+          KADA_APS_ENV: development
+        Release:
+          KADA_APS_ENV: production
+    info:
+      path: Kada/Info.plist

@@ -63,7 +63,7 @@
   "remaining": {
     "G01": "code wired and compiled; final integrated functionality/security/recovery acceptance pending",
     "G02": "HTTP MCP desktop/cloud endpoint adapter written into original ComputerBridge; no current compilation/tests/checks. Actual driver/vendor cloud provisioning, broader desktop scope and runtime acceptance remain.",
-    "G03": "Explicit configured computer/paired original named-assistant dispatch, request-bound status/report and verified-file import code wired through API/CLI/chat. No current compilation/tests/checks. Unified auto-discovery, relay/tunnel registration, cross-host organization and recovery acceptance remain.",
+    "G03": "Explicit cross-computer work plus Codync native identity/handshake/frame/discovery/private relay host/client adapters and configured Bonjour/NSD candidates written. Completely uncompiled/untested/unchecked. Automatic identity/address selection, mailbox execution, uniform cross-host organization and full device/recovery acceptance remain.",
     "G04": "core channel binding adapter wired and compiled; original platform/recovery/authorization/delivery acceptance still pending",
     "G05": "core local organization/department/invitation/resource-permission API/CLI/channel paths wired and compiled; unified acceptance and broader project/client/cross-host integration pending",
     "G06": "Existing broker subscription registration/maintenance/revocation, bounded event polling and native routine delivery wired and compiled; real-service/platform-specific renewal, UI and integrated acceptance pending",
@@ -71,7 +71,7 @@
     "G08": "Canvas and core agent/action/llm/condition/approval/end node schemas, owner/chat entries and original Pi execution stages wired/compiled; trigger/remaining drawing/per-node settings and unified acceptance pending",
     "G09": "Original page-kit plus verified page source/version storage, owner CLI/API, private/link visibility and revocable local preview/share wired and compiled; writable app state, organization grants, comments/collaboration/UI and unified acceptance pending",
     "G10": "Codync OpenAI WebRTC and Gemini Live WebSocket/PCM engines, streaming/barge-in/reconnect, original Pi call transcript/tool bridge, local scoped browser page and CLI written. ALL current implementation uncompiled/untested/unchecked. On-device/native mobile ports, normal workbench/mobile entry and real-provider/audio/recovery acceptance remain.",
-    "G11": "native client source trees located; not ported or built",
+    "G11": "Native Android Compose and iOS SwiftUI/KadaKit project sources, secure pairing/store/drafts, original chat/confirmation/question/approval/control/upload/file return and APNs/FCM/background registration/notification return paths written. Completely uncompiled/untested/unchecked; no native binaries or install. Native realtime call UX, full team/org/workboard, QR/camera, lockscreen/live activities, signing/deployment and device acceptance remain.",
     "G12": "three private-user adapters and CLI wired/compiled; real-platform and unified acceptance pending; groups/remaining media types/automatic setup remain",
     "G13": "portable gates/catalogue, selected native role/Skill/team install and org-paired read-only template sharing wired/compiled; remote install, remaining component mappings/upgrades/rollback and integrated acceptance pending"
   },
@@ -450,6 +450,52 @@
       "On-device engine and native Android/iOS client adaptation",
       "Normal workbench/mobile entry and release packaging",
       "Actual provider/audio/device/recovery and unified acceptance"
+    ]
+  },
+  "batchF_G03_G11_native": {
+    "state": "Native application, discovery, encrypted relay and notification protocol ports written; intentionally no tests, compilers or checks",
+    "source": "leepokai/Codync@9dae3e2bec9b91a4a42f85a943eb3983f95d0503",
+    "manifest": "third_party/Codync/MOBILE-SOURCES.json",
+    "sourceBoundary": [
+      "Actual Android/iOS device/crypto/handshake/frame/Keychain/native discovery modules copied with local imports/service names",
+      "Private-relay source copied as separate optional deployable service; original ciphertext wire/ACL retained",
+      "Host Rust crypto/channel adapted with Node crypto and single portal RPC into existing remote pairing handlers",
+      "Compose/SwiftUI screens implement Kada original application protocol, do not copy Codync host/Agent/database",
+      "Original APNs/FCM opaque ticket service adapted to Kada bundle and generic notification data"
+    ],
+    "entrances": [
+      "CLI computers native/discover/pair-native ACCOUNT DEVICE",
+      "Owner /v1/native-mobile, /discovered and /offers",
+      "Scoped /native/pair, /native/identity and signed /native/channel",
+      "mobile/android native Gradle app/core sources and original wrapper",
+      "mobile/ios SwiftUI app, KadaKit Swift package, XcodeGen project source",
+      "relay private WebSocket service and push-relay APNs/FCM worker",
+      "Paired /remote/api/native-push registration and original notification event polling"
+    ],
+    "capabilities": [
+      "Explicit two-minute owner offer signed by new native device; bound to existing RemoteDevices credentials/grants",
+      "Android Keystore/iOS Keychain credentials and source-specific drafts, stable message request IDs",
+      "Native selected computer chat, explicit named assistant binding, task brief/digest confirmation, owner questions and child answers, action digest decisions, task controls",
+      "Existing 5 MiB attachment/hash protocol and 25 MiB delivery/file hash download with native share UI",
+      "Codync Ed25519/X25519/HKDF/ChaCha20-Poly1305 frames retained; paired portal permission rechecked per native RPC",
+      "Bonjour/NSD discovers untrusted candidates only, no automatic pairing/grants",
+      "APNs/FCM per-pairing opaque tickets, generic notice and original computer/conversation return plus platform background refresh"
+    ],
+    "compileRun": false,
+    "testsRun": false,
+    "checksRun": false,
+    "sourceIntegrityChecksRun": false,
+    "binariesProduced": false,
+    "servicesStarted": false,
+    "realDevicesOrPushAccountsInvoked": false,
+    "dependencies": "Root lock metadata only updated with ignore-scripts/no-audit; native/relay services not installed or started",
+    "remaining": [
+      "Native realtime audio/call integration",
+      "Full native organization/team/work-item experiences",
+      "QR/camera, lockscreen widgets/live activities",
+      "Automatic route selection/address updates; offline mailbox execution and full recovery",
+      "iOS Xcode generation/signing and Android build/platform configuration",
+      "Actual direct/relay/cross-host/notification device acceptance after user explicitly requests tests"
     ]
   }
 }

@@ -1,0 +1,225 @@
+{
+  "repository": "https://github.com/leepokai/Codync",
+  "commit": "9dae3e2bec9b91a4a42f85a943eb3983f95d0503",
+  "license": "Apache-2.0; existing root LICENSE and NOTICE retained",
+  "files": [
+    {
+      "path": "apps/android/core/src/main/kotlin/com/codync/android/core/DeviceIdentity.kt",
+      "saved": "mobile-source/apps/android/core/src/main/kotlin/com/codync/android/core/DeviceIdentity.kt",
+      "gitBlob": "40dd09238f1d45a36ffcad3868ff4b0428ba6dd7"
+    },
+    {
+      "path": "apps/android/core/src/main/kotlin/com/codync/android/core/RelayCrypto.kt",
+      "saved": "mobile-source/apps/android/core/src/main/kotlin/com/codync/android/core/RelayCrypto.kt",
+      "gitBlob": "60eafd02e0aa3f3bfdd5dd955af94a6d1332a96a"
+    },
+    {
+      "path": "apps/android/core/src/main/kotlin/com/codync/android/core/Computer.kt",
+      "saved": "mobile-source/apps/android/core/src/main/kotlin/com/codync/android/core/Computer.kt",
+      "gitBlob": "ae9fedfcbc5def00c3632068be4d25913dbabe2e"
+    },
+    {
+      "path": "apps/android/core/src/main/kotlin/com/codync/android/core/Encoding.kt",
+      "saved": "mobile-source/apps/android/core/src/main/kotlin/com/codync/android/core/Encoding.kt",
+      "gitBlob": "f6513519a234e210c594c188c5148bea330ceb38"
+    },
+    {
+      "path": "apps/android/core/src/main/kotlin/com/codync/android/core/Frames.kt",
+      "saved": "mobile-source/apps/android/core/src/main/kotlin/com/codync/android/core/Frames.kt",
+      "gitBlob": "f32242acda1b41a50407136d7a9de699c0a5cdce"
+    },
+    {
+      "path": "apps/android/core/src/main/kotlin/com/codync/android/core/Handshake.kt",
+      "saved": "mobile-source/apps/android/core/src/main/kotlin/com/codync/android/core/Handshake.kt",
+      "gitBlob": "8ddebe693b8abb600c5f2b164aef269942d337d7"
+    },
+    {
+      "path": "apps/android/core/src/main/kotlin/com/codync/android/core/ComputerSelection.kt",
+      "saved": "mobile-source/apps/android/core/src/main/kotlin/com/codync/android/core/ComputerSelection.kt",
+      "gitBlob": "cd7131944044ce6ec8387f572f300745ea3293c2"
+    },
+    {
+      "path": "apps/android/app/src/main/kotlin/com/codync/android/LocalDiscovery.kt",
+      "saved": "mobile-source/apps/android/app/src/main/kotlin/com/codync/android/LocalDiscovery.kt",
+      "gitBlob": "6b7023247ec98973addb326579b20beafdb15b2e"
+    },
+    {
+      "path": "apps/android/app/src/main/kotlin/com/codync/android/ChooseComputerView.kt",
+      "saved": "mobile-source/apps/android/app/src/main/kotlin/com/codync/android/ChooseComputerView.kt",
+      "gitBlob": "c816d7aa7160142234db24ec36f453c182e33cec"
+    },
+    {
+      "path": "apps/android/app/src/main/kotlin/com/codync/android/PushService.kt",
+      "saved": "mobile-source/apps/android/app/src/main/kotlin/com/codync/android/PushService.kt",
+      "gitBlob": "85a3b47dcc34f53aa9e2fc86008e311942c56373"
+    },
+    {
+      "path": "apps/ios/Kit/Sources/CodyncKit/Client/RelayCrypto.swift",
+      "saved": "mobile-source/apps/ios/Kit/Sources/CodyncKit/Client/RelayCrypto.swift",
+      "gitBlob": "41faaa3c5c3493bfa077bea5c96750d5e16b9503"
+    },
+    {
+      "path": "apps/ios/Kit/Sources/CodyncKit/Client/DeviceIdentity.swift",
+      "saved": "mobile-source/apps/ios/Kit/Sources/CodyncKit/Client/DeviceIdentity.swift",
+      "gitBlob": "99fbb08eb935d269262ea4c64b926210c2fd584b"
+    },
+    {
+      "path": "apps/ios/Kit/Sources/CodyncKit/Client/LocalDiscovery.swift",
+      "saved": "mobile-source/apps/ios/Kit/Sources/CodyncKit/Client/LocalDiscovery.swift",
+      "gitBlob": "e650eaf2823a38fb465183fab3e8e490965a7417"
+    },
+    {
+      "path": "apps/ios/Views/ChooseComputerView.swift",
+      "saved": "mobile-source/apps/ios/Views/ChooseComputerView.swift",
+      "gitBlob": "add37d8a9a837f77f803d9940d24b2ef69ac7589"
+    },
+    {
+      "path": "host/src/remote/crypto.rs",
+      "saved": "mobile-source/host/src/remote/crypto.rs",
+      "gitBlob": "33a99412c5a6013d2c299fc7daebd1f88157b4d9"
+    },
+    {
+      "path": "host/src/remote/channel.rs",
+      "saved": "mobile-source/host/src/remote/channel.rs",
+      "gitBlob": "15c61e92bc2e0e893b572d546642a28b670fb47b"
+    },
+    {
+      "path": "host/src/remote/identity.rs",
+      "saved": "mobile-source/host/src/remote/identity.rs",
+      "gitBlob": "fad9ecdb0024471386f1ddea717980a74b17554a"
+    },
+    {
+      "path": "host/src/remote/relay.rs",
+      "saved": "mobile-source/host/src/remote/relay.rs",
+      "gitBlob": "3b86ea8c74c14fad5d83a6a8db982fd3e961264a"
+    },
+    {
+      "path": "host/src/remote/discovery.rs",
+      "saved": "mobile-source/host/src/remote/discovery.rs",
+      "gitBlob": "44fc1bdca25b4dc410ba652d2fa699f55c3f813d"
+    },
+    {
+      "path": "private-relay/.gitignore",
+      "saved": "mobile-source/private-relay/.gitignore",
+      "gitBlob": "db9eb316cc816ee64424c4871c63f8ea778140f4"
+    },
+    {
+      "path": "private-relay/README.md",
+      "saved": "mobile-source/private-relay/README.md",
+      "gitBlob": "aa1ecad9ab8e0dcc6784909ac8f5d9b147a18c30"
+    },
+    {
+      "path": "private-relay/package-lock.json",
+      "saved": "mobile-source/private-relay/package-lock.json",
+      "gitBlob": "e6822e2aebe97d725f80b67af78d3f009e89c95a"
+    },
+    {
+      "path": "private-relay/package.json",
+      "saved": "mobile-source/private-relay/package.json",
+      "gitBlob": "5461f65fb9eeb0e10a6881c48e47fc3eee3330f5"
+    },
+    {
+      "path": "private-relay/src/acl.ts",
+      "saved": "mobile-source/private-relay/src/acl.ts",
+      "gitBlob": "7034f2b75446077c6762d653a235d5118fb99221"
+    },
+    {
+      "path": "private-relay/src/codec.ts",
+      "saved": "mobile-source/private-relay/src/codec.ts",
+      "gitBlob": "2167773138462fcbd4e469cdf2c0564aa7fbde63"
+    },
+    {
+      "path": "private-relay/src/http.ts",
+      "saved": "mobile-source/private-relay/src/http.ts",
+      "gitBlob": "bcdb89e484cade5715f0955775cdfd0c6786e438"
+    },
+    {
+      "path": "private-relay/src/index.ts",
+      "saved": "mobile-source/private-relay/src/index.ts",
+      "gitBlob": "af501b242f57edea715785142dd86cd93cd874e1"
+    },
+    {
+      "path": "private-relay/src/mailbox.ts",
+      "saved": "mobile-source/private-relay/src/mailbox.ts",
+      "gitBlob": "1285ebc1e6f5cb54105fdde6a6dcf647df9bdb58"
+    },
+    {
+      "path": "private-relay/src/room.ts",
+      "saved": "mobile-source/private-relay/src/room.ts",
+      "gitBlob": "e9293ec1d8163f7e490088ff64082000144fa885"
+    },
+    {
+      "path": "private-relay/src/sig.ts",
+      "saved": "mobile-source/private-relay/src/sig.ts",
+      "gitBlob": "04f230a4b221f5509222d0a42e5b97a58bd38cea"
+    },
+    {
+      "path": "private-relay/src/store.ts",
+      "saved": "mobile-source/private-relay/src/store.ts",
+      "gitBlob": "a26f3b7fb41f5f687ce731c9a7c10bc5567ceb6c"
+    },
+    {
+      "path": "private-relay/tsconfig.json",
+      "saved": "mobile-source/private-relay/tsconfig.json",
+      "gitBlob": "cc6dae05b10cbcff9dd8afeae3d6411cacf717af"
+    },
+    {
+      "path": "relay/src/index.ts",
+      "saved": "mobile-source/relay/src/index.ts",
+      "gitBlob": "1b8aafce6339380e6fe1c67ab03791ff7e4f4623"
+    },
+    {
+      "path": "relay/src/fcm.ts",
+      "saved": "mobile-source/relay/src/fcm.ts",
+      "gitBlob": "63dfa9940e83bd78a494c998a7c5289e9a7bb791"
+    },
+    {
+      "path": "relay/package.json",
+      "saved": "mobile-source/relay/package.json",
+      "gitBlob": "384047ff036a46c44478a8e6e6ace01a60c32d0e"
+    },
+    {
+      "path": "relay/tsconfig.json",
+      "saved": "mobile-source/relay/tsconfig.json",
+      "gitBlob": "6b2e82476bb3c2b6c9fb630ab347c044282838b9"
+    },
+    {
+      "path": "relay/wrangler.toml",
+      "saved": "mobile-source/relay/wrangler.toml",
+      "gitBlob": "8491eeb824213697ee9a7a6e249a8973530d44f5"
+    },
+    {
+      "path": "apps/android/gradlew",
+      "saved": "mobile-source/apps/android/gradlew",
+      "gitBlob": "249efbb032ce46a80c687c0723eb172e85f6a136"
+    },
+    {
+      "path": "apps/android/gradlew.bat",
+      "saved": "mobile-source/apps/android/gradlew.bat",
+      "gitBlob": "8508ef684d4e1f8473dcbbfdacf52a131beaee0e"
+    },
+    {
+      "path": "apps/android/gradle/wrapper/gradle-wrapper.jar",
+      "saved": "mobile-source/apps/android/gradle/wrapper/gradle-wrapper.jar",
+      "gitBlob": "b1b8ef56b44f16b14dc800fa8103a6d89abb526f"
+    },
+    {
+      "path": "apps/android/gradle/wrapper/gradle-wrapper.properties",
+      "saved": "mobile-source/apps/android/gradle/wrapper/gradle-wrapper.properties",
+      "gitBlob": "65d8749eabe0ced0bdda3a2cafb2f10019d9ddb5"
+    }
+  ],
+  "changes": [
+    "Native crypto/handshake/selection/discovery primitives copied into Android/iOS with package/service identifiers adapted",
+    "Standalone private-relay service copied; wire labels and crypto remain Codync-compatible, launch configuration uses Kada names",
+    "Original host encrypted handshake/framing adapted with Node crypto and native paired credentials into existing Kada remote handlers",
+    "Native app screens, secure stores, direct/relay API adapters and push/background entry use existing Kada session/confirmation/question/file protocols",
+    "All validation, tests, builds and checks explicitly deferred by user; no compiler/source-integrity verdict",
+    "Original APNs/FCM ticket relay copied as a separately deployed service; app bundle identifiers changed to app.kada.mobile. No deployment, credentials or verification executed.",
+    "Kada encrypted portal RPC carries existing 5 MiB attachments/25 MiB verified files: plaintext request bound is 8 MiB and native response reassembly bound is 40 MiB; original 256 KiB authenticated frame format/counters retained",
+    "Original Gradle wrapper launch files copied; never invoked during migration",
+    "Kada mobile UI and business paths use native Compose/SwiftUI plus original paired portal APIs; no WebView or duplicated Agent runtime",
+    "FCM HTTP v1 token field and generic Kada notice data adapted to platform protocol; APNs bundle/entitlements use app.kada.mobile",
+    "Shared local request identity, immutable digest-bound original file return and current paired-device authorization retained; no validation commands executed"
+  ]
+}

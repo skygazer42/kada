@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleDisplayName</key><string>Kada</string>
+<key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLSchemes</key><array><string>kada</string></array></dict></array>
+<key>NSLocalNetworkUsageDescription</key><string>发现你选择的 Kada 电脑并连接原会话；发现不会自动配对或授权。</string>
+<key>NSBonjourServices</key><array><string>_kada._tcp</string></array>
+<key>UIBackgroundModes</key><array><string>fetch</string><string>remote-notification</string></array>
+<key>BGTaskSchedulerPermittedIdentifiers</key><array><string>app.kada.mobile.refresh</string></array>
+<key>UILaunchScreen</key><dict/>
+</dict></plist>

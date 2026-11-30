@@ -1,0 +1,19 @@
+{
+  "name": "kada-native-push-relay",
+  "version": "1.0.0",
+  "description": "Codync APNs push relay (Cloudflare Worker)",
+  "main": "src/index.ts",
+  "scripts": {
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "@fivesheepco/cloudflare-apns2": "^13.0.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260317.1",
+    "typescript": "^5.9.3",
+    "wrangler": "^4.75.0"
+  },
+  "private": true,
+  "license": "Apache-2.0"
+}

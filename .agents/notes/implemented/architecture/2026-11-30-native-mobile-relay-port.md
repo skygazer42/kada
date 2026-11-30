@@ -1,0 +1,33 @@
+# Agent Note: 原生手机与加密中继沿原配对协议接入
+
+Status: implemented
+
+## Problem
+
+手机 Web 与配置电脑列表不能替代 G11 原生客户端，也没有 G03 原生设备发现和加密中继。用户要求成批移植参考源码、按 Pi/Kada 协议适配，并明确禁止测试、编译和所有检查；本批只写实现。
+
+## Decision
+
+直接移植 Codync 固定提交 `9dae3e2bec9b91a4a42f85a943eb3983f95d0503` 的 Android/iOS 设备身份、握手/加密帧、电脑选择与发现、Keychain helpers、私有中继及 APNs/FCM 票据服务。原文和 Git-tree 标识保存在 `third_party/Codync/MOBILE-SOURCES.json`、`mobile-source/`，原 LICENSE/NOTICE 保留。读取源码只为实施，没有执行原字节检查或验证脚本。
+
+Android `mobile/android` 提供 Compose 应用、Keystore 原配对/草稿/消息身份存储、原生电脑及会话列表、具名助手、原任务说明确认、问题/子任务答复、动作审批、控制、附件、原摘要文件下载分享、NSD 与后台消息入口。iOS `mobile/ios` 提供同协议 SwiftUI 应用、KadaKit、Keychain、Bonjour、BGAppRefresh/APNs、通知回跳及 XcodeGen 工程源。没有用 WebView 冒充原生客户端，没有在手机新增 Agent 或会话运行时。
+
+`NativeMobile` 仅在显式 nativeMobile 配置时启用，owner 创建两分钟一次配对 offer，手机签署原 offer 后沿既有 RemoteDevices 生成凭据。设备 signing key 与同一原设备 tokenHash 绑定；配对不增加历史、文件、确认或答复范围。已撤回的成功 offer 不能复活配对。用户历史数据和原权限文件保持。
+
+原 Codync Ed25519 签名、X25519 协商、HKDF、ChaCha20-Poly1305 帧和递增计数保留线格式；宿主 Rust 算法薄适配到 Node crypto。解密后的唯一业务 RPC 是原配对 `/remote/api/` 请求，重新经过目标机当前权限。设备撤回关闭后续调用与通道，响应交付前再次复查原配对。5 MiB 附件与 25 MiB 文件沿原 API 摘要，调整原生消息重组上限以容纳 base64，不改变分帧认证合同。
+
+私有 `relay/` 原服务独立部署，只管理电脑注册、签名 ACL、在线设备和密文转发。Kada 原任务仍由 Pi 持有，不复制参考项目的宿主、Agent、模型或消息数据库。当前宿主只接实时通道，原中继的离线邮箱仍不派活。relay 模式由手机显式选择，不因地址失败静默换主机。Bonjour/NSD 只给未信任地址候选，不能直接授权派工；配置 discovery 才发布/浏览。
+
+`push-relay/` 沿原 APNs/FCM 加密票据服务，bundle 改为 app.kada.mobile，FCM HTTP v1 使用平台 token 字段。宿主 `NativePush` 复用原配对身份和事件游标，只持有票据，发送通用提醒及电脑/会话身份，不附正文。点击通知回原电脑、原会话；系统背景刷新另有原生入口，但平台的唤醒/持续体验未验。
+
+## Alternatives considered
+
+- 完整复制 Codync 的客户端与宿主运行时：可迅速保留其功能，却与现有 Pi、账号、任务/审批合同不兼容；直接复用可分离的原生通信和后台代码，界面/业务薄适配原 Kada API。
+- 将原手机网页包入原生壳：少写 UI，但不能交付原生存储、电脑选择、背景注册与文件能力；两端用 Compose/SwiftUI 写同一原协议入口。
+- 发现即自动信任：入口更短，却会把局域网广播当权限；必须沿原 owner offer 和固定 signing key 配对。
+
+## Consequences
+
+已写入真实原生工程与宿主/中继/通知业务接线。本批没有运行测试、编译、语法/类型/源文件/审查检查，没有启动任何服务、App、模拟器、驱动、麦克风或外部账号，也没有签名、部署或安装。只更新依赖元数据，安装脚本和 audit 关闭；提交禁用 hooks 与 CI。不能声称这些代码已经可编译、可运行或互通。
+
+G11/G03 仍保留原生实时通话、完整团队/组织/工作项页面、扫码、锁屏/Live Activity、自动地址择优、跨设备/离线恢复、签名平台凭据与实机后台验收。使用者后续需提供自己的原 HTTPS 代理、可选中继部署、Firebase 与 Apple 能力；此批不自动开通任何资源。原服务器和主目录没有更新。

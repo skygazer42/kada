@@ -12,6 +12,17 @@ export function thinkingLevel(value: unknown): ModelThinkingLevel | undefined {
 
 export interface ModelRef { provider: string; modelId: string }
 export interface RemoteComputer { name: string; origin: string; assistant?: { taskId:string; tokenEnv:string } }
+export type NativeMobileConfig={name:string;discovery?:boolean;relayOrigin?:string;relayTokenEnv?:string;pushRelayOrigin?:string};
+export function nativeMobileConfig(input:unknown):NativeMobileConfig{
+  if(!input||typeof input!=='object'||Array.isArray(input))throw new Error('nativeMobile requires an explicit host name.');
+  const value=input as Record<string,unknown>;
+  if(Object.keys(value).some(key=>!['name','discovery','relayOrigin','relayTokenEnv','pushRelayOrigin'].includes(key))||typeof value.name!=='string'||!value.name.trim()||value.name.length>100||value.discovery!==undefined&&typeof value.discovery!=='boolean'||value.relayTokenEnv!==undefined&&(typeof value.relayTokenEnv!=='string'||!/^[A-Za-z_][A-Za-z0-9_]*$/.test(value.relayTokenEnv)))throw new Error('Provide nativeMobile name, optional discovery, relayOrigin, relayTokenEnv and pushRelayOrigin.');
+  const relay=value.relayOrigin===undefined?undefined:typeof value.relayOrigin==='string'?URL.parse(value.relayOrigin):null;
+  if(relay===null||relay&&(relay.protocol!=='https:'&&!(relay.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(relay.hostname))||relay.href!==relay.origin+'/'))throw new Error('nativeMobile relayOrigin requires an HTTPS origin or loopback HTTP.');
+  const push=value.pushRelayOrigin===undefined?undefined:typeof value.pushRelayOrigin==='string'?URL.parse(value.pushRelayOrigin):null;
+  if(push===null||push&&(push.protocol!=='https:'||push.href!==push.origin+'/'))throw new Error('nativeMobile.pushRelayOrigin requires its configured HTTPS origin.');
+  return {name:value.name.trim(),...(value.discovery===true?{discovery:true}:{}),...(relay?{relayOrigin:relay.origin}:{}),...(typeof value.relayTokenEnv==='string'?{relayTokenEnv:value.relayTokenEnv}:{}),...(push?{pushRelayOrigin:push.origin}:{})};
+}
 export type GithubWebhookConfig = { routineId: string; secretEnv: string };
 export type AppEventBrokerConfig = { url: string; tokenEnv: string };
 export type RealtimeVoiceConfig={provider:'openai'|'gemini';tokenEnv:string;model:string;voice:string;transcribeModel:string;maxDurationMinutes:number};
@@ -103,6 +114,7 @@ export interface Config {
   eventWebhooks?:EventWebhookConfig[];
   appEventBroker?: AppEventBrokerConfig;
   realtimeVoice?:RealtimeVoiceConfig;
+  nativeMobile?:NativeMobileConfig;
 }
 
 export function positiveInt(value: unknown, name: string, fallback: number, max = Number.MAX_SAFE_INTEGER): number {
@@ -281,6 +293,7 @@ export async function loadConfig(filename = "harness.config.json"): Promise<Conf
   const maxEstimatedCostUsd = raw.maxEstimatedCostUsd ?? 1;
   const appEventBroker = raw.appEventBroker === undefined ? undefined : appEventBrokerConfig(raw.appEventBroker);
   const realtimeVoice=raw.realtimeVoice===undefined?undefined:realtimeVoiceConfig(raw.realtimeVoice);
+  const nativeMobile=raw.nativeMobile===undefined?undefined:nativeMobileConfig(raw.nativeMobile);
   const domestic: Partial<Record<'feishu' | 'dingtalk' | 'wecom', DomesticChannelConfig>> = {};
   for (const channel of ['feishu', 'dingtalk', 'wecom'] as const) {
     if (raw[channel] === undefined) continue;
@@ -300,6 +313,7 @@ export async function loadConfig(filename = "harness.config.json"): Promise<Conf
     dataDir: resolve(process.env.HARNESS_DATA_DIR ?? raw.dataDir as string ?? ".harness"),
     ...(appEventBroker ? { appEventBroker } : {}),
     ...(realtimeVoice?{realtimeVoice}:{}),
+    ...(nativeMobile?{nativeMobile}:{}),
     ...domestic,
     port: positiveInt(process.env.HARNESS_PORT ? Number(process.env.HARNESS_PORT) : raw.port, "port", 4317, 65535),
     model, subagentModel: modelRef(raw.subagentModel, "subagentModel"),

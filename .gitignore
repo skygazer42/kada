@@ -7,6 +7,16 @@ browser-logins/
 app-event-subscriptions.json
 saved-pages/
 remote-computer-work.json
+native-mobile.json
+mobile/android/.gradle/
+mobile/android/local.properties
+mobile/android/**/build/
+mobile/ios/.build/
+mobile/ios/DerivedData/
+mobile/ios/*.xcodeproj/
+relay/.kada-relay/
+mobile/android/app/google-services.json
+mobile/ios/Signing.xcconfig
 harness.config.json
 .env
 .env.*

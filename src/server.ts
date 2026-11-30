@@ -40,6 +40,7 @@ import { SavedPages, SavedPageError } from './saved-pages.js';
 import { pageShareTokenFromSlug } from './ports/saved-page-contracts.js';
 import { throttleKey, windowCounter } from './ports/page-share-window-counter.js';
 import { createVoiceCallAccess } from './voice-call-access.js';
+import { NativeMobile } from './native-mobile.js';
 
 async function body(request: IncomingMessage): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
@@ -70,6 +71,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
     if (meta.remotePolicy || (scope === 'shared-rooms' ? !meta.room : !!meta.room)) throw new OrganizationError(400, 'Register an original local resource of the selected type.');
   });
   const devices = new RemoteDevices(config.dataDir, organizations);
+  const nativeMobile=new NativeMobile(config.dataDir,config.nativeMobile,config.remoteOrigin??`http://127.0.0.1:${config.port}`,config.port,devices);
   let remote: ReturnType<typeof createRemoteHandler>;
   let workboard: ReturnType<typeof createWorkboardAccess>;
   let workbench: ReturnType<typeof createWorkbenchAccess>;
@@ -106,6 +108,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
     try {
       if (!ready || !runtime) return send(503, { error: "Runtime is starting" });
       const url = new URL(req.url ?? "/", `http://127.0.0.1:${config.port}`);
+      if(await nativeMobile.handle(req,res,url,body))return;
       if (chartPreviews.handle(req, res, url)) return;
       if(await pagePreviews.handle(req,res,url))return;
       const sharedPage=/^\/p\/([A-Za-z0-9_-]{43,104})$/.exec(url.pathname);
@@ -121,7 +124,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         });
         res.writeHead(302,{'Location':preview.url,'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow'});res.end();return;
       }
-      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops','template-library','template-install','organizations','organization-sharing','saved-browser-logins','app-event-subscriptions','saved-pages','remote-computer-work','http-computer','realtime-voice'] });
+      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops','template-library','template-install','organizations','organization-sharing','saved-browser-logins','app-event-subscriptions','saved-pages','remote-computer-work','http-computer','realtime-voice','native-mobile'] });
       const eventHook=await eventWebhook(req,url.pathname,config.eventWebhooks??[],runtime.routines);
       if(eventHook)return send(eventHook.status,eventHook.data);
       const hook = await githubWebhook(req, url.pathname, config.githubWebhooks ?? [], runtime.routines);
@@ -147,6 +150,9 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       const expected = Buffer.from(token);
       if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) return send(401, { error: "Unauthorized" });
       if (req.headers.origin && req.headers.origin !== `http://127.0.0.1:${config.port}`) return send(403, { error: "Cross-origin requests are not allowed" });
+      if(url.pathname==='/v1/native-mobile'&&req.method==='GET')return send(200,await nativeMobile.status());
+      if(url.pathname==='/v1/native-mobile/discovered'&&req.method==='GET')return send(200,nativeMobile.candidates());
+      if(url.pathname==='/v1/native-mobile/offers'&&req.method==='POST')return send(200,await nativeMobile.offer(await body(req)));
       const voiceCallLink=/^\/v1\/tasks\/([a-f0-9-]{36})\/voice-call-link$/.exec(url.pathname);
       if(voiceCallLink&&req.method==='POST')return send(200,await voiceCalls.link(voiceCallLink[1]!));
       if(url.pathname==='/v1/computers'&&req.method==='GET')return send(200,await runtime.remoteComputerWork.catalog());
@@ -888,13 +894,14 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       teams: assistantTeams.link, mcp: projectMcp.link,
     }, pagePreviews.issue);
     remote = createRemoteHandler(runtime,{directory:join(config.dataDir,'remote'),origin:config.remoteOrigin ?? `http://127.0.0.1:${config.port}`,
-      computers:config.remoteComputers,devices:()=>devices.credentials(),sharedDevices:devices,assistantSettings:projectAssistants.settings,organizations,templates,push:config.remotePush && Boolean(config.remoteOrigin)});
+      computers:config.remoteComputers,devices:()=>devices.credentials(),sharedDevices:devices,assistantSettings:projectAssistants.settings,organizations,templates,...(config.nativeMobile?.pushRelayOrigin?{nativePush:{relayOrigin:config.nativeMobile.pushRelayOrigin,computerId:String((await nativeMobile.status()).id)}}:{}),push:config.remotePush && Boolean(config.remoteOrigin)});
+    await nativeMobile.attach(server);
     await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(config.port, "127.0.0.1", resolve); });
     await quarantineLegacyRemoteTasks(runtime,join(config.dataDir,'remote'));
     await runtime.recover();
     await runtime.localSetup();
     ready = true;
-    if (config.remotePush && config.remoteOrigin) {
+    if (config.remotePush && config.remoteOrigin || config.nativeMobile?.pushRelayOrigin) {
       pushTimer = setInterval(() => {
         if (pushRun) return;
         pushRun = remote.pollPush()?.catch(() => console.error("Could not check remote push updates."))
@@ -909,6 +916,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
   } catch (error) {
     server.close();
     await runtime?.close();
+    await nativeMobile.close();
     await closeComputers();
     await release();
     throw error;
@@ -922,6 +930,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       ready = false;
       clearInterval(pushTimer);
       githubAbort.abort();
+      await nativeMobile.close();
       server.closeAllConnections();
       await new Promise<void>(resolve => server.close(() => resolve()));
       try { await Promise.all([pushRun, githubRun]); await runtime!.close(); await closeComputers(); } finally { await release(); }
