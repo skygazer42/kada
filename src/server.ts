@@ -38,6 +38,8 @@ import { TemplateLibrary } from './template-library.js';
 import { TemplateInstallRequests, type TemplateRequestAccess } from './template-install-requests.js';
 import { TemplateVersions } from './template-versions.js';
 import { createComputerWorkAccess } from './computer-work-access.js';
+import { NativeComputerLinks, NativeComputerLinkError } from './native-computer-links.js';
+import { RemoteComputerError } from './remote-computer-work.js';
 import { createTemplateInstallAccess } from './template-install-access.js';
 import { ShareError } from './ports/openmaus-share/folder-disk.js';
 import { Organizations, OrganizationError } from './organizations.js';
@@ -81,6 +83,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
   });
   const devices = new RemoteDevices(config.dataDir, organizations);
   const nativeMobile=new NativeMobile(config.dataDir,config.nativeMobile,config.remoteOrigin??`http://127.0.0.1:${config.port}`,config.port,devices);
+  const nativeComputerLinks=new NativeComputerLinks(config.dataDir,config.remoteComputers??[],()=>nativeMobile.candidates());
   let remote: ReturnType<typeof createRemoteHandler>;
   let workboard: ReturnType<typeof createWorkboardAccess>;
   let workbench: ReturnType<typeof createWorkbenchAccess>;
@@ -135,7 +138,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         const preview=await savedPagePreview(savedPages,pagePreviews,source.id,{kind:'link',token:shareToken},undefined,source.version);
         res.writeHead(302,{'Location':preview.url,'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow'});res.end();return;
       }
-      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops','template-library','template-install','template-components','template-install-requests','template-versions','template-version-browser','organizations','organization-sharing','saved-browser-logins','app-event-subscriptions','saved-pages','remote-computer-work','computer-delivery-outbox','computer-work-browser','http-computer','realtime-voice','native-mobile','page-data','page-collaboration','saved-pages-browser'] });
+      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops','template-library','template-install','template-components','template-install-requests','template-versions','template-version-browser','organizations','organization-sharing','saved-browser-logins','app-event-subscriptions','saved-pages','remote-computer-work','computer-delivery-outbox','computer-work-browser','native-computer-routing','http-computer','realtime-voice','native-mobile','page-data','page-collaboration','saved-pages-browser'] });
       const eventHook=await eventWebhook(req,url.pathname,config.eventWebhooks??[],runtime.routines);
       if(eventHook)return send(eventHook.status,eventHook.data);
       const hook = await githubWebhook(req, url.pathname, config.githubWebhooks ?? [], runtime.routines);
@@ -170,6 +173,11 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       const voiceCallLink=/^\/v1\/tasks\/([a-f0-9-]{36})\/voice-call-link$/.exec(url.pathname);
       if(voiceCallLink&&req.method==='POST')return send(200,await voiceCalls.link(voiceCallLink[1]!));
       if(url.pathname==='/v1/computers'&&req.method==='GET')return send(200,await runtime.remoteComputerWork.catalog());
+      if(url.pathname==='/v1/computers/native-links'&&req.method==='GET')return send(200,await nativeComputerLinks.list());
+      const nativeComputerEnroll=/^\/v1\/computers\/([a-f0-9]{64})\/native-enroll$/.exec(url.pathname);
+      if(nativeComputerEnroll&&req.method==='POST')return send(200,await nativeComputerLinks.enroll(nativeComputerEnroll[1]!,await body(req)));
+      const nativeComputerControl=/^\/v1\/computer-links\/([a-f0-9]{64})\/control$/.exec(url.pathname);
+      if(nativeComputerControl&&req.method==='POST')return send(200,await nativeComputerLinks.control(nativeComputerControl[1]!,await body(req)));
       if(url.pathname==='/v1/computers/browser-link'&&req.method==='POST')return send(200,await computerWorkBrowser.link((await body(req)).workspace));
       const selectedComputer=/^\/v1\/computers\/([a-f0-9]{64})$/.exec(url.pathname);
       if(selectedComputer&&req.method==='GET')return send(200,await runtime.remoteComputerWork.describe(selectedComputer[1]!));
@@ -950,6 +958,9 @@ export async function serve(config: Config, options?: RuntimeOptions) {
     }
     const models = options?.models ?? cloudModels();
     runtime = new LocalRuntime(config, { ...options, models,pages:savedPages, extensions: [...extensions, ...(options?.extensions ?? [])],
+      remoteComputerRequest:async(peer,path,body,signal)=>{try{return await nativeComputerLinks.request(peer,path,body,signal)??await options?.remoteComputerRequest?.(peer,path,body,signal);}
+        catch(error){if(error instanceof NativeComputerLinkError)throw new RemoteComputerError(error.status,error.message,error.kind);throw error;}},
+      remoteComputerRouteInfo:async peer=>await nativeComputerLinks.routeInfo(peer)??await options?.remoteComputerRouteInfo?.(peer),
       computer: config.computer ? computer : options?.computer, browserProfiles: config.browserProfiles ? browserProfiles : options?.browserProfiles });
     workboard = createWorkboardAccess(runtime.workItems, runtime.calendars, devices, `http://127.0.0.1:${config.port}`, body);
     projectModels = createProjectModelAccess(runtime.providers, config.model, `http://127.0.0.1:${config.port}`, body);
@@ -977,13 +988,13 @@ export async function serve(config: Config, options?: RuntimeOptions) {
     templateRequests = new TemplateInstallRequests(config.dataDir, templates, runtime, templateAccess);
     templateVersions = new TemplateVersions(config.dataDir, templates, runtime);
     templateBrowser = createTemplateInstallAccess(templateRequests, templateVersions, templates, runtime, `http://127.0.0.1:${config.port}`, req => body(req, 1_100_000));
-    computerWorkBrowser = createComputerWorkAccess(runtime.remoteComputerWork, `http://127.0.0.1:${config.port}`, body);
+    computerWorkBrowser = createComputerWorkAccess(runtime.remoteComputerWork,nativeComputerLinks, `http://127.0.0.1:${config.port}`, body);
     workbench = createWorkbenchAccess(runtime, `http://127.0.0.1:${config.port}`, body, {
       workboard: workboard.link, model: projectModels.link, assistants: projectAssistants.link,
       teams: assistantTeams.link, mcp: projectMcp.link,pages:pagesBrowser.link,templates:templateBrowser.link,computers:computerWorkBrowser.link,
     }, pagePreviews.issue);
     remote = createRemoteHandler(runtime,{directory:join(config.dataDir,'remote'),origin:config.remoteOrigin ?? `http://127.0.0.1:${config.port}`,
-      computers:config.remoteComputers,devices:()=>devices.credentials(),sharedDevices:devices,assistantSettings:projectAssistants.settings,organizations,templates,templateRequests,pages:savedPages,...(config.nativeMobile?.pushRelayOrigin?{nativePush:{relayOrigin:config.nativeMobile.pushRelayOrigin,computerId:String((await nativeMobile.status()).id)}}:{}),push:config.remotePush && Boolean(config.remoteOrigin)});
+      computers:config.remoteComputers,devices:()=>devices.credentials(),sharedDevices:devices,nativeClients:nativeMobile,assistantSettings:projectAssistants.settings,organizations,templates,templateRequests,pages:savedPages,...(config.nativeMobile?.pushRelayOrigin?{nativePush:{relayOrigin:config.nativeMobile.pushRelayOrigin,computerId:String((await nativeMobile.status()).id)}}:{}),push:config.remotePush && Boolean(config.remoteOrigin)});
     await nativeMobile.attach(server);
     await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(config.port, "127.0.0.1", resolve); });
     await quarantineLegacyRemoteTasks(runtime,join(config.dataDir,'remote'));
@@ -1004,6 +1015,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
     }
   } catch (error) {
     server.close();
+    await nativeComputerLinks.close();
     await runtime?.close();
     await nativeMobile.close();
     await closeComputers();
@@ -1019,6 +1031,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       ready = false;
       clearInterval(pushTimer);
       githubAbort.abort();
+      await nativeComputerLinks.close();
       await nativeMobile.close();
       server.closeAllConnections();
       await new Promise<void>(resolve => server.close(() => resolve()));

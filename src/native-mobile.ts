@@ -30,6 +30,7 @@ export class NativeMobile{
   private maintenance?:ReturnType<typeof setInterval>;
   private advertising?:{destroy():void};
   private discovered=new Map<string,{id:string;name:string;origins:string[];seenAt:number}>();
+  private refreshDiscovery?:()=>void;
   private closed=false;
   private relayProblem?:string;
   constructor(dataDir:string,private config:NativeMobileConfig|undefined,private origin:string,private port:number,private devices:RemoteDevices){this.file=join(dataDir,'native-mobile.json');}
@@ -42,7 +43,7 @@ export class NativeMobile{
   }
   private descriptor(state:State){const settings=this.enabled(),signing=createPrivateKey(state.signing);return {id:computerId(signing),name:settings.name,origin:this.origin,signKey:rawPublic(createPublicKey(signing)).toString('base64url'),boxKey:rawPublic(createPublicKey(createPrivateKey(state.box))).toString('base64url'),...(settings.relayOrigin?{relay:settings.relayOrigin}:{})};}
   async status(){if(!this.config)return {enabled:false,id:null};return this.changes.run(async()=>({...this.descriptor(await this.load()),enabled:true,relayConnected:this.relay?.readyState===WebSocket.OPEN,relayProblem:this.relayProblem??null}));}
-  candidates(){return {enabled:!!this.config?.discovery,computers:[...this.discovered.values()].filter(item=>Date.now()-item.seenAt<120000),trusted:false};}
+  candidates(){this.refreshDiscovery?.();return {enabled:!!this.config?.discovery,computers:[...this.discovered.values()].filter(item=>Date.now()-item.seenAt<120000),trusted:false};}
   async offer(input:unknown){
     this.enabled();const value=z.object({accountId:scopeId,deviceId:scopeId}).strict().parse(input);
     return this.changes.run(async()=>{
@@ -67,6 +68,25 @@ export class NativeMobile{
       return {...this.descriptor(state),...pairing};
     });
   }
+  async bindClient(tokenHash:string,input:unknown){
+    this.enabled();const value=z.object({deviceKey:publicKey,signature:z.string().regex(/^[A-Za-z0-9_-]{86}$/)}).strict().parse(input);
+    return this.changes.run(async()=>{
+      const state=await this.load(),identity=this.descriptor(state);
+      const admitted=await this.devices.withPairedDevice(tokenHash,async device=>{
+        const pairingId=hash('kada:browser-pairing:'+device.tokenHash),message=Buffer.from(JSON.stringify(['kada/computer-client/v1',identity.id,pairingId,value.deviceKey]));
+        if(!verifyDevice(value.deviceKey,message,value.signature))throw new NativeMobileError(403,'The original computer client proof is invalid.');
+        const existing=state.devices.find(row=>row.key===value.deviceKey);
+        if(existing&&(existing.accountId!==device.accountId||existing.deviceId!==device.deviceId||existing.tokenHash!==device.tokenHash))throw new NativeMobileError(409,'This client identity belongs to another original pairing.');
+        if(!existing){
+          if(state.devices.length>=1024||state.devices.filter(row=>row.accountId===device.accountId&&row.deviceId===device.deviceId).length>=16)throw new NativeMobileError(409,'The native client key registry is full; original keys were preserved.');
+          state.devices.push({key:value.deviceKey,accountId:device.accountId,deviceId:device.deviceId,tokenHash:device.tokenHash});await atomicJson(this.file,state);
+        }
+        return {computer:identity,accountId:device.accountId,deviceId:device.deviceId,pairingId};
+      },'identity');
+      if(!admitted)throw new NativeMobileError(401,'The original device is no longer paired.');
+      void this.publishAcl();return admitted;
+    });
+  }
   private async allowed(key:string,token?:string){
     const row=(await this.load()).devices.find(device=>device.key===key);if(!row)throw new NativeMobileError(403,'This native device is no longer paired.');
     const current=(await this.devices.credentials()).find(device=>device.accountId===row.accountId&&device.deviceId===row.deviceId&&device.tokenHash===row.tokenHash);
@@ -79,10 +99,10 @@ export class NativeMobile{
     const bytes=value.body?Buffer.from(value.body,'base64'):undefined;if(bytes&&bytes.length>5*1024*1024)throw new NativeMobileError(413,'Native upload exceeds its original portal limit.');
     const headers:Record<string,string>={Host:authority(this.origin),Origin:this.origin,Authorization:'Bearer '+value.token};
     for(const [key,content]of Object.entries(value.headers)){if(!['content-type','x-kada-filename','x-kada-sha256'].includes(key.toLowerCase())||/[\r\n]/.test(content))throw new NativeMobileError(400,'Unsupported native request header.');headers[key]=content;}
-    return new Promise<{status:number;headers:Record<string,string>;body:string}>((resolve,reject)=>{
+    return new Promise<{status:number;headers:Record<string,string>;body:string;computer:ReturnType<NativeMobile['descriptor']>}>((resolve,reject)=>{
       const request=localRequest({hostname:'127.0.0.1',port:this.port,path:url.pathname+url.search,method:value.method,headers,signal:AbortSignal.timeout(60000)},response=>{
         const chunks:Buffer[]=[];let total=0;response.on('data',(part:Buffer)=>{total+=part.length;if(total>28*1024*1024){response.destroy();reject(new NativeMobileError(502,'Native response exceeds its allowed size.'));}else chunks.push(Buffer.from(part));});
-        response.on('error',reject);response.on('end',()=>{void this.allowed(key,value.token).then(()=>{const headers:Record<string,string>={};for(const key of ['content-type','x-kada-sha256','content-disposition'])if(typeof response.headers[key]==='string')headers[key]=response.headers[key] as string;resolve({status:response.statusCode??502,headers,body:Buffer.concat(chunks,total).toString('base64')});}).catch(reject);});
+        response.on('error',reject);response.on('end',()=>{void this.allowed(key,value.token).then(async()=>{const headers:Record<string,string>={};for(const key of ['content-type','x-kada-sha256','content-disposition'])if(typeof response.headers[key]==='string')headers[key]=response.headers[key] as string;resolve({status:response.statusCode??502,headers,body:Buffer.concat(chunks,total).toString('base64'),computer:this.descriptor(await this.load())});}).catch(reject);});
       });request.on('error',reject);request.end(bytes);
     });
   }
@@ -163,12 +183,15 @@ export class NativeMobile{
   }
   private async advertise(){
     const settings=this.enabled(),identity=this.descriptor(await this.load()),url=new URL(this.origin);
-    if(url.hostname.endsWith('.ts.net')||/^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(url.hostname))return;
-    const {Bonjour}=await import('bonjour-service'),bonjour=new Bonjour();bonjour.publish({name:'Kada '+identity.id,type:'kada',port:Number(url.port)||(url.protocol==='https:'?443:80),txt:{id:identity.id,urls:Buffer.byteLength(this.origin)<=240?this.origin:'',name:settings.name}});
-    bonjour.find({type:'kada'},service=>{
-      const id=String(service.txt.id??''),name=String(service.txt.name??service.name),origins=String(service.txt.urls??'').split(',').flatMap(value=>{const url=URL.parse(value);return url?.protocol==='https:'&&url.href===url.origin+'/'?[url.origin]:[];});
+    const {Bonjour}=await import('bonjour-service'),bonjour=new Bonjour();
+    if(!url.hostname.endsWith('.ts.net')&&!/^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(url.hostname))bonjour.publish({name:'Kada '+identity.id,type:'kada',port:Number(url.port)||(url.protocol==='https:'?443:80),txt:{id:identity.id,urls:Buffer.byteLength(this.origin)<=240?this.origin:'',name:settings.name}});
+    const observe=(service:{name?:string;txt?:Record<string,unknown>})=>{
+      const txt=service.txt??{},id=String(txt.id??''),name=String(txt.name??service.name??''),origins=String(txt.urls??'').split(',').flatMap(value=>{const url=URL.parse(value);return url?.protocol==='https:'&&url.href===url.origin+'/'?[url.origin]:[];});
       if(id!==identity.id&&/^[A-Za-z0-9_-]{22}$/.test(id)&&origins.length)this.discovered.set(id,{id,name:name.slice(0,100),origins:origins.slice(0,16),seenAt:Date.now()});
-    });this.advertising=bonjour;
+    };
+    const browser=bonjour.find({type:'kada'},observe);
+    this.refreshDiscovery=()=>{const live=new Set<string>();for(const service of browser.services){observe(service);live.add(String(service.txt?.id??''));}for(const id of this.discovered.keys())if(!live.has(id))this.discovered.delete(id);};
+    this.advertising=bonjour;
   }
   async close(){this.closed=true;if(this.maintenance)clearInterval(this.maintenance);if(this.relayTimer)clearTimeout(this.relayTimer);this.relay?.close();for(const channel of this.channels.values())channel.close();this.channels.clear();for(const socket of this.direct?.clients??[])socket.terminate();this.direct?.close();this.advertising?.destroy();await this.changes.run(async()=>{});}
 }

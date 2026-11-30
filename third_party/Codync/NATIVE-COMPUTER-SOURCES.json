@@ -1,0 +1,40 @@
+{
+  "repository": "https://github.com/leepokai/Codync",
+  "commit": "9dae3e2bec9b91a4a42f85a943eb3983f95d0503",
+  "license": "Apache-2.0; original root LICENSE/NOTICE retained",
+  "files": [
+    {
+      "path": "apps/ios/Kit/Sources/CodyncKit/Client/ChannelTransport+Connection.swift",
+      "saved": "native-computer-source/apps/ios/Kit/Sources/CodyncKit/Client/ChannelTransport+Connection.swift",
+      "sourceMethod": "Original fixed-commit git show bytes retained; no blob/hash or source-integrity verification run"
+    },
+    {
+      "path": "apps/ios/Kit/Sources/CodyncKit/Client/HostConnector.swift",
+      "saved": "native-computer-source/apps/ios/Kit/Sources/CodyncKit/Client/HostConnector.swift",
+      "sourceMethod": "Original fixed-commit git show bytes retained; no blob/hash or source-integrity verification run"
+    }
+  ],
+  "existingSources": [
+    "MOBILE-SOURCES.json: Android Handshake/Frames/RelayCrypto, iOS RelayCrypto and native host crypto/channel/relay/discovery"
+  ],
+  "adapters": {
+    "src/ports/relay/channel.ts": [
+      "Original client h1/h2 transcript proof and d2h/h2d derivation adapted to Node crypto; same authenticated counters and directional message bounds"
+    ],
+    "src/native-computer-client.ts": [
+      "Original pinned computer handshake and signed private relay request; one original portal RPC, possible-send errors do not fall through to another transport"
+    ],
+    "src/native-computer-links.ts": [
+      "Direct candidate authentication race and relay fallback adapted to original configured computer/pairing bindings",
+      "Verified peer identity, current authenticated origin/relay hints and original key registration reuse existing paired scopes"
+    ],
+    "src/native-mobile.ts": [
+      "Additional client keys bind to the exact original pairing without rotating its credential or widening portal grants; existing server/channel/ACL reused"
+    ]
+  },
+  "changes": [
+    "No second host/Agent/scheduler/database, driver installation, relay provisioning or native application start",
+    "Initial enrollment uses the original configured HTTPS trust and pairing; new addresses carry only public proof until pinned host authentication",
+    "No tests/builds/checks/reviews/source-integrity commands or real device/relay/model enrollment executed"
+  ]
+}

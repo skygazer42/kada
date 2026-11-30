@@ -220,6 +220,8 @@
     "Original Gradle wrapper launch files copied; never invoked during migration",
     "Kada mobile UI and business paths use native Compose/SwiftUI plus original paired portal APIs; no WebView or duplicated Agent runtime",
     "FCM HTTP v1 token field and generic Kada notice data adapted to platform protocol; APNs bundle/entitlements use app.kada.mobile",
-    "Shared local request identity, immutable digest-bound original file return and current paired-device authorization retained; no validation commands executed"
+    "Shared local request identity, immutable digest-bound original file return and current paired-device authorization retained; no validation commands executed",
+    "G03 Node client adds the original client handshake directions to existing channel code; server default framing limits remain unchanged",
+    "Original NativeMobile/RemoteDevices pairing now registers additional exact-credential client keys, returns authenticated computer metadata and exposes current discovery hints to pinned routing; no credential rotation or new grants"
   ]
 }

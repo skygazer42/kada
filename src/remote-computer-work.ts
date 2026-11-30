@@ -22,6 +22,9 @@ const jobSchema=z.object({id:hash,requestId:request,sourceTaskId:uuid.optional()
   state:z.enum(['pending','queued','blocked','unknown','submitted','interrupted','settled']),createdAt:z.number(),updatedAt:z.number(),result:resultSchema.optional(),problem:z.string().optional(),reported:z.boolean().default(false),notified:z.string().optional(),delivery:deliverySchema.optional(),
   files:z.array(z.object({artifact:hash,path:z.string(),sha256:hash,bytes:z.number().int().nonnegative()}).strict()).default([])}).strict();
 export type RemoteComputerJob=z.output<typeof jobSchema>;
+export type RemoteComputerPeer=RemoteComputerJob['peer'];
+export const remoteComputerId=(origin:string)=>digest(origin);
+export const remoteComputerBindingHash=(peer:Pick<RemoteComputerPeer,'origin'|'taskId'|'tokenEnv'>)=>digest([peer.origin,peer.taskId,peer.tokenEnv]);
 const storeSchema=z.object({version:z.literal(1),jobs:z.array(jobSchema).max(512)}).strict();
 type Store=z.output<typeof storeSchema>;
 export class RemoteComputerError extends Error{constructor(readonly status:number,message:string,readonly kind?:'binding'|'transport'|'protocol'){super(message);}}
@@ -38,6 +41,8 @@ export class RemoteComputerWork{
   constructor(dataDir:string,private computers:readonly RemoteComputer[],private hooks:{
     authorize?(job:RemoteComputerJob):Promise<void>;
     report?(job:RemoteComputerJob):Promise<boolean>;
+    request?(peer:RemoteComputerPeer,path:string,body:unknown,signal:AbortSignal):Promise<Response|undefined>;
+    routeInfo?(peer:RemoteComputerPeer):Promise<unknown>;
   }={}){this.file=join(dataDir,'remote-computer-work.json');}
   private async load():Promise<Store>{
     const input=await readJson<unknown>(this.file).catch(error=>{if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;});
@@ -55,7 +60,7 @@ export class RemoteComputerWork{
   private token(peer:RemoteComputerJob['peer']){
     const token=process.env[peer.tokenEnv];if(!token||!/^[A-Za-z0-9_-]{43}$/.test(token))throw new RemoteComputerError(503,'The original computer pairing credential is unavailable.','binding');return token;
   }
-  private binding(peer:RemoteComputerJob['peer']){return digest([peer.origin,peer.taskId,peer.tokenEnv]);}
+  private binding(peer:RemoteComputerJob['peer']){return remoteComputerBindingHash(peer);}
   private current(job:RemoteComputerJob){
     const peer=this.peer(job.computerId);
     if(this.binding(peer)!==job.bindingHash||digest(this.token(peer))!==job.credentialHash)throw new RemoteComputerError(409,'The original computer, assistant or pairing changed. Restore that binding before reading or continuing this work.','binding');
@@ -82,8 +87,9 @@ export class RemoteComputerWork{
   private async call(peer:RemoteComputerJob['peer'],path:string,body?:unknown){
     const headers=new Headers({Authorization:'Bearer '+this.token(peer),Origin:peer.origin});if(body!==undefined)headers.set('Content-Type','application/json');
     let response:Response;
-    try{response=await fetch(peer.origin+path,{method:body===undefined?'GET':'POST',headers,...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'error',signal:AbortSignal.any([this.abort.signal,AbortSignal.timeout(35_000)])});}
-    catch{throw new RemoteComputerError(503,'The original remote computer could not be reached; a dispatched action may already have been accepted.','transport');}
+    const signal=AbortSignal.any([this.abort.signal,AbortSignal.timeout(35_000)]);
+    try{const routed=await this.hooks.request?.(peer,path,body,signal);response=routed??await fetch(peer.origin+path,{method:body===undefined?'GET':'POST',headers,...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'error',signal});}
+    catch(error){if(error instanceof RemoteComputerError)throw error;throw new RemoteComputerError(503,'The original remote computer could not be reached; a dispatched action may already have been accepted.','transport');}
     if(!response.ok){await response.body?.cancel();throw new RemoteComputerError(response.status,'The remote computer refused this request (HTTP '+response.status+').');}
     return response;
   }
@@ -92,8 +98,9 @@ export class RemoteComputerWork{
     try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)) as unknown;}catch{throw new RemoteComputerError(502,'The remote computer returned invalid JSON.','protocol');}
   }
   async catalog(){
-    return this.computers.map(computer=>({id:digest(computer.origin),name:computer.name,origin:computer.origin,dispatch:!!computer.assistant,
-      ...(computer.assistant?{taskId:computer.assistant.taskId,bindingHash:this.binding({name:computer.name,origin:computer.origin,...computer.assistant}),credentialConfigured:!!process.env[computer.assistant.tokenEnv]}:{})}));
+    return Promise.all(this.computers.map(async computer=>{const peer=computer.assistant?{name:computer.name,origin:computer.origin,...computer.assistant}:undefined,native=peer?await this.hooks.routeInfo?.(peer):undefined;
+      return {id:digest(computer.origin),name:computer.name,origin:computer.origin,dispatch:!!computer.assistant,
+        ...(peer?{taskId:peer.taskId,bindingHash:this.binding(peer),credentialConfigured:!!process.env[peer.tokenEnv]}:{}),...(native?{native}:{})};}));
   }
   async describe(id:string){
     const peer=this.peer(id),session=parsed(z.object({accountId:z.string(),deviceId:z.string(),assistantChatTaskId:uuid.nullable().optional(),computerDispatch:z.boolean().optional()}),await this.json(peer,'/remote/api/session'));

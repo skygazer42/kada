@@ -27,6 +27,7 @@ import {sharedProjectAssistantsPage} from './project-assistants-page.js';
 import { OrganizationError, type Organizations } from './organizations.js';
 import type { TemplateLibrary } from './template-library.js';
 import type { TemplateInstallRequests } from './template-install-requests.js';
+import type { NativeMobile } from './native-mobile.js';
 import { templateInstallDocument } from './template-install-page.js';
 import { ShareError } from './ports/openmaus-share/folder-disk.js';
 import { NativePush,NativePushError } from './native-push.js';
@@ -69,6 +70,7 @@ export interface RemoteOptions {
   organizations?: Organizations;
   templates?: TemplateLibrary;
   templateRequests?: TemplateInstallRequests;
+  nativeClients?: Pick<NativeMobile,'bindClient'>;
   nativePush?:{relayOrigin:string;computerId:string};
   pages?:SavedPages;
 }
@@ -850,6 +852,8 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
           ...(options.computers?.length ? { computers: options.computers.map(({name,origin})=>({name,origin})) } : {}),
           ...(options.organizations ? { organizations: true } : {}), ...(options.templates ? { sharedTemplates: true } : {}),...(options.templateRequests?{templateInstalls:true}:{}),...(options.pages?{sharedPages:true}:{}),computerDispatch:true,computerDispatchQueue:true,
           ...(options.sharedDevices ? { actionApprovals: true, workItems: true, sharedThreads: true, sharedRooms: true,...(options.assistantSettings?{assistantSettings:true}:{}) } : {}) });
+      } else if(options.nativeClients&&route==='/remote/api/native-clients'&&method==='POST'){
+        send(response,200,await options.nativeClients.bindClient(tokenHash,await json(request)));
       } else if (options.sharedDevices && options.organizations && organization) {
         const [, id, action] = organization;
         if (method !== (action ? 'POST' : 'GET')) throw new HttpError(405, 'This organization method is unavailable.');

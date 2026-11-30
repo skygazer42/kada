@@ -226,6 +226,9 @@ try {
       if(action==='list'&&!rest.length)result=await request('/v1/computers');
       else if(action==='browser'&&!rest.length)result=await request('/v1/computers/browser-link','POST',{workspace});
       else if(action==='native'&&!rest.length)result=await request('/v1/native-mobile');
+      else if(action==='native-links'&&!rest.length)result=await request('/v1/computers/native-links');
+      else if(action==='enroll-native'&&rest.length===2)result=await request('/v1/computers/'+segment(rest[0])+'/native-enroll','POST',await json(rest[1]));
+      else if(action==='native-control'&&rest.length===2)result=await request('/v1/computer-links/'+segment(rest[0])+'/control','POST',await json(rest[1]));
       else if(action==='discover'&&!rest.length)result=await request('/v1/native-mobile/discovered');
       else if(action==='pair-native'&&rest.length===2)result=await request('/v1/native-mobile/offers','POST',{accountId:rest[0],deviceId:rest[1]});
       else if(action==='inspect'&&rest.length===1)result=await request('/v1/computers/'+segment(rest[0]));
@@ -234,7 +237,7 @@ try {
       else if(action==='result'&&rest.length===1)result=await request('/v1/computer-work/'+segment(rest[0])+query);
       else if((action==='resume-delivery'||action==='stop-delivery')&&rest.length===1)result=await request('/v1/computer-work/'+segment(rest[0])+'/delivery'+query,'POST',{action:action==='resume-delivery'?'resume':'stop'});
       else if(action==='collect'&&rest.length===2)result=await request('/v1/computer-work/'+segment(rest[0])+'/collect'+query,'POST',await json(rest[1]));
-      else throw new Error('Use computers list, browser, inspect ID, jobs, send WORK.json, result WORK_ID, resume-delivery WORK_ID, stop-delivery WORK_ID, or collect WORK_ID FILE.json.');
+      else throw new Error('Use computers list, browser, native-links, enroll-native COMPUTER_ID BINDING.json, native-control LINK_ID CHANGE.json, inspect ID, jobs, send WORK.json, result WORK_ID, resume-delivery WORK_ID, stop-delivery WORK_ID, or collect WORK_ID FILE.json.');
     }else if (command === 'pages') {
       if(!await client.healthy('saved-pages'))throw new Error('Restart the daemon with saved-page support.');
       const query='?workspace='+encodeURIComponent(workspace),path='/v1/pages';

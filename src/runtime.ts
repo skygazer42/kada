@@ -41,7 +41,7 @@ import { chartArtifactExtension } from './chart-preview.js';
 import { pageArtifactExtension } from './page-preview.js';
 import { BrowserLogins } from './browser-logins.js';
 import { AppEventSubscriptions } from './app-event-subscriptions.js';
-import { RemoteComputerWork,RemoteComputerError,type RemoteComputerJob } from './remote-computer-work.js';
+import { RemoteComputerWork,RemoteComputerError,type RemoteComputerJob,type RemoteComputerPeer } from './remote-computer-work.js';
 import { chatComputersExtension } from './chat-computers.js';
 import { chatPagesExtension } from './chat-pages.js';
 import { SavedPageError,ownerPageActor,type SavedPages } from './saved-pages.js';
@@ -322,6 +322,8 @@ async function catalogStorageVersion(path: string) {
 type ComputerRuntime = Pick<ComputerBridge, 'forTask' | 'release'> &
   Partial<Pick<ComputerBridge, 'status' | 'takeover' | 'returnControl' | 'browserKey' | 'browserSession' | 'savedLoginOrigin' | 'fillSavedLogin'>>;
 export interface RuntimeOptions { models: Models; extensions?: Extension[]; computer?: ComputerRuntime; browserProfiles?: ReadonlyMap<string, ComputerRuntime>;pages?:SavedPages;
+  remoteComputerRequest?:(peer:RemoteComputerPeer,path:string,body:unknown,signal:AbortSignal)=>Promise<Response|undefined>;
+  remoteComputerRouteInfo?:(peer:RemoteComputerPeer)=>Promise<unknown>;
   discovery?: DiscoveryOptions; routineClock?: Pick<LocalRoutineOptions, "now" | "setTimer">; routineHttp?: RoutineHttpNetwork; credentialNetwork?: CredentialNetwork; voiceTranscriber?: VoiceTranscriber; voiceSynthesizer?: VoiceSynthesizer; /** Compatibility fixtures only; never changes persisted tasks. */ legacyResources?: boolean }
 type BrowserHold = { taskId: string; questionId: string; scope?: { kind: 'assistant'; workId: string; conversationId: number } |
   { kind: 'room'; turnId: string; stage: number; conversationId: number } };
@@ -447,6 +449,7 @@ export class LocalRuntime {
     }});
     this.appEventSubscriptions = new AppEventSubscriptions(config.dataDir, this.routines, config.appEventBroker);
     this.remoteComputerWork=new RemoteComputerWork(config.dataDir,config.remoteComputers??[],{
+      request:options.remoteComputerRequest,routeInfo:options.remoteComputerRouteInfo,
       authorize:async job=>{
         if(!job.sourceTaskId)return;
         const source=await this.metadata(job.sourceTaskId);

@@ -3,7 +3,7 @@ import { kadaWebTheme } from './web-theme.js';
 export function computerWorkDocument(nonce:string){return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>跨电脑派工 · Kada</title>
 <style>${kadaWebTheme}main{max-width:1080px;margin:auto;padding:20px}h1{font-size:1.4rem}.layout{display:grid;grid-template-columns:minmax(200px,300px) minmax(0,1fr);gap:20px}nav{display:grid;align-content:start;gap:8px}nav button{text-align:left;white-space:normal;overflow-wrap:anywhere}section,form,fieldset{min-width:0}fieldset{border:1px solid var(--line);border-radius:var(--control-radius);padding:14px}label{display:grid;gap:7px;margin:12px 0}input,select,textarea{width:100%;box-sizing:border-box}textarea{min-height:9rem}pre{white-space:pre-wrap;overflow-wrap:anywhere}.actions{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}.muted{color:var(--muted)}.error{color:#a2342d}[hidden]{display:none!important}@media(max-width:720px){main{padding:14px}.layout{grid-template-columns:minmax(0,1fr)}nav{max-height:230px;overflow:auto}input,select,textarea{font-size:16px}}</style></head>
 <body class="kada-desktop"><main class="kada-window"><header class="kada-titlebar"><h1>跨电脑派工</h1><p id="project" class="muted"></p></header><p id="notice" role="status" aria-live="polite"></p>
-<div class="actions"><button id="reload" type="button">刷新任务</button><button id="compose" type="button">新建派工</button></div><div class="layout"><nav id="jobs" aria-label="原派工记录"></nav><section id="detail"><p>选择原任务查看投递、执行结果或文件。</p></section></div></main><script nonce="${nonce}">${computerWorkScript}</script></body></html>`;}
+<div class="actions"><button id="reload" type="button">刷新任务</button><button id="compose" type="button">新建派工</button><button id="connections" type="button">电脑连接</button></div><div class="layout"><nav id="jobs" aria-label="原派工记录"></nav><section id="detail"><p>选择原任务查看投递、执行结果或文件。</p></section></div></main><script nonce="${nonce}">${computerWorkScript}</script></body></html>`;}
 
 const computerWorkScript=String.raw`
 'use strict';
@@ -38,7 +38,9 @@ async function openJob(id,readRemote=false){
   if(busy)return;const opened=++version,job=readRemote?await api('/jobs/'+id):state.jobs.find(job=>job.id===id);if(opened!==version)return;if(!job)throw new Error('请刷新原任务列表。');const panel=field('detail');panel.replaceChildren();el('h2',job.computer,panel);el('p',label(job),panel);el('p','原请求 '+job.requestId,panel).className='muted';el('pre',job.message,panel);
   el('p','目标会话：'+job.targetTaskId+' · 上次记录：'+new Date(job.updatedAt).toLocaleString(),panel).className='muted';
   if(job.problem)el('p',job.problem,panel).className='error';if(job.delivery){el('p','已投递尝试 '+job.delivery.sends+' 次 · 原投递保留期至 '+new Date(job.delivery.expiresAt).toLocaleString(),panel).className='muted';if(job.delivery.waitingFor)el('p','目标原状态：'+job.delivery.waitingFor,panel);}
-  const link=el('a','打开原电脑入口',panel);link.href=job.origin+'/remote';link.target='_blank';link.rel='noopener noreferrer';
+  const native=state.computers.find(row=>row.id===job.computerId)?.native,portal=native?.verifiedOrigin||job.origin;
+  const link=el('a','打开已知的原电脑门户',panel);link.href=portal+'/remote';link.target='_blank';link.rel='noopener noreferrer';
+  if(native?.lastRoute==='relay')el('p','最近通过原中继连接；原电脑或已有原生客户端仍负责目标确认与审批。',panel).className='muted';
   const controls=el('div',undefined,panel);controls.className='actions';button(controls,'读取原电脑结果',()=>openJob(id,true));
   if(!job.delivery?.acknowledged&&!['submitted','settled','interrupted'].includes(job.state))button(controls,'继续原请求的投递',()=>delivery(id,'resume'));
   if(job.delivery?.enabled)button(controls,'停止后续补投',()=>delivery(id,'stop'));
@@ -53,6 +55,25 @@ async function openJob(id,readRemote=false){
   if(job.files.length){el('h3','已收回的文件',panel);job.files.forEach(file=>el('p',file.path,panel));}
 }
 async function delivery(id,action){if(busy)return;busy=true;try{const job=await api('/jobs/'+id+'/delivery',{action});notice(action==='stop'?'后续补投已停止，已发送结果保留。':'原请求可继续投递。');busy=false;await refresh();await openJob(job.id);}finally{busy=false;}}
+async function connections(){
+  if(busy)return;version++;const panel=field('detail');panel.replaceChildren();el('h2','原电脑身份与连接',panel);el('p','首次登记使用原 HTTPS 配对；新地址在电脑身份验证通过后才接收加密凭据。登记不增加助手或应用权限。',panel).className='muted';
+  for(const computer of state.computers.filter(row=>row.dispatch)){
+    const box=el('fieldset',undefined,panel);el('legend',computer.name,box);el('p','原入口：'+computer.origin,box);el('p','原助手：'+computer.taskId,box);
+    const native=computer.native;if(native){el('p','固定身份：'+native.identity+' · '+native.status,box);if(native.verifiedOrigin)el('p','已认证直连入口：'+native.verifiedOrigin,box);if(native.advertisedOrigin)el('p','原电脑公布的入口：'+native.advertisedOrigin,box);if(native.relay)el('p','原私有中继：'+native.relay,box);if(native.lastSeenAt)el('p','最近原生响应：'+new Date(native.lastSeenAt).toLocaleString(),box);}
+    const actions=el('div',undefined,box);actions.className='actions';
+    button(actions,native?.status==='enabled'?'读取原连接':'登记当前配对的加密连接',async()=>{if(busy)return;busy=true;try{
+      if(native?.status==='enabled')await api('/computers/'+computer.id);else await api('/computers/'+computer.id+'/enroll',{bindingHash:computer.bindingHash});
+      notice('原电脑连接信息已记录。');busy=false;await refresh();await connections();}finally{busy=false;}});
+  }
+  if(!(state.links??[]).length)return;
+  el('h3','已保存的原生配对记录',panel);
+  for(const record of state.links){const box=el('fieldset',undefined,panel);el('legend',record.name+' · '+record.identity,box);el('p',record.status+' · 原入口 '+record.origin,box);
+    button(box,record.status==='disabled'?'明确启用此原记录':'本机停用此连接',async()=>{if(busy)return;busy=true;try{await api('/links/'+record.id+'/control',{revision:record.revision,action:record.status==='disabled'?'enable':'disable'});notice('本机连接状态已保存；已有远端执行未撤销。');busy=false;await refresh();await connections();}finally{busy=false;}});
+    const form=el('form',undefined,box),hint=input(form,'候选 HTTPS 入口（只作提示，仍核对固定身份）','');hint.type='url';hint.required=true;const submit=el('button','保存地址提示',form);submit.type='submit';
+    form.addEventListener('submit',async event=>{event.preventDefault();if(busy)return;busy=true;submit.disabled=true;try{await api('/links/'+record.id+'/control',{revision:record.revision,action:'hint',origin:hint.value.trim()});notice('地址提示已记录，尚不等于认证成功。');busy=false;await refresh();await connections();}catch(error){notice(error.message,true);}finally{busy=false;submit.disabled=false;}});
+  }
+}
+field('connections').addEventListener('click',()=>connections().catch(error=>notice(error.message,true)));
 field('compose').addEventListener('click',()=>compose().catch(error=>notice(error.message,true)));field('reload').addEventListener('click',()=>refresh().then(()=>notice('任务列表已读取。')).catch(error=>notice(error.message,true)));
 (async()=>{if(location.hash){const response=await fetch(prefix+'/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticket:location.hash.slice(1)})}),value=await response.json();if(!response.ok)throw new Error(value.error);token=value.token;sessionStorage.setItem(sessionKey,token);history.replaceState(null,'',location.pathname);}if(!token)throw new Error('请从原项目工作台打开跨电脑派工。');await refresh();})().catch(error=>notice(error.message,true));
 `;

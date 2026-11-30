@@ -18,6 +18,10 @@ G03 以原 remoteComputers 的 HTTPS origin 与显式 assistant:{taskId,tokenEnv
 
 新投递先读原回执，发出前重新核对来源会话/期限、绑定和凭据；重启打开原 Pi 会话，不另起角色。来源或权限变更、协议错误、等待到期停止补投并保留记录。明确 resume/stop 不等于重试已受理执行或撤销副作用。owner 项目页面、API 与 CLI 使用同一业务记录，聊天 tools 仍限原来源。原生发现/private-relay 已有独立 G11 源码，跨桌面路由注册、自动地址与云生命周期仍保留缺口。
 
+原生路由继续固定原配置 origin/助手/credential 的业务身份，另以原 host key 固定物理电脑。首次通过原可信 HTTPS 配对登记客户端公钥，不换 token；后续新地址只先送公开握手，认证后才在原加密通道带凭据。直连认证竞速和 Codync-Sig relay 沿同一原电脑，已可能发送的 RPC 不跨路径盲重发。通过认证通道更新当前 origin/relay，不改写旧 job 或采用新 pairing；当前 portal 业务授权继续由目标重新判断。
+
+本机启停/地址提示和当前代登记沿 owner 页面/CLI，私钥仅留原数据目录，未向模型开放网络登记。现有 Node host/NativeMobile/RemoteDevices、分帧与维护直接复用，未启动第二个 host 或队列。跨主机组织、全 roster 同步、初次配对离线登记和云生命周期仍是后续范围；本批全部未验证且没有真实设备/中继或服务操作。
+
 G10 直接保留 Codync 固定提交 `9dae3e2bec9b91a4a42f85a943eb3983f95d0503` 的 OpenAIRealtimeEngine 与 GeminiLiveEngine，提取原麦克风、PCM/WebAudio、状态和设备切换 helpers，适配原模块导入和 Pi CallLink。原 LICENSE/NOTICE、固定 Git-tree 身份及修改说明在 `third_party/Codync/VOICE-SOURCES.json`，本批未执行原字节校验。
 
 显式 realtimeVoice 配置选择 provider/tokenEnv/model/voice/transcribeModel/通话时限；未配置则不启动。本机一次性 browser session 绑定原聊天；点击开始才申请麦克风、请求短期服务凭据并直连提供商。原 Pi 文档保存通话转写、工具回执和时限；send_to_bot 仅转发新收到的用户原话，status/recent 读原会话，真实答复返回语音。通话不能批准应用、确认目标、输入登录凭据或延长预算；这些留在原 owner 界面。页面、API 与 `voice call TASK` 接线，构建浏览器脚本属于未来正常运行路径，本次不触发构建。
@@ -27,6 +31,7 @@ G10 直接保留 Codync 固定提交 `9dae3e2bec9b91a4a42f85a943eb3983f95d0503` 
 - 整体复制参考项目的电脑/语音后端：最快得到独立应用，但会复制运行时、身份、队列和数据库；保留可移植源码，现有原生协议处做薄适配。
 - 继续逐项编译和测试后再开发：便于及时定位问题，但用户明确要求暂停所有验证；当前先交付完整源码入口，标记未验证，待用户要求后集中处理兼容和执行问题。
 - 复制 network outbox/channel queue 的完整 host 和存储可直接用其队列，但会重复 Pi 接收和运行时。当前仅移植其意图、身份、顺序和等待策略，交现有回执与维护循环；不以新请求 ID 重试未知结果，也不把停止发送当远端撤销。
+- 发现后直接改配置 origin 最少代码，却会改变旧派工标识并把凭据交给未经证明的地址。保留逻辑绑定，加原电脑公钥 proof 与认证地址册，旧任务和配对不迁移；传输可能已发送时交原回执协议处理，不靠另一条路直接重试。
 
 ## Consequences
 
