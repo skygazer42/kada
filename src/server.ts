@@ -37,6 +37,7 @@ import { runMcpConnectionAction, type McpConnectionAction } from './mcp-connecti
 import { TemplateLibrary } from './template-library.js';
 import { TemplateInstallRequests, type TemplateRequestAccess } from './template-install-requests.js';
 import { TemplateVersions } from './template-versions.js';
+import { createComputerWorkAccess } from './computer-work-access.js';
 import { createTemplateInstallAccess } from './template-install-access.js';
 import { ShareError } from './ports/openmaus-share/folder-disk.js';
 import { Organizations, OrganizationError } from './organizations.js';
@@ -94,6 +95,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
   let templateRequests: TemplateInstallRequests;
   let templateVersions: TemplateVersions;
   let templateBrowser: ReturnType<typeof createTemplateInstallAccess>;
+  let computerWorkBrowser: ReturnType<typeof createComputerWorkAccess>;
   let pushRun: Promise<void> | undefined;
   let pushTimer: NodeJS.Timeout | undefined;
   const githubAbort = new AbortController();
@@ -133,7 +135,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         const preview=await savedPagePreview(savedPages,pagePreviews,source.id,{kind:'link',token:shareToken},undefined,source.version);
         res.writeHead(302,{'Location':preview.url,'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow'});res.end();return;
       }
-      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops','template-library','template-install','template-components','template-install-requests','template-versions','template-version-browser','organizations','organization-sharing','saved-browser-logins','app-event-subscriptions','saved-pages','remote-computer-work','http-computer','realtime-voice','native-mobile','page-data','page-collaboration','saved-pages-browser'] });
+      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops','template-library','template-install','template-components','template-install-requests','template-versions','template-version-browser','organizations','organization-sharing','saved-browser-logins','app-event-subscriptions','saved-pages','remote-computer-work','computer-delivery-outbox','computer-work-browser','http-computer','realtime-voice','native-mobile','page-data','page-collaboration','saved-pages-browser'] });
       const eventHook=await eventWebhook(req,url.pathname,config.eventWebhooks??[],runtime.routines);
       if(eventHook)return send(eventHook.status,eventHook.data);
       const hook = await githubWebhook(req, url.pathname, config.githubWebhooks ?? [], runtime.routines);
@@ -150,6 +152,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       if(await voiceCalls.handle(req,res,url))return;
       if(await pagesBrowser.handle(req,res,url))return;
       if(await templateBrowser.handle(req,res,url))return;
+      if(await computerWorkBrowser.handle(req,res,url))return;
       if (url.pathname === '/v1/settings/mcp/oauth/callback' && req.method === 'GET') {
         if (req.headers.host !== new URL(`http://127.0.0.1:${config.port}`).host) return send(403, { error: 'Use the local OAuth callback address.' });
         res.setHeader('Referrer-Policy', 'no-referrer');
@@ -167,19 +170,22 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       const voiceCallLink=/^\/v1\/tasks\/([a-f0-9-]{36})\/voice-call-link$/.exec(url.pathname);
       if(voiceCallLink&&req.method==='POST')return send(200,await voiceCalls.link(voiceCallLink[1]!));
       if(url.pathname==='/v1/computers'&&req.method==='GET')return send(200,await runtime.remoteComputerWork.catalog());
+      if(url.pathname==='/v1/computers/browser-link'&&req.method==='POST')return send(200,await computerWorkBrowser.link((await body(req)).workspace));
       const selectedComputer=/^\/v1\/computers\/([a-f0-9]{64})$/.exec(url.pathname);
       if(selectedComputer&&req.method==='GET')return send(200,await runtime.remoteComputerWork.describe(selectedComputer[1]!));
       if(url.pathname==='/v1/computer-work'){
         const workspace=url.searchParams.get('workspace')??'';
-        if(req.method==='GET')return send(200,await runtime.remoteComputerWork.list(workspace));
+        if(req.method==='GET')return send(200,await runtime.remoteComputerWork.list(workspace,undefined,true));
         if(req.method==='POST')return send(200,await runtime.remoteComputerWork.dispatch(await body(req),{workspace}));
         return send(405,{error:'Method not allowed'});
       }
-      const computerWork=/^\/v1\/computer-work\/([a-f0-9]{64})(?:\/(collect))?$/.exec(url.pathname);
+      const computerWork=/^\/v1\/computer-work\/([a-f0-9]{64})(?:\/(collect|delivery))?$/.exec(url.pathname);
       if(computerWork){
         const workspace=url.searchParams.get('workspace')??'';
-        if(req.method==='GET'&&!computerWork[2])return send(200,await runtime.remoteComputerWork.refresh(computerWork[1]!,workspace));
-        if(req.method==='POST'&&computerWork[2])return send(200,await runtime.remoteComputerWork.collect(computerWork[1]!,workspace,await body(req)));
+        const scope=await runtime.remoteComputerWork.scopeForOwner(computerWork[1]!,workspace);
+        if(req.method==='GET'&&!computerWork[2])return send(200,await runtime.remoteComputerWork.refresh(computerWork[1]!,workspace,scope.sourceTaskId));
+        if(req.method==='POST'&&computerWork[2]==='delivery')return send(200,await runtime.remoteComputerWork.deliveryControl(computerWork[1]!,workspace,await body(req),scope.sourceTaskId));
+        if(req.method==='POST'&&computerWork[2]==='collect')return send(200,await runtime.remoteComputerWork.collect(computerWork[1]!,workspace,await body(req),scope.sourceTaskId));
         return send(405,{error:'Method not allowed'});
       }
       if(url.pathname==='/v1/pages/browser-link'&&req.method==='POST')return send(200,await pagesBrowser.link((await body(req)).workspace));
@@ -971,9 +977,10 @@ export async function serve(config: Config, options?: RuntimeOptions) {
     templateRequests = new TemplateInstallRequests(config.dataDir, templates, runtime, templateAccess);
     templateVersions = new TemplateVersions(config.dataDir, templates, runtime);
     templateBrowser = createTemplateInstallAccess(templateRequests, templateVersions, templates, runtime, `http://127.0.0.1:${config.port}`, req => body(req, 1_100_000));
+    computerWorkBrowser = createComputerWorkAccess(runtime.remoteComputerWork, `http://127.0.0.1:${config.port}`, body);
     workbench = createWorkbenchAccess(runtime, `http://127.0.0.1:${config.port}`, body, {
       workboard: workboard.link, model: projectModels.link, assistants: projectAssistants.link,
-      teams: assistantTeams.link, mcp: projectMcp.link,pages:pagesBrowser.link,templates:templateBrowser.link,
+      teams: assistantTeams.link, mcp: projectMcp.link,pages:pagesBrowser.link,templates:templateBrowser.link,computers:computerWorkBrowser.link,
     }, pagePreviews.issue);
     remote = createRemoteHandler(runtime,{directory:join(config.dataDir,'remote'),origin:config.remoteOrigin ?? `http://127.0.0.1:${config.port}`,
       computers:config.remoteComputers,devices:()=>devices.credentials(),sharedDevices:devices,assistantSettings:projectAssistants.settings,organizations,templates,templateRequests,pages:savedPages,...(config.nativeMobile?.pushRelayOrigin?{nativePush:{relayOrigin:config.nativeMobile.pushRelayOrigin,computerId:String((await nativeMobile.status()).id)}}:{}),push:config.remotePush && Boolean(config.remoteOrigin)});

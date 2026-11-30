@@ -12,7 +12,11 @@ G02 在原 `ComputerBridge` 增加已安装 MCP SDK 的 Streamable HTTP 传输�
 
 G03 以原 remoteComputers 的 HTTPS origin 与显式 assistant:{taskId,tokenEnv} 固定目标电脑和具名会话。OpenMausBot 的实际选机函数移植到 `src/ports/computer-selection.ts`，将 surface 适配为配置电脑标识；共享电脑所有权和未知调用结果合同接原 Kada 配对入口和 Pi 请求。三份固定原源码和许可沿 `third_party/OpenMausBot/COMPUTER-SOURCES.json` 保留，没有复制其运行时、调度队列或系统服务。
 
-`RemoteComputerWork` 保存必要的原派工/配置/凭据摘要及业务回执，API、CLI computers 和新本机聊天 tools 共用它。目标必须支持新派工合同且没有待处理工作；原消息身份用于后续查询，不因响应未知改派或重建。目标会话继续持有模型、权限、确认、预算与历史。原请求结果和待 owner 提示回到来源 Pi 聊天；原文件按目标配对文件范围、交付摘要读取并发布到明确本地路径，不覆盖不同字节。统一设备发现、中继注册和云生命周期仍未移植。
+`RemoteComputerWork` 保存必要的原派工/配置/凭据摘要及业务回执，API、CLI computers 和新本机聊天 tools 共用它。目标须支持原派工合同，真正执行前仍须空闲；繁忙可保留等待意图。原消息身份用于后续查询/续办，不因响应未知改派或重建。目标会话继续持有模型、权限、确认、预算与历史。原请求结果和待 owner 提示回到来源 Pi 聊天；原文件按目标配对文件范围、交付摘要读取并发布到明确本地路径，不覆盖不同字节。统一设备发现、中继注册和云生命周期仍未移植。
+
+离线续办沿固定 Codync node/outbox.rs 的原 envelope、电脑队头顺序、30 秒/24 小时/200 条等待策略，以及 OpenMaus channel-queue.ts 的排队意图和固定 sendId。来源在原 registry 先保存再立即返回，旧未选择续办的记录保持只读；已确认投递结果不重建，未知网络结果只按相同原 ID 续办。目标仅在原回执标记等待，不抢占当前工作或回答当前问题；Pi 原 user request 受理后不再调用重复 follow-up。实际维护沿原循环，原 Pi 保持执行/会话主体。
+
+新投递先读原回执，发出前重新核对来源会话/期限、绑定和凭据；重启打开原 Pi 会话，不另起角色。来源或权限变更、协议错误、等待到期停止补投并保留记录。明确 resume/stop 不等于重试已受理执行或撤销副作用。owner 项目页面、API 与 CLI 使用同一业务记录，聊天 tools 仍限原来源。原生发现/private-relay 已有独立 G11 源码，跨桌面路由注册、自动地址与云生命周期仍保留缺口。
 
 G10 直接保留 Codync 固定提交 `9dae3e2bec9b91a4a42f85a943eb3983f95d0503` 的 OpenAIRealtimeEngine 与 GeminiLiveEngine，提取原麦克风、PCM/WebAudio、状态和设备切换 helpers，适配原模块导入和 Pi CallLink。原 LICENSE/NOTICE、固定 Git-tree 身份及修改说明在 `third_party/Codync/VOICE-SOURCES.json`，本批未执行原字节校验。
 
@@ -22,6 +26,7 @@ G10 直接保留 Codync 固定提交 `9dae3e2bec9b91a4a42f85a943eb3983f95d0503` 
 
 - 整体复制参考项目的电脑/语音后端：最快得到独立应用，但会复制运行时、身份、队列和数据库；保留可移植源码，现有原生协议处做薄适配。
 - 继续逐项编译和测试后再开发：便于及时定位问题，但用户明确要求暂停所有验证；当前先交付完整源码入口，标记未验证，待用户要求后集中处理兼容和执行问题。
+- 复制 network outbox/channel queue 的完整 host 和存储可直接用其队列，但会重复 Pi 接收和运行时。当前仅移植其意图、身份、顺序和等待策略，交现有回执与维护循环；不以新请求 ID 重试未知结果，也不把停止发送当远端撤销。
 
 ## Consequences
 

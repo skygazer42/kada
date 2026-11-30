@@ -23,7 +23,17 @@
     "pickComputer source port uses a string surface for exact configured computer digests; peer lookup uses the explicit requested selection and never auto-moves work",
     "Lent-computer ownership, explicit selection, ambiguous-action and fixed target concepts adapted to original Kada paired named assistants and Pi request receipts",
     "No upstream queue, scheduler, cloud provisioning, runtime or system driver installed",
-    "G02 existing MCP transport expanded with installed SDK HTTP client; G03 native named-assistant dispatch and bounded original-result/file transport"
+    "G02 existing MCP transport expanded with installed SDK HTTP client; G03 native named-assistant dispatch and bounded original-result/file transport",
+    "G03 queued/deferred fixed-sendId ownership follows original channel-queue.ts, adapted to original paired receipts/Pi input and existing maintenance rather than donor MessageDB/host queue",
+    "Native receiver waits without transcript/control changes and derives new computer input IDs from original pairing/task/message; no accepted execution is restarted"
   ],
-  "verification": "Not run: user forbids all checks, tests and compilation until explicit instruction"
+  "verification": "Not run: user forbids all checks, tests and compilation until explicit instruction",
+  "additionalSourceFiles": [
+    {
+      "path": "server/channel-queue.ts",
+      "saved": "computer-source/server/channel-queue.ts",
+      "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+      "sourceMethod": "Original fixed-commit git show bytes retained without blob/hash verification"
+    }
+  ]
 }

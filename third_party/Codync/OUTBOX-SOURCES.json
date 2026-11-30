@@ -1,0 +1,25 @@
+{
+  "repository": "https://github.com/leepokai/Codync",
+  "commit": "9dae3e2bec9b91a4a42f85a943eb3983f95d0503",
+  "license": "Apache-2.0; existing LICENSE/NOTICE retained",
+  "files": [
+    {
+      "path": "host/crates/network/src/node/outbox.rs",
+      "saved": "outbox-source/host/crates/network/src/node/outbox.rs",
+      "sourceMethod": "Original fixed-commit git show bytes retained; no source integrity verification run"
+    }
+  ],
+  "adapters": {
+    "src/ports/computer-outbox.ts": [
+      "Original KEEP_FOR=24h/MAX_WAITING=200/RETRY_EVERY=30s and per-destination ordered flush adapted to original configured computer IDs"
+    ],
+    "src/remote-computer-work.ts": [
+      "Original immutable envelope/deferred delivery concepts use existing registry, maintenance tick and original paired Pi request receipts; expired/refused history retained rather than silently discarded"
+    ]
+  },
+  "changes": [
+    "No Rust host/Iroh node/database/retry scheduler installed",
+    "No execution retry or authority transfer; original native receiver and durable request IDs own accepted work",
+    "No source hashes/tests/builds/checks or real network/device invocations performed"
+  ]
+}

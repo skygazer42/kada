@@ -224,6 +224,7 @@ try {
     if(command==='computers'){
       const query='?workspace='+encodeURIComponent(workspace);
       if(action==='list'&&!rest.length)result=await request('/v1/computers');
+      else if(action==='browser'&&!rest.length)result=await request('/v1/computers/browser-link','POST',{workspace});
       else if(action==='native'&&!rest.length)result=await request('/v1/native-mobile');
       else if(action==='discover'&&!rest.length)result=await request('/v1/native-mobile/discovered');
       else if(action==='pair-native'&&rest.length===2)result=await request('/v1/native-mobile/offers','POST',{accountId:rest[0],deviceId:rest[1]});
@@ -231,8 +232,9 @@ try {
       else if(action==='jobs'&&!rest.length)result=await request('/v1/computer-work'+query);
       else if(action==='send'&&rest.length===1)result=await request('/v1/computer-work'+query,'POST',await json(rest[0]));
       else if(action==='result'&&rest.length===1)result=await request('/v1/computer-work/'+segment(rest[0])+query);
+      else if((action==='resume-delivery'||action==='stop-delivery')&&rest.length===1)result=await request('/v1/computer-work/'+segment(rest[0])+'/delivery'+query,'POST',{action:action==='resume-delivery'?'resume':'stop'});
       else if(action==='collect'&&rest.length===2)result=await request('/v1/computer-work/'+segment(rest[0])+'/collect'+query,'POST',await json(rest[1]));
-      else throw new Error('Use computers list, inspect ID, jobs, send WORK.json, result WORK_ID, or collect WORK_ID FILE.json.');
+      else throw new Error('Use computers list, browser, inspect ID, jobs, send WORK.json, result WORK_ID, resume-delivery WORK_ID, stop-delivery WORK_ID, or collect WORK_ID FILE.json.');
     }else if (command === 'pages') {
       if(!await client.healthy('saved-pages'))throw new Error('Restart the daemon with saved-page support.');
       const query='?workspace='+encodeURIComponent(workspace),path='/v1/pages';

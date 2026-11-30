@@ -571,7 +571,7 @@
     "deploymentRun": false,
     "acceptance": "Only after the user explicitly requests testing; current sources are not claimed to compile or work"
   },
-  "latestWrittenBatch": "batchL_G13_team_routine_versions_browser",
+  "latestWrittenBatch": "batchM_G03_offline_delivery",
   "batchI_G13_connections_presets": {
     "date": "2026-11-30",
     "previousCheckpoint": "64b7a46",
@@ -716,6 +716,47 @@
     "automaticReviewRun": false,
     "browserRun": false,
     "realAccountsUsed": false,
+    "realModelsInvoked": false,
+    "serverRestarted": false,
+    "deploymentRun": false
+  },
+  "batchM_G03_offline_delivery": {
+    "date": "2026-11-30",
+    "previousCheckpoint": "d5e3220",
+    "state": "Source ports, original paired/Pi offline/busy continuation and owner/chat/CLI/browser entry written; completely unverified",
+    "sources": [
+      "Codync@9dae3e2bec9b91a4a42f85a943eb3983f95d0503 host/crates/network/src/node/outbox.rs (Apache-2.0)",
+      "OpenMausBot@3aec210054cdbafec0701100796335f0de1a5b8e server/channel-queue.ts (Apache-2.0)"
+    ],
+    "implementation": [
+      "Immutable original dispatch saved before immediate queued response; configured-target FIFO heads, 24-hour/200-active waiting policy and existing maintenance loop",
+      "Original receipt lookup precedes resend; previously acknowledged/submitted/interrupted work is not recreated, changed bindings/credentials/source stop further delivery",
+      "Receiver stores waiting intent without steering/answering current work; the original Pi request owns admission and execution",
+      "New computer input request key derives from pairing generation/target/message and can resolve accepted Pi input when the transport receipt is absent",
+      "Original source session reopens on restart without changing persona/tools/budget/deadline; explicit resume/stop only controls further delivery",
+      "Owner project browser, all-project owner job view and request-scope controls; model tools remain limited to the original conversation",
+      "Original current-result/file hash/permission boundaries retained; waiting/blocked results return only as untrusted source data"
+    ],
+    "entryPoints": [
+      "Workbench computer work link and /computer-work",
+      "computers browser/jobs/send/result/resume-delivery/stop-delivery/collect",
+      "computer_delivery_control in original local chat",
+      "Owner /v1/computer-work/:id/delivery",
+      "Original paired named-assistant messages/work receipts"
+    ],
+    "remaining": [
+      "Automatic address updates and stable native identity routing",
+      "Cross-desktop discovery/relay registration and cross-host organizations",
+      "Upstream attachments/full directory return and provider cloud lifecycle",
+      "Other G01-G13 gaps and integrated acceptance"
+    ],
+    "testsRun": false,
+    "compilationRun": false,
+    "checksRun": false,
+    "sourceIntegrityChecksRun": false,
+    "automaticReviewRun": false,
+    "browserRun": false,
+    "realRemoteComputersUsed": false,
     "realModelsInvoked": false,
     "serverRestarted": false,
     "deploymentRun": false
