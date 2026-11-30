@@ -1,7 +1,25 @@
-// Adapted from OpenMausBot@3aec210054cdbafec0701100796335f0de1a5b8e server/package-import.ts (Apache-2.0).
+// Adapted from OpenMausBot@3aec210054cdbafec0701100796335f0de1a5b8e server/package-import.ts, presets.ts and routes/bots-create.ts (Apache-2.0).
 // Original source and license: third_party/OpenMausBot/SHARE-SOURCES.json.
-import type { PackagePlaybook, PackageRoutineSchedule } from './package-format.js';
+import type { PackageConnection, PackagePlaybook, PackagePreset, PackageRoutineSchedule } from './package-format.js';
 import { normalizeRoutineSchedule, type RoutineSchedule } from '../../routine-schedule.js';
+import type { McpDefinition } from '../../mcp-tools.js';
+
+// OpenMaus server/presets.ts and routes/bots-create.ts: only the portable persona reaches a new assistant.
+export function presetPersona(preset: PackagePreset) {
+  return { name: preset.bot.name ?? preset.name, description: preset.bot.description ?? preset.description ?? '', soul: preset.bot.soul,
+    skills: preset.skills ?? [], playbooks: preset.playbooks ?? [] };
+}
+
+// Original package-import.ts connection branch registers a disabled slot, without credential values.
+export function nativeTemplateConnection(connection: PackageConnection, id: string, headers: Record<string, string>): McpDefinition {
+  const refs = new Map(Object.entries(headers).map(([name, ref]) => [name.toLowerCase(), ref]));
+  if (refs.size !== Object.keys(headers).length || refs.size !== connection.mcp.valueNames.length || connection.mcp.valueNames.some(name => !refs.has(name.toLowerCase()))) {
+    throw new Error('Map each original connection header exactly once to an environment variable name, without adding headers.');
+  }
+  return { id, transport: connection.mcp.transport, url: connection.mcp.url,
+    ...(refs.size ? { headers: Object.fromEntries(connection.mcp.valueNames.map(name => [name, refs.get(name.toLowerCase())!])) } : {}),
+  };
+}
 
 /** Keep source playbooks as native Pi Skills, including instructions larger than SKILL.md permits. */
 export function playbookSkillFiles(playbook: PackagePlaybook, name: string): Record<string, string> {

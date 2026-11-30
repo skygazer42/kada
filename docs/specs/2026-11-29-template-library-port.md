@@ -17,6 +17,7 @@ G13 接入本机 owner 模板库和显式组件安装：读取他人提供的 Op
 | `server/atomic.ts` | 提取原原子写入及 Windows rename 重试，不引入性能统计 |
 | `server/team-templates.ts` | 原目录、上一份保留、目录条目与列表实现；已存在而损坏的索引改为明确失败 |
 | `server/package-import.ts` | 提取原 `memberFromAgent` 的 persona 映射；安装改接原 Kada Assistants、Pi SkillStore 与群组入口 |
+| `server/presets.ts`、`server/routes/bots-create.ts` | 参考 Preset 白名单、目录条目及创建覆盖规则，映射到同一模板目录、Skills 和具名助手，不复制另一套 store/host |
 
 14 份完整原始文件经原 Git blob 校验，保存在 `third_party/OpenMausBot/share-source`；逐文件摘要及必要改动见 `SHARE-SOURCES.json`。实际编译模块在 `src/ports/openmaus-share`，Kada owner 接口与安装适配在 `src/template-library.ts`、`src/template-install.ts`。新增直接依赖仅为已使用版本 `yaml` 2.9.0 和 `zod` 4.6.7。
 
@@ -80,4 +81,35 @@ CLI：`templates list`、`templates preview FOLDER`、`templates inspect SLUG`�
 
 日程通过原 `LocalRoutines` 的 Pi 文档事务创建为 `paused`，创建时不写执行计时任务。原生任务/团队 ID、成员修订、预算和后续 resume 门禁继续生效；暂停的一次性导入规则可经原 resume 接口恢复，时间必须仍在未来。来源 daily/interval 缺少时区，需明确提供 IANA 时区；daily 的 weekdays 转为原 cron，cron 保留源时区，once/interval 保留原时间。来源 cloud 仅在明确选择 `runOn: local` 时转到本机，使用计划指定预算和 skip 重叠，不继承自动启用或开机执行。
 
-回执增加 `playbooks/rooms/routines` 到原生名称、版本及 ID 的对应，旧回执继续可读。原请求重试不会重置后来修改或启用的日程，也不删除部分安装结果。连接及凭据槽、preset 注册、外观/种子记忆、远程安装和升级/回滚仍未映射，本批未实际执行安装入口。
+回执增加 `playbooks/rooms/routines` 到原生名称、版本及 ID 的对应，旧回执继续可读。原请求重试不会重置后来修改或启用的日程，也不删除部分安装结果。连接和 Preset 后续映射见下节；外观/种子记忆、远程安装和升级/回滚仍未映射，本批未实际执行安装入口。
+
+## 连接槽与 Preset
+
+本增量另保留相同固定提交的 `server/presets.ts` 和 `server/routes/bots-create.ts` 完整源码，没有运行新增文件的摘要、完整性或编译检查；早期 14 份文件的校验记录只属于早期批次。
+
+`templates presets` / owner GET `/v1/template-presets` 从同一模板库列出 Preset，包含来源 slug、完整 digest、包 ID/版本、Preset key、人设正文有无及建议 Skills/playbooks。撤回来源模板后不再列出该条目；完整内容通过原 inspect 查看，不另存一份 registry。原预览另返回连接用途、HTTP/SSE 地址和所需 header 名称，不含本机凭据。
+
+安装计划可增加以下选择，key 均须来自实际包：
+
+```json
+{
+  "connections": [{
+    "key": "issue-server", "id": "imported-issue-server",
+    "headers": { "Authorization": "KADA_ISSUE_SERVER_AUTH" }
+  }],
+  "presets": [{
+    "key": "research-starter", "name": "我的研究助手", "tools": ["read"],
+    "skills": ["portable-evidence"], "playbooks": ["evidence-guide"]
+  }]
+}
+```
+
+与原 `requestId/digest/workspace` 及根 `skills/playbooks` 选择合并；仅安装 Preset 或连接槽也可受理。新 capability 为 `template-components`，表示代码接口存在，不表示通过验收。
+
+连接沿原 `package-import.ts` 的禁用槽分支登记到现有 `McpTools`。原 `valueNames` 中每个 header 必须恰好映射到一个环境变量名，无 header 的槽传 `{}`。安装不读取变量值、不登录、不发现工具、不访问供应商或启用连接，不授予助手应用工具。地址和传输协议保留来源内容，继续满足 Kada 原生地址约束；带查询串/片段的源地址由原生规则拒绝，不自动移除或改写。后续配置环境、选择工具和授权沿原 MCP 入口进行。
+
+原 `configure` 的可选创建请求标识在同一原生队列内保护新 ID：只有原请求和完整定义相同才能重放，别的请求占用或修改时拒绝，不覆盖已有设置。普通配置调用仍沿原行为；重试不清除后来启用的状态或权限。回执 `connections` 记录原生 ID、修订及当时启用状态。
+
+Preset 沿原 `Assistants.previewCreate/create` 创建新具名助手，名称/工具由计划明确指定，使用项目默认模型。省略 `skills/playbooks` 时采用该 Preset 的建议清单，但每个依赖仍须明确选入根安装计划；空数组明确不采用建议。正文缺少时须提供 `instructions`，超过原字段限制时拒绝，不截断。外观/种子记忆留在原包与回执差异说明，不导入审批、浏览器、电脑、MCP 授权或模型设置；`presets` 回执单独记录助手 ID/修订，避免与 agent key 混淆。
+
+新实例通过原助手/会话/团队入口使用，来源团队及日程仍引用源 agents，不自动用 Preset 实例替换成员。本增量未执行测试、编译、检查、真实安装、服务重启或部署；远程安装、升级/回滚、默认人设设置和外观/记忆迁移仍待做。

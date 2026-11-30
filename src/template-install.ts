@@ -11,18 +11,22 @@ import { atomicJson, errorText, readJson, redactCredentials } from './util.js';
 import { ShareError } from './ports/openmaus-share/folder-disk.js';
 import { TEAM_TEMPLATE_SLUG } from './ports/openmaus-share/team-templates.js';
 import { memberFromAgent } from './ports/openmaus-share/member-profile.js';
-import { nativeRoutineSchedule, playbookSkillFiles } from './ports/openmaus-share/native-components.js';
+import { nativeRoutineSchedule, nativeTemplateConnection, playbookSkillFiles, presetPersona } from './ports/openmaus-share/native-components.js';
 import type { RoutineInput } from './routines.js';
 
 const key = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/), digest = z.string().regex(/^[a-f0-9]{64}$/);
 const requestId = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/), uuid = z.string().uuid();
 const skillName = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(64);
+const roleSelection = z.object({ key, name: z.string().min(1).max(80), tools: z.array(z.string()).max(128),
+  skills: z.array(skillName).max(16).default([]), instructions: z.string().max(16000).optional(), description: z.string().max(1000).optional(),
+  memoryScope: z.enum(['shared', 'isolated']).optional(), playbooks: z.array(key).max(16).optional(),
+}).strict();
+const connectionId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/);
+const connectionKey = z.string().regex(/^[a-z][a-z0-9_-]{0,27}$/);
+const headerEnv = z.record(z.string().regex(/^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,128}$/), z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/));
 const planSchema = z.object({
   workspace: z.string().max(8192), requestId, digest,
-  agents: z.array(z.object({ key, name: z.string().min(1).max(80), tools: z.array(z.string()).max(128),
-    skills: z.array(skillName).max(16).default([]), instructions: z.string().max(16000).optional(), description: z.string().max(1000).optional(),
-    memoryScope: z.enum(['shared', 'isolated']).optional(), playbooks: z.array(key).max(16).optional(),
-  }).strict()).max(32).default([]),
+  agents: z.array(roleSelection).max(32).default([]),
   skills: z.array(z.object({ name: skillName, expectedVersion: digest.optional() }).strict()).max(32).default([]),
   team: z.object({ title: z.string(), members: z.array(key).min(2).max(8) }).strict().optional(),
   playbooks: z.array(z.object({ key, name: skillName, expectedVersion: digest.optional() }).strict()).max(32).optional(),
@@ -30,6 +34,8 @@ const planSchema = z.object({
   routines: z.array(z.object({ key, runOn: z.literal('local'), timeZone: z.string().min(1).max(128).optional(), overlapPolicy: z.literal('skip'),
     budget: z.object({ maxEstimatedCostUsd: z.number().positive(), maxDurationMs: z.number().int().positive(), maxTotalTokens: z.number().int().positive().optional() }).strict(),
   }).strict()).max(50).optional(),
+  connections: z.array(z.object({ key: connectionKey, id: connectionId, headers: headerEnv }).strict()).max(50).optional(),
+  presets: z.array(roleSelection.extend({ skills: z.array(skillName).max(16).optional() })).max(32).optional(),
 }).strict();
 const refSchema = z.object({ id: uuid, revision: z.number().int().positive(), name: z.string() }).strict();
 const skillSchema = z.object({ name: skillName, version: digest }).strict();
@@ -40,6 +46,8 @@ const receiptSchema = z.object({
   playbooks: z.record(key, skillSchema).optional(),
   rooms: z.record(key, z.object({ id: uuid, revision: z.number().int().positive() }).strict()).optional(),
   routines: z.record(key, z.object({ id: requestId, revision: z.number().int().positive(), name: z.string(), status: z.enum(['scheduled', 'paused', 'completed', 'cancelled']) }).strict()).optional(),
+  connections: z.record(connectionKey, z.object({ id: connectionId, revision: uuid, enabled: z.boolean() }).strict()).optional(),
+  presets: z.record(key, refSchema).optional(),
   adaptations: z.array(z.object({ part: z.string(), detail: z.string() }).strict()).optional(),
   notInstalled: z.record(z.string(), z.number().int().nonnegative()),
 }).strict();
@@ -81,11 +89,15 @@ export async function installTemplate(dataDir: string, library: TemplateLibrary,
   if (!parsed.success || !TEAM_TEMPLATE_SLUG.test(slug)) throw new ShareError('Provide the original template digest, workspace, stable request ID and explicit component selections.');
   const plan = parsed.data;
   const selectedPlaybooks = plan.playbooks ?? [], selectedRooms = plan.rooms ?? [], selectedRoutines = plan.routines ?? [];
-  if (!isAbsolute(plan.workspace) || plan.workspace.includes('\0') || !plan.agents.length && !plan.skills.length && !selectedPlaybooks.length) throw new ShareError('Choose an existing absolute project and at least one agent, Skill or playbook.');
+  const selectedConnections = plan.connections ?? [], selectedPresets = plan.presets ?? [];
+  if (!isAbsolute(plan.workspace) || plan.workspace.includes('\0') || !plan.agents.length && !plan.skills.length && !selectedPlaybooks.length && !selectedConnections.length && !selectedPresets.length) throw new ShareError('Choose an existing absolute project and at least one component to install.');
   if (new Set(plan.agents.map(row => row.key)).size !== plan.agents.length || new Set(plan.skills.map(row => row.name)).size !== plan.skills.length ||
     plan.agents.some(row => new Set(row.skills).size !== row.skills.length || new Set(row.playbooks ?? []).size !== (row.playbooks?.length ?? 0)) ||
     [selectedPlaybooks, selectedRooms, selectedRoutines].some(rows => new Set(rows.map(row => row.key)).size !== rows.length) ||
     new Set([...plan.skills.map(row => row.name), ...selectedPlaybooks.map(row => row.name)]).size !== plan.skills.length + selectedPlaybooks.length) throw new ShareError('Choose each source component and native Skill name once.');
+  if (new Set(selectedConnections.map(row => row.key)).size !== selectedConnections.length || new Set(selectedConnections.map(row => row.id)).size !== selectedConnections.length ||
+    new Set(selectedPresets.map(row => row.key)).size !== selectedPresets.length || selectedPresets.some(row =>
+      row.skills && new Set(row.skills).size !== row.skills.length || row.playbooks && new Set(row.playbooks).size !== row.playbooks.length)) throw new ShareError('Select each source preset, connection and native connection ID once.');
   const workspace = await Workspace.open(plan.workspace, { create: false }), project = await assistantProject(workspace.root);
   const fingerprint = hash([slug, { ...plan, workspace: workspace.root }]), file = receiptFile(dataDir, workspace.root, plan.requestId);
   let receipt = await savedReceipt(file);
@@ -99,9 +111,16 @@ export async function installTemplate(dataDir: string, library: TemplateLibrary,
   const pkg = snapshot.document.package, sourceAgents = new Map(pkg.agents.map(agent => [agent.key, agent]));
   const sourcePlaybooks = new Map((pkg.playbooks ?? []).map(row => [row.key, row])), sourceRooms = new Map((pkg.rooms ?? []).map(row => [row.key, row])),
     sourceRoutines = new Map((pkg.routines ?? []).map(row => [row.key, row]));
+  const sourceConnections = new Map((pkg.connections ?? []).map(row => [row.key, row])), sourcePresets = new Map((pkg.presets ?? []).map(row => [row.key, row]));
   const sourceSkills = new Set(pkg.skills?.entries.map(skill => skill.name) ?? []), chosenKeys = new Set(plan.agents.map(agent => agent.key));
   if (plan.agents.some(agent => !sourceAgents.has(agent.key)) || plan.skills.some(skill => !sourceSkills.has(skill.name))) throw new ShareError('Choose agents and Skills actually present in this reviewed package.');
   if (selectedPlaybooks.some(row => !sourcePlaybooks.has(row.key)) || selectedRooms.some(row => !sourceRooms.has(row.key)) || selectedRoutines.some(row => !sourceRoutines.has(row.key))) throw new ShareError('Choose playbooks, rooms and routines actually present in the original reviewed package.');
+  if (selectedConnections.some(row => !sourceConnections.has(row.key)) || selectedPresets.some(row => !sourcePresets.has(row.key))) throw new ShareError('Choose connections and presets present in the original reviewed package.');
+  const connections = selectedConnections.map(selected => {
+    try { return { key: selected.key, definition: nativeTemplateConnection(sourceConnections.get(selected.key)!, selected.id, selected.headers),
+      requestId: 'template-connection-' + hash([workspace.root, plan.requestId, selected.key]) }; }
+    catch (error) { throw new ShareError(errorText(error)); }
+  });
   const title = plan.team ? threadTitle(plan.team.title) : undefined;
   if (plan.team && (new Set(plan.team.members).size !== plan.team.members.length || plan.team.members.some(member => !chosenKeys.has(member)))) throw new ShareError('Choose two to eight distinct selected agents for the team.');
   const rooms = selectedRooms.map(selected => {
@@ -133,36 +152,51 @@ export async function installTemplate(dataDir: string, library: TemplateLibrary,
     imports.push({ path, name: selected.name, expectedVersion: selected.expectedVersion, playbookKey: selected.key });
   }
   const roles = [];
-  for (const selected of plan.agents) {
+  const rolePlans = [
+    ...plan.agents.map(selected => ({ selected, source: memberFromAgent(sourceAgents.get(selected.key)!), kind: 'agent' as const })),
+    ...selectedPresets.map(selected => {
+      const source = presetPersona(sourcePresets.get(selected.key)!);
+      return { selected: { ...selected, skills: selected.skills ?? source.skills, playbooks: selected.playbooks ?? source.playbooks }, source, kind: 'preset' as const };
+    }),
+  ];
+  for (const { selected, source, kind } of rolePlans) {
     if (selected.skills.some(name => !skills.has(name))) throw new ShareError('Explicitly select every Skill attached to an imported agent.');
     if ((selected.playbooks ?? []).some(key => !playbooks.has(key))) throw new ShareError('Explicitly select every playbook assigned to an imported assistant.');
-    const source = memberFromAgent(sourceAgents.get(selected.key)!);
     const definition = { workspace: workspace.root, name: selected.name, description: selected.description ?? source.description,
       instructions: selected.instructions ?? source.soul, model: null, tools: selected.tools,
       skills: [...selected.skills.map(name => skills.get(name)!), ...(selected.playbooks ?? []).map(key => playbooks.get(key)!)], ...(selected.memoryScope ? { memoryScope: selected.memoryScope } : {}),
     };
-    const request = { requestId: 'template-role-' + hash([workspace.root, plan.requestId, selected.key]), workspace: workspace.root, project };
+    const request = { requestId: (kind === 'agent' ? 'template-role-' : 'template-preset-') + hash([workspace.root, plan.requestId, selected.key]), workspace: workspace.root, project };
     const preview = await runtime.assistants.previewCreate(definition, request);
-    roles.push({ key: selected.key, definition, request, preview });
+    roles.push({ key: selected.key, definition, request, preview, kind });
   }
   if (new Set(roles.map(row => row.preview.name.trim().normalize('NFC').toLowerCase())).size !== roles.length) throw new ShareError('Choose distinct assistant names in this project.');
   if (library.snapshotFolder(stage).digest !== plan.digest) throw new ShareError('The original reviewed template files changed during preflight.', 409);
   receipt ??= { version: 1, workspace: workspace.root, project, requestId: plan.requestId, slug, digest: plan.digest, fingerprint, status: 'pending', agents: {}, skills: {},
     notInstalled: { agents: pkg.agents.length - plan.agents.length, skills: (pkg.skills?.entries.length ?? 0) - plan.skills.length,
       sourceRooms: (pkg.rooms?.length ?? 0) - selectedRooms.length, routines: (pkg.routines?.length ?? 0) - selectedRoutines.length, playbooks: (pkg.playbooks?.length ?? 0) - selectedPlaybooks.length,
-      connections: pkg.connections?.length ?? 0, presets: pkg.presets?.length ?? 0,
-      appearances: pkg.agents.length, seedMemories: pkg.agents.filter(agent => !!agent.seed).length },
+      connections: (pkg.connections?.length ?? 0) - selectedConnections.length, presets: (pkg.presets?.length ?? 0) - selectedPresets.length,
+      appearances: pkg.agents.length + (pkg.presets ?? []).filter(preset => !!preset.bot.appearance).length,
+      seedMemories: pkg.agents.filter(agent => !!agent.seed).length + (pkg.presets ?? []).filter(preset => !!preset.seed).length },
   };
   receipt.playbooks ??= {}; receipt.rooms ??= {}; receipt.routines ??= {};
+  receipt.connections ??= {}; receipt.presets ??= {};
   // shortcut: source room bulletin/responders stay in the package until native room settings support them.
   receipt.adaptations ??= [
     ...rooms.map(room => ({ part: 'rooms[' + room.key + ']', detail: 'Native Kada team and explicit member dispatch; source bulletin/defaultResponder remain in the reviewed source, without changing native team behavior.' })),
     ...routinePlans.map(({ source }) => ({ part: 'routines[' + source.key + ']', detail: 'Imported paused on this computer with the owner-selected per-run budget and skip overlap; source cloud routing, startup execution and automatic enabling are not inherited.' })),
     ...selectedPlaybooks.map(row => ({ part: 'playbooks[' + row.key + ']', detail: 'Original summary, triggers and complete instructions become a pinned native Pi Skill; no second playbook runtime.' })),
+    ...selectedConnections.map(row => ({ part: 'connections[' + row.key + ']', detail: 'Native MCP registration starts disabled with environment-backed header slots; no credentials read, connection discovery or application permissions granted by installation.' })),
+    ...selectedPresets.map(row => ({ part: 'presets[' + row.key + ']', detail: 'Portable persona and selected native Skills become a new named assistant; source looks/seed notes stay in the reviewed package. Tools come only from the explicit owner selection.' })),
   ];
   const save = () => atomicJson(file, receipt);
   await save();
   try {
+    for (const connection of connections) {
+      const installed = await runtime.mcp.configure(connection.definition, connection.requestId), prior = receipt.connections![connection.key];
+      if (prior && (prior.id !== installed.id || prior.revision !== installed.revision)) throw new ShareError('An imported connection changed. Its current settings and authorization were preserved.', 409);
+      receipt.connections![connection.key] = { id: installed.id, revision: installed.revision, enabled: installed.enabled }; await save();
+    }
     for (const selected of imports) {
       const expected = skills.get(selected.name)!;
       const installed = await runtime.importSkill(workspace.root, selected.path, selected.expectedVersion, expected.version);
@@ -176,7 +210,7 @@ export async function installTemplate(dataDir: string, library: TemplateLibrary,
     for (const role of roles) {
       const installed = await runtime.assistants.create(role.definition, role.request), current = await runtime.assistants.get(installed.id);
       if (current.revision !== installed.revision || current.archived) throw new ShareError('An imported assistant changed after this installation started. Its current settings were preserved.', 409);
-      receipt.agents[role.key] = { id: installed.id, revision: installed.revision, name: installed.name }; await save();
+      (role.kind === 'agent' ? receipt.agents : receipt.presets!)[role.key] = { id: installed.id, revision: installed.revision, name: installed.name }; await save();
     }
     if (plan.team) {
       const room = await runtime.createBrowserRoom(workspace.root, { requestId: 'template-team-' + hash([workspace.root, plan.requestId]).slice(0, 64), title,

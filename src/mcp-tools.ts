@@ -29,7 +29,7 @@ type McpTest = { checkedAt: string; tools?: FoundTool[] } & (
   | { status: 'ok'; tools: FoundTool[] }
   | { status: 'failed'; message: string }
 );
-type SavedConnection = { definition: McpDefinition; revision: string; allowedTools: string[]; enabled: boolean; test?: McpTest; approvalTools?: string[] };
+type SavedConnection = { definition: McpDefinition; revision: string; allowedTools: string[]; enabled: boolean; test?: McpTest; approvalTools?: string[]; creationRequest?: string };
 export type McpConnection = Omit<SavedConnection, 'definition' | 'test'> & {
   id: string;
   transport: McpDefinition['transport'];
@@ -270,11 +270,14 @@ export class McpTools {
     return Promise.all((await this.read()).sort((a, b) => a.definition.id.localeCompare(b.definition.id)).map(connection => this.summary(connection)));
   }
 
-  configure(definition: McpDefinition): Promise<McpConnection> {
+  configure(definition: McpDefinition, creationRequest?: string): Promise<McpConnection> {
     const normalized = normalize(definition);
-    return this.update(normalized.id, old => old && JSON.stringify(old.definition) === JSON.stringify(normalized)
-      ? old
-      : { definition: normalized, revision: randomUUID(), enabled: false, allowedTools: [] }, async (next, old) => {
+    if (creationRequest !== undefined && !/^[A-Za-z0-9_-]{1,100}$/.test(creationRequest)) throw new McpProposalError(400, 'Provide the original MCP creation request.');
+    return this.update(normalized.id, old => {
+      const same = old && JSON.stringify(old.definition) === JSON.stringify(normalized);
+      if (creationRequest !== undefined && old && (old.creationRequest !== creationRequest || !same)) throw new McpProposalError(409, 'This MCP connection was created or changed by another request. Its current settings were preserved.');
+      return old && same ? old : { definition: normalized, revision: randomUUID(), enabled: false, allowedTools: [], ...(creationRequest ? { creationRequest } : {}) };
+    }, async (next, old) => {
         if (JSON.stringify(old?.definition) !== JSON.stringify(next.definition) &&
           (next.definition.transport !== 'stdio' && next.definition.oauth || old?.definition && old.definition.transport !== 'stdio' && old.definition.oauth)) await this.oauth.clear(normalized.id);
       });

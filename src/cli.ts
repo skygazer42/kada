@@ -290,8 +290,10 @@ try {
     } else if (command === 'templates') {
       if (!await client.healthy('template-library')) throw new Error('Restart the daemon with template-library support.');
       if ((action === 'install' || action === 'installation') && !await client.healthy('template-install')) throw new Error('Restart the daemon with template-install support.');
+      if (action === 'presets' && !await client.healthy('template-components')) throw new Error('Restart the daemon with template component support.');
       const path = '/v1/templates';
       if (action === 'list' && !rest.length) result = await request(path);
+      else if (action === 'presets' && !rest.length) result = await request('/v1/template-presets');
       else if (action === 'preview' && rest.length === 1) result = await request(path + '/preview', 'POST', { folder: resolve(rest[0]!) });
       else if (action === 'inspect' && rest.length === 1) result = await request(path + '/' + segment(rest[0]));
       else if (action === 'add' && rest.length === 2) result = await request(path + '/' + segment(rest[0]), 'PUT', await json(rest[1]));
@@ -299,7 +301,7 @@ try {
       else if (action === 'export' && rest.length === 2) result = await request(path + '/' + segment(rest[0]) + '/export', 'POST', { workspace, ...await json(rest[1]) });
       else if (action === 'install' && rest.length === 2) result = await request(path + '/' + segment(rest[0]) + '/install', 'POST', { workspace, ...await json(rest[1]) });
       else if (action === 'installation' && rest.length === 1) result = await request('/v1/template-installs?' + new URLSearchParams({ workspace, requestId: rest[0]! }));
-      else throw new Error('Use templates list, preview FOLDER, inspect SLUG, add SLUG CHANGE.json, remove SLUG DIGEST, export SLUG CHANGE.json, install SLUG PLAN.json, or installation REQUEST_ID.');
+      else throw new Error('Use templates list, presets, preview FOLDER, inspect SLUG, add SLUG CHANGE.json, remove SLUG DIGEST, export SLUG CHANGE.json, install SLUG PLAN.json, or installation REQUEST_ID.');
     } else if (command === 'assistants') {
       if (!await client.healthy('named-assistants')) throw new Error('后台尚不支持命名助手；请重启到当前版本。');
       const path = '/v1/assistants';

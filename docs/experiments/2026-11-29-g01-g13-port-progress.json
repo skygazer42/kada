@@ -570,5 +570,52 @@
     "serverRestarted": false,
     "deploymentRun": false,
     "acceptance": "Only after the user explicitly requests testing; current sources are not claimed to compile or work"
+  },
+  "latestWrittenBatch": "batchI_G13_connections_presets",
+  "batchI_G13_connections_presets": {
+    "date": "2026-11-30",
+    "previousCheckpoint": "64b7a46",
+    "state": "Source code, original-source retention and existing owner CLI/API mappings written; completely unverified",
+    "source": "milind-soni/OpenMausBot@3aec210054cdbafec0701100796335f0de1a5b8e (Apache-2.0)",
+    "retainedSources": [
+      "server/package-import.ts (already retained)",
+      "server/presets.ts",
+      "server/routes/bots-create.ts"
+    ],
+    "implementation": [
+      "Source HTTP/SSE credential slots map to existing McpTools as disabled registrations; original header names require exact owner-selected environment references without resolving values",
+      "Optional native creation-request binding atomically rejects ID collisions and changed definitions, while replay preserves later authorization and settings",
+      "Preset catalogue projects the same original template library; owner GET /v1/template-presets and templates presets expose package digest/version and dependency suggestions",
+      "Explicit preset persona maps to original Assistants preview/create receipts, default project model and owner-selected tools; chosen Skills/playbooks use original pins",
+      "Preset-only packages and connection-only installation selections are admitted, with separate native connection/preset receipts and partial-install recovery",
+      "Original room/routine agent references stay explicit; no automatic MCP enablement, tool grants, local credential reads or inherited preset approval/computer/browser/model state"
+    ],
+    "protocolAdaptations": [
+      "Native Kada connection IDs and environment header references, no source command execution",
+      "Existing template library is the preset catalogue source, without another registry/database/host",
+      "Source appearance/seed memory stay in the package; explicit native instructions override required when the source has no persona"
+    ],
+    "entryPoints": [
+      "templates preview/inspect/install/installation",
+      "templates presets",
+      "Owner /v1/templates/:slug/install",
+      "Owner /v1/template-presets",
+      "Existing assistant list/chat/team and MCP configuration controls after user chooses them"
+    ],
+    "remaining": [
+      "Remote installation and cross-host catalogue access",
+      "Upgrades/rollback and installation-aware version reconciliation",
+      "Preset default-persona settings, appearance and seed-memory mapping",
+      "All integrated functional/platform acceptance"
+    ],
+    "testsRun": false,
+    "compilationRun": false,
+    "checksRun": false,
+    "sourceIntegrityChecksRun": false,
+    "automaticReviewRun": false,
+    "realAccountsUsed": false,
+    "credentialValuesRead": false,
+    "serverRestarted": false,
+    "deploymentRun": false
   }
 }

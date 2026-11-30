@@ -30,6 +30,10 @@ function preview(snapshot: ReturnType<typeof packageFolder>) {
     playbooks: (pkg.playbooks ?? []).map(({ key, name, summary, triggers }) => ({ key, name, summary, triggers })),
     routines: (pkg.routines ?? []).map(({ key, name, agent, room, runOn, schedule, durationMinutes, timeoutMinutes, overlap, continuity, runOnStartup }) =>
       ({ key, name, agent, room, runOn, schedule, durationMinutes, timeoutMinutes, overlap, continuity, runOnStartup, installStatus: 'paused' as const })),
+    connections: (pkg.connections ?? []).map(({ key, label, reason, mcp }) => ({ key, label, reason, transport: mcp.transport,
+      url: mcp.url, valueNames: mcp.valueNames, installStatus: 'disabled' as const })),
+    presets: (pkg.presets ?? []).map(({ key, name, description, bot, skills, playbooks, seed }) => ({ key, name, description,
+      botName: bot.name, hasInstructions: !!bot.soul, skills: skills ?? [], playbooks: playbooks ?? [], hasSeedMemory: !!seed })),
     counts: { agents: pkg.agents.length, rooms: pkg.rooms?.length ?? 0, skills: pkg.skills?.entries.length ?? 0,
       routines: pkg.routines?.length ?? 0, playbooks: pkg.playbooks?.length ?? 0, connections: pkg.connections?.length ?? 0, presets: pkg.presets?.length ?? 0 },
     installed: false,
@@ -59,6 +63,10 @@ export class TemplateLibrary {
   }
   installation(workspace: unknown, requestId: unknown) { return readTemplateInstall(this.dataDir, workspace, requestId); }
   list(slugs?: readonly string[]) { return this.changes.run(async () => this.library.list().filter(item => slugs === undefined || slugs.includes(item.slug)).map(item => ({ ...item, ...preview(packageFolder(this.library.files(item.slug))) }))); }
+  async presets() {
+    return (await this.list()).flatMap(template => template.presets.map(preset => ({ slug: template.slug, digest: template.digest,
+      packageId: template.id, release: template.release, license: template.license, ...preset })));
+  }
   read(slug: string) {
     return this.changes.run(async () => {
       const snapshot = packageFolder(this.library.files(slug));
