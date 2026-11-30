@@ -1,0 +1,28 @@
+{
+  "date": "2026-11-29",
+  "baseline": "2c86b29",
+  "scope": "All G01-G13 approved by user; prioritize actual source ports, then one integrated functional/regression/platform acceptance phase",
+  "testPolicy": "During migration only necessary type/package/interface checks. Functional test cases may be written, but are deferred until the integrated phase. No claim of feature or whole-goal acceptance from compilation",
+  "batchA": {
+    "item": "G09 first component/compiler/preview increment; the complete G09 includes persistent app data, sharing and collaboration and is not complete",
+    "source": "elie222/rakazo@e64d73292179c16b29e4282b4ce6255e6e05d8be",
+    "license": "Apache-2.0; original LICENSE and NOTICE retained",
+    "sourceFiles": 51,
+    "sourceIntegrity": "Every copied file matches the original Git blob; exact paths/Git blob/SHA-256 stored in third_party/Rakazo/SOURCES.json",
+    "directPort": "Original page-kit components/runtime/locales/styles and ui-tokens are unchanged. Compiler, guide, validator, component names, shadow check and Sucrase declarations also copied into src/ports with source notices and local import-path adaptations. Only original source-size constant/UTF-8 counter extracted from contracts",
+    "kadaAdapters": [
+      "Root direct dependencies pin original esbuild0.28.2,react19.3.1,react-dom19.3.1,sucrase3.35.1",
+      "src/rakazo-page-kit.ts adapts original runtime-build entry and token alias; original rakazo/page import name retained. Original checkPageSource compiles page code before isolated rendering",
+      "Verified .jsx artifacts up to256KiB enter the existing artifactTarget/hash/token/iframe preview; original HTML1MiB path remains. Boot data escapes less-than characters and components have no host/network bridge",
+      "Fresh local task jsxPageDelivery adds page_kit_help on demand instead of adding the whole kit guide to each model request; original role tool scopes apply"
+    ],
+    "compilerChecks": {"typescript":"npm run build exit0","componentBundle":"Original React/component runtime bundles successfully,435706bytes","sourceGitBlobs":"51/51 byte-identical"},
+    "functionalTestsRun": false,
+    "browserChecksRun": false,
+    "modelsOrExternalAccountsInvoked": false,
+    "preparedAcceptance": "test/jsx-page-preview.test.ts covers original verified JSX preview, hash changes/old snapshots, malformed/size refusal and script text escaping; not executed yet. Browser component interaction, old HTML and remaining integration cases still required in final phase",
+    "packagingLimit": "Runtime resolves vendored resources beside src/dist; release packaging must retain third_party/Rakazo. No new release package, native app or public share has been built"
+  },
+  "remaining": {"G01":"source located; not ported","G02":"source trees located; desktop/cloud transport not ported","G03":"device/relay sources located; not ported","G04":"Pots channel/role sources located; not ported","G05":"organization/team sources located; not ported","G06":"existing signed ingress/filter retained; automatic subscription not ported","G07":"login/vault source modules located; not ported","G08":"canvas/schema sources located; not ported","G09":"first component/compiler/preview code written; functional acceptance,persistent data,sharing and collaboration pending","G10":"voice source modules located; not ported","G11":"native client source trees located; not ported or built","G12":"nanoMuse connectors located but GPL; compatible source/SDK alternative still being assessed","G13":"team-template source located; not ported"},
+  "constraints": ["No E:/kada modifications","No driver install/system authorization/cloud provisioning","No external sign-in or credential exposure","No whole parity-complete claim"]
+}

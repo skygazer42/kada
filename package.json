@@ -48,10 +48,14 @@
     "@microsoft/teams.apps": "2.2.1",
     "@modelcontextprotocol/sdk": "1.32.2",
     "croner": "11.0.1",
+    "esbuild": "0.28.2",
     "ipaddr.js": "1.9.1",
     "jsonc-parser": "3.3.1",
     "proper-lockfile": "4.1.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "smol-toml": "1.9.1",
+    "sucrase": "3.35.1",
     "web-push": "3.6.7"
   },
   "devDependencies": {

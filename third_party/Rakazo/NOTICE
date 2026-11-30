@@ -1,0 +1,26 @@
+Rakazo source port
+
+Source: https://github.com/elie222/rakazo
+Commit: e64d73292179c16b29e4282b4ce6255e6e05d8be
+License: Apache-2.0, reproduced in LICENSE.
+The original project NOTICE is reproduced in UPSTREAM-NOTICE.
+
+The page-kit/src component library and ui-tokens/src/index.ts are copied
+without changes. The original package manifests are retained as provenance;
+Kada uses its own root dependencies rather than joining the original monorepo.
+SOURCES.json records each upstream path and Git blob/byte digest.
+
+src/ports/rakazo-page-compile.ts copies the original page-kit/src/compile.ts
+with an added provenance comment. src/ports/rakazo-page-guide.ts does the same
+for the original guide.ts. src/rakazo-page-kit.ts adapts the original
+runtime-build.ts build options to the vendored entry point and token alias,
+then uses Kada's original artifact hash and isolated preview boundary.
+The original validator, component names, shadow-name check and Sucrase parser
+declarations are also ported to src/ports with local import-path changes.
+The source-size constant/helper are extracted from the original contracts
+artifacts/pages.ts instead of importing that repository's database schemas.
+There is no original Rakazo service, database, login identity or host-action
+bridge in this port. Compiled page source is untrusted iframe content.
+
+The original UI kit and its internal module/global names identify its source;
+the surrounding product is Kada. No trademark rights are claimed.

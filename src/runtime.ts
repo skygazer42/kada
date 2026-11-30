@@ -98,6 +98,7 @@ export interface TaskMeta {
   assistant?: AssistantPin;
   collaborators?: AssistantCollaboratorPin[];
   assistantDirectory?:AssistantDirectoryScope;
+  jsxPageDelivery?:true;
   assistantConsultationApplications?:true;
   assistantConsultationQuestions?:true;
   collaborationProject?: string;
@@ -991,7 +992,7 @@ export class LocalRuntime {
         ...(workItemProject?{chatConsultations:'threads' as const,chatConsultationContext:true as const,chatConsultationQuestions:true as const,chatAssistantThreads:'standing' as const,chatThreadQuestions:true as const,chatThreadApprovals:true as const,chatThreadProjects:true as const}:{}),
         ...(workItemProject ? { chatSkills: { project: workItemProject } } : {}),
         ...(workItemProject ? { projectCatalog: true as const, threadTools: true as const } : {}),
-        ...(localChat ? { historyRecall: true as const, projectTaskCatalog: true as const, chartDelivery: true as const,pageDelivery:true as const } : {}),
+        ...(localChat ? { historyRecall: true as const, projectTaskCatalog: true as const, chartDelivery: true as const,pageDelivery:true as const,jsxPageDelivery:true as const } : {}),
         ...(localChat&&credentialProject&&!options.routineOccurrenceId&&thread?.openedBy!=='assistant'&&(!role||role.tools.includes('history_search'))?{automaticHistory:{project:credentialProject}}:{}),
         ...(!room&&(!options.consultation||thread?.reportQuestions) ? { structuredQuestions: true as const } : {}),
         ...(credentialProject ? { credentialProject } : {}),
@@ -2540,7 +2541,7 @@ export class LocalRuntime {
         ...(memory ? [memory] : []),
         ...(meta.schemaVersion !== undefined ? [goal] : []),
         ...(meta.chartDelivery ? [chartArtifactExtension(workspace)] : []),
-        ...(meta.pageDelivery?[pageArtifactExtension()]:[]),
+        ...(meta.pageDelivery?[pageArtifactExtension(meta.jsxPageDelivery===true)]:[]),
         ...(questions ? [questions] : []),
         ...(credentialManagement ? [credentialManagement] : []), ...(credentialRequests ? [credentialRequests] : []),
         ...(meta.preparation && !remote ? [verification] : []),

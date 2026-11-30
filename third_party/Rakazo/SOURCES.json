@@ -1,0 +1,313 @@
+{
+  "repository": "https://github.com/elie222/rakazo",
+  "commit": "e64d73292179c16b29e4282b4ce6255e6e05d8be",
+  "license": "Apache-2.0",
+  "files": [
+    {
+      "source": "packages/page-kit/package.json",
+      "destination": "third_party/Rakazo/page-kit/package.json",
+      "gitBlob": "ed23ea03835ae7524f845af8c0687a6d4a5b0bd1",
+      "sha256": "0c1d00747b43efdea0b97703c637b1b79e0fd7691e5cf6a1c2019c588010b292"
+    },
+    {
+      "source": "packages/page-kit/src/compile.ts",
+      "destination": "third_party/Rakazo/page-kit/src/compile.ts",
+      "gitBlob": "2d6e3276e01faf541b983a1772ec190bb81acc74",
+      "sha256": "cf1071df568f8ea7b8756cadef42133a5bec712837aa58f1f4f8dd6969ad8e1c"
+    },
+    {
+      "source": "packages/page-kit/src/components.ts",
+      "destination": "third_party/Rakazo/page-kit/src/components.ts",
+      "gitBlob": "025e1c6c59b985134a28fcd4c11bf72836c8a79b",
+      "sha256": "b7b74b98d1d81b38b56eefbfb47b68ac2662c569e215bd83ed5cea69f5a0a064"
+    },
+    {
+      "source": "packages/page-kit/src/guide.ts",
+      "destination": "third_party/Rakazo/page-kit/src/guide.ts",
+      "gitBlob": "2ea21bb1dbf3ee493765f57b1422364c9ef93a13",
+      "sha256": "0119abff2b7d5678d83a1846d2ab60b53fddcc19899e20126bf54359ba894654"
+    },
+    {
+      "source": "packages/page-kit/src/kit/boundary.tsx",
+      "destination": "third_party/Rakazo/page-kit/src/kit/boundary.tsx",
+      "gitBlob": "cc5dea33d84385b92b16fb654747e8189a0bd689",
+      "sha256": "f86ab9c6d84b0d1e9b5299bcb2d2f0cc3bc3335b416a89464103df3968799893"
+    },
+    {
+      "source": "packages/page-kit/src/kit/calendar.tsx",
+      "destination": "third_party/Rakazo/page-kit/src/kit/calendar.tsx",
+      "gitBlob": "7345e7bf6df237cb8f36483c10ae13f3a2312a7b",
+      "sha256": "16b111d0da4edb314c587215121a8dd363e23ef76098e9bea91e4a4a7e819a00"
+    },
+    {
+      "source": "packages/page-kit/src/kit/charts.tsx",
+      "destination": "third_party/Rakazo/page-kit/src/kit/charts.tsx",
+      "gitBlob": "770992f053fd1c14aa3b351ad4d53c3aa046e6f8",
+      "sha256": "8d1e368c949c0100d8bd219679144e7c412046ae57cd0e38824a8a8a676433bd"
+    },
+    {
+      "source": "packages/page-kit/src/kit/controls.tsx",
+      "destination": "third_party/Rakazo/page-kit/src/kit/controls.tsx",
+      "gitBlob": "09885b77de66f1ab8b1cc0d87936b25ec6db1909",
+      "sha256": "a3da2a9cc3237a99a0fd3880978419a55a4f3a0741083aa635d5ae9ac2a7bf16"
+    },
+    {
+      "source": "packages/page-kit/src/kit/data.tsx",
+      "destination": "third_party/Rakazo/page-kit/src/kit/data.tsx",
+      "gitBlob": "5bbf75c3b5718a22aec9407deffa3eba11a4977b",
+      "sha256": "94e7178039d984f4b90012d4509c7746b29c602fe7a36744c19fea41cac82787"
+    },
+    {
+      "source": "packages/page-kit/src/kit/dataviz-styles.ts",
+      "destination": "third_party/Rakazo/page-kit/src/kit/dataviz-styles.ts",
+      "gitBlob": "f4fbde894765790b06a371644f69e756ff2323a4",
+      "sha256": "575689ea886f31925ac5838c705f97a1c593f6c4cd57035937bf7614cdf2b6cb"
+    },
+    {
+      "source": "packages/page-kit/src/kit/dataviz.tsx",
+      "destination": "third_party/Rakazo/page-kit/src/kit/dataviz.tsx",
+      "gitBlob": "89d2d1f4a2e8e59fdb67a524ef1545603027fe32",
+      "sha256": "d0b16b5e7f66286e2e3602049a7c53fdb81ed74bc7f658b53d219b870594b439"
+    },
+    {
+      "source": "packages/page-kit/src/kit/dataviz/columns.tsx",
+      "destination": "third_party/Rakazo/page-kit/src/kit/dataviz/columns.tsx",
+      "gitBlob": "4f9f5a625872ce2c3e0628d92f3d7b0e13e7017b",
+      "sha256": "c153a7e12f3ee23726a165b5c778dd91c27d0e721c4d670095d09c9b9db6b715"
+    },
+    {
+      "source": "packages/page-kit/src/kit/dataviz/diagrams.tsx",
+      "destination": "third_party/Rakazo/page-kit/src/kit/dataviz/diagrams.tsx",
+      "gitBlob": "ea177c3fb77b0acb7e66277e6102076ea56c2eb0",
+      "sha256": "3405b38bab8d40eb25c1ece94b3a4a8d5a28ba191d7858ddd550c4222cdd138b"
+    },
+    {
+      "source": "packages/page-kit/src/kit/dataviz/heatmap.tsx",
+      "destination": "third_party/Rakazo/page-kit/src/kit/dataviz/heatmap.tsx",
+      "gitBlob": "e3e97ea23dec975331289af544f884cd58eca2c8",
+      "sha256": "ed5a8a308c8ea102dde7ca8c0641ea9b453b103aa7d45d2b163ec7731e40b924"
+    },
+    {
+      "source": "packages/page-kit/src/kit/dataviz/scatter.tsx",
+      "destination": "third_party/Rakazo/page-kit/src/kit/dataviz/scatter.tsx",
+      "gitBlob": "ded82b6918f23c15ece05831428fc75cb0fd2303",
+      "sha256": "01632b5de2ee8643708df0b8089d1c3634511c34ec1c2bf940678dc1b958ea78"
+    },
+    {
+      "source": "packages/page-kit/src/kit/dataviz/shared.tsx",
+      "destination": "third_party/Rakazo/page-kit/src/kit/dataviz/shared.tsx",
+      "gitBlob": "3eb6e6fde95d91dab8a3f8bf178d424c25f8bd1c",
+      "sha256": "b864e7d8f9ca44ac14376162c3a7e0b74fa1dea3a8dadc1e20f5d08ce65d5f95"
+    },
+    {
+      "source": "packages/page-kit/src/kit/dataviz/status.tsx",
+      "destination": "third_party/Rakazo/page-kit/src/kit/dataviz/status.tsx",
+      "gitBlob": "8a57256be4d2e38a01aaba4ed5a48a55ae5defe2",
+      "sha256": "cee2ff0886b36ec3ad02e6e2c0ccd0e198d55557e6c06bfa6202353f360f2db4"
+    },
+    {
+      "source": "packages/page-kit/src/kit/diagram.tsx",
+      "destination": "third_party/Rakazo/page-kit/src/kit/diagram.tsx",
+      "gitBlob": "ad0650ce728297a2ac38b3abdef434c3dd2788bd",
+      "sha256": "09506ed6ebcdb504b9d5923837b93caaf88bd1013c9699c5fe2568adcd3e6e0b"
+    },
+    {
+      "source": "packages/page-kit/src/kit/graphemes.ts",
+      "destination": "third_party/Rakazo/page-kit/src/kit/graphemes.ts",
+      "gitBlob": "5715d990e3ef19c38f71e2290a56619f851a8274",
+      "sha256": "06b8bb4cd0717c1b378b3702c2c5c1488a29f017fc474aacc6718eda57d350ae"
+    },
+    {
+      "source": "packages/page-kit/src/kit/index.ts",
+      "destination": "third_party/Rakazo/page-kit/src/kit/index.ts",
+      "gitBlob": "67a262080160ff312860c3bfe646065ea18cf93a",
+      "sha256": "218f356847dfd775316c8fe240e0921a868bdab903b7703e4854f965a38c41e6"
+    },
+    {
+      "source": "packages/page-kit/src/kit/inline.tsx",
+      "destination": "third_party/Rakazo/page-kit/src/kit/inline.tsx",
+      "gitBlob": "3934b07a1759370ac15fb61a8a2bd6c5a67d6b00",
+      "sha256": "270a7e789d1dba111397b0db196969f9021eda40ec6b1eafb28776a1c1befc99"
+    },
+    {
+      "source": "packages/page-kit/src/kit/items.ts",
+      "destination": "third_party/Rakazo/page-kit/src/kit/items.ts",
+      "gitBlob": "53794deaddd96030d551c8e1cb2f245e97c975c3",
+      "sha256": "c340bf997825eba3a9834c460fb8cf6a974723ca57ac260add490cf44eb21db2"
+    },
+    {
+      "source": "packages/page-kit/src/kit/labels.ts",
+      "destination": "third_party/Rakazo/page-kit/src/kit/labels.ts",
+      "gitBlob": "5bb5dbf4df8d6b5ba118e6af75d387298730b3ed",
+      "sha256": "3ea5e6a681071bc24cfe64ab4d2353b099de79db91836f88e7c808338a92d5fc"
+    },
+    {
+      "source": "packages/page-kit/src/kit/layout.tsx",
+      "destination": "third_party/Rakazo/page-kit/src/kit/layout.tsx",
+      "gitBlob": "b83b38b21bc18d12ef368c4575228c4b0c6b2a91",
+      "sha256": "a8cd8db929008c4ee6de4637e34758086e9ed312af00059da7a6c7d7d5eb41ad"
+    },
+    {
+      "source": "packages/page-kit/src/kit/locales/de.ts",
+      "destination": "third_party/Rakazo/page-kit/src/kit/locales/de.ts",
+      "gitBlob": "89f230c927fe8ce922c9bdccd7a54e747491fda3",
+      "sha256": "a3ba5aa3b448fb80336d2a99d752243edc916406dc01a6c255754e796a6dbe5d"
+    },
+    {
+      "source": "packages/page-kit/src/kit/locales/en.ts",
+      "destination": "third_party/Rakazo/page-kit/src/kit/locales/en.ts",
+      "gitBlob": "f67471a06d8cda49f16fab6d629782038c21f635",
+      "sha256": "94cbce1a7be977df1b757d08c1cffa941cf67b994773be97f759a3400b05e973"
+    },
+    {
+      "source": "packages/page-kit/src/kit/locales/es.ts",
+      "destination": "third_party/Rakazo/page-kit/src/kit/locales/es.ts",
+      "gitBlob": "c20723178f754b52fbc835cac91fbffbee196781",
+      "sha256": "40fee441b36557a4f40ce499789bfcde900e2e44045a394bd29f677673f91117"
+    },
+    {
+      "source": "packages/page-kit/src/kit/locales/fr.ts",
+      "destination": "third_party/Rakazo/page-kit/src/kit/locales/fr.ts",
+      "gitBlob": "f713219e79a4888f7fa2c16d1ca1ca19ee96c072",
+      "sha256": "1f24bd21505ad7d12e28e3727da5b19234effe99313079cc991f4c2805766928"
+    },
+    {
+      "source": "packages/page-kit/src/kit/locales/he.ts",
+      "destination": "third_party/Rakazo/page-kit/src/kit/locales/he.ts",
+      "gitBlob": "12d50ed67052ac3748956385e672c3749c59ea16",
+      "sha256": "992d7796ed5a3d6b2bedfd7e441d8b39365799724bbaf5bb7fb6f5a65ac6bcaa"
+    },
+    {
+      "source": "packages/page-kit/src/kit/locales/hi.ts",
+      "destination": "third_party/Rakazo/page-kit/src/kit/locales/hi.ts",
+      "gitBlob": "1f81aeec889437063ea8e1b09635e97202921a74",
+      "sha256": "7df41ed3a2a7bae8ebe9aed6910039e3468952bf51b004258f58d950cf785dca"
+    },
+    {
+      "source": "packages/page-kit/src/kit/locales/ja.ts",
+      "destination": "third_party/Rakazo/page-kit/src/kit/locales/ja.ts",
+      "gitBlob": "894f0f9e67cc7f8a9080f762349b042a29c62210",
+      "sha256": "f9c3d5f8d63b583588783e85dccda073ff5f72d09da2120392bc8e63b8bac71d"
+    },
+    {
+      "source": "packages/page-kit/src/kit/locales/ko.ts",
+      "destination": "third_party/Rakazo/page-kit/src/kit/locales/ko.ts",
+      "gitBlob": "207e6effc62aa52dd42da3a80db74c1d590257e2",
+      "sha256": "fd83f11c0a7f165dd7dc106d1f239b06a143b23162ddda71b9e1470436377e56"
+    },
+    {
+      "source": "packages/page-kit/src/kit/locales/nl.ts",
+      "destination": "third_party/Rakazo/page-kit/src/kit/locales/nl.ts",
+      "gitBlob": "57414d76e7d563b9ee55583deb8c7f408a59cfcb",
+      "sha256": "57f06818a79866c373608e357d188a5f66e0427abf5d53f407fa4737e4bd5662"
+    },
+    {
+      "source": "packages/page-kit/src/kit/locales/pl.ts",
+      "destination": "third_party/Rakazo/page-kit/src/kit/locales/pl.ts",
+      "gitBlob": "7d0ebcc8ca2e67d5a96ff898dc600d1da2bef775",
+      "sha256": "f4e5bab9744c3df6888d32df0aa613e2744ab5af0cae72fe960b5c188960bee9"
+    },
+    {
+      "source": "packages/page-kit/src/kit/locales/pt-BR.ts",
+      "destination": "third_party/Rakazo/page-kit/src/kit/locales/pt-BR.ts",
+      "gitBlob": "f76feb4e9817286062c2fab9103cdbcb61201a6a",
+      "sha256": "06aa5340e77d7ffa5241623bcdc3aba22635e90c6a7ce747e910378d47976f14"
+    },
+    {
+      "source": "packages/page-kit/src/kit/locales/ru.ts",
+      "destination": "third_party/Rakazo/page-kit/src/kit/locales/ru.ts",
+      "gitBlob": "cbb2a9ee322f5f9f87f94f8b724a65c05aec7575",
+      "sha256": "46f905002b014f2a3468f9555414e1ea21ad3348a7dfa3a8bda9cb7220ca8f7f"
+    },
+    {
+      "source": "packages/page-kit/src/kit/locales/th.ts",
+      "destination": "third_party/Rakazo/page-kit/src/kit/locales/th.ts",
+      "gitBlob": "fcce5588100ccfd978ac1f55c6b10acb789032d8",
+      "sha256": "8ef4f987232e1a15428229bbc7a31f57c38412967c8b47991916d11feeb8434a"
+    },
+    {
+      "source": "packages/page-kit/src/kit/locales/tr.ts",
+      "destination": "third_party/Rakazo/page-kit/src/kit/locales/tr.ts",
+      "gitBlob": "87bbbc129e71ed7268c4c65bed137dfbf5c32ddc",
+      "sha256": "733ec6a57d8ea1b05bc3d123fcc6b1166817752e16c821273cc27a6d8222cf36"
+    },
+    {
+      "source": "packages/page-kit/src/kit/locales/zh-CN.ts",
+      "destination": "third_party/Rakazo/page-kit/src/kit/locales/zh-CN.ts",
+      "gitBlob": "a127ca46ffbde6be774214bb5dc7b868a101896c",
+      "sha256": "2fd3e7c13ac1be8f086834bcf7519f7ca3c2b789390c57b2d6df01aa44ac5249"
+    },
+    {
+      "source": "packages/page-kit/src/kit/locales/zh-TW.ts",
+      "destination": "third_party/Rakazo/page-kit/src/kit/locales/zh-TW.ts",
+      "gitBlob": "2eb6ed50245c204a1ee1d969153f1bc66679f56e",
+      "sha256": "150d28cd2daf3f8723b52de9666d93d9d468b695fb872fd3948c30249dac08af"
+    },
+    {
+      "source": "packages/page-kit/src/kit/media.tsx",
+      "destination": "third_party/Rakazo/page-kit/src/kit/media.tsx",
+      "gitBlob": "e6fc38ec4d86c2d46d05d50e88a02b16cf1aac38",
+      "sha256": "e267f5ae4eb6cf9ba21a5dc4002200dca35ece17cdc37143f3a0f1538528b609"
+    },
+    {
+      "source": "packages/page-kit/src/kit/styles.ts",
+      "destination": "third_party/Rakazo/page-kit/src/kit/styles.ts",
+      "gitBlob": "88b95cae907d7bad31427a7a03e535e205e48eef",
+      "sha256": "862abfb530cfc2ea195e67734b54ab94e22ada3a8080df6e7338475f9ccef06c"
+    },
+    {
+      "source": "packages/page-kit/src/kit/text.tsx",
+      "destination": "third_party/Rakazo/page-kit/src/kit/text.tsx",
+      "gitBlob": "30df5c7db789ae683508285a369cdb27c1e7a566",
+      "sha256": "22c3b6f31f9e159d8819ac5481f9f301be43c7680aa5714580d8520036557698"
+    },
+    {
+      "source": "packages/page-kit/src/kit/theme.ts",
+      "destination": "third_party/Rakazo/page-kit/src/kit/theme.ts",
+      "gitBlob": "595cfbbf13ce941bd5883f41204fe00c8e0994f5",
+      "sha256": "bf8765b276b9032bd8d9ee3ac4afad21d9f84d48243440fba90392dd377f9ce1"
+    },
+    {
+      "source": "packages/page-kit/src/runtime-build.ts",
+      "destination": "third_party/Rakazo/page-kit/src/runtime-build.ts",
+      "gitBlob": "314d709217b3f90b21bf35b1392b9c5f9dcb64cd",
+      "sha256": "81a2cb9377c286880e3c0f1759f7d83c03acf65c3c864ec909ed75e03675905b"
+    },
+    {
+      "source": "packages/page-kit/src/runtime.tsx",
+      "destination": "third_party/Rakazo/page-kit/src/runtime.tsx",
+      "gitBlob": "6069ef906718340bc608ed7b925338e29096bc88",
+      "sha256": "6138b3dd6cd3b0a619c611538ce27bbb9a211b6d0143c4d273da4cf4d6356491"
+    },
+    {
+      "source": "packages/page-kit/src/shadow.ts",
+      "destination": "third_party/Rakazo/page-kit/src/shadow.ts",
+      "gitBlob": "53c3633b50a5302d65caebc6f77cb32a0155d5d4",
+      "sha256": "4b5565a33e72e307896b407c24423f63286a52571bdd6aacd9d0acac768f6752"
+    },
+    {
+      "source": "packages/page-kit/src/sucrase-parser.d.ts",
+      "destination": "third_party/Rakazo/page-kit/src/sucrase-parser.d.ts",
+      "gitBlob": "ee5fb25258aaeeb860abeb9a044adc5002b999b7",
+      "sha256": "529c0554c112f41f3670a597d29458be926ab64a09d4a18c650fd309a71ae18f"
+    },
+    {
+      "source": "packages/page-kit/src/validate.ts",
+      "destination": "third_party/Rakazo/page-kit/src/validate.ts",
+      "gitBlob": "d60e488f153bf1f5a1caedd2e2c59ca5a10427bd",
+      "sha256": "0b6e8c69fcebb216a684666c9dcc59cbe1d2ebf81b6eda100917ff3762d9246f"
+    },
+    {
+      "source": "packages/ui-tokens/package.json",
+      "destination": "third_party/Rakazo/ui-tokens/package.json",
+      "gitBlob": "1ad2e01b87b095c420a2be5bf73bf78137d2bcab",
+      "sha256": "a9a4acd996a3a1bba9a6ca76cedd3d5ce46127160e8bb5e9b951ed33b7bc7ea5"
+    },
+    {
+      "source": "packages/ui-tokens/src/index.ts",
+      "destination": "third_party/Rakazo/ui-tokens/src/index.ts",
+      "gitBlob": "4074f42e27b3ebd2b5bcc2be70c98f7814a07c8b",
+      "sha256": "36f1cd746729001258dd1bdee5031f2c6cb693f9d93040c27a5436c46b952a77"
+    }
+  ]
+}

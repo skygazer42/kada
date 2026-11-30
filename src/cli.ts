@@ -85,7 +85,7 @@ try {
     console.log('  rooms browser --workspace 路径　打开本机项目团队管理与派活。');
     console.log('\n本机语音\n  voice transcribe 会话ID 工作区内WAV [请求ID]\n  voice show 会话ID 请求ID\n  voice send 会话ID 请求ID\n  voice render 会话ID [请求ID]\n  voice play 会话ID 请求ID');
     console.log('files chart 任务ID 编号　为已验收的 .chart.json 生成本机预览。');
-    console.log('files page 任务ID 编号　为已验收的自包含 HTML 生成隔离本机预览；终端聊天用 /preview 编号。用 Pi 原生 write/edit 修改后重新提交验收，预览不开放网络或应用权限。');
+    console.log('files page 任务ID 编号　为已验收的自包含 HTML 或 JSX 页面生成隔离本机预览；终端聊天用 /preview 编号。用 Pi 原生 write/edit 修改后重新提交验收，预览不开放网络或应用权限。');
     console.log('computer profiles 查看浏览器配置。run、chat 和 computer 可用 --browser-profile 名称选择。');
     console.log('skills import|publish 目录 [当前版本] --workspace 路径\nskills export 名称 版本 目标目录 --workspace 路径');
     console.log('model browser --workspace 路径　生成本机项目模型设置链接。');

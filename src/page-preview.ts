@@ -1,13 +1,19 @@
 import { randomBytes } from 'node:crypto';
 import type { IncomingMessage,ServerResponse } from 'node:http';
-import { defineExtension,section } from '@earendil-works/pi-durable';
+import { defineExtension,defineTool,section } from '@earendil-works/pi-durable';
+import {Type} from '@earendil-works/pi-ai';
 import { ArtifactError,artifactTarget } from './artifacts.js';
 import type { TaskStatus } from './client.js';
 import { kadaWebTheme } from './web-theme.js';
 import { Workspace } from './workspace.js';
+import {pageKitGuide,renderJsxPage} from './rakazo-page-kit.js';
 
-export const pageArtifactExtension=()=>defineExtension({name:'local_page_delivery',sections:[section('page_delivery',()=>
-  'For a requested interactive report, dashboard, comparison or tracker, use native write/edit to create or update a self-contained .html or .htm file up to 1 MiB, then submit that file with the original task delivery. Read before editing and inspect actual bytes before retrying an interrupted write. Keep data from the originally permitted sources inline; inline CSS/JavaScript and data images can drive local filters, tabs and calculations. The isolated local preview has no network, external scripts/fonts, host storage, form submission, popups, downloads or application bridge. Controls can change this page only and grant no actions or permissions. Verify real rendering and interactions when a browser is available; file checks alone do not prove page behavior. After any edit, re-submit/re-verify before offering a new preview. The owner opens the verified file using /preview and its artifact number; do not invent preview URLs or claim a local HTML file is publicly shared.')]} );
+export const pageArtifactExtension=(jsx=false)=>defineExtension({name:'local_page_delivery',tools:jsx?[defineTool({
+  name:'page_kit_help',description:'Read the original JSX page-kit component, chart, form and layout guide only when creating a requested interactive page. Native files, original verification and isolated preview remain the delivery mechanism.',
+  parameters:Type.Object({},{additionalProperties:false}),replay:'safe',execute:async()=>({output:[{type:'text' as const,text:await pageKitGuide()}]}),
+})]:[],sections:[section('page_delivery',()=>
+  'For a requested interactive report, dashboard, comparison or tracker, use native write/edit to create or update a self-contained .html or .htm file up to 1 MiB, then submit that file with the original task delivery. Read before editing and inspect actual bytes before retrying an interrupted write. Keep data from the originally permitted sources inline; inline CSS/JavaScript and data images can drive local filters, tabs and calculations. The isolated local preview has no network, external scripts/fonts, host storage, form submission, popups, downloads or application bridge. Controls can change this page only and grant no actions or permissions. Verify real rendering and interactions when a browser is available; file checks alone do not prove page behavior. After any edit, re-submit/re-verify before offering a new preview. The owner opens the verified file using /preview and its artifact number; do not invent preview URLs or claim a local HTML file is publicly shared.'+
+  (jsx?' For JSX pages up to 256 KiB, call page_kit_help on demand and use the original component library. Default-export a React component in a .jsx file and deliver it through the same native files and verification. The imported kit provides UI only; no extra permissions or server execution.':''))]} );
 
 const lifetimeMs=10*60_000;
 const escapeHtml=(value:string)=>value.replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]!));
@@ -42,13 +48,16 @@ export function createPagePreviews(origin:string) {
   const host=new URL(origin).host,snapshots=new Map<string,{name:string;source:string;expiresAt:number}>();
   async function issue(status:TaskStatus,index:number,deliveryId?:string) {
     const artifact=await artifactTarget(status,index,deliveryId);
-    if(artifact.kind!=='file'||!/\.html?$/i.test(artifact.name)||artifact.bytes>1_048_576)throw new ArtifactError(400,'Choose a verified HTML file up to 1 MiB.');
+    const jsx=/\.jsx$/i.test(artifact.name);
+    if(artifact.kind!=='file'||!(/\.html?$/i.test(artifact.name)||jsx)||artifact.bytes>(jsx?256*1024:1_048_576))throw new ArtifactError(400,'Choose a verified HTML file up to 1 MiB or JSX file up to 256 KiB.');
     const {file,text}=await(await Workspace.open(artifact.workspace,{create:false})).readSnapshot(artifact.path);
     if(file.sha256!==artifact.sha256)throw new ArtifactError(409,'This artifact changed after verification.');
     if(!text.trim())throw new ArtifactError(400,'Choose a nonblank HTML page.');
     const now=Date.now();for(const [token,snapshot] of snapshots)if(snapshot.expiresAt<=now)snapshots.delete(token);
     while(snapshots.size>=16)snapshots.delete(snapshots.keys().next().value!);
-    const token=randomBytes(24).toString('base64url'),expiresAt=now+lifetimeMs;snapshots.set(token,{name:artifact.name,source:text,expiresAt});
+    let source=text;
+    if(jsx)try{source=await renderJsxPage(text);}catch(error){throw new ArtifactError(400,'The JSX page could not compile: '+(error as Error).message);}
+    const token=randomBytes(24).toString('base64url'),expiresAt=now+lifetimeMs;snapshots.set(token,{name:artifact.name,source,expiresAt});
     return {url:origin+'/page-preview/'+token,expiresAt};
   }
   function handle(request:IncomingMessage,response:ServerResponse,url:URL) {
