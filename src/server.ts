@@ -35,6 +35,7 @@ import { createWorkspaceSnapshotAccess } from './workspace-snapshot-access.js';
 import { createMcpConnectionsAccess } from './mcp-connections-access.js';
 import { runMcpConnectionAction, type McpConnectionAction } from './mcp-connection-actions.js';
 import { TemplateLibrary } from './template-library.js';
+import { Organizations, OrganizationError } from './organizations.js';
 
 async function body(request: IncomingMessage): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
@@ -56,8 +57,15 @@ export async function serve(config: Config, options?: RuntimeOptions) {
   const browserProfiles = new Map<string, ComputerBridge>();
   const closeComputers = () => Promise.all([computer.close(), ...[...browserProfiles.values()].map(profile => profile.close())]);
   let runtime: LocalRuntime | undefined;
-  const devices = new RemoteDevices(config.dataDir);
   const templates = new TemplateLibrary(config.dataDir);
+  const organizations = new Organizations(config.dataDir, async (scope, id) => {
+    if (!runtime) throw new OrganizationError(503, 'The local runtime is not ready.');
+    if (scope === 'shared-templates') { await templates.read(id); return; }
+    if (scope === 'shared-work-items') { await runtime.workItems.get(id); return; }
+    const meta = await runtime.metadata(id);
+    if (meta.remotePolicy || (scope === 'shared-rooms' ? !meta.room : !!meta.room)) throw new OrganizationError(400, 'Register an original local resource of the selected type.');
+  });
+  const devices = new RemoteDevices(config.dataDir, organizations);
   let remote: ReturnType<typeof createRemoteHandler>;
   let workboard: ReturnType<typeof createWorkboardAccess>;
   let workbench: ReturnType<typeof createWorkbenchAccess>;
@@ -93,7 +101,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       const url = new URL(req.url ?? "/", `http://127.0.0.1:${config.port}`);
       if (chartPreviews.handle(req, res, url)) return;
       if(pagePreviews.handle(req,res,url))return;
-      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops','template-library','template-install'] });
+      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','room-questions','room-work-stops','template-library','template-install','organizations','organization-sharing'] });
       const eventHook=await eventWebhook(req,url.pathname,config.eventWebhooks??[],runtime.routines);
       if(eventHook)return send(eventHook.status,eventHook.data);
       const hook = await githubWebhook(req, url.pathname, config.githubWebhooks ?? [], runtime.routines);
@@ -118,6 +126,16 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       const expected = Buffer.from(token);
       if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) return send(401, { error: "Unauthorized" });
       if (req.headers.origin && req.headers.origin !== `http://127.0.0.1:${config.port}`) return send(403, { error: "Cross-origin requests are not allowed" });
+      if (url.pathname === '/v1/organizations') {
+        if (req.method === 'GET') return send(200, await organizations.list());
+        if (req.method === 'POST') return send(201, await organizations.create(await body(req)));
+      }
+      const organization = /^\/v1\/organizations\/([a-f0-9-]{36})(?:\/(changes))?$/.exec(url.pathname);
+      if (organization) {
+        if (req.method === 'GET' && !organization[2]) return send(200, await organizations.view(organization[1]!));
+        if (req.method === 'POST' && organization[2] === 'changes') return send(200, await organizations.change(organization[1]!, await body(req)));
+        return send(405, { error: 'Method not allowed' });
+      }
       if (url.pathname === '/v1/templates' && req.method === 'GET') return send(200, await templates.list());
       if (url.pathname === '/v1/template-installs' && req.method === 'GET') return send(200, await templates.installation(url.searchParams.get('workspace'), url.searchParams.get('requestId')));
       if (url.pathname === '/v1/templates/preview' && req.method === 'POST') {
@@ -778,7 +796,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       teams: assistantTeams.link, mcp: projectMcp.link,
     }, pagePreviews.issue);
     remote = createRemoteHandler(runtime,{directory:join(config.dataDir,'remote'),origin:config.remoteOrigin ?? `http://127.0.0.1:${config.port}`,
-      computers:config.remoteComputers,devices:()=>devices.credentials(),sharedDevices:devices,assistantSettings:projectAssistants.settings,push:config.remotePush && Boolean(config.remoteOrigin)});
+      computers:config.remoteComputers,devices:()=>devices.credentials(),sharedDevices:devices,assistantSettings:projectAssistants.settings,organizations,templates,push:config.remotePush && Boolean(config.remoteOrigin)});
     await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(config.port, "127.0.0.1", resolve); });
     await quarantineLegacyRemoteTasks(runtime,join(config.dataDir,'remote'));
     await runtime.recover();

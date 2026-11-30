@@ -66,6 +66,7 @@ try {
     console.log("\n手机共享会话（本机授权）\n  remote share-thread|unshare-thread 会话ID 账户ID 设备ID\n  remote share-thread-replies|unshare-thread-replies 会话ID 账户ID 设备ID\n  remote share-thread-controls|unshare-thread-controls 会话ID 账户ID 设备ID\n  remote share-thread-queue|unshare-thread-queue 会话ID 账户ID 设备ID（编辑预算、排序、取消/重试和停止当前；执行确认需单独 controls）");
     console.log('  remote thread-accounts 会话ID\n  remote grant-thread-account 会话ID 账户ID viewer|participant [files] [controls]\n  remote revoke-thread-account 会话ID 账户ID\n  remote bind-assistant-chat 账户ID 设备ID 原具名会话ID\n  remote unbind-assistant-chat 账户ID 设备ID\n  remote share-thread-files|unshare-thread-files 会话ID 账户ID 设备ID');
     console.log('  remote share-assistant-settings|unshare-assistant-settings 项目绝对路径 账户ID 设备ID（管理该项目的助手配置）');
+    console.log('组织与部门：organizations list | create CONFIG.json | inspect 组织ID | change 组织ID CHANGE.json。组织变更携带当前 revision 和稳定 requestId；登记资源及权限上限仅限本机 owner。聊天渠道用 /organizations 查看所属组织，用 /join 组织ID 邀请ID 接受绑定当前账户的邀请。');
     console.log('work-items edit 的 JSON 可带 revision、title/objective、status（open/parked/done）、archived（布尔值）、priority（low/normal/high/urgent）、dueDate（YYYY-MM-DD）或 dueAt（带 UTC 偏移的 ISO 时刻）及 timeZone（IANA）。截止用 null 清空，切换种类须清空旧字段。保存、完成或设截止不启动/取消原运行，也不创建提醒。');
     console.log('workbench --workspace 路径　获取本机桌面工作台链接。');
     console.log('新 chat/run 可用 --assistant-directory project|registered 固定当前项目或所有已登记项目的助手目录；不混用 --collaborator，确认后按需派活。');
@@ -179,7 +180,7 @@ try {
   } else if (command === "models") {
     const models = cloudModels().getModels(id);
     console.log(models.map(m => `${m.provider}/${m.id}`).join("\n"));
-  } else if (['model','skills','mcp','routines','remote','inbox','files','computer','tasks','work-items','credentials','assistants','rooms','voice','snapshots','gmail','templates'].includes(command)) {
+  } else if (['model','skills','mcp','routines','remote','inbox','files','computer','tasks','work-items','credentials','assistants','rooms','voice','snapshots','gmail','templates','organizations'].includes(command)) {
     const {ensureDaemon} = await import('./daemon.js');
     await ensureDaemon(config,args.values.config);
     const action = id ?? 'list';
@@ -193,7 +194,14 @@ try {
       return JSON.parse(await readFile(file,'utf8'));
     };
     let result:unknown;
-    if (command === 'templates') {
+    if (command === 'organizations') {
+      if (!await client.healthy('organizations')) throw new Error('Restart the daemon with organization support.');
+      if (action === 'list' && !rest.length) result = await request('/v1/organizations');
+      else if (action === 'create' && rest.length === 1) result = await request('/v1/organizations', 'POST', await json(rest[0]));
+      else if (action === 'inspect' && rest.length === 1) result = await request('/v1/organizations/' + segment(rest[0]));
+      else if (action === 'change' && rest.length === 2) result = await request('/v1/organizations/' + segment(rest[0]) + '/changes', 'POST', await json(rest[1]));
+      else throw new Error('Use organizations list, create CONFIG.json, inspect ID, or change ID CHANGE.json.');
+    } else if (command === 'templates') {
       if (!await client.healthy('template-library')) throw new Error('Restart the daemon with template-library support.');
       if ((action === 'install' || action === 'installation') && !await client.healthy('template-install')) throw new Error('Restart the daemon with template-install support.');
       const path = '/v1/templates';

@@ -55,7 +55,7 @@ export class TemplateLibrary {
     return this.installations.run(() => installTemplate(this.dataDir, this, runtime, slug, value));
   }
   installation(workspace: unknown, requestId: unknown) { return readTemplateInstall(this.dataDir, workspace, requestId); }
-  list() { return this.changes.run(async () => this.library.list().map(item => ({ ...item, ...preview(packageFolder(this.library.files(item.slug))) }))); }
+  list(slugs?: readonly string[]) { return this.changes.run(async () => this.library.list().filter(item => slugs === undefined || slugs.includes(item.slug)).map(item => ({ ...item, ...preview(packageFolder(this.library.files(item.slug))) }))); }
   read(slug: string) {
     return this.changes.run(async () => {
       const snapshot = packageFolder(this.library.files(slug));

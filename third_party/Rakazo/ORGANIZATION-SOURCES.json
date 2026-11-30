@@ -1,0 +1,41 @@
+{
+  "repository": "https://github.com/elie222/rakazo",
+  "commit": "e64d73292179c16b29e4282b4ce6255e6e05d8be",
+  "license": "Apache-2.0",
+  "files": [
+    {
+      "path": "packages/contracts/src/spaces/organization.ts",
+      "saved": "organization-source/packages/contracts/src/spaces/organization.ts",
+      "gitBlob": "1d34c37308f28de751b6e883180ed4205d0dff39",
+      "sha256": "1b903c4657717e838ac36cd3e36babfd146f07bae6787d34d26fe63b3a54e861"
+    },
+    {
+      "path": "packages/db/src/spaces/organization-members.ts",
+      "saved": "organization-source/packages/db/src/spaces/organization-members.ts",
+      "gitBlob": "b7a50f75b0be63b0f4f42e4307b4a8516a7b6462",
+      "sha256": "59ad924ec9604b97cf6df4e8508d3b0bc19a53a1ad53c6b49237f711a03be418"
+    },
+    {
+      "path": "packages/db/src/spaces/space-members.ts",
+      "saved": "organization-source/packages/db/src/spaces/space-members.ts",
+      "gitBlob": "0181d1521356ecf73c526a6ea930dfacd71c5bb9",
+      "sha256": "cfe480573e687a87125bce98d10bd4bb1ed3b851e39afbe0e19d6cb13b3fe7a5"
+    },
+    {
+      "path": "packages/db/src/billing/billing.ts",
+      "saved": "organization-source/packages/db/src/billing/billing.ts",
+      "gitBlob": "fb47f26d2c72b1f74a6a36bd6318e83c20bfd416",
+      "sha256": "0dafb69c0f63955dd104b91d76b72ffd357632a999d311f9e9cbb38b3b5fe7b6"
+    },
+    {
+      "path": "apps/api/src/routes/organizations.ts",
+      "saved": "organization-source/apps/api/src/routes/organizations.ts",
+      "gitBlob": "9992dbdb0e76502df6e26c95f055fda3ebadc19d",
+      "sha256": "96681fb2dff78265cac9eff1a2b71cd9c9bfdff82529988bf2a813e95c1e254f"
+    }
+  ],
+  "adapters": [
+    "src/ports/organization-policy.ts role schema, isOwnerRole/organizationRole and membership manager/owner guards",
+    "src/organizations.ts native JSON/paired-account membership/department adapter; no upstream Prisma/Auth stack"
+  ]
+}

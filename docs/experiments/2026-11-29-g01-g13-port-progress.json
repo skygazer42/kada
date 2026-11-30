@@ -65,7 +65,7 @@
     "G02": "source trees located; desktop/cloud transport not ported",
     "G03": "device/relay sources located; not ported",
     "G04": "core channel binding adapter wired and compiled; original platform/recovery/authorization/delivery acceptance still pending",
-    "G05": "organization/team sources located; not ported",
+    "G05": "core local organization/department/invitation/resource-permission API/CLI/channel paths wired and compiled; unified acceptance and broader project/client/cross-host integration pending",
     "G06": "existing signed ingress/filter retained; automatic subscription not ported",
     "G07": "login/vault source modules located; not ported",
     "G08": "canvas/schema sources located; not ported",
@@ -73,7 +73,7 @@
     "G10": "voice source modules located; not ported",
     "G11": "native client source trees located; not ported or built",
     "G12": "three private-user adapters and CLI wired/compiled; real-platform and unified acceptance pending; groups/remaining media types/automatic setup remain",
-    "G13": "portable gates/catalogue plus explicit selected native role/Skill/team installation wired and compiled; online cross-user/org permissions, remaining source component mappings/upgrades/rollback and integrated acceptance pending"
+    "G13": "portable gates/catalogue, selected native role/Skill/team install and org-paired read-only template sharing wired/compiled; remote install, remaining component mappings/upgrades/rollback and integrated acceptance pending"
   },
   "constraints": [
     "No E:/kada modifications",
@@ -185,6 +185,43 @@
       "source rooms/routines/playbooks/connections/presets/appearance/seed-memory mappings",
       "automatic package upgrades/rollback",
       "integrated acceptance"
+    ]
+  },
+  "batchC_G05": {
+    "state": "Single-host paired-account organizations, departments, invitations and current resource authorization wired through native data paths; TypeScript build passes; no functional acceptance run",
+    "sources": [
+      "Rakazo@e64d73292179c16b29e4282b4ce6255e6e05d8be Apache-2.0 organization/member/space/billing source",
+      "Suparagent@f2ae9d0f5cc40e9acca9133be1b7abe9cb9af4fc Apache-2.0 most-specific permission lookup"
+    ],
+    "directPort": "Role/owner/TTL contracts and most-specific query order extracted into src/ports/organization-policy.ts; exact originals and Git blob/SHA-256 records retained. Upstream Prisma/Better Auth/SQLAlchemy not installed; native pairing, atomic JSON and original shared-resource handlers adapted",
+    "entrances": [
+      "owner CLI organizations list/create/inspect/change",
+      "owner /v1/organizations and /:id/changes",
+      "paired /remote/api/organizations, /:id, /changes and /accept",
+      "existing channel prefix organizations/join commands",
+      "org-authorized /remote/api/shared-templates and /:slug"
+    ],
+    "contracts": [
+      "owner/admin/member administration; owner protected",
+      "invitations bind exact paired account, seven days, old invitation cannot rejoin removed member",
+      "department hierarchy, explicit descendant and cross-department scopes, cycle refusal and partial-edit preservation",
+      "host alone registers actual original resource and delegation maximum; admins cannot enroll private guessed IDs",
+      "account before department before organization policy; same-level deny wins; absence never grants",
+      "registered resource fence supersedes old device/account grants without deleting config; archive keeps fence",
+      "current pairing gate then organization gate held through native admission; identity-only management avoids lock reentry",
+      "explicit assistantInput plus original host channel binding; approvals still require current policy and per-action original digest/share",
+      "native original task/history/role/budget/credentials retained",
+      "shared template preview vs files separation; paired side cannot install local tools/roles"
+    ],
+    "compiler": "npm run build exit0",
+    "functionalTestsRun": false,
+    "realAccountsOrModelsUsed": false,
+    "preparedAcceptance": "test/organizations.test.ts: old grant fencing, hierarchy/account policy, non-resurrecting invitations, native binding without duplicate legacy grant, owner/admin boundaries, case/cycle refusal, real paired routes and preserved native history. Not executed",
+    "remaining": [
+      "functional/security/recovery and old-sharing regression acceptance",
+      "complete organization UI/native clients",
+      "project-wide settings ownership and resource transfer/release",
+      "cross-host directory and enterprise identity"
     ]
   }
 }

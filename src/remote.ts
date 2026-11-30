@@ -24,6 +24,9 @@ import {workQueuePage,type WorkQueueAction} from './task-threads.js';
 import {AssistantError,assistantProject} from './assistants.js';
 import type {ProjectAssistantSettings} from './project-assistants-access.js';
 import {sharedProjectAssistantsPage} from './project-assistants-page.js';
+import { OrganizationError, type Organizations } from './organizations.js';
+import type { TemplateLibrary } from './template-library.js';
+import { ShareError } from './ports/openmaus-share/folder-disk.js';
 
 function sharedWorkItem(item: WorkItem) {
   const { id, title, revision, updatedAt, status, archived, completedAt, priority, dueDate, dueAt, timeZone } = item;
@@ -42,6 +45,7 @@ export interface RemoteDevice {
   sharedThreads?: { taskId: string; replies?: true; controls?: true; files?: true; queue?:true }[];
   sharedAssistantProjects?:string[];
   assistantChatTaskId?:string;
+  sharedTemplates?: { slug: string; files?: true }[];
 }
 
 export interface RemoteOptions {
@@ -54,6 +58,8 @@ export interface RemoteOptions {
   pushSender?: PushSender;
   sharedDevices?: Pick<RemoteDevices, "withPairedDevice">;
   assistantSettings?:ProjectAssistantSettings;
+  organizations?: Organizations;
+  templates?: TemplateLibrary;
 }
 
 const digest = (value: string | Buffer) => createHash("sha256").update(value).digest("hex");
@@ -775,6 +781,8 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       const sharedRoom = /^\/remote\/api\/shared-rooms(?:\/([a-f0-9-]{36})(?:\/(messages)|\/attachments\/(\d+)\/(\d+))?)?$/.exec(route);
       const assistantThread = /^\/remote\/api\/assistant-threads\/([a-f0-9-]{36})(?:\/(messages|uploads|confirm|question-answers|child-answers|attachments\/[A-Za-z0-9_-]{1,80}\/[a-f0-9-]{36}|artifacts\/[0-9]+\/[a-f0-9]{64}))?$/.exec(route);
       const assistantSettings=/^\/remote\/api\/assistant-projects(?:\/([a-f0-9]{64})\/(state|roles)(?:\/([a-f0-9-]{36}))?)?$/.exec(route);
+      const organization = /^\/remote\/api\/organizations(?:\/([a-f0-9-]{36})(?:\/(changes|accept))?)?$/.exec(route);
+      const sharedTemplate = /^\/remote\/api\/shared-templates(?:\/([a-z0-9][a-z0-9-]{0,47}))?$/.exec(route);
       if (method === "GET" && route === "/remote/api/session") {
         const binding = options.sharedDevices ? await options.sharedDevices.withPairedDevice(tokenHash, async device => ({
           assistantChatTaskId: device.assistantChatTaskId ?? null,
@@ -784,7 +792,32 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
           ...binding,
           ...(runtime.voiceOutputAvailable ? { voiceOutput: true } : {}),
           ...(options.computers?.length ? { computers: options.computers } : {}),
+          ...(options.organizations ? { organizations: true } : {}), ...(options.templates ? { sharedTemplates: true } : {}),
           ...(options.sharedDevices ? { actionApprovals: true, workItems: true, sharedThreads: true, sharedRooms: true,...(options.assistantSettings?{assistantSettings:true}:{}) } : {}) });
+      } else if (options.sharedDevices && options.organizations && organization) {
+        const [, id, action] = organization;
+        if (method !== (action ? 'POST' : 'GET')) throw new HttpError(405, 'This organization method is unavailable.');
+        const input = action ? await json(request) : undefined;
+        const result = await options.sharedDevices.withPairedDevice(tokenHash, async device => {
+          if (!id) return options.organizations!.list(device.accountId);
+          if (!action) return options.organizations!.view(id, device.accountId);
+          return action === 'accept' ? options.organizations!.accept(id, input, device.accountId) : options.organizations!.change(id, input, device.accountId);
+        }, 'identity');
+        if (result === undefined) throw new HttpError(401, 'This device is no longer paired.');
+        send(response, 200, JSON.parse(JSON.stringify(result, (_key, value) => typeof value === 'string' ? redactCredentials(value) : value)));
+      } else if (options.sharedDevices && options.templates && sharedTemplate) {
+        if (method !== 'GET') throw new HttpError(405, 'Shared templates are read-only; install selected components on the host.');
+        const slug = sharedTemplate[1];
+        const result = await options.sharedDevices.withPairedDevice(tokenHash, async device => {
+          const grants = device.sharedTemplates ?? [];
+          if (!slug) return options.templates!.list(grants.map(row => row.slug));
+          const grant = grants.find(row => row.slug === slug); if (!grant) throw new HttpError(404, 'Shared template not found.');
+          const template = await options.templates!.read(slug);
+          if (grant.files) return template;
+          const { document: _document, ...preview } = template; return preview;
+        });
+        if (result === undefined) throw new HttpError(401, 'This device is no longer paired.');
+        send(response, 200, JSON.parse(JSON.stringify(result, (_key, value) => typeof value === 'string' ? redactCredentials(value) : value)));
       } else if (options.sharedDevices && assistantThread) {
         const id = assistantThread[1]!, action = assistantThread[2], basePath = '/remote/api/assistant-threads/' + id;
         let code = 200;
@@ -1256,7 +1289,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
     } catch (error) {
       if (response.destroyed) return true;
       if (response.headersSent) response.destroy();
-      else if (error instanceof HttpError || error instanceof RemotePushError || error instanceof DelegationInputError || error instanceof ApprovalError || error instanceof TaskConflictError || error instanceof QuestionError || error instanceof RoomError || error instanceof WorkItemError || error instanceof VoiceNoteError || error instanceof AssistantError) send(response, error.status, { error: error.message });
+      else if (error instanceof HttpError || error instanceof RemotePushError || error instanceof DelegationInputError || error instanceof ApprovalError || error instanceof TaskConflictError || error instanceof QuestionError || error instanceof RoomError || error instanceof WorkItemError || error instanceof VoiceNoteError || error instanceof AssistantError || error instanceof OrganizationError || error instanceof ShareError) send(response, error.status, { error: error.message });
       else send(response, 500, { error: "The portal could not complete this request." });
     }
     return true;

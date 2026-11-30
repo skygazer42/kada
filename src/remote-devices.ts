@@ -1,6 +1,7 @@
 import { isAbsolute,join } from 'node:path';
 import { createRemoteCredential, type RemoteDevice } from './remote.js';
 import { atomicJson, readJson, SerialQueue } from './util.js';
+import type { Organizations, OrganizationBinding } from './organizations.js';
 
 export type SharedApproval = { taskId: string; approvalId: string; digest: string };
 const accountScopes = {
@@ -16,12 +17,38 @@ const pairingId = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/;
 const isAccountRole = (value: unknown): value is AccountRole => value === 'viewer' || value === 'participant';
 const accountTarget = (grant: AccountGrant, scope: AccountScope) => grant[accountScopes[scope].target]!;
 
+function organizationDevice(device: RemoteDevice, bindings: readonly OrganizationBinding[], scope?: AccountScope): RemoteDevice {
+  const threads = bindings.filter(row => row.scope === 'shared-threads' || row.scope === 'shared-rooms');
+  const ownedThreads = new Set(threads.map(row => row.id));
+  const workItems = bindings.filter(row => row.scope === 'shared-work-items'), ownedWorkItems = new Set(workItems.map(row => row.id));
+  const allowedWork = workItems.filter(row => row.access);
+  const next: RemoteDevice = { ...device,
+    sharedThreads: [...(device.sharedThreads ?? []).filter(row => !ownedThreads.has(row.taskId)),
+      ...threads.filter(row => row.access && (scope !== 'shared-rooms' && scope !== 'shared-threads' || row.scope === scope)).map(row => ({
+        taskId: row.id, ...(row.access!.role === 'participant' ? { replies: true as const } : {}),
+        ...(row.access!.files ? { files: true as const } : {}), ...(row.access!.controls ? { controls: true as const } : {}), ...(row.access!.queue ? { queue: true as const } : {}),
+      }))],
+    sharedWorkItems: [...(device.sharedWorkItems ?? []).filter(id => !ownedWorkItems.has(id)), ...allowedWork.map(row => row.id)],
+    sharedWorkItemReplies: [...(device.sharedWorkItemReplies ?? []).filter(id => !ownedWorkItems.has(id)), ...allowedWork.filter(row => row.access!.role === 'participant').map(row => row.id)],
+    sharedWorkItemControls: [...(device.sharedWorkItemControls ?? []).filter(id => !ownedWorkItems.has(id)), ...allowedWork.filter(row => row.access!.controls).map(row => row.id)],
+    sharedWorkItemEdits: [...(device.sharedWorkItemEdits ?? []).filter(id => !ownedWorkItems.has(id)), ...allowedWork.filter(row => row.access!.edits).map(row => row.id)],
+    sharedTemplates: bindings.filter(row => row.scope === 'shared-templates' && row.access).map(row => ({ slug: row.id, ...(row.access!.files ? { files: true as const } : {}) })),
+    sharedApprovals: device.sharedApprovals?.filter(grant => {
+      const resource = threads.find(row => row.id === grant.taskId);
+      return !resource || resource.access?.role === 'participant' && resource.access.approvals;
+    }),
+  };
+  const boundChat = threads.find(row => row.id === device.assistantChatTaskId);
+  if (boundChat && (!boundChat.access?.assistantInput || boundChat.access.role !== 'participant')) delete next.assistantChatTaskId;
+  return next;
+}
+
 /** Pairing and approval sharing are available only behind the owner's daemon authentication. */
 export class RemoteDevices {
   private changes = new SerialQueue();
   private path:string;
   private accountPaths: Record<AccountScope, string>;
-  constructor(dataDir:string) {
+  constructor(dataDir:string, private organizations?: Organizations) {
     this.path = join(dataDir,'remote','devices.json');
     this.accountPaths = {
       'shared-rooms': join(dataDir, 'remote', 'room-accounts.json'),
@@ -79,9 +106,20 @@ export class RemoteDevices {
     return this.changes.run(async()=>{
       const devices=await this.credentials(),device=devices.find(item=>item.accountId===accountId&&item.deviceId===deviceId);
       if(!device)throw Object.assign(new Error('Device pairing not found.'),{status:404});
-      if(taskId&&!device.sharedThreads?.some(grant=>grant.taskId===taskId&&grant.replies))throw Object.assign(new Error('Share the original chat for viewing and replies before binding this channel.'),{status:409});
-      if(taskId===null)delete device.assistantChatTaskId;else device.assistantChatTaskId=taskId;
-      await atomicJson(this.path,devices);return {taskId};
+      const save = async () => {
+        if(taskId===null)delete device.assistantChatTaskId;else device.assistantChatTaskId=taskId;
+        await atomicJson(this.path,devices);return {taskId};
+      };
+      const requireDirect = () => {
+        if(taskId&&!device.sharedThreads?.some(grant=>grant.taskId===taskId&&grant.replies))throw Object.assign(new Error('Share the original chat for viewing and replies before binding this channel.'),{status:409});
+      };
+      if(taskId&&this.organizations)return this.organizations.withBindings(accountId,async bindings=>{
+        const resource=bindings.find(row=>row.scope==='shared-threads'&&row.id===taskId);
+        if(resource){if(resource.access?.role!=='participant'||!resource.access.assistantInput)throw Object.assign(new Error('Grant current organization assistant input access before binding this channel.'),{status:409});}
+        else requireDirect();
+        return save();
+      });
+      requireDirect();return save();
     });
   }
 
@@ -170,16 +208,20 @@ export class RemoteDevices {
     });
   }
 
-  async withPairedDevice<T>(tokenHash: string, action: (device: RemoteDevice) => Promise<T>, scope?: AccountScope) {
+  async withPairedDevice<T>(tokenHash: string, action: (device: RemoteDevice) => Promise<T>, scope?: AccountScope | 'identity') {
     return this.changes.run(async () => {
       const device = (await this.credentials()).find(item => item.tokenHash === tokenHash);
       if (!device) return;
-      if (!scope) return action(device);
+      // Identity-only management enters the organization mutex itself; data requests hold both gates through admission.
+      if (scope === 'identity') return action(device);
+      const apply = (current: RemoteDevice) => this.organizations
+        ? this.organizations.withBindings(device.accountId, bindings => action(organizationDevice(current, bindings, scope))) : action(current);
+      if (!scope) return apply(device);
       const accounts = (await this.readAccountGrants(scope)).filter(grant => grant.accountId === device.accountId);
       if (scope === 'shared-work-items') {
         const add = (direct: string[] | undefined, grants: AccountGrant[]) =>
           [...new Set([...(direct ?? []), ...grants.map(grant => accountTarget(grant, scope))])];
-        return action({ ...device, sharedWorkItems: add(device.sharedWorkItems, accounts),
+        return apply({ ...device, sharedWorkItems: add(device.sharedWorkItems, accounts),
           sharedWorkItemReplies: add(device.sharedWorkItemReplies, accounts.filter(grant => grant.role === 'participant')),
           sharedWorkItemControls: add(device.sharedWorkItemControls, accounts.filter(grant => grant.controls)),
           sharedWorkItemEdits: add(device.sharedWorkItemEdits, accounts.filter(grant => grant.edits)) });
@@ -193,7 +235,7 @@ export class RemoteDevices {
         if (account.controls) grant.controls = true;
         grants.set(taskId, grant);
       }
-      return action({ ...device, sharedThreads: [...grants.values()] });
+      return apply({ ...device, sharedThreads: [...grants.values()] });
     });
   }
 

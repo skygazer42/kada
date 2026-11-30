@@ -22,5 +22,11 @@ artifacts/pages.ts instead of importing that repository's database schemas.
 There is no original Rakazo service, database, login identity or host-action
 bridge in this port. Compiled page source is untrusted iframe content.
 
+Organization roles, owner/member management and invitation policy are also
+adapted from this same revision. Exact organization source files and the
+Kada paired-account/atomic-JSON adaptation are recorded in
+ORGANIZATION-SOURCES.json and organization-source/. The original database,
+Better Auth identity service and billing runtime are not included.
+
 The original UI kit and its internal module/global names identify its source;
 the surrounding product is Kada. No trademark rights are claimed.

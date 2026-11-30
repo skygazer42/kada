@@ -1,0 +1,12 @@
+Suparagent organization policy source reference and port
+
+Source: https://github.com/Anil-matcha/suparagent
+Commit: f2ae9d0f5cc40e9acca9133be1b7abe9cb9af4fc
+License: Apache-2.0, reproduced in LICENSE.
+
+The most-specific permission lookup order in
+backend/app/services/permission_service.py is adapted in
+src/ports/organization-policy.ts. Kada supplies a current in-memory query
+over its existing business policy file; the SQLAlchemy runtime and Agent
+services are not included. Exact reviewed source files and byte digests
+are retained in ORGANIZATION-SOURCES.json and organization-source/.

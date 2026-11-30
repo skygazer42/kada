@@ -314,6 +314,23 @@ export async function withPairedChannel<State extends PairedState>(
       await say(conversation, source, "This question is no longer current. Open the latest Kada message.");
       return;
     }
+    if (command === commandPrefix + 'organizations') {
+      const response = await portal('/remote/api/organizations').catch(error => {
+        if (!(error instanceof TransportError) || error.status !== 404) throw error;
+      });
+      if (!response) { await say(conversation, source, 'Organization management is unavailable on this host version.'); return; }
+      const organizations = await response.json() as { id: string; name: string; role: string; revision: number }[];
+      await say(conversation, source, organizations.length ? organizations.map(row => row.name + ' (' + row.role + ')\n' + row.id + '\nRevision: ' + row.revision).join('\n\n') : 'No active organization memberships.');
+      return;
+    }
+    const join = new RegExp('^' + commandPrefix + 'join ([a-f0-9-]{36}) ([a-f0-9-]{36})$').exec(command);
+    if (join) {
+      const accepted = await portal('/remote/api/organizations/' + join[1] + '/accept', { invitationId: join[2], requestId: hash(JSON.stringify(['organization-join', message.id])) }).catch(error => {
+        if (!(error instanceof TransportError) || ![400, 403, 404, 409].includes(error.status ?? 0)) throw error;
+      });
+      await say(conversation, source, accepted ? 'Organization invitation accepted for this paired account.' : 'This invitation is unavailable for this paired account. Ask the organization manager for a current invitation.');
+      return;
+    }
     if (command === commandPrefix + "new") {
       if (binding) {
         await say(binding, source, 'This channel continues the original named assistant chat. The host can change or remove its binding.');

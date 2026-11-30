@@ -1,0 +1,22 @@
+{
+  "repository": "https://github.com/Anil-matcha/suparagent",
+  "commit": "f2ae9d0f5cc40e9acca9133be1b7abe9cb9af4fc",
+  "license": "Apache-2.0",
+  "files": [
+    {
+      "path": "backend/app/services/permission_service.py",
+      "saved": "organization-source/backend/app/services/permission_service.py",
+      "gitBlob": "ca61c73898c334a6b810d9274b656fbd382a9b6c",
+      "sha256": "aef445548283703b014395a66e99549c28e097ab29994f7c184eddc0c06d81e8"
+    },
+    {
+      "path": "backend/app/team/policy.py",
+      "saved": "organization-source/backend/app/team/policy.py",
+      "gitBlob": "9cfec6e1f55cd26806500d71372af0c3c900e979",
+      "sha256": "dd913fa57e27e04d8752858c25e49bf1978703d379d5fabd3183d04ff313de89"
+    }
+  ],
+  "adapters": [
+    "src/ports/organization-policy.ts check_permission most-specific decision order; local query callback replaces SQLAlchemy query"
+  ]
+}
