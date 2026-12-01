@@ -1,0 +1,179 @@
+package app.kada.mobile
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import app.kada.mobile.core.*
+import kotlinx.coroutines.*
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.json.*
+
+private fun JsonObject.cmText(name:String)=(this[name] as? JsonPrimitive)?.takeIf{it.isString}?.content.orEmpty()
+private fun JsonObject.cmYes(name:String)=(this[name] as? JsonPrimitive)?.let{!it.isString&&it.booleanOrNull==true}==true
+private fun JsonObject.cmCapabilities()=(this["capabilities"] as? JsonArray)?.map{(it as? JsonPrimitive)?.takeIf{it.isString}?.content.orEmpty()}.orEmpty()
+private fun cmAction(kind:String)=when(kind){"create"->"创建";"start"->"启动";"stop"->"停止";"delete"->"删除";"exec"->"运行终端命令";"copy_to_computer"->"项目 → 云电脑";"copy_from_computer"->"云电脑 → 项目";else->kind}
+@Serializable private data class CloudManagementAck(val command:CloudManagementCommand,val response:JsonObject)
+
+// Original Boat lifecycle, detached process and streamed file records on Codync native secure drafts.
+// Source/license: third_party/OpenMausBot/NATIVE-CLOUD-MANAGEMENT-SOURCES.json.
+// shortcut: files use original project paths; add native file picking for direct phone transfers.
+private class CloudManagementState(val client:PortalClient,val pairingId:String,private val store:DeviceStore,private val scope:CoroutineScope){
+    var directory by mutableStateOf<List<JsonObject>>(emptyList());var scopeId by mutableStateOf<String?>(null);var state by mutableStateOf<JsonObject?>(null)
+    var preview by mutableStateOf<JsonObject?>(null);var pending by mutableStateOf<CloudManagementCommand?>(null);var last by mutableStateOf<CloudManagementAck?>(null)
+    var busy by mutableStateOf(false);var ready by mutableStateOf(true);var problem by mutableStateOf("");var notice by mutableStateOf("")
+    var kind by mutableStateOf("create");var ttl by mutableStateOf("1800");var command by mutableStateOf("");var projectFile by mutableStateOf("");var remoteFile by mutableStateOf("/home/user/")
+    private val key="cloud-management:${client.host.computer.id}:${client.host.accountId}:${client.host.deviceId}:$pairingId"
+    private var active=true;private var job:Job?=null
+    val editable get()=active&&ready&&!busy&&pending==null
+    init{try{
+        store.draft(key).takeIf{it.isNotEmpty()}?.let{pending=Json.decodeFromString<CloudManagementCommand>(it)}
+        store.draft("$key:last").takeIf{it.isNotEmpty()}?.let{last=Json.decodeFromString<CloudManagementAck>(it)}
+        for(saved in listOfNotNull(pending,last?.command))require(saved.computerId==client.host.computer.id&&saved.accountId==client.host.accountId&&saved.deviceId==client.host.deviceId&&saved.pairingId==pairingId)
+        last?.let{ack->val result=requireNotNull(ack.command.result(ack.response));require(ack.command.terminal(result)||pending==ack.command)}
+        scopeId=pending?.scopeId
+    }catch(error:Exception){ready=false;problem="原云电脑管理记录不可读，保留记录并停止新请求。"}}
+    fun attempt(work:()->Unit){try{work()}catch(error:Exception){problem=error.message?:"原管理输入不可用。"}}
+    fun launch(work:suspend()->Unit){if(!active||busy)return;busy=true;problem="";job=scope.launch{try{work()}catch(error:CancellationException){throw error}catch(error:Exception){if(active)problem=error.message?:"原管理结果未确认，保留原请求。"}finally{if(active)busy=false}}}
+    private suspend fun session():JsonObject{val value=client.session();require(value.cmText("accountId")==client.host.accountId&&value.cmText("deviceId")==client.host.deviceId&&value.cmText("pairingId")==pairingId){"原电脑、账号、设备或配对已变化，不能改投请求。"};return value}
+    private fun capabilities(value:JsonObject):List<String>{val result=value.cmCapabilities();require(result.isNotEmpty()&&result.size==result.toSet().size&&result.all{it in setOf("lifecycle","terminal","files")});return result}
+    suspend fun refresh(){
+        session();val rows=client.request("/remote/api/cloud-management").jsonArray.map{it.jsonObject}
+        require(rows.map{it.cmText("scopeId")}.let{it.size==it.toSet().size})
+        for(row in rows){require(Regex("[a-f0-9]{64}").matches(row.cmText("scopeId"))&&Regex("[a-z][a-z0-9_-]{0,31}").matches(row.cmText("provider"))&&(row["name"] as? JsonPrimitive)?.isString==true&&(row["available"] as? JsonPrimitive)?.let{!it.isString&&it.booleanOrNull!=null}==true);capabilities(row)}
+        if(!active)return;directory=rows;val id=scopeId?:return
+        if(rows.none{it.cmText("scopeId")==id&&it.cmYes("available")}){state=null;notice="原管理授权已撤回或配置已变化；未决请求仍只能读取原回执。";return}
+        val value=client.request(CloudManagementCommand.statePath(id)).jsonObject
+        val revision=value["revision"] as? JsonPrimitive
+        require(value.cmText("scopeId")==id&&revision!=null&&!revision.isString&&revision.longOrNull?.let{it>0&&it<=9007199254740991L}==true&&value["resource"].let{it is JsonNull||it is JsonObject}&&value["operations"] is JsonArray&&value["work"] is JsonArray);capabilities(value)
+        if(active&&scopeId==id)state=value
+    }
+    fun choose(row:JsonObject){if(!editable||preview!=null)return;scopeId=row.cmText("scopeId");state=null;notice="";kind=when{row.cmCapabilities().contains("lifecycle")->"create";row.cmCapabilities().contains("terminal")->"exec";else->"copy_to_computer"};launch{refresh()}}
+    fun change(work:()->Unit){if(editable){preview=null;work()}}
+    fun permits(action:String):Boolean{val cap=when(action){"exec"->"terminal";"copy_to_computer","copy_from_computer"->"files";else->"lifecycle"};return state?.cmCapabilities()?.contains(cap)==true}
+    private fun input()=buildJsonObject{
+        put("kind",kind)
+        when(kind){
+            "create"->put("ttlSeconds",requireNotNull(ttl.trim().toLongOrNull()){"有效期填写 300 到 28800 秒。"})
+            "exec"->{put("command",command);put("background",true)}
+            "copy_to_computer"->{put("from",projectFile);put("path",remoteFile)}
+            "copy_from_computer"->{put("path",remoteFile);put("to",projectFile)}
+        }
+    }.also{CloudManagementCommand.inputKind(it)}
+    fun requestPreview(){attempt{require(editable&&permits(kind));val id=requireNotNull(scopeId);val original=input();launch{
+        session();val value=client.request(CloudManagementCommand.previewPath(id),"POST",original).jsonObject;CloudManagementCommand.preview(id,original,value)
+        if(active&&scopeId==id)preview=value
+    }}}
+    private fun intentSlot(command:CloudManagementCommand)="$key:intent:${command.scopeId}:${command.body.cmText("previewDigest")}"
+    fun confirmPreview(){attempt{require(editable);val value=requireNotNull(preview);val id=requireNotNull(scopeId);val original=value.getValue("input").jsonObject;CloudManagementCommand.preview(id,original,value)
+        val fields=buildJsonObject{put("revision",value.getValue("revision"));put("previewDigest",value.getValue("previewDigest"));put("input",original)}
+        val request=store.sendId("$key:intent:$id:${value.cmText("previewDigest")}",fields.toString())
+        val command=CloudManagementCommand(client.host.computer.id,client.host.accountId,client.host.deviceId,pairingId,id,original.cmText("kind"),request,buildJsonObject{put("requestId",request);fields.forEach{(name,item)->put(name,item)}},value)
+        submit(command)
+    }}
+    private fun clear(command:CloudManagementCommand){
+        if(pending!=command)return
+        require(Json.decodeFromString<CloudManagementCommand>(store.draft(key))==command){"原管理日志已变化，不能清除其他请求。"}
+        store.finishSendId(intentSlot(command),command.requestId);store.draft(key,"");pending=null
+    }
+    private suspend fun accept(command:CloudManagementCommand,response:JsonObject){
+        val result=command.result(response);currentCoroutineContext().ensureActive();if(!active)return
+        if(result==null){notice="没有读到原回执；效果仍未知，保留完整原命令。";return}
+        last?.takeIf{it.command==command}?.let{require(it.command.result(it.response)?.cmText("id")==result.cmText("id")){"原操作 ID 已变化，保留原请求。"}}
+        val ack=CloudManagementAck(command,response);store.draft("$key:last",Json.encodeToString(ack));last=ack
+        if(command.terminal(result)){
+            clear(command);notice=when(result.cmText("status")){"complete"->"原操作记录为 complete。";"finished"->"原命令记录为 finished，请查看原退出状态与输出。";"lost"->"原工作已丢失，完成情况未知，没有重启命令。";else->"原请求被拒绝，请查看原错误。"}
+        }else notice=when(result.cmText("status")){"running"->"原命令已启动，尚未确认结束；明确读取同一工作状态后继续。";"pending"->"原操作仍为 pending，继续保留同一请求。";else->"原结果仍为 unknown，不能更换目标或另起请求。"+(if(command.kind in listOf("create","start","stop","delete"))" 生命周期未知结果需原宿主恢复页对账。" else "")}
+    }
+    fun submit(command:CloudManagementCommand){launch{
+        require(ready&&(pending==null||pending==command)&&command.pairingId==pairingId&&command.belongs(client.host,session())){"先处理原电脑的未决管理请求。"}
+        currentCoroutineContext().ensureActive();require(active);store.draft(key,Json.encodeToString(command));pending=command;scopeId=command.scopeId;preview=null;state=null
+        val response=try{client.request(command.path,"POST",command.body).jsonObject}catch(error:PortalHttpError){
+            if(error.status !in 400..499||error.status in listOf(408,429))throw error
+            val original=client.request(command.receiptPath,"POST",command.body).jsonObject
+            if(command.result(original)==null){clear(command);notice="原请求已明确拒绝，原宿主确认没有受理记录；请刷新后重新预览。";throw error}
+            original
+        }
+        accept(command,response);if(active&&pending==null)refresh()
+    }}
+    fun readReceipt(){val command=pending?:return;launch{require(ready&&command.pairingId==pairingId&&command.belongs(client.host,session()));accept(command,client.request(command.receiptPath,"POST",command.body).jsonObject)}}
+    fun readWork(ack:CloudManagementAck){launch{
+        require(ready&&last?.command==ack.command&&(pending==null||pending==ack.command)&&ack.command.belongs(client.host,session()))
+        val id=requireNotNull(ack.command.result(ack.response)).cmText("id");val value=client.request(ack.command.workPath(id),"POST",buildJsonObject{}).jsonObject
+        val result=ack.command.workResult(value,id)
+        if(result==null){if(active)notice="原工作状态暂不可读；保留原请求及最后观察结果。";return@launch}
+        accept(ack.command,buildJsonObject{put("scopeId",ack.command.scopeId);put("kind",ack.command.kind);put("requestId",ack.command.requestId);put("result",result)})
+    }}
+    fun close(){active=false;job?.cancel();client.close()}
+}
+
+@Composable fun NativeCloudManagement(source:PortalClient,pairingId:String,store:DeviceStore,onClose:()->Unit,modifier:Modifier=Modifier){
+    val scope=rememberCoroutineScope();val model=remember(source,pairingId){CloudManagementState(source.fork(),pairingId,store,scope)}
+    var continuation by remember(model){mutableStateOf<CloudManagementCommand?>(null)}
+    LaunchedEffect(model){model.launch{model.refresh()}};DisposableEffect(model){onDispose{model.close()}}
+    Column(modifier,verticalArrangement=Arrangement.spacedBy(8.dp)){
+        Row{TextButton(onClick=onClose,enabled=!model.busy&&model.pending==null&&model.preview==null){Text("云桌面接管")};Text("云电脑管理",style=MaterialTheme.typography.titleMedium);TextButton(onClick={model.launch{model.refresh()}},enabled=!model.busy&&model.preview==null){Text("刷新")}}
+        if(model.problem.isNotEmpty())Text(model.problem,color=MaterialTheme.colorScheme.error)
+        if(model.notice.isNotEmpty())Text(model.notice,style=MaterialTheme.typography.bodySmall)
+        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(10.dp)){
+            item{Text("管理授权独立于看屏与聊天。先选择准确授权，预览原目标与影响，再明确确认。文件仅在原项目与云电脑之间传输。",style=MaterialTheme.typography.bodySmall)}
+            model.pending?.let{command->item{Card{Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                Text("原管理请求待确认 · "+cmAction(command.kind));Text("原授权 "+command.scopeId,style=MaterialTheme.typography.bodySmall);Text("原请求 "+command.requestId,style=MaterialTheme.typography.bodySmall)
+                Text(command.body.toString(),style=MaterialTheme.typography.bodySmall)
+                Row{TextButton(onClick={model.readReceipt()},enabled=model.ready&&!model.busy){Text("读原回执")};TextButton(onClick={continuation=command},enabled=model.ready&&!model.busy){Text("续办原请求")}}
+            }}}}
+            model.last?.let{ack->item{CloudManagementResult(ack,onStatus={model.readWork(ack)},enabled=model.ready&&!model.busy&&(model.pending==null||model.pending==ack.command)&&model.scopeId==ack.command.scopeId)}}
+            item{Text("独立管理授权",style=MaterialTheme.typography.titleSmall)}
+            items(model.directory,key={it.cmText("scopeId")}){row->OutlinedButton(onClick={model.choose(row)},enabled=model.editable&&model.preview==null&&row.cmYes("available")){
+                Column{Text((if(model.scopeId==row.cmText("scopeId"))"已选 · " else "")+row.cmText("name")+" · "+row.cmText("provider"));Text(row.cmCapabilities().joinToString(" / ")+if(row.cmYes("available"))"" else " · 不可用",style=MaterialTheme.typography.bodySmall);Text(row.cmText("scopeId"),style=MaterialTheme.typography.bodySmall)}
+            }}
+            if(model.directory.isEmpty())item{Text("当前配对尚无独立云电脑管理授权。")}
+            model.state?.let{state->item{
+                Text("原云电脑状态",style=MaterialTheme.typography.titleSmall)
+                Text("原授权 "+state.cmText("scopeId"),style=MaterialTheme.typography.bodySmall)
+                Text("修订 "+state["revision"].toString()+"\n资源 "+state["resource"].toString()+"\n原操作 "+state["operations"].toString()+"\n原工作 "+state["work"].toString(),style=MaterialTheme.typography.bodySmall)
+                if(model.permits("create"))Row{for(kind in listOf("create","start","stop","delete"))TextButton(onClick={model.change{model.kind=kind}},enabled=model.editable){Text((if(model.kind==kind)"● " else "")+cmAction(kind))}}
+                if(model.permits("exec"))OutlinedButton(onClick={model.change{model.kind="exec"}},enabled=model.editable){Text((if(model.kind=="exec")"● " else "")+cmAction("exec"))}
+                if(model.permits("copy_to_computer"))Row{for(kind in listOf("copy_to_computer","copy_from_computer"))TextButton(onClick={model.change{model.kind=kind}},enabled=model.editable){Text((if(model.kind==kind)"● " else "")+cmAction(kind))}}
+                if(model.kind=="create"&&model.permits(model.kind))OutlinedTextField(model.ttl,onValueChange={text->model.change{model.ttl=text}},label={Text("有效期（秒，300–28800）")},enabled=model.editable,modifier=Modifier.fillMaxWidth())
+                if(model.kind=="exec"&&model.permits(model.kind)){OutlinedTextField(model.command,onValueChange={text->model.change{model.command=text}},label={Text("原云电脑终端命令")},enabled=model.editable,minLines=3,modifier=Modifier.fillMaxWidth());Text("固定 background=true；启动后只明确读取原工作状态，不重复启动。",style=MaterialTheme.typography.bodySmall)}
+                if(model.kind.startsWith("copy_")&&model.permits(model.kind)){
+                    OutlinedTextField(model.projectFile,onValueChange={text->model.change{model.projectFile=text}},label={Text(if(model.kind=="copy_to_computer")"原项目相对源文件路径" else "原项目相对目标文件路径")},enabled=model.editable,modifier=Modifier.fillMaxWidth())
+                    OutlinedTextField(model.remoteFile,onValueChange={text->model.change{model.remoteFile=text}},label={Text(if(model.kind=="copy_to_computer")"云电脑目标文件（/home/user 或 /tmp）" else "云电脑源文件（/home/user 或 /tmp）")},enabled=model.editable,modifier=Modifier.fillMaxWidth())
+                    Text("单个普通文件；保留原 2 GiB、私密目录拒绝及不覆盖不同项目文件的规则。本批没有手机文件选择器。",style=MaterialTheme.typography.bodySmall)
+                }
+                Button(onClick={model.requestPreview()},enabled=model.editable&&model.permits(model.kind)){Text("预览"+cmAction(model.kind))}
+            }}
+            if(model.scopeId!=null&&model.state==null&&model.pending==null)item{Text("明确刷新，读取此原授权的当前状态后再发起新操作。")}
+        }
+        if(model.busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
+    model.preview?.let{preview->AlertDialog(onDismissRequest={if(!model.busy)model.preview=null},title={Text("确认"+cmAction(preview.cmText("kind")))},text={Column(Modifier.heightIn(max=520.dp).verticalScroll(rememberScrollState())){
+        Text("原电脑 "+source.host.computer.id+"\n原授权 "+preview.cmText("scopeId"))
+        Text("准确目标\n"+preview["target"].toString()+"\n实际影响\n"+preview["effects"].toString()+"\n原活跃工作\n"+preview["activeWork"].toString()+"\n完整输入\n"+preview["input"].toString())
+        if(model.problem.isNotEmpty())Text(model.problem,color=MaterialTheme.colorScheme.error)
+    }},confirmButton={TextButton(onClick={model.confirmPreview()},enabled=model.editable){Text("确认原目标与影响")}},dismissButton={TextButton(onClick={model.preview=null},enabled=!model.busy){Text("取消预览")}})}
+    continuation?.let{command->AlertDialog(onDismissRequest={continuation=null},title={Text("续办同一原请求")},text={Column(Modifier.heightIn(max=520.dp).verticalScroll(rememberScrollState())){Text("原电脑 "+command.computerId+"\n原账号 "+command.accountId+"\n原设备 "+command.deviceId+"\n原配对 "+command.pairingId+"\n原授权 "+command.scopeId+"\n原请求 "+command.requestId);Text("继续原 "+cmAction(command.kind)+"\n原准确目标\n"+command.preview["target"].toString()+"\n原影响\n"+command.preview["effects"].toString()+"\n原活跃工作\n"+command.preview["activeWork"].toString()+"\n同一原请求及完整输入\n"+command.body.toString())}},confirmButton={TextButton(onClick={continuation=null;model.submit(command)},enabled=model.ready&&!model.busy&&model.pending==command){Text("确认续办原请求")}},dismissButton={TextButton(onClick={continuation=null}){Text("返回")}})}
+}
+
+@Composable private fun CloudManagementResult(ack:CloudManagementAck,onStatus:()->Unit,enabled:Boolean){
+    val result=ack.command.result(ack.response)?:return
+    Card{Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+        Text("最后观察的原记录 · "+cmAction(ack.command.kind));Text("原授权 "+ack.command.scopeId,style=MaterialTheme.typography.bodySmall)
+        Text("原工作 / 操作 ID "+result.cmText("id"),style=MaterialTheme.typography.bodySmall);Text("状态 "+result.cmText("status"))
+        val output=(result["result"] as? JsonObject)?:result
+        if(output.containsKey("stdout"))Text("stdout\n"+output.cmText("stdout"),style=MaterialTheme.typography.bodySmall)
+        if(output.containsKey("stderr"))Text("stderr\n"+output.cmText("stderr"),style=MaterialTheme.typography.bodySmall)
+        if(output.containsKey("exitCode"))Text("原退出状态 "+output["exitCode"].toString(),style=MaterialTheme.typography.bodySmall)
+        if(result["file"] is JsonObject)Text("原文件记录 "+result["file"].toString(),style=MaterialTheme.typography.bodySmall)
+        Text(result.toString(),style=MaterialTheme.typography.bodySmall)
+        if(ack.command.kind=="exec")TextButton(onClick=onStatus,enabled=enabled){Text("读取此原工作状态")}
+    }}
+}

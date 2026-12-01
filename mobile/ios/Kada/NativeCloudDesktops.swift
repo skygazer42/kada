@@ -26,7 +26,7 @@ private struct OriginalCloudView:Codable{let command:CloudDesktopCommand;let id:
     private func session()async throws->CloudDesktopRecord{let value=try await originalClient().session();guard value["accountId"] as? String==source.host.accountId,value["deviceId"] as? String==source.host.deviceId,value["pairingId"] as? String==pairingId else{throw PortalError("原配对已变化，不向另一电脑改投接管。")};return value}
     func launch(_ action:@escaping @MainActor ()async throws->Void){guard active,!busy else{return};busy=true;problem="";work=Task{do{try await action()}catch is CancellationError{}catch{if active{problem=error.localizedDescription}};if active{busy=false}}}
     func start(){guard client==nil else{return};launch{let fork=await self.source.fork();guard self.active else{await fork.close();return};self.client=fork;try await self.load()}}
-    private func load()async throws{_=try await session();guard let values=try await originalClient().request("/remote/api/cloud-desktops") as? [CloudDesktopRecord] else{throw PortalError("原云桌面目录格式不可用。")};try Task.checkCancellation();if active{rows=values}}
+    private func load()async throws{let current=try await session();if current["cloudDesktops"] as? Bool != true{if active{rows=[];notice="原宿主尚未配置手机看屏；可进入独立云电脑管理。"};return};guard let values=try await originalClient().request("/remote/api/cloud-desktops") as? [CloudDesktopRecord] else{throw PortalError("原云桌面目录格式不可用。")};try Task.checkCancellation();if active{rows=values}}
     func refresh(){launch{try await self.load()}}
     private func encode<T:Encodable>(_ value:T)throws->String{String(decoding:try JSONEncoder().encode(value),as:UTF8.self)}
     private func record(_ command:CloudDesktopCommand)throws{guard journalReady else{throw PortalError("原接管日志不可用。")};try store.draft(key,text:encode(command));pending=command}
@@ -56,6 +56,7 @@ struct NativeCloudDesktopsView:View{
     @ObservedObject var model:NativeCloudDesktopModel
     @Environment(\.dismiss) private var dismiss
     @State private var selection:CloudDesktopRecord?
+    @State private var management=false
     var body:some View{NavigationStack{VStack(spacing:8){
         if !model.problem.isEmpty{Text(model.problem).foregroundStyle(.red).padding(.horizontal)};if !model.notice.isEmpty{Text(model.notice).font(.caption).padding(.horizontal)}
         if let command=model.pending{VStack(alignment:.leading){Text("原接管结果待确认 · "+command.kind);Text(command.requestId).font(.caption);HStack{Button(command.kind=="close" ? "继续原回交":"读取原记录"){model.readReceipt()};Button("续办原请求"){model.submit(command)}};Button("仅结束本机等待"){model.stopWaiting()}}.padding().disabled(model.busy)}
@@ -63,7 +64,7 @@ struct NativeCloudDesktopsView:View{
         if let url=model.url{CloudDesktopWebView(url:url).id(url).frame(maxWidth:.infinity,maxHeight:.infinity)}
         else{List{Section{Text("列表与原请求可走已选直连／中继；实时画面需要能访问原 HTTPS 地址和 WebSocket。不会启动云电脑或增加文件、终端权限。").font(.caption)};ForEach(Array(model.rows.enumerated()),id:\.offset){_,row in VStack(alignment:.leading){Text(cdText(row,"provider")+" · "+cdText(row,"machineId"));Text("固定修订 \((row["revision"] as? Int) ?? 0) · "+cdText(row,"mode")).font(.caption);Button("接管此原电脑"){selection=row}.disabled(!model.canOpen||row["available"] as? Bool != true)}};if model.rows.isEmpty{Text("此原配对尚无单独授予的准确云桌面控制权限。")}}}
         if model.busy{ProgressView()}
-    }.navigationTitle("云桌面接管").toolbar{ToolbarItem(placement:.cancellationAction){Button("原电脑"){dismiss()}};ToolbarItem(placement:.primaryAction){Button("刷新"){model.refresh()}.disabled(model.busy)}}.onAppear{model.start()}.alert("接管原云电脑",isPresented:Binding(get:{selection != nil},set:{if !$0{selection=nil}})){Button("确认接管"){if let selected=selection{selection=nil;model.open(selected)}};Button("返回",role:.cancel){selection=nil}}message:{Text((selection.map{cdText($0,"provider")+" / "+cdText($0,"machineId")} ?? "原电脑")+"。将暂停原电脑助手输入并打开现有画面；完成后关闭并交回。")}}
+    }.navigationTitle("云桌面接管").toolbar{ToolbarItem(placement:.cancellationAction){Button("原电脑"){dismiss()}};ToolbarItem(placement:.primaryAction){Button("刷新"){model.refresh()}.disabled(model.busy)};ToolbarItem(placement:.secondaryAction){Button("云电脑管理"){management=true}.disabled(model.busy||model.pending != nil||model.hasOriginal)}}.sheet(isPresented:$management){NativeCloudManagement(source:model.source,pairingId:model.pairingId,onClose:{management=false})}.onAppear{model.start()}.alert("接管原云电脑",isPresented:Binding(get:{selection != nil},set:{if !$0{selection=nil}})){Button("确认接管"){if let selected=selection{selection=nil;model.open(selected)}};Button("返回",role:.cancel){selection=nil}}message:{Text((selection.map{cdText($0,"provider")+" / "+cdText($0,"machineId")} ?? "原电脑")+"。将暂停原电脑助手输入并打开现有画面；完成后关闭并交回。")}}
 }
 private struct CloudDesktopWebView:UIViewRepresentable{
     let url:URL

@@ -2578,5 +2578,60 @@
     "serverRestarted": false,
     "deploymentRun": false,
     "signingRun": false
+  },
+  "batchBG_G02_native_cloud_management": {
+    "date": "2026-12-01",
+    "previousCheckpoint": "801b7e4",
+    "state": "Original Boat lifecycle/background/file execution connected to independent paired management API and Android/iOS native preview/confirmation/secure-command flows; source only, entirely unverified",
+    "parallelImplementation": "Backend and Android implemented as independent child tasks; root implemented iOS, original device grants, owner/API/CLI/native-root integration and documentation; no review tasks dispatched",
+    "sources": [
+      "OpenMausBot@3aec210054cdbafec0701100796335f0de1a5b8e Apache-2.0 actual boat.ts/boat-create-idempotency.ts/boat-delete-journal.ts/cloud-computer-tools.ts/cloud-computer-background.ts/boat-command.ts/cloud-computer-files.ts, retained fixed originals and licenses",
+      "Existing original BoatProvider/CloudComputers/BoatWork/process/file ports and atomic bounded operations/work store, no additional runtime/store/scheduler",
+      "leepokai/Codync@9dae3e2bec9b91a4a42f85a943eb3983f95d0503 Apache-2.0 original native paired client/fork/secure drafts and normal management entry patterns"
+    ],
+    "implementation": [
+      "Separate original paired-device workspace/provider/configuration+credential bindingKey/capabilities/grantId authority; explicit lifecycle/terminal/files subsets, no implicit cloud management from prior screen/chat/file/project grants",
+      "Original owner management grant/list/withdraw API and CLI, revoke exact displayed grant generation, unchanged repeated grants retain generation and replacements invalidate old scopes",
+      "Static native directory/state/preview/apply/receipt/work-status routes on original direct/relay, minimal original resource and own operations/work with no host paths/provider credentials/arbitrary URLs",
+      "Lifecycle reuses exact original preview/revision and original create idempotency, known ID-before-rename, sent-before-effect stop/delete journal and unknown state",
+      "Original operations/work rows add optional exact actor/scope/body ownership metadata, before-effect persistence and no unsafe unknown command/upload replay; original Boat execution and files retained",
+      "Android/iOS native management directory, capability-specific original action fields, accurate effects/target preview and explicit confirmation; original complete command journal and matching original receipt/status continuation",
+      "Native root entry supports management independently of HTTPS screen capability; old active viewer cannot directly switch into conflicting lifecycle controls, original client forks and management lifetime remain separate",
+      "Phone-controlled files are original project-to-cloud and cloud-to-project transfers under existing path/secret/2GiB/disk/atomic publication rules, not direct phone picker or phone download",
+      "Fixed source/license manifest, spec and decision note retained; no validation or real platform actions"
+    ],
+    "unfinishedG02Development": [
+      "Native system file-picker direct upload and cloud-file save to phone",
+      "Native original creation adoption/lifecycle reconciliation/account rebind recovery UI; current unknown lifecycle outcomes require the original host recovery page",
+      "Pure encrypted-relay real-time RFB and Windows local screen on phone",
+      "macOS/Linux adapters and additional cloud providers, cross-process desktop arbitration and remote hardware identity",
+      "Automatic original viewer adoption across host restart; durable original hold and native command retained without inventing adoption"
+    ],
+    "pendingG02Acceptance": [
+      "Windows driver/dependencies/OS consent, original cloud account/HTTPS configuration and actual native/driver behavior",
+      "Lifecycle billing/target confirmation, background process output, project file transfers, original permissions/revocation/unknown effects and recovery",
+      "All integrated compilation/tests/checks and real device/platform acceptance remain suspended until the user explicitly requests them"
+    ],
+    "testsRun": false,
+    "compilationRun": false,
+    "checksRun": false,
+    "automaticReviewRun": false,
+    "sourceIntegrityChecksRun": false,
+    "browserRun": false,
+    "nativeAppStarted": false,
+    "realWindowsDriverInvoked": false,
+    "realModelsInvoked": false,
+    "realAccountsUsed": false,
+    "realDevicesUsed": false,
+    "realServicesInvoked": false,
+    "systemPermissionsRequested": false,
+    "dependencyInstallRun": false,
+    "driverInstalled": false,
+    "projectGenerationRun": false,
+    "dependencyResolutionRun": false,
+    "serverStarted": false,
+    "serverRestarted": false,
+    "deploymentRun": false,
+    "signingRun": false
   }
 }

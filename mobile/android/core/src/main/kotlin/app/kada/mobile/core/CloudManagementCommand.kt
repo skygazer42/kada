@@ -1,0 +1,65 @@
+package app.kada.mobile.core
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.*
+
+// Original Boat lifecycle/process/file records adapted to Codync native paired commands and secure drafts.
+// Source/license: third_party/OpenMausBot/NATIVE-CLOUD-MANAGEMENT-SOURCES.json.
+@Serializable data class CloudManagementCommand(
+    val computerId:String,val accountId:String,val deviceId:String,val pairingId:String,
+    val scopeId:String,val kind:String,val requestId:String,val body:JsonObject,val preview:JsonObject,val version:Int=1,
+){
+    init{
+        require(version==1&&computerId.isNotEmpty()&&accountId.isNotEmpty()&&deviceId.isNotEmpty())
+        require(hash.matches(pairingId)&&hash.matches(scopeId)&&request.matches(requestId))
+        require(body.keys==setOf("requestId","revision","previewDigest","input")&&body.toString().toByteArray().size<=16384)
+        require(body.text("requestId")==requestId&&revision(body["revision"])&&hash.matches(body.text("previewDigest")))
+        require(inputKind(body.getValue("input").jsonObject)==kind)
+        CloudManagementCommand.preview(scopeId,body.getValue("input").jsonObject,preview)
+        require(preview["revision"]==body["revision"]&&preview["previewDigest"]==body["previewDigest"])
+    }
+    val path get()="/remote/api/cloud-management/$scopeId/apply"
+    val receiptPath get()="/remote/api/cloud-management/$scopeId/receipts"
+    fun workPath(id:String):String{require(kind=="exec"&&hash.matches(id));return "/remote/api/cloud-management/$scopeId/work/$id/status"}
+    fun belongs(host:PortalHost,session:JsonObject)=host.computer.id==computerId&&host.accountId==accountId&&host.deviceId==deviceId&&session.text("accountId")==accountId&&session.text("deviceId")==deviceId&&session.text("pairingId")==pairingId
+    fun result(value:JsonObject):JsonObject?{
+        require(value.text("scopeId")==scopeId&&value.text("kind")==kind&&value.text("requestId")==requestId){"原管理回执身份不匹配，保留原请求。"}
+        val result=value.getValue("result");if(result is JsonNull)return null
+        return checkedResult(result.jsonObject)
+    }
+    fun workResult(value:JsonObject,id:String):JsonObject?{
+        require(kind=="exec"&&hash.matches(id)&&value.text("scopeId")==scopeId&&value.text("id")==id){"原工作身份不匹配。"}
+        val result=value.getValue("result");if(result is JsonNull)return null
+        return checkedResult(result.jsonObject).also{require(it.text("id")==id){"原工作 ID 已变化，保留原记录。"}}
+    }
+    private fun checkedResult(value:JsonObject):JsonObject{
+        val statuses=when(kind){"exec"->setOf("running","finished","unknown","lost","refused");"copy_to_computer","copy_from_computer"->setOf("complete","unknown","refused");else->setOf("pending","unknown","complete","refused")}
+        require(hash.matches(value.text("id"))&&value.text("status") in statuses){"原管理结果不可读，保留原请求。"};return value
+    }
+    fun terminal(result:JsonObject)=result.text("status") in setOf("complete","finished","refused","lost")
+    companion object{
+        private val hash=Regex("[a-f0-9]{64}");private val request=Regex("[A-Za-z0-9_-]{1,100}")
+        private val privateNames=setOf(".openmausbot-secrets",".git",".harness",".ssh",".gnupg",".kada-workspace-snapshots",".kada-restore-staging","application-credentials","browser-logins","mcp-oauth","auth.json","credentials.json","harness.config.json","token",".npmrc")
+        private fun JsonObject.text(name:String)=(this[name] as? JsonPrimitive)?.takeIf{it.isString}?.content.orEmpty()
+        private fun revision(value:JsonElement?)=(value as? JsonPrimitive)?.let{!it.isString&&it.longOrNull?.let{number->number>0&&number<=9007199254740991L}==true}==true
+        private fun privatePath(value:String)=value.split('/','\\').any{part->val name=part.lowercase();name in privateNames||name==".env"||name.startsWith(".env.")||Regex(".*\\.(pem|key|p12|pfx)").matches(name)}
+        private fun projectPath(value:String)=value.isNotEmpty()&&value.length<=1000&&!value.startsWith('/')&&!value.startsWith('\\')&&value.none{it.code<32||it.code==127||it==':'}&&value.split('/','\\').none{it==".."||it=="."||it.isEmpty()}&&!privatePath(value)
+        private fun remotePath(value:String)=value.length<=4096&&(value.startsWith("/home/user/")||value.startsWith("/tmp/"))&&value.none{it.code<32||it.code==127||it=='\\'}&&value.drop(1).split('/').none{it==".."||it=="."||it.isEmpty()}&&!privatePath(value)
+        fun inputKind(input:JsonObject):String{
+            require(input.toString().toByteArray().size<=16384);val kind=input.text("kind")
+            when(kind){
+                "create"->{require(input.keys==setOf("kind")||input.keys==setOf("kind","ttlSeconds"));input["ttlSeconds"]?.let{value->val ttl=value as? JsonPrimitive;require(ttl!=null&&!ttl.isString&&ttl.longOrNull?.let{it in 300L..28800L}==true)}}
+                "start","stop","delete"->require(input.keys==setOf("kind"))
+                "exec"->require(input.keys==setOf("kind","command","background")&&input.text("command").length in 1..4000&&(input["background"] as? JsonPrimitive)?.let{!it.isString&&it.booleanOrNull==true}==true)
+                "copy_to_computer"->require(input.keys==setOf("kind","from","path")&&projectPath(input.text("from"))&&remotePath(input.text("path")))
+                "copy_from_computer"->require(input.keys==setOf("kind","path","to")&&remotePath(input.text("path"))&&projectPath(input.text("to")))
+                else->error("选择一个原云电脑管理动作。")
+            };return kind
+        }
+        fun previewPath(scopeId:String):String{require(hash.matches(scopeId));return "/remote/api/cloud-management/$scopeId/preview"}
+        fun statePath(scopeId:String):String{require(hash.matches(scopeId));return "/remote/api/cloud-management/$scopeId/state"}
+        fun preview(scopeId:String,input:JsonObject,value:JsonObject){
+            require(hash.matches(scopeId)&&value.text("scopeId")==scopeId&&value.text("kind")==inputKind(input)&&value["input"]==input&&revision(value["revision"])&&hash.matches(value.text("previewDigest"))&&value.keys.containsAll(setOf("target","effects","activeWork"))){"原预览目标或输入未匹配。"}
+        }
+    }
+}

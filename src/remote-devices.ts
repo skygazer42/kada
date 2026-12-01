@@ -5,6 +5,7 @@ import { atomicJson, readJson, SerialQueue } from './util.js';
 import type { Organizations, OrganizationBinding } from './organizations.js';
 import { Workspace } from './workspace.js';
 import { cloudDesktopGrantSchema,type SharedCloudDesktop } from './shared-cloud-desktops.js';
+import { cloudManagementGrantSchema,type SharedCloudManagementGrant } from './shared-cloud-management.js';
 
 export type SharedApproval = { taskId: string; approvalId: string; digest: string };
 const accountScopes = {
@@ -184,6 +185,23 @@ export class RemoteDevices {
       if(prior&&prior.machineId===input.machineId&&prior.revision===input.revision)return {shared:true,grant:prior};
       if(!prior&&grants.length>=64)throw Object.assign(new Error('This device already has 64 exact cloud desktop grants.'),{status:409});
       const grant={...input,grantId:randomUUID()};device.sharedCloudDesktops=[...grants.filter(row=>row!==prior),grant];await atomicJson(this.path,devices);return {shared:true,grant};
+    });
+  }
+
+  async cloudManagementGrants(accountId:string,deviceId:string){
+    this.validate(accountId,deviceId);return this.changes.run(async()=>{const device=(await this.credentials()).find(row=>row.accountId===accountId&&row.deviceId===deviceId);if(!device)throw Object.assign(new Error('Original paired device not found.'),{status:404});return (device.sharedCloudManagement??[]).map(row=>cloudManagementGrantSchema.parse(row));});
+  }
+  async setSharedCloudManagement(accountId:string,deviceId:string,raw:Omit<SharedCloudManagementGrant,'grantId'>&{grantId?:string},shared:boolean){
+    this.validate(accountId,deviceId);const input=cloudManagementGrantSchema.parse({...raw,grantId:raw.grantId??randomUUID(),capabilities:[...raw.capabilities].sort()});
+    if(!isAbsolute(input.workspace)||input.workspace.includes('\0')||typeof shared!=='boolean')throw Object.assign(new Error('Choose the original cloud management project and decision.'),{status:400});
+    if(shared&&(await Workspace.open(input.workspace,{create:false})).root!==input.workspace)throw Object.assign(new Error('Choose the canonical original cloud management project.'),{status:409});
+    return this.changes.run(async()=>{
+      const devices=await this.credentials(),device=devices.find(row=>row.accountId===accountId&&row.deviceId===deviceId);if(!device)throw Object.assign(new Error('Original paired device not found.'),{status:404});
+      const grants=(device.sharedCloudManagement??[]).map(row=>cloudManagementGrantSchema.parse(row)),prior=grants.find(row=>row.workspace===input.workspace&&row.provider===input.provider);
+      if(!shared){if(!prior)return {shared:false};if(!raw.grantId||prior.grantId!==raw.grantId)throw Object.assign(new Error('Choose the displayed original cloud management grant before withdrawing it.'),{status:409});device.sharedCloudManagement=grants.filter(row=>row!==prior);await atomicJson(this.path,devices);return {shared:false,grant:prior};}
+      if(prior&&prior.bindingKey===input.bindingKey&&JSON.stringify(prior.capabilities)===JSON.stringify(input.capabilities))return {shared:true,grant:prior};
+      if(!prior&&grants.length>=64)throw Object.assign(new Error('This device already has 64 cloud management grants.'),{status:409});
+      const grant={...input,grantId:randomUUID()};device.sharedCloudManagement=[...grants.filter(row=>row!==prior),grant];await atomicJson(this.path,devices);return {shared:true,grant};
     });
   }
 

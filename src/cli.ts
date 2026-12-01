@@ -91,6 +91,7 @@ try {
     console.log('  remote share-team-settings|unshare-team-settings 项目绝对路径 账户ID 设备ID（单独授权同项目团队定义；不授予消息、文件或派工）');
     console.log('  remote share-project-settings|unshare-project-settings 项目绝对路径 账户ID 设备ID（单独授权原默认模型和已启用 MCP 工具范围；不开放凭据、探测或连接启停）');
     console.log('  remote cloud-desktop-grants 账户ID 设备ID\n  remote share-cloud-desktop|unshare-cloud-desktop 账户ID 设备ID TARGET.json\nTARGET 固定 workspace/provider/machineId/revision，撤回另含原 grantId。只分享已连接原云桌面接管，不授予云创建/启停/删除/文件/终端。手机“管理 → 云桌面接管”复用原 noVNC，画面需原 HTTPS/WebSocket 直达；原生请求可用中继，但画面没有透明中继。');
+    console.log('  remote cloud-management-grants 账户ID 设备ID\n  remote share-cloud-management|unshare-cloud-management 账户ID 设备ID TARGET.json\nTARGET 固定 workspace/provider/capabilities（lifecycle、terminal、files 的明确子集），撤回需原 grantId。管理与看屏独立授权；终端和项目↔云电脑文件沿原记录执行，不自动启用 Pi 工具或替换云电脑。');
     console.log('Gmail 原生推送：gmail-watches browser | list | save PLAN.json | enable/disable ID REVISION REQUEST_ID | renew/stop ID PLAN.json | operation REQUEST_ID，均带 --workspace 原项目。gmailWatches 显式配置原邮箱、OAuth accessTokenEnv、已设 Pub/Sub topic/subscription、callbackOrigin 和推送服务账户；不会创建云资源。登记/续期/停止须明确 acknowledgeMailboxWatch:true，影响该邮箱账户级 watch；暂停只关本机投递。');
     console.log('日历原生推送：calendar-watches browser | list | save PLAN.json | enable/disable ID REVISION REQUEST_ID | renew/stop ID PLAN.json | operation REQUEST_ID，带 --workspace 原项目。calendarWatches 显式配置 id/account/calendarId/accessTokenEnv/callbackSecretEnv/callbackOrigin/channelMinutes?；实际日历 ID 不用 primary 别名。登记/续期/停止需 acknowledgeChannelLifecycle:true，仅管理本机原通知通道；不修改日程、自动 OAuth 或创建云端基础设施。');
     console.log('组织与部门：organizations browser | list | create CONFIG.json | inspect 组织ID | change 组织ID CHANGE.json | access 组织ID 账户ID | operation 组织ID 请求ID | create-operation 请求ID。组织变更携带当前 revision 和稳定 requestId；登记资源及权限上限仅限本机 owner。聊天渠道用 /organizations 查看所属组织，用 /join 组织ID 邀请ID 接受绑定当前账户的邀请。');
@@ -646,7 +647,9 @@ try {
         result = await request('/v1/tasks/' + segment(rest[0]) + '/accounts/' + segment(rest[1]), 'DELETE');
       }
       else if(action==='cloud-desktop-grants'&&rest.length===2)result=await request('/v1/remote/cloud-desktop-grants','POST',{accountId:rest[0],deviceId:rest[1]});
+      else if(action==='cloud-management-grants'&&rest.length===2)result=await request('/v1/remote/cloud-management-grants','POST',{accountId:rest[0],deviceId:rest[1]});
       else if(['share-cloud-desktop','unshare-cloud-desktop'].includes(action??'')&&rest.length===3)result=await request('/v1/remote/'+action,'POST',{...await json(rest[2]),accountId:rest[0],deviceId:rest[1]});
+      else if(['share-cloud-management','unshare-cloud-management'].includes(action??'')&&rest.length===3)result=await request('/v1/remote/'+action,'POST',{...await json(rest[2]),accountId:rest[0],deviceId:rest[1]});
       else if(['share-assistant-settings','unshare-assistant-settings','share-team-settings','unshare-team-settings','share-project-settings','unshare-project-settings'].includes(action??'')){
         const [workspace,accountId,deviceId]=rest;
         if(rest.length!==3)throw new Error('Use remote '+action+' <project-workspace> <account-id> <device-id>.');
@@ -663,7 +666,7 @@ try {
         const route = action === 'share-approval' ? '/share' : '/unshare';
         result = await request('/v1/tasks/'+segment(taskId)+'/approvals/'+segment(approvalId)+route,'POST',{accountId,deviceId,digest});
       }
-      else throw new Error('Use remote list, pair, revoke, bind-assistant-chat, unbind-assistant-chat, share-approval, unshare-approval, share-assistant-settings, unshare-assistant-settings, share-team-settings, unshare-team-settings, share-project-settings, unshare-project-settings, cloud-desktop-grants, share-cloud-desktop, unshare-cloud-desktop, or a share-thread command.');
+      else throw new Error('Use remote list, pair, revoke, bind-assistant-chat, unbind-assistant-chat, share-approval, unshare-approval, share-assistant-settings, unshare-assistant-settings, share-team-settings, unshare-team-settings, share-project-settings, unshare-project-settings, cloud-desktop-grants, share-cloud-desktop, unshare-cloud-desktop, cloud-management-grants, share-cloud-management, unshare-cloud-management, or a share-thread command.');
     } else if (command === 'computer') {
       if ((browserProfile || action === 'profiles') && !await client.healthy('browser-profiles')) throw new Error('请重启到支持浏览器配置的后台版本。');
       if (action === 'profiles') result = await request('/v1/computer/profiles');
