@@ -1,0 +1,5 @@
+Google APIs Node.js Client
+Copyright 2020 Google LLC (source headers retained).
+Original Apache-2.0 sources retained under calendar-watch-source/.
+Kada adapts actual Calendar/OAuth REST methods to original local Pi event admission.
+Adaptations and fixed upstream revision are listed in CALENDAR-WATCH-SOURCES.json.

@@ -2433,5 +2433,53 @@
     "deploymentRun": false,
     "signingRun": false,
     "systemPermissionsRequested": false
+  },
+  "batchBD_native_google_calendar_watch": {
+    "date": "2026-11-30",
+    "previousCheckpoint": "23f7797",
+    "state": "Native Google Calendar channel watch provider/original sync registry/owner UI/config/runtime maintenance/server/CLI/workbench source connected; wholly unverified",
+    "sources": [
+      "googleapis/google-api-nodejs-client@93e74520dcababb23642937107e5e6e1b8097405 actual Calendar events.watch/list, channels.stop, calendarList.get, Channel and syncToken contracts; OAuth2 userinfo.get (Apache-2.0 original LICENSE/full raw files/Google copyright retained)",
+      "Existing Kada LocalRoutines/Pi event admission/rule creation receipts and owner project tickets/intent workflow reused; native original operation/channel/delta recovery adaptation, no official SDK runtime imported"
+    ],
+    "implementation": [
+      "Explicit unique original verified account/exact calendar/profile/env references/HTTPS callback/channel TTL, actual userinfo+calendarList before fixed Google calls, no primary alias/OAuth setup/third-party endpoint or account creation",
+      "Actual original events.watch intent/channel identity before POST, known refusal vs unknown effect, exact channel/resource/expiry; original request replay never blind re-registers",
+      "Full bounded events.list delta and initial future-only baseline, all pages before nextSyncToken, minimal event id/etag-derived version/status/time, no titles/attendees/body or time-window resync guess",
+      "Per-original-channel HMAC echo token/current source/account/secret/config/resource/decimal notification ordering, no claim of Google JWT signature; no event data or action authorization accepted from callback body",
+      "Original same-file watch/operation/channel/cursor/frozen delta admission state, existing LocalRoutines original event IDs/rule/workspace/revision/approval/budget, cursor moves only after native admissions, restart verifies original account without rebuilding batch",
+      "Renew confirms new channel before specific old-channel stop, cursor retained; known retired channels archived in same original operation history, active unresolved channel bound remains32 without normal renewal-history exhaustion",
+      "Unknown registration may recover resource evidence from token-authenticated same-channel callback but original registration stays unknown, explicit same stop can clean; no guessed resource or assumed expiration success",
+      "410 keeps original sync token/gap and requires explicit handling, source/project/rule changes refuse automatic continuation, same runtime ready tick/close no new scheduler or service",
+      "Normal owner configured source/rule/create/control/original receipt browser page, original CLI and workbench entry, stable public intent IDs/pending/same-body continuation with acknowledged lifecycle",
+      "Per-G01-G13 exact unfinished development list added; smallest deferred source scenarios only"
+    ],
+    "unfinishedDevelopment": [
+      "G02 additional desktop/cloud provider/OS/hardware product scope; G03 cross-account host enrolment/ownership and cross-host org/work migration",
+      "G04 complete channel configuration/enterprise routing; G05 enterprise IdP/external identities/cross-org-host migration/config delegation",
+      "G06 Graph/other providers, OAuth/infrastructure setup, expired event backfill tools, cross-host channel migration and native mobile subscription UI",
+      "G07 other OS/vault/MFA; G08 audio/media editing/other providers/old-job adoption/full actions/native canvas",
+      "G09 character source collaboration/array identities/cross-device offline sync/schema migrations; G10 full system CallKit/Telecom",
+      "G11 complete Ticket/cross-project workflow/native host-MCP-provider credential/system-background/release; G12 other channel action/enterprise setup",
+      "G13 public online directory/automatic publication/distribution/cross-host management/native distribution; G01 main source flow awaits acceptance rather than invented new runtime feature"
+    ],
+    "testsRun": false,
+    "compilationRun": false,
+    "checksRun": false,
+    "automaticReviewRun": false,
+    "sourceIntegrityChecksRun": false,
+    "browserRun": false,
+    "nativeAppStarted": false,
+    "realDevicesUsed": false,
+    "realModelsInvoked": false,
+    "realAccountsUsed": false,
+    "realServicesInvoked": false,
+    "dependencyInstallRun": false,
+    "projectGenerationRun": false,
+    "serverStarted": false,
+    "serverRestarted": false,
+    "deploymentRun": false,
+    "signingRun": false,
+    "systemPermissionsRequested": false
   }
 }

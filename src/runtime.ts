@@ -63,6 +63,7 @@ import { chatTeamsExtension, type TeamInvocation } from './chat-teams.js';
 import { isWorkflowApproval,workflowUsesNodes,workflowUsesNodeConfig,validateWorkflowNodeModels,workflowUsesTriggers,workflowUsesImages,workflowUsesVideo,validateWorkflowTriggerBinding,workflowUsesPatterns,workflowEntryMember,parseWorkflowSave,readTeamWorkflows,saveTeamWorkflow,rebaseTeamWorkflow,type RebaseWorkflow,teamWorkflowExtension,type TeamWorkflow,type WorkflowDecision } from './team-workflows.js';
 import { workflowImageQuote,generateWorkflowImage,workflowFalQuote,submitWorkflowFal,pollWorkflowFal,type WorkflowImageQuote } from './workflow-images.js';
 import { GmailWatches } from './gmail-watches.js';
+import { CalendarWatches } from './calendar-watches.js';
 import type { FalMediaJob } from './ports/rakazo-fal-media-provider.js';
 import { workflowObjectInput } from './workflow-context.js';
 import { MemberApplications, memberAppKey,readOnlyAppPin,type MemberAppPin } from './member-apps.js';
@@ -361,6 +362,7 @@ export class LocalRuntime {
   readonly browserLogins: BrowserLogins;
   readonly appEventSubscriptions: AppEventSubscriptions;
   readonly gmailWatches:GmailWatches;
+  readonly calendarWatches:CalendarWatches;
   readonly remoteComputerWork:RemoteComputerWork;
   readonly assistants: Assistants;
   private readonly snapshots: WorkspaceSnapshots;
@@ -473,6 +475,7 @@ export class LocalRuntime {
     }});
     this.appEventSubscriptions = new AppEventSubscriptions(config.dataDir, this.routines, config.appEventBroker,undefined,config.appEventComposio);
     this.gmailWatches=new GmailWatches(config.dataDir,config.gmailWatches??[],this.routines);
+    this.calendarWatches=new CalendarWatches(config.dataDir,config.calendarWatches??[],this.routines);
     this.remoteComputerWork=new RemoteComputerWork(config.dataDir,config.remoteComputers??[],{
       request:options.remoteComputerRequest,routeInfo:options.remoteComputerRouteInfo,
       authorize:async job=>{
@@ -488,6 +491,7 @@ export class LocalRuntime {
       if (this.closing) return;
       if (this.appEventMaintenanceReady) this.appEventSubscriptions.tick();
       if(this.appEventMaintenanceReady)this.gmailWatches.tick();
+      if(this.appEventMaintenanceReady)this.calendarWatches.tick();
       if(this.appEventMaintenanceReady)this.remoteComputerWork.tick();
       if (this.ticking) return;
       this.ticking = true;
@@ -5152,6 +5156,7 @@ export class LocalRuntime {
     await this.remoteComputerWork.close();
     await this.appEventSubscriptions.close();
     await this.gmailWatches.close();
+    await this.calendarWatches.close();
     await this.routines.close();
     await this.mcp.close();
     await this.changes.run(async () => { await Promise.all([...this.active.keys()].map(id => this.closeTask(id))); });

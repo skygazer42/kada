@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { gmailWatchProfilesSchema,type GmailWatchProfile } from './ports/gogcli-gmail-watch.js';
+import { calendarWatchProfilesSchema,type CalendarWatchProfile } from './ports/google-calendar-watch.js';
 import { resolve } from "node:path";
 import type { ModelThinkingLevel } from '@earendil-works/pi-ai';
 import {cleanPayloadFilter,PAYLOAD_FILTER_MAX_FIELDS} from './webhook-payload-filter.js';
@@ -137,6 +138,7 @@ export interface Config {
   appEventBroker?: AppEventBrokerConfig;
   appEventComposio?:AppEventComposioConfig;
   gmailWatches?:GmailWatchProfile[];
+  calendarWatches?:CalendarWatchProfile[];
   workflowImages?:WorkflowImagesConfig;
   workflowFal?:WorkflowFalConfig;
   realtimeVoice?:RealtimeVoiceConfig;
@@ -322,6 +324,7 @@ export async function loadConfig(filename = "harness.config.json"): Promise<Conf
   const appEventBroker = raw.appEventBroker === undefined ? undefined : appEventBrokerConfig(raw.appEventBroker);
   const appEventComposio=raw.appEventComposio===undefined?undefined:appEventComposioConfig(raw.appEventComposio);
   const gmailWatches=raw.gmailWatches===undefined?undefined:gmailWatchProfilesSchema.parse(raw.gmailWatches);
+  const calendarWatches=raw.calendarWatches===undefined?undefined:calendarWatchProfilesSchema.parse(raw.calendarWatches);
   const workflowImages=raw.workflowImages===undefined?undefined:workflowImagesSchema.parse(raw.workflowImages);
   const workflowFal=raw.workflowFal===undefined?undefined:workflowFalSchema.parse(raw.workflowFal);
   if(workflowImages&&workflowFal?.imageModel)throw new Error('Choose workflowImages or workflowFal.imageModel for images; workflowFal.videoModel may coexist with workflowImages.');
@@ -373,6 +376,7 @@ export async function loadConfig(filename = "harness.config.json"): Promise<Conf
     ...(appEventBroker ? { appEventBroker } : {}),
     ...(appEventComposio?{appEventComposio}:{}),
     ...(gmailWatches?{gmailWatches}:{}),
+    ...(calendarWatches?{calendarWatches}:{}),
     ...(workflowImages?{workflowImages}:{}),
     ...(workflowFal?{workflowFal}:{}),
     ...(realtimeVoice?{realtimeVoice}:{}),
