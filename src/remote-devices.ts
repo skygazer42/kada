@@ -1,9 +1,10 @@
-import {createHash} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import { isAbsolute,join } from 'node:path';
 import { createRemoteCredential, type RemoteDevice } from './remote.js';
 import { atomicJson, readJson, SerialQueue } from './util.js';
 import type { Organizations, OrganizationBinding } from './organizations.js';
 import { Workspace } from './workspace.js';
+import { cloudDesktopGrantSchema,type SharedCloudDesktop } from './shared-cloud-desktops.js';
 
 export type SharedApproval = { taskId: string; approvalId: string; digest: string };
 const accountScopes = {
@@ -168,6 +169,21 @@ export class RemoteDevices {
       const target=matches[0]??project;
       if(projects.includes(target)!==shared){device.sharedProjectSettings=shared?[...projects,target]:projects.filter(row=>row!==target);await atomicJson(this.path,devices);}
       return {shared,project:target};
+    });
+  }
+
+  async cloudDesktopGrants(accountId:string,deviceId:string){this.validate(accountId,deviceId);return this.changes.run(async()=>{const device=(await this.credentials()).find(row=>row.accountId===accountId&&row.deviceId===deviceId);if(!device)throw Object.assign(new Error('Original paired device not found.'),{status:404});return (device.sharedCloudDesktops??[]).map(row=>cloudDesktopGrantSchema.parse(row));});}
+  async setSharedCloudDesktop(accountId:string,deviceId:string,raw:Omit<SharedCloudDesktop,'grantId'>&{grantId?:string},shared:boolean){
+    this.validate(accountId,deviceId);const input=cloudDesktopGrantSchema.parse({...raw,grantId:raw.grantId??randomUUID()});
+    if(!isAbsolute(input.workspace)||input.workspace.includes('\0')||typeof shared!=='boolean')throw Object.assign(new Error('Choose an exact original cloud resource and share decision.'),{status:400});
+    if(shared&&(await Workspace.open(input.workspace,{create:false})).root!==input.workspace)throw Object.assign(new Error('Choose the canonical original desktop project.'),{status:409});
+    return this.changes.run(async()=>{
+      const devices=await this.credentials(),device=devices.find(row=>row.accountId===accountId&&row.deviceId===deviceId);if(!device)throw Object.assign(new Error('Original device pairing not found.'),{status:404});
+      const grants=(device.sharedCloudDesktops??[]).map(row=>cloudDesktopGrantSchema.parse(row)),prior=grants.find(row=>row.workspace===input.workspace&&row.provider===input.provider);
+      if(!shared){if(!prior)return {shared:false};if(!raw.grantId||prior.grantId!==raw.grantId||prior.machineId!==input.machineId||prior.revision!==input.revision)throw Object.assign(new Error('Select the displayed original cloud grant generation before withdrawing it.'),{status:409});device.sharedCloudDesktops=grants.filter(row=>row!==prior);await atomicJson(this.path,devices);return {shared:false,grant:prior};}
+      if(prior&&prior.machineId===input.machineId&&prior.revision===input.revision)return {shared:true,grant:prior};
+      if(!prior&&grants.length>=64)throw Object.assign(new Error('This device already has 64 exact cloud desktop grants.'),{status:409});
+      const grant={...input,grantId:randomUUID()};device.sharedCloudDesktops=[...grants.filter(row=>row!==prior),grant];await atomicJson(this.path,devices);return {shared:true,grant};
     });
   }
 

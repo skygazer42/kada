@@ -30,6 +30,8 @@ import {sharedProjectAssistantsPage} from './project-assistants-page.js';
 import { OrganizationError, type Organizations } from './organizations.js';
 import { VoiceCallError } from './voice-calls.js';
 import { nativeProjectSettingsState,pairedProjectInput,projectSettingsReceipt } from './native-project-settings.js';
+import type { SharedCloudDesktop,SharedCloudDesktops } from './shared-cloud-desktops.js';
+import { CloudComputerError } from './cloud-computers.js';
 import type { TemplateLibrary } from './template-library.js';
 import type { TemplateInstallRequests } from './template-install-requests.js';
 import type { NativeMobile } from './native-mobile.js';
@@ -60,6 +62,7 @@ export interface RemoteDevice {
   sharedAssistantProjects?:string[];
   sharedTeamProjects?:string[];
   sharedProjectSettings?:string[];
+  sharedCloudDesktops?:SharedCloudDesktop[];
   assistantChatTaskId?:string;
   sharedTemplates?: { slug: string; files?: true }[];
   sharedPages?:{id:string;comment:boolean;editData:boolean;files:boolean;firstVersion?:number}[];
@@ -81,6 +84,7 @@ export interface RemoteOptions {
   nativeClients?: Pick<NativeMobile,'bindClient'|'replaceClient'>;
   nativePush?:{relayOrigin:string;computerId:string};
   pages?:SavedPages;
+  cloudDesktops?:SharedCloudDesktops;
 }
 
 const digest = (value: string | Buffer) => createHash("sha256").update(value).digest("hex");
@@ -855,6 +859,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       const assistantSettings=/^\/remote\/api\/assistant-projects(?:\/([a-f0-9]{64})\/(state|roles|receipts)(?:\/([a-f0-9-]{36}))?)?$/.exec(route);
       const teamSettings=/^\/remote\/api\/team-projects(?:\/([a-f0-9]{64})\/(state|teams|receipts)(?:\/([a-f0-9-]{36}))?)?$/.exec(route);
       const projectSettings=/^\/remote\/api\/settings-projects(?:\/([a-f0-9]{64})\/(state|model|mcp-tools|receipts))?$/.exec(route);
+      const cloudDesktop=/^\/remote\/api\/cloud-desktops(?:\/([a-f0-9]{64})\/(viewers|receipts)(?:\/([A-Za-z0-9_-]{43})\/(close))?)?$/.exec(route);
       const organization = /^\/remote\/api\/organizations(?:\/([a-f0-9-]{36})(?:\/(changes|accept))?)?$/.exec(route);
       const organizationInvitations = route === '/remote/api/organization-invitations';
       const organizationOperation = /^\/remote\/api\/organizations\/([a-f0-9-]{36})\/operations\/([A-Za-z0-9_-]{1,100})$/.exec(route);
@@ -873,8 +878,12 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
           ...(runtime.voiceOutputAvailable ? { voiceOutput: true } : {}),
           ...(runtime.config.realtimeVoice ? { realtimeVoice: true } : {}),
           ...(options.computers?.length ? { computers: options.computers.map(({name,origin})=>({name,origin})) } : {}),
-          ...(options.organizations ? { organizations: true } : {}), ...(options.templates ? { sharedTemplates: true } : {}),...(options.templateRequests?{templateInstalls:true}:{}),...(options.pages?{sharedPages:true}:{}),computerDispatch:true,computerDispatchQueue:true,
+          ...(options.organizations ? { organizations: true } : {}), ...(options.templates ? { sharedTemplates: true } : {}),...(options.templateRequests?{templateInstalls:true}:{}),...(options.pages?{sharedPages:true}:{}),computerDispatch:true,computerDispatchQueue:true,...(options.cloudDesktops?{cloudDesktops:true}:{}),
           ...(options.sharedDevices ? { actionApprovals: true, workItems: true, sharedThreads: true, sharedRooms: true,teamSettings:true,projectSettings:true,...(options.assistantSettings?{assistantSettings:true}:{}) } : {}) });
+      } else if(options.cloudDesktops&&cloudDesktop){
+        const [,scopeId,action,viewId]=cloudDesktop,actor={...scope,pairingId,tokenHash};
+        if(!scopeId){if(method!=='GET')throw new HttpError(405,'The paired cloud desktop directory is read-only.');send(response,200,await options.cloudDesktops.list(actor));}
+        else{if(method!=='POST')throw new HttpError(405,'Use the original cloud viewer request.');const input=await json(request,16384);if(action==='receipts'&&viewId)throw new HttpError(404,'Original desktop action not found.');send(response,200,viewId?await options.cloudDesktops.closeView(actor,scopeId,viewId,input):action==='receipts'?await options.cloudDesktops.receipt(actor,scopeId,input):await options.cloudDesktops.open(actor,scopeId,input));}
       } else if(options.nativeClients&&route==='/remote/api/native-clients'&&method==='POST'){
         send(response,200,await options.nativeClients.bindClient(tokenHash,await json(request)));
       } else if(options.nativeClients&&route==='/remote/api/native-clients/replace'&&method==='POST'){
@@ -1556,7 +1565,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
     } catch (error) {
       if (response.destroyed) return true;
       if (response.headersSent) response.destroy();
-      else if (error instanceof HttpError || error instanceof RemotePushError || error instanceof NativePushError || error instanceof DelegationInputError || error instanceof ApprovalError || error instanceof TaskConflictError || error instanceof QuestionError || error instanceof RoomError || error instanceof WorkItemError || error instanceof VoiceNoteError || error instanceof VoiceCallError || error instanceof AssistantError || error instanceof OrganizationError || error instanceof ShareError||error instanceof SavedPageError) send(response, error.status, { error: error.message });
+      else if (error instanceof HttpError || error instanceof RemotePushError || error instanceof NativePushError || error instanceof DelegationInputError || error instanceof ApprovalError || error instanceof TaskConflictError || error instanceof QuestionError || error instanceof RoomError || error instanceof WorkItemError || error instanceof VoiceNoteError || error instanceof VoiceCallError || error instanceof AssistantError || error instanceof OrganizationError || error instanceof ShareError||error instanceof SavedPageError||error instanceof CloudComputerError) send(response, error.status, { error: error.message });
       else send(response, 500, { error: "The portal could not complete this request." });
     }
     return true;

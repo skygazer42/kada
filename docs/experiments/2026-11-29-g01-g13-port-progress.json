@@ -2,6 +2,7 @@
   "date": "2026-11-29",
   "baseline": "2c86b29",
   "scope": "All G01-G13 approved by user; prioritize actual source ports, then one integrated functional/regression/platform acceptance phase",
+  "currentPriority": "G02 first: finish existing desktop/cloud computer user flows before unrelated G increments; report concrete missing development separately from pending acceptance",
   "testPolicy": "User changed development mode: bulk source/capability transplantation first, minimal Pi/protocol adaptation, optimize later. ALL testing, compilation, static checks, source integrity checks and review/verification commands are suspended until the user explicitly requests tests. Read source as needed to implement; do not claim current code compiles or works.",
   "batchA": {
     "item": "G09 first component/compiler/preview increment; the complete G09 includes persistent app data, sharing and collaboration and is not complete",
@@ -2525,5 +2526,57 @@
     "serverStarted": false,
     "serverRestarted": false,
     "deploymentRun": false
+  },
+  "batchBF_G02_native_cloud_desktop": {
+    "date": "2026-12-01",
+    "previousCheckpoint": "7872894",
+    "state": "Existing Boat/noVNC viewer connected to exact paired Android/iOS takeover and handback; native final integration implemented by two parallel agents, backend and entry wiring integrated by root; source only, entirely unverified",
+    "sources": [
+      "OpenMausBot@3aec210054cdbafec0701100796335f0de1a5b8e Apache-2.0 actual server/routes/desktop-viewer.ts target/controlLease/RFB proxy, shared/desktop-viewer.ts and desktop-connection.ts/DesktopViewer.tsx rendering/input/reconnect/page lifecycle, retained originals and licenses",
+      "Existing noVNC1.7.0 MPL-2.0 original ES modules and licenses retained; no replacement renderer or new runtime",
+      "Codync@9dae3e2bec9b91a4a42f85a943eb3983f95d0503 existing Android/iOS original client/fork/secure journal and management entry patterns; original Pi remains engine"
+    ],
+    "implementation": [
+      "Independent original paired-device cloud desktop grantId/workspace/provider/machine/revision; no authority inferred from chat/files/assistant/team/project-settings grants; revoke/regrant invalidates old viewers",
+      "Original owner grant/list/withdraw API and CLI, same original cloud viewerTarget validates exact existing enabled connected resource; no lifecycle/file/terminal permission added",
+      "Paired HTTPS viewer reuses original noVNC/RFB target, lease and humanHold; fixed ticket/assets/socket prefix, original paired gate on every image/input forwarding operation with bounded queue and backpressure",
+      "Minimal authenticated desktop directory/open/receipt/close API, original raw actor/pairing/request/resource namespace and same original identity-only cleanup after share withdrawal; receipt never grants canView",
+      "Android/iOS normal management entry, explicit takeover confirmation, restricted original-origin WebView, original independent client fork, main-poll suspension and host/pairing lifetime cleanup",
+      "Complete original command and active viewer journal before effects in existing Keychain/Keystore, same-request continuation/receipt/unknown cleanup, no auto retarget or provider credentials/tickets persisted",
+      "Native reopen only when no current page is displayed; current noVNC page reconnect retained, URL-bound view lifetime avoids replacement pagehide ending current hold",
+      "Fixed provenance/spec/decision note and deferred Node/Kotlin/Swift assertion sources retained without execution"
+    ],
+    "unfinishedG02Development": [
+      "Pure encrypted-relay real-time RFB is not implemented; current viewer needs direct original HTTPS/WebSocket reachability",
+      "Native cloud file transfer/terminal/lifecycle controls and Windows local desktop screen on phone are not implemented",
+      "macOS/Linux adapters and additional cloud providers, cross-process desktop arbitration and remote hardware identity are incomplete",
+      "Viewer registry remains temporary memory; original journal and durable humanHold survive but automatic cross-restart viewer adoption is not implemented"
+    ],
+    "pendingG02Acceptance": [
+      "Windows-MCP launcher/Python dependencies/OS consent, actual local application use and original input-release behavior",
+      "Cloud account/HTTPS setup, actual Android/iOS touch/keyboard/clipboard, direct connection/revocation/disconnect/unknown requests and handback",
+      "Unified functional/security/recovery/platform acceptance remains suspended until the user explicitly requests it"
+    ],
+    "testsRun": false,
+    "compilationRun": false,
+    "checksRun": false,
+    "automaticReviewRun": false,
+    "sourceIntegrityChecksRun": false,
+    "browserRun": false,
+    "nativeAppStarted": false,
+    "realWindowsDriverInvoked": false,
+    "realModelsInvoked": false,
+    "realAccountsUsed": false,
+    "realDevicesUsed": false,
+    "realServicesInvoked": false,
+    "systemPermissionsRequested": false,
+    "dependencyInstallRun": false,
+    "driverInstalled": false,
+    "projectGenerationRun": false,
+    "dependencyResolutionRun": false,
+    "serverStarted": false,
+    "serverRestarted": false,
+    "deploymentRun": false,
+    "signingRun": false
   }
 }

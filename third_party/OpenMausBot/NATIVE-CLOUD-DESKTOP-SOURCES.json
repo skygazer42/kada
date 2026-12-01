@@ -1,0 +1,121 @@
+{
+  "repository": "https://github.com/milind-soni/OpenMausBot",
+  "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+  "license": "Apache-2.0; original root LICENSE and NOTICE retained",
+  "files": [
+    {
+      "path": "server/routes/desktop-viewer.ts",
+      "saved": "computer-source/server/routes/desktop-viewer.ts",
+      "methods": [
+        "desktopViewerUrl",
+        "createDesktopViewer",
+        "DesktopTarget",
+        "controlLeaseId/exact target lease/liveness",
+        "RFB-only proxy"
+      ],
+      "sourceMethod": "Existing retained fixed original execution source reused; no blob/hash/source-integrity validation"
+    },
+    {
+      "path": "shared/desktop-viewer.ts",
+      "saved": "computer-source/shared/desktop-viewer.ts",
+      "methods": [
+        "DESKTOP_VIEWER_TARGET",
+        "viewerTargetId"
+      ],
+      "sourceMethod": "Existing retained fixed original reused without integrity checks"
+    },
+    {
+      "path": "src/lib/desktop-connection.ts",
+      "saved": "computer-source/src/lib/desktop-connection.ts",
+      "methods": [
+        "connectDesktop",
+        "socketUrl",
+        "openDesktop"
+      ],
+      "sourceMethod": "Existing retained fixed original reused without integrity checks"
+    },
+    {
+      "path": "src/components/DesktopViewer.tsx",
+      "saved": "computer-source/src/components/DesktopViewer.tsx",
+      "methods": [
+        "original desktop rendering/input/lifecycle and hand-back"
+      ],
+      "sourceMethod": "Existing retained fixed original reused without integrity checks"
+    }
+  ],
+  "dependencies": [
+    "Existing noVNC1.7.0 original ES modules, MPL-2.0 with source and vendor licenses retained under third_party/noVNC/SOURCES.json; unchanged",
+    "Existing Codync native client/fork/Keychain/Keystore reference9dae3e2bec9b91a4a42f85a943eb3983f95d0503 Apache-2.0, already retained MOBILE-SOURCES.json"
+  ],
+  "sourceBoundary": "Real donor target/lease/proxy/noVNC/connection/input/lifecycle implementations and existing Kada Boat/Pi viewer reused. Native paired grant generation, exact request namespace, per-frame authorization and restricted Android/iOS embedding are necessary protocol adapters, not claimed donor native Kada API or transparent encrypted desktop relay.",
+  "adapters": {
+    "src/cloud-desktop-viewer.ts": [
+      "Same original local viewer plus fixed paired HTTPS prefix/asset/socket/ticket scope, no second provider or Agent",
+      "Optional original current paired-access gate through prepare/state/tickets/WS and bounded serialized image/input forwarding, driver source/identity/liveness retained",
+      "Original release waits stream/filter cleanup, retries same unconfirmed hand-back, no response claims different holder returned"
+    ],
+    "src/cloud-desktop-page.ts": [
+      "Same original noVNC/touch/keyboard/paste/fullscreen/reconnect/pagehide controls on fixed injected route/assets; no unsafe remote page code or provider key"
+    ],
+    "src/shared-cloud-desktops.ts": [
+      "Independent exact paired resource/grant generation authority, same original actor/token/pairing/request fields and minimal native directory/receipt",
+      "Every frame/session actual paired grant+cloud resource revision, cleanup only own original viewer after permission withdrawal; no host path/credential return"
+    ],
+    "src/remote-devices.ts": [
+      "Exact owner-granted cloud machine/resource revision and per-share grantId in original device record, current-generation withdrawal, no derived chat/file/project grants"
+    ],
+    "src/remote.ts": [
+      "Narrow authenticated cloud-desktops native routes/capability, same current actor, original CloudComputerError refusals"
+    ],
+    "src/server.ts": [
+      "Original owner grant/list API and HTTPS paired viewer wiring/socket/lifecycle, no install/restart/deployment"
+    ],
+    "src/cli.ts": [
+      "Owner current exact cloud share/withdrawal and displayed original generation"
+    ],
+    "mobile/android/app/src/main/kotlin/app/kada/mobile/NativeCloudDesktops.kt": [
+      "Original native client fork/encrypted command before effect/same original view continuation/unknown cleanup, restricted same-origin noVNC WebView with no native JS bridge"
+    ],
+    "mobile/android/core/src/main/kotlin/app/kada/mobile/core/CloudDesktopCommand.kt": [
+      "Frozen original actor/pairing/resource/body/view and static API/same HTTPS ticket validation, no provider or paired bearer in embedded page"
+    ],
+    "mobile/ios/Kada/NativeCloudDesktops.swift": [
+      "Same original native client/Keychain/viewer request/cleanup pattern, nonpersistent WKWebView limited to original origin/path, no provider credentials/new runtime"
+    ],
+    "mobile/ios/KadaKit/Sources/KadaKit/CloudDesktopCommand.swift": [
+      "Codable original scope/request/body/view identity and same-origin one-use ticket validation"
+    ],
+    "mobile/android/app/src/main/kotlin/app/kada/mobile/MainActivity.kt": [
+      "Normal exclusive cloud-desktops management entry and source/pairing lifetime/polling controls"
+    ],
+    "mobile/ios/Kada/KadaApp.swift": [
+      "Normal native cloud-desktops model/sheet/menu and original host/pairing cleanup without changing voice"
+    ]
+  },
+  "spec": "docs/specs/2026-12-01-native-cloud-desktop.md",
+  "remaining": [
+    "Real-time RFB over pure native encrypted relay is not implemented; viewer needs direct original HTTPS/WebSocket reachability",
+    "Native cloud file/terminal/lifecycle controls and Windows local desktop mobile screen are not implemented",
+    "Viewer registry is ephemeral; original journal+humanHold preserved across restart but automatic cross-generation viewer adoption not implemented",
+    "Other OS/additional cloud providers/cross-process/remote hardware identity and all real app/device/cloud/permissions/recovery acceptance"
+  ],
+  "testsRun": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "automaticReviewRun": false,
+  "sourceIntegrityChecksRun": false,
+  "browserRun": false,
+  "nativeAppStarted": false,
+  "realDevicesUsed": false,
+  "realModelsInvoked": false,
+  "realAccountsUsed": false,
+  "realServicesInvoked": false,
+  "dependencyInstallRun": false,
+  "projectGenerationRun": false,
+  "dependencyResolutionRun": false,
+  "systemPermissionsRequested": false,
+  "serverStarted": false,
+  "serverRestarted": false,
+  "signingRun": false,
+  "deploymentRun": false
+}
