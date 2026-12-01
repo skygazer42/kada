@@ -48,7 +48,20 @@ export type McpProjectToolProposal = { id: string; sourceTaskId: string; tools: 
   effective: ProjectMcpTool[]; state: 'pending' | 'applied' | 'declined'; createdAt: string; settledAt?: string };
 export type McpSettingsProposal = McpConnectionProposal | McpProjectToolProposal;
 type StoredToolProposal = McpProjectToolProposal & { project: string; baseline: string };
-type McpProjectSettings = { projects: Record<string, ProjectMcpTool[]>; proposals?: StoredToolProposal[] };
+type ProjectToolSettingsResult={version:string;tools:ProjectMcpTool[]|null};
+type ProjectToolOperation={project:string;requestId:string;fingerprint:string;result:ProjectToolSettingsResult};
+type McpProjectSettings = { projects: Record<string, ProjectMcpTool[]>; proposals?: StoredToolProposal[];operations?:ProjectToolOperation[] };
+const projectToolHash=(value:unknown)=>createHash('sha256').update(stableJson(value)).digest('hex');
+function projectToolInput(raw:unknown){
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new McpProposalError(400,'Provide the original MCP project settings input.');
+  const value=raw as Record<string,unknown>;
+  if(Object.keys(value).some(key=>!['requestId','version','tools'].includes(key))||typeof value.requestId!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(value.requestId)||typeof value.version!=='string'||!/^[a-f0-9]{64}$/.test(value.version)||value.tools!==null&&(!validProjectTools(value.tools)||value.tools.length>512||value.tools.some(tool=>Object.keys(tool).some(key=>!['id','tool'].includes(key))||tool.tool.length>256||/[\p{Cc}]/u.test(tool.tool))||new Set(value.tools.map(tool=>JSON.stringify([tool.id,tool.tool]))).size!==value.tools.length))throw new McpProposalError(400,'Choose only the original request, current scope version and distinct enabled tools or inheritance.');
+  return {requestId:value.requestId,version:value.version,tools:value.tools===null?null:(value.tools as ProjectMcpTool[]).map(({id,tool})=>({id,tool}))};
+}
+function projectToolState(project:string,data:McpProjectSettings,connections:SavedConnection[]):ProjectToolSettingsResult{
+  const tools=data.projects[project]??null;
+  return {version:projectToolHash([project,projectBaseline(connections,tools,null)]),tools:structuredClone(tools)};
+}
 
 export class McpProposalError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
@@ -556,7 +569,7 @@ export class McpTools {
   }
 
   private async writeProjectSettings(data: McpProjectSettings) {
-    await atomicJson(this.projectsPath, data.proposals?.length ? data : data.projects);
+    await atomicJson(this.projectsPath, data.proposals?.length||data.operations?.length ? data : data.projects);
   }
 
   async projectTools(workspace: string): Promise<ProjectMcpTool[] | null> {
@@ -580,6 +593,27 @@ export class McpTools {
       projects[project] = selection;
       await this.writeProjectSettings(data);
       return selection;
+    });
+  }
+
+  async projectToolSettings(workspace:string){const project=await projectRoot(workspace);return this.changes.run(async()=>{
+    const data=await this.readProjectSettings(),connections=await this.read();
+    return {...projectToolState(project,data,connections),connections:connections.filter(row=>row.enabled).map(row=>({id:row.definition.id,revision:row.revision,tools:row.allowedTools.map(name=>({name,readOnly:row.test?.tools?.some(tool=>tool.name===name&&tool.readOnly===true)??false,requiresApproval:row.approvalTools?.includes(name)??false}))}))};
+  });}
+  async projectToolSettingsReceipt(workspace:string,raw:unknown){
+    const project=await projectRoot(workspace),input=projectToolInput(raw),fingerprint=projectToolHash([project,input]);
+    return this.changes.run(async()=>{const saved=(await this.readProjectSettings()).operations?.find(row=>row.project===project&&row.requestId===input.requestId);if(!saved)return;if(saved.fingerprint!==fingerprint)throw new McpProposalError(409,'This original MCP project request already has different fields.');return {version:saved.result.version,recorded:true as const};});
+  }
+  async saveProjectToolSettings(workspace:string,raw:unknown){
+    const project=await projectRoot(workspace),input=projectToolInput(raw),fingerprint=projectToolHash([project,input]);
+    return this.changes.run(async()=>{
+      const data=await this.readProjectSettings(),saved=data.operations?.find(row=>row.project===project&&row.requestId===input.requestId);
+      if(saved){if(saved.fingerprint!==fingerprint)throw new McpProposalError(409,'This original MCP project request already has different fields.');return structuredClone(saved.result);}
+      const connections=await this.read();
+      if(projectToolState(project,data,connections).version!==input.version)throw new McpProposalError(409,'The project selection or host connection/tool scope changed. Read the current version before choosing tools.');
+      if((data.operations?.length??0)>=4096)throw new McpProposalError(409,'The original project MCP operation history is full; old results were preserved.');
+      if(input.tools===null)delete data.projects[project];else data.projects[project]=selectProjectTools(connections,input.tools);
+      const result=projectToolState(project,data,connections);data.operations??=[];data.operations.push({project,requestId:input.requestId,fingerprint,result:structuredClone(result)});await this.writeProjectSettings(data);return result;
     });
   }
 

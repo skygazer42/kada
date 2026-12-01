@@ -1,0 +1,91 @@
+{
+  "repository": "https://github.com/milind-soni/OpenMausBot",
+  "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+  "license": "Apache-2.0; original root LICENSE and NOTICE retained",
+  "files": [
+    {
+      "path": "src/components/bot-settings/ModelSection.tsx",
+      "saved": "native-project-settings-source/src/components/bot-settings/ModelSection.tsx",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity validation executed"
+    },
+    {
+      "path": "src/components/bot-settings/PermissionsSection.tsx",
+      "saved": "native-project-settings-source/src/components/bot-settings/PermissionsSection.tsx",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity validation executed"
+    },
+    {
+      "path": "src/components/McpServersPanel.tsx",
+      "saved": "native-project-settings-source/src/components/McpServersPanel.tsx",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity validation executed"
+    },
+    {
+      "path": "src/components/ConnectionDetail.tsx",
+      "saved": "native-project-settings-source/src/components/ConnectionDetail.tsx",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity validation executed"
+    }
+  ],
+  "sourceBoundary": "Actual source model selection/current thread distinction, permission selection and configured MCP tool catalogue UI adapted to original Kada native project settings. No donor React/store/runtime, auto test/enable/OAuth flow or credential transport copied. Native original settings CAS/receipt/paired authority remains Kada/Pi.",
+  "adapters": {
+    "src/provider-settings.ts": [
+      "Original cached successful model check/project override/default mechanism; same original file/queue stores project CAS and exact immutable operation atomically, replay before later catalogue/check changes, no model probe"
+    ],
+    "src/mcp-tools.ts": [
+      "Original project tools selection/host enabled/allowedTools/approval ceiling; same original project file/queue preserves old flat/proposal format and new original operation receipts, no connect/discovery/probe/approval overrides"
+    ],
+    "src/native-project-settings.ts": [
+      "Strict static paired original model/tools/version/request parsers, original namespace and public catalogue without secrets/endpoints/auth metadata"
+    ],
+    "src/remote.ts": [
+      "Explicit independent sharedProjectSettings current grant, canonical original project/pairing gate on state/save/full-body receipts, no grants from assistant/team/chat shares"
+    ],
+    "src/remote-devices.ts": [
+      "Original paired device file explicit owner project configuration grant and withdrawal, no new accounts/shares/credentials"
+    ],
+    "mobile/android/app/src/main/kotlin/app/kada/mobile/NativeProjectSettings.kt": [
+      "Original native Compose/fork/foreground lifecycle and Keystore draft/immutable command/stable fullfield intent/original receipts, cached host model selection and enabled MCP scope"
+    ],
+    "mobile/android/core/src/main/kotlin/app/kada/mobile/core/ProjectSettingsCommand.kt": [
+      "Frozen original actor/project/kind/body/version/request, strict static routes/receipt match, no bearer/host connection settings"
+    ],
+    "mobile/ios/Kada/NativeProjectSettings.swift": [
+      "Original native SwiftUI/fork/foreground lifecycle/Keychain full draft and command, original CAS/body receipt/no silent rebase; same enabled tool/current cached model contracts"
+    ],
+    "mobile/ios/KadaKit/Sources/KadaKit/ProjectSettingsCommand.swift": [
+      "Codable frozen original identity/request/body/version and strict static route/kind/receipt boundary"
+    ],
+    "src/server.ts": [
+      "Original owner explicit grant/withdrawal route"
+    ],
+    "src/cli.ts": [
+      "Original owner project/account/device explicit configuration share commands"
+    ],
+    "mobile/android/app/src/main/kotlin/app/kada/mobile/MainActivity.kt": [
+      "Original native management entry/exclusive flag/poll suspension/dispose on host-pairing boundaries"
+    ],
+    "mobile/ios/Kada/KadaApp.swift": [
+      "Original model/view management sheet/current source and host-pairing close, exclusive other managers and original polling guard"
+    ]
+  },
+  "nativeReference": "Codync@9dae3e2bec9b91a4a42f85a943eb3983f95d0503 original native UI/fork/Keychain/Keystore references already retained in third_party/Codync/MOBILE-SOURCES.json; no donor backend runtime added",
+  "spec": "docs/specs/2026-11-30-native-project-settings.md",
+  "remaining": [
+    "Provider credential setup/sign-in/model connection checks remain original host controls",
+    "Host MCP lifecycle/OAuth/testing/enabling and host native settings, other G01-G13 scope and complete unified real runtime/native/permission/recovery acceptance"
+  ],
+  "testsRun": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "automaticReviewRun": false,
+  "sourceIntegrityChecksRun": false,
+  "browserRun": false,
+  "nativeAppStarted": false,
+  "realDevicesUsed": false,
+  "realAccountsUsed": false,
+  "realModelsInvoked": false,
+  "realServicesInvoked": false,
+  "dependencyInstallRun": false,
+  "projectGenerationRun": false,
+  "serverStarted": false,
+  "serverRestarted": false,
+  "deploymentRun": false
+}

@@ -156,6 +156,21 @@ export class RemoteDevices {
     });
   }
 
+  async setSharedProjectSettings(accountId:string,deviceId:string,project:string,shared:boolean){
+    this.validate(accountId,deviceId);
+    if(typeof project!=='string'||!isAbsolute(project)||project.includes('\0')||typeof shared!=='boolean')throw Object.assign(new Error('Provide the original project and explicit configuration share decision.'),{status:400});
+    if(shared&&(await Workspace.open(project,{create:false})).root!==project)throw Object.assign(new Error('Choose the original canonical project.'),{status:409});
+    return this.changes.run(async()=>{
+      const devices=await this.credentials(),device=devices.find(row=>row.accountId===accountId&&row.deviceId===deviceId);
+      if(!device)throw Object.assign(new Error('Original device pairing not found.'),{status:404});
+      const projects=device.sharedProjectSettings??[],matches=projects.includes(project)?[project]:projects.filter(row=>!shared&&process.platform==='win32'&&row.toLowerCase()===project.toLowerCase());
+      if(matches.length>1)throw Object.assign(new Error('Choose the exact original project to withdraw configuration access.'),{status:409});
+      const target=matches[0]??project;
+      if(projects.includes(target)!==shared){device.sharedProjectSettings=shared?[...projects,target]:projects.filter(row=>row!==target);await atomicJson(this.path,devices);}
+      return {shared,project:target};
+    });
+  }
+
   private async readAccountGrants(scope: AccountScope): Promise<AccountGrant[]> {
     const grants = await readJson<AccountGrant[]>(this.accountPaths[scope]).catch(error => {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];

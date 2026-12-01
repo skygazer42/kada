@@ -89,6 +89,7 @@ try {
     console.log('  remote thread-accounts 会话ID\n  remote grant-thread-account 会话ID 账户ID viewer|participant [files] [controls]\n  remote revoke-thread-account 会话ID 账户ID\n  remote bind-assistant-chat 账户ID 设备ID 原具名会话ID\n  remote unbind-assistant-chat 账户ID 设备ID\n  remote share-thread-files|unshare-thread-files 会话ID 账户ID 设备ID');
     console.log('  remote share-assistant-settings|unshare-assistant-settings 项目绝对路径 账户ID 设备ID（管理该项目的助手配置）');
     console.log('  remote share-team-settings|unshare-team-settings 项目绝对路径 账户ID 设备ID（单独授权同项目团队定义；不授予消息、文件或派工）');
+    console.log('  remote share-project-settings|unshare-project-settings 项目绝对路径 账户ID 设备ID（单独授权原默认模型和已启用 MCP 工具范围；不开放凭据、探测或连接启停）');
     console.log('Gmail 原生推送：gmail-watches browser | list | save PLAN.json | enable/disable ID REVISION REQUEST_ID | renew/stop ID PLAN.json | operation REQUEST_ID，均带 --workspace 原项目。gmailWatches 显式配置原邮箱、OAuth accessTokenEnv、已设 Pub/Sub topic/subscription、callbackOrigin 和推送服务账户；不会创建云资源。登记/续期/停止须明确 acknowledgeMailboxWatch:true，影响该邮箱账户级 watch；暂停只关本机投递。');
     console.log('组织与部门：organizations browser | list | create CONFIG.json | inspect 组织ID | change 组织ID CHANGE.json | access 组织ID 账户ID | operation 组织ID 请求ID | create-operation 请求ID。组织变更携带当前 revision 和稳定 requestId；登记资源及权限上限仅限本机 owner。聊天渠道用 /organizations 查看所属组织，用 /join 组织ID 邀请ID 接受绑定当前账户的邀请。');
     console.log('网页登录资料：logins browser | list | save METADATA.json [--password-stdin] | remove 名称 修订 | fill 任务ID 登录问题ID REQUEST.json | receipt 请求ID。METADATA.json 只放 name/origin/browserProfile/username/expectedRevision/requestId；密码由无回显终端或明确的私有 stdin 提供。targets TASK 列出主会话/原成员/群组登录问题；target-fill TASK TARGET.json REQUEST.json 与 target-receipt TASK TARGET.json REQUEST_ID 只传公开原目标/资料修订。HTTPS 需 adapter 明确 --login-origin，默认仍为原本地测试页。填充不自动回答登录已完成。');
@@ -641,7 +642,7 @@ try {
       } else if (action === 'revoke-thread-account' && rest.length === 2) {
         result = await request('/v1/tasks/' + segment(rest[0]) + '/accounts/' + segment(rest[1]), 'DELETE');
       }
-      else if(['share-assistant-settings','unshare-assistant-settings','share-team-settings','unshare-team-settings'].includes(action??'')){
+      else if(['share-assistant-settings','unshare-assistant-settings','share-team-settings','unshare-team-settings','share-project-settings','unshare-project-settings'].includes(action??'')){
         const [workspace,accountId,deviceId]=rest;
         if(rest.length!==3)throw new Error('Use remote '+action+' <project-workspace> <account-id> <device-id>.');
         result=await request('/v1/remote/'+action,'POST',{workspace:resolve(workspace!),accountId,deviceId});
@@ -657,7 +658,7 @@ try {
         const route = action === 'share-approval' ? '/share' : '/unshare';
         result = await request('/v1/tasks/'+segment(taskId)+'/approvals/'+segment(approvalId)+route,'POST',{accountId,deviceId,digest});
       }
-      else throw new Error('Use remote list, pair, revoke, bind-assistant-chat, unbind-assistant-chat, share-approval, unshare-approval, share-assistant-settings, unshare-assistant-settings, share-team-settings, unshare-team-settings, or a share-thread command.');
+      else throw new Error('Use remote list, pair, revoke, bind-assistant-chat, unbind-assistant-chat, share-approval, unshare-approval, share-assistant-settings, unshare-assistant-settings, share-team-settings, unshare-team-settings, share-project-settings, unshare-project-settings, or a share-thread command.');
     } else if (command === 'computer') {
       if ((browserProfile || action === 'profiles') && !await client.healthy('browser-profiles')) throw new Error('请重启到支持浏览器配置的后台版本。');
       if (action === 'profiles') result = await request('/v1/computer/profiles');

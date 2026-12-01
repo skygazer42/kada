@@ -1,9 +1,11 @@
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 import type { Api, Model, Models } from '@earendil-works/pi-ai';
 import type { ModelRef } from './config.js';
 import { memoryProject } from './memory-sources.js';
 import { modelCostKnown, validateModel } from './models.js';
 import { atomicJson, readJson, redactCredentials, SerialQueue } from './util.js';
+import { stableJson } from './routine-fingerprint.js';
 
 export type ModelCheckError = 'unknown_model' | 'missing_credentials' | 'auth' | 'rate_limit' | 'timeout' | 'unreachable' | 'provider_error';
 type ProbeResult = { status: 'available' } | { status: 'unavailable'; code: ModelCheckError };
@@ -13,7 +15,9 @@ export type ModelProposalDecision = 'apply' | 'decline';
 export type ModelProposal = { id: string; sourceTaskId: string; previous: ModelRef | null; model: ModelRef; reason: string;
   state: 'pending' | 'applied' | 'declined'; createdAt: string; settledAt?: string };
 type StoredProposal = ModelProposal & { project: string; baseline: string };
-type SavedSettings = { model?: ModelRef; projectModels?: Record<string, ModelRef>; checks: Record<string, ModelCheck>; proposals?: StoredProposal[] };
+type ProjectModelSettings={version:string;override:ModelRef|null;selected:ModelRef|null};
+type ProjectModelOperation={project:string;requestId:string;fingerprint:string;result:ProjectModelSettings};
+type SavedSettings = { model?: ModelRef; projectModels?: Record<string, ModelRef>; checks: Record<string, ModelCheck>; proposals?: StoredProposal[];projectOperations?:ProjectModelOperation[] };
 
 export class ModelProposalError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
@@ -54,6 +58,17 @@ function probeModel(models: Models): ModelProbe {
 }
 
 const modelKey = (ref: ModelRef) => JSON.stringify([ref.provider, ref.modelId]);
+const projectModelHash=(value:unknown)=>createHash('sha256').update(stableJson(value)).digest('hex');
+function projectModelState(settings:SavedSettings,project:string,fallback?:ModelRef):ProjectModelSettings{
+  const override=settings.projectModels?.[project]??null,selected=override??settings.model??fallback??null;
+  return {version:projectModelHash([project,override,settings.model??null,fallback??null]),override,selected};
+}
+function projectModelInput(raw:unknown){
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new ModelProposalError(400,'Provide the original model settings input.');
+  const value=raw as Record<string,unknown>,model=value.model;
+  if(Object.keys(value).some(key=>!['requestId','version','model'].includes(key))||typeof value.requestId!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(value.requestId)||typeof value.version!=='string'||!/^[a-f0-9]{64}$/.test(value.version)||model!==null&&(!model||typeof model!=='object'||Array.isArray(model)||Object.keys(model).some(key=>!['provider','modelId'].includes(key))||typeof (model as ModelRef).provider!=='string'||!(model as ModelRef).provider.length||(model as ModelRef).provider.length>128||typeof (model as ModelRef).modelId!=='string'||!(model as ModelRef).modelId.length||(model as ModelRef).modelId.length>256))throw new ModelProposalError(400,'Provide only the original request, displayed version and model or explicit inheritance.');
+  return {requestId:value.requestId,version:value.version,model:model===null?null:{provider:(model as ModelRef).provider,modelId:(model as ModelRef).modelId}};
+}
 
 function projectSelection(settings: SavedSettings, project: string, fallback?: ModelRef) {
   return settings.projectModels?.[project] ?? settings.model ?? fallback ?? null;
@@ -207,6 +222,24 @@ export class ProviderSettings {
     const settings = await this.read();
     const override = settings.projectModels?.[project] ?? null;
     return { project, override, selected: override ?? settings.model ?? fallback ?? null };
+  }
+
+  async projectModelSettings(workspace:string,fallback?:ModelRef){const project=await projectKey(workspace);return this.changes.run(async()=>projectModelState(await this.read(),project,fallback));}
+  async projectModelSettingsReceipt(workspace:string,raw:unknown,fallback?:ModelRef){
+    const project=await projectKey(workspace),input=projectModelInput(raw),fingerprint=projectModelHash([project,input]);
+    return this.changes.run(async()=>{const saved=(await this.read()).projectOperations?.find(row=>row.project===project&&row.requestId===input.requestId);if(!saved)return;if(saved.fingerprint!==fingerprint)throw new ModelProposalError(409,'This original model settings request already has different fields.');return {version:saved.result.version,recorded:true as const};});
+  }
+  async saveProjectModelSettings(workspace:string,raw:unknown,fallback?:ModelRef){
+    const project=await projectKey(workspace),input=projectModelInput(raw),fingerprint=projectModelHash([project,input]);
+    return this.changes.run(async()=>{
+      const settings=await this.read(),previous=settings.projectOperations?.find(row=>row.project===project&&row.requestId===input.requestId);
+      if(previous){if(previous.fingerprint!==fingerprint)throw new ModelProposalError(409,'This original model settings request already has different fields.');return structuredClone(previous.result);}
+      if(projectModelState(settings,project,fallback).version!==input.version)throw new ModelProposalError(409,'The original project or host default changed. Read its current version before editing.');
+      if((settings.projectOperations?.length??0)>=4096)throw new ModelProposalError(409,'The original model operation history is full; previous results were preserved.');
+      if(input.model){const model=this.assertSelectable(input.model);if(settings.checks[modelKey(model)]?.status!=='available')throw new ModelProposalError(409,'Choose a model already checked successfully on the original host. This setting does not run a model probe.');settings.projectModels={...settings.projectModels,[project]:model};}
+      else if(settings.projectModels)delete settings.projectModels[project];
+      const result=projectModelState(settings,project,fallback);settings.projectOperations??=[];settings.projectOperations.push({project,requestId:input.requestId,fingerprint,result:structuredClone(result)});await atomicJson(this.path,settings);return result;
+    });
   }
 
   async list(defaultModel?: ModelRef, workspace?: string) {

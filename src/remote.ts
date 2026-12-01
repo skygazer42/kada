@@ -29,6 +29,7 @@ import { nativeTeamReceiptSchema,nativeTeamSettingsInput,nativeTeamSettingsState
 import {sharedProjectAssistantsPage} from './project-assistants-page.js';
 import { OrganizationError, type Organizations } from './organizations.js';
 import { VoiceCallError } from './voice-calls.js';
+import { nativeProjectSettingsState,pairedProjectInput,projectSettingsReceipt } from './native-project-settings.js';
 import type { TemplateLibrary } from './template-library.js';
 import type { TemplateInstallRequests } from './template-install-requests.js';
 import type { NativeMobile } from './native-mobile.js';
@@ -58,6 +59,7 @@ export interface RemoteDevice {
   sharedThreads?: { taskId: string; replies?: true; controls?: true; files?: true; queue?:true }[];
   sharedAssistantProjects?:string[];
   sharedTeamProjects?:string[];
+  sharedProjectSettings?:string[];
   assistantChatTaskId?:string;
   sharedTemplates?: { slug: string; files?: true }[];
   sharedPages?:{id:string;comment:boolean;editData:boolean;files:boolean;firstVersion?:number}[];
@@ -852,6 +854,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       const currentTeamVoice = /^\/remote\/api\/shared-rooms\/([a-f0-9-]{36})\/voice-calls\/(current|target)$/.exec(route);
       const assistantSettings=/^\/remote\/api\/assistant-projects(?:\/([a-f0-9]{64})\/(state|roles|receipts)(?:\/([a-f0-9-]{36}))?)?$/.exec(route);
       const teamSettings=/^\/remote\/api\/team-projects(?:\/([a-f0-9]{64})\/(state|teams|receipts)(?:\/([a-f0-9-]{36}))?)?$/.exec(route);
+      const projectSettings=/^\/remote\/api\/settings-projects(?:\/([a-f0-9]{64})\/(state|model|mcp-tools|receipts))?$/.exec(route);
       const organization = /^\/remote\/api\/organizations(?:\/([a-f0-9-]{36})(?:\/(changes|accept))?)?$/.exec(route);
       const organizationInvitations = route === '/remote/api/organization-invitations';
       const organizationOperation = /^\/remote\/api\/organizations\/([a-f0-9-]{36})\/operations\/([A-Za-z0-9_-]{1,100})$/.exec(route);
@@ -871,7 +874,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
           ...(runtime.config.realtimeVoice ? { realtimeVoice: true } : {}),
           ...(options.computers?.length ? { computers: options.computers.map(({name,origin})=>({name,origin})) } : {}),
           ...(options.organizations ? { organizations: true } : {}), ...(options.templates ? { sharedTemplates: true } : {}),...(options.templateRequests?{templateInstalls:true}:{}),...(options.pages?{sharedPages:true}:{}),computerDispatch:true,computerDispatchQueue:true,
-          ...(options.sharedDevices ? { actionApprovals: true, workItems: true, sharedThreads: true, sharedRooms: true,teamSettings:true,...(options.assistantSettings?{assistantSettings:true}:{}) } : {}) });
+          ...(options.sharedDevices ? { actionApprovals: true, workItems: true, sharedThreads: true, sharedRooms: true,teamSettings:true,projectSettings:true,...(options.assistantSettings?{assistantSettings:true}:{}) } : {}) });
       } else if(options.nativeClients&&route==='/remote/api/native-clients'&&method==='POST'){
         send(response,200,await options.nativeClients.bindClient(tokenHash,await json(request)));
       } else if(options.nativeClients&&route==='/remote/api/native-clients/replace'&&method==='POST'){
@@ -1082,6 +1085,28 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
         });
         if (result === undefined) throw new HttpError(401, 'This device is no longer paired.');
         if (result !== true) send(response, code, result);
+      } else if(options.sharedDevices&&projectSettings){
+        const [,projectId,action]=projectSettings,write=method==='POST'&&['model','mcp-tools','receipts'].includes(action??'');
+        if(method!=='GET'&&!write)throw new HttpError(405,'This project configuration method is unavailable.');
+        const input=write?await json(request,131072):undefined;
+        const result=await options.sharedDevices.withPairedDevice(tokenHash,async device=>{
+          const projects=device.sharedProjectSettings??[];
+          if(!projectId){if(method!=='GET')throw new HttpError(405,'The original project settings directory is read-only.');return projects.map(project=>({id:digest(project),project:redactCredentials(project)}));}
+          const project=projects.find(row=>digest(row)===projectId);if(!project)throw new HttpError(404,'Original project configuration grant not found.');
+          if((await Workspace.open(project,{create:false})).root!==project||await assistantProject(project)!==project)throw new HttpError(409,'The original project configuration directory changed.');
+          if(method==='GET'){if(action!=='state')throw new HttpError(404,'Original project settings state not found.');return nativeProjectSettingsState(runtime,project,projectId);}
+          if(redactCredentials(JSON.stringify(input))!==JSON.stringify(input))throw new HttpError(400,'Keep credentials in the original host controls.');
+          if(action==='receipts'){
+            const query=projectSettingsReceipt.safeParse(input);if(!query.success)throw new HttpError(400,'Provide the original setting kind, request and complete unchanged input.');
+            const value=query.data,body=pairedProjectInput(pairingId,project,value.body,value.kind);
+            const recorded=value.kind==='model'?await runtime.providers.projectModelSettingsReceipt(project,body,runtime.config.model):await runtime.mcp.projectToolSettingsReceipt(project,body);
+            return {projectId,kind:value.kind,requestId:value.requestId,result:recorded??null};
+          }
+          const kind=action as 'model'|'mcp-tools',body=pairedProjectInput(pairingId,project,input,kind);
+          const saved=kind==='model'?await runtime.providers.saveProjectModelSettings(project,body,runtime.config.model):await runtime.mcp.saveProjectToolSettings(project,body);
+          return {projectId,kind,requestId:input!.requestId,version:saved.version};
+        });
+        if(result===undefined)throw new HttpError(401,'The original paired device is no longer available.');send(response,200,result);
       } else if(options.sharedDevices&&teamSettings){
         const [,projectId,action,teamId]=teamSettings,create=method==='POST'&&action==='teams'&&!teamId,update=method==='PATCH'&&action==='teams'&&!!teamId,receipt=method==='POST'&&action==='receipts'&&!teamId;
         if(method!=='GET'&&!create&&!update&&!receipt)throw new HttpError(405,'This team settings method is unavailable.');
