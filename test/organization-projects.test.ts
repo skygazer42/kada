@@ -1,0 +1,46 @@
+// Deferred acceptance source only. Do not execute until the user resumes validation.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp,mkdir,rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Organizations } from '../src/organizations.js';
+import { RemoteDevices } from '../src/remote-devices.js';
+import { Workspace } from '../src/workspace.js';
+
+test('project owner/member generations fence inherited resources, transfer authority and cannot restore departed access by replay',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'kada-organization-projects-'));t.after(()=>rm(root,{recursive:true,force:true}));await mkdir(join(root,'one'));await mkdir(join(root,'two'));
+  const workspace=(await Workspace.open(join(root,'one'),{create:false})).root,other=(await Workspace.open(join(root,'two'),{create:false})).root,taskId=randomUUID(),foreignTask=randomUUID(),organizations=new Organizations(root,async(_scope,id)=>({workspace:id===foreignTask?other:workspace}));
+  const created=await organizations.create({name:'Original organization',ownerAccountId:'boss',requestId:'create-original'}),id=String(created.id);let sequence=0;
+  const change=async(value:Record<string,unknown>,actor?:string)=>organizations.change(id,{revision:(await organizations.view(id)).revision,requestId:'change-'+ ++sequence,...value},actor);
+  const joinMember=async(accountId:string)=>{const invitation=(await change({action:'invite',accountId})).invitation as {id:string};await organizations.accept(id,{invitationId:invitation.id,requestId:'accept-'+ ++sequence},accountId);};
+  await joinMember('bob');await joinMember('carol');await change({action:'set-member-role',accountId:'carol',role:'admin'});
+  const registered=await change({action:'register-project',name:'Original project',workspace,ownerAccountId:'boss'}),projectId=String(registered.projectId);
+  const selected=async()=>(await organizations.view(id)).projects.find(row=>row.id===projectId)!;
+  const projectChange=async(value:Record<string,unknown>,actor?:string)=>change({projectId,projectRevision:(await selected()).revision,...value},actor);
+  await change({action:'register-resource',resource:{scope:'shared-threads',id:taskId,label:'Original task',projectId,maximum:{role:'participant',files:true,assistantInput:true}}});
+  await change({action:'save-grant',scope:'shared-threads',resourceId:taskId,audience:{kind:'organization'},decision:'allow',access:{role:'participant',files:true,assistantInput:true}});
+  const devices=new RemoteDevices(root,organizations);await devices.pair('bob','phone');await devices.setSharedThread('bob','phone',taskId,true,'view');const paired=(await devices.credentials())[0]!;
+  const native=()=>devices.withPairedDevice(paired.tokenHash,async device=>device,'shared-threads');assert.deepEqual((await native())!.sharedThreads,[]);
+  await assert.rejects(projectChange({action:'rename-project',name:'Unowned change'},'carol'),{status:403});
+  const bob=(await organizations.view(id)).members.find(row=>row.accountId==='bob')!,addRequest='add-original-bob',add={action:'add-project-member',accountId:'bob',organizationJoinId:bob.joinId,requestId:addRequest};
+  const added=await projectChange(add,'boss');assert.equal((await native())!.sharedThreads!.length,1);
+  await assert.rejects(change({action:'register-resource',resource:{scope:'shared-threads',id:foreignTask,label:'Wrong workspace',projectId,maximum:{role:'viewer'}}}),{status:409});
+  const bobSeat=(await selected()).members.find(row=>row.accountId==='bob')!;
+  const transfer=await projectChange({action:'transfer-project',accountId:'bob',joinId:bobSeat.joinId},'boss');assert.equal(transfer.previousOwner,'boss');assert.equal((await selected()).ownerAccountId,'bob');
+  await projectChange({action:'rename-project',name:'Owned by member'},'bob');await assert.rejects(projectChange({action:'rename-project',name:'Former owner action'},'boss'),{status:403});
+  await assert.rejects(change({action:'invite',accountId:'unrequested-member'},'bob'),{status:403});
+  await change({action:'save-grant',scope:'shared-threads',resourceId:taskId,audience:{kind:'account',accountId:'bob'},decision:'allow',access:{role:'viewer',files:true}},'bob');
+  await projectChange({action:'archive-project',archived:true},'bob');assert.deepEqual((await native())!.sharedThreads,[]);await projectChange({action:'archive-project',archived:false},'bob');
+  await change({action:'register-resource',resource:{scope:'shared-threads',id:taskId,label:'Original task retained',maximum:{role:'participant',files:true,assistantInput:true}}});assert.equal((await organizations.view(id)).resources[0]!.projectId,projectId);
+  const carol=(await organizations.view(id)).members.find(row=>row.accountId==='carol')!;await projectChange({action:'add-project-member',accountId:'carol',organizationJoinId:carol.joinId},'bob');
+  const oldCarol=(await selected()).members.find(row=>row.accountId==='carol')!;await projectChange({action:'remove-project-member',accountId:'carol',joinId:oldCarol.joinId},'bob');await projectChange({action:'add-project-member',accountId:'carol',organizationJoinId:carol.joinId},'bob');
+  await assert.rejects(projectChange({action:'remove-project-member',accountId:'carol',joinId:oldCarol.joinId},'bob'),{status:409});
+  const sole=await change({action:'register-project',name:'Sole owner project',workspace:other,ownerAccountId:'bob'});
+  const removal=await change({action:'remove-member',accountId:'bob'});assert.equal((await selected()).ownerAccountId,'boss');assert.equal((await organizations.view(id)).projects.find(row=>row.id===sole.projectId)!.ownerAccountId,'boss');assert(Array.isArray(removal.projectChanges));assert.deepEqual((await native())!.sharedThreads,[]);
+  await joinMember('bob');assert.notEqual((await organizations.view(id)).members.find(row=>row.accountId==='bob')!.joinId,bob.joinId);
+  const originalAdd={revision:Number(added.revision)-1,projectId,projectRevision:Number(added.projectRevision)-1,...add};assert.deepEqual(await organizations.change(id,originalAdd,'boss'),added);assert.deepEqual((await native())!.sharedThreads,[]);
+  await assert.rejects(projectChange({action:'add-project-member',accountId:'bob',organizationJoinId:bob.joinId}),{status:409});
+  assert.deepEqual((await devices.credentials())[0],paired);const publicProject=(await organizations.view(id,'carol')).projects[0]!;assert.equal(publicProject.workspace,undefined);assert.equal(publicProject.projectRoot,undefined);
+});

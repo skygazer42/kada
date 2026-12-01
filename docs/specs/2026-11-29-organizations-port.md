@@ -1,6 +1,6 @@
 # 组织、部门和当前资源授权
 
-G05 本批代码提供本机组织目录、指定配对账户邀请、owner/admin/member 管理、部门层级及跨部门资源授权，接入原会话、群组、工作项和共享模板。TypeScript 编译通过；功能、安全撤回、恢复与真实客户端验收按整批策略尚未运行。
+G05 本批代码提供本机组织目录、指定配对账户邀请、owner/admin/member 管理、部门层级及跨部门资源授权，接入原会话、群组、工作项和共享模板。早期 checkpoint 曾编译；当前追加源码全部未测试、未编译、未检查，旧结果不外推当前版本。
 
 ## 真实来源与适配边界
 
@@ -100,3 +100,6 @@ G13 增加 GET `/remote/api/shared-templates` 与 `.../:slug`，只返回当前�
 - owner/配对 GET `.../organizations/:id/operations/:request` 仅查同一 actor 的原回执；host 创建另用 GET `/v1/organizations/operations/:request`。请求未返回时保留原字段、revision、requestId，先重试或读回执。管理资格后来撤回也能读取自己已保存的结果，不恢复旧管理权限。组织入口沿原 device identity gate 后进入组织 gate，避免重复取得组织锁。
 
 追加源码全部未测试、未编译、未检查、未启动或部署；旧编译记录不适用于当前版本。当前仍是单本机配对账户的组织资源权限：企业 SSO、跨主机组织同步、完整原生管理、项目设置整体归属及跨组织资源搬迁继续待接，不把此批称为完整参考产品或 G05 统一验收完成。
+
+
+AQ 增加本机 workspace 项目登记、独立项目 owner/成员代次、交接/退出/移除、项目归档和原资源 membership fence，正常本机/配对管理页及原 API/CLI 已接线。原组织 owner 合同不改，Pi/历史/凭据不搬运；实际来源、字段和仍待范围见[项目归属规格](2026-11-30-organization-projects.md)。全部是未验证源码。

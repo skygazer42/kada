@@ -65,7 +65,7 @@
     "G02": "Boat lifecycle/account creation recovery, original Pi desktop tools, terminal/files and owner human RFB/noVNC viewer source written; current code uncompiled/untested/unchecked. General desktop/native drivers, vendor coverage and all real execution/recovery/product acceptance remain.",
     "G03": "Fixed native host routing/discovery/relay, owner native roster/key lifecycle and explicit lost-client-key/freshly paired host recovery with old-work retirement/current selection source written. Entire current source uncompiled/untested/unchecked. Full cross-account/cross-host organization/claim/roster, initial offline pairing and all real device/channel/relay/recovery acceptance remain.",
     "G04": "Earlier core channel binding had a compiled checkpoint; current fork-wide code is uncompiled/untested/unchecked. Original platform, recovery, authorization and delivery acceptance remain.",
-    "G05": "Organization/department/member/invitation/resource/allow-deny management page, paired invitation inbox, exact original operation receipts and policy-derived effective access reader written into existing native APIs. Entire current source uncompiled/untested/unchecked. Project ownership/transfers, enterprise identity, cross-host organization synchronization, full native management and integrated acceptance remain.",
+    "G05": "Native organization/department/invitation/allow-deny resource policy plus workspace project ownership/current membership generations/transfer/leave/owner succession, immutable resource project boundary and owner/paired UI/API/CLI source written; current fork entirely uncompiled/untested/unchecked. Enterprise IdP, outside guest invitations, cross-host/cross-org migration, complete project settings delegation/native management and integrated acceptance remain.",
     "G06": "Original broker subscription maintenance/native event receipts, owner management, actual app-account catalog and original main-chat source registration/lifecycle tools source written. Entire current source uncompiled/untested/unchecked. Independent provider-specific direct renewal/callbacks, full app/account service setup, broader member scope and all integrated acceptance remain.",
     "G07": "Protected login store and normal owner local UI/CLI, exact root/member/room target filling/receipt/handoff plus explicit fixed HTTPS adapter mode source written; completely uncompiled/untested/unchecked. Default current configuration stays synthetic loopback and no real website/driver was invoked. External vault/other OS protection/automatic MFA and all real browser/role/room/cross-project/secret/unknown/cleanup/recovery and integrated acceptance remain.",
     "G08": "Original canvas/wires/member/action/LLM/condition/approval/end/trigger execution, model settings, native automatic triggers and drawing/text/shapes source written; completely unverified. Fixed Suparagent only outputs text and rejects image/file mismatches: its media port declarations are not working multimedia execution. Any actual media flow requires a separate real source; full UI/execution/recovery acceptance remains.",
@@ -1844,6 +1844,46 @@
       "External vault/OS backends/automatic MFA and fuller native protected management",
       "All real browser/page/secret/Windows/root/member/room/cross-project/unknown/shutdown/auth/handoff and integrated acceptance",
       "All remaining original G01-G13 scopes continue"
+    ],
+    "testsRun": false,
+    "compilationRun": false,
+    "checksRun": false,
+    "sourceIntegrityChecksRun": false,
+    "automaticReviewRun": false,
+    "browserRun": false,
+    "realModelsInvoked": false,
+    "realAccountsUsed": false,
+    "realServicesInvoked": false,
+    "realDevicesUsed": false,
+    "dependencyInstallRun": false,
+    "driverInstallRun": false,
+    "serverStarted": false,
+    "serverRestarted": false,
+    "deploymentRun": false
+  },
+  "batchAQ_G05_project_membership": {
+    "date": "2026-11-30",
+    "previousCheckpoint": "6d04d7e",
+    "state": "Workspace project ownership/member generations, resource membership fencing, explicit transfer/leave and atomic departure succession with normal owner/paired UI source written; completely unverified",
+    "sources": [
+      "Rakazo@e64d73292179c16b29e4282b4ce6255e6e05d8be packages/db/src/spaces/spaces.ts createOwnSpace/createSpaceForMember and contracts space.ts (Apache-2.0)",
+      "Same fixed space-members.ts original owner/member/add/leave/handOwnership/departSpace atomic scope, successor createdAt/ID and current fallback manager",
+      "Same fixed SpaceMembersSettings.tsx/SpaceSettingsPanel.tsx original per-project/current member forms and native existing Organizations/RemoteDevices policy/receipts"
+    ],
+    "implementation": [
+      "Bounded optional projects in same original organization file, canonical original workspace/project root, explicit current owner/org membership and frozen joins; old records default empty, no new database/Agent/auth/scheduler",
+      "Host-only real workspace and original resource registration, same original workspace callback, resource immutable projectId membership boundary before existing account/department/organization deny/max policy; no arbitrary folder sharing or private UUID enrollment",
+      "Exact project owner add/remove/rename/archive/restore and explicit current-member handover, ordinary member self-leave; original org owner immutable, original task/model/account/credentials/history unaffected",
+      "Organization member removal atomically withdraws project memberships and deterministically hands owned projects to oldest valid remaining member or original current manager/organization owner, with retained concrete projectChanges receipt",
+      "Project and org membership generations, old request same-receipt replay, account grant cleanup and archived identity fence prevent old grants/paired direct sharing from restoring departed access; native RemoteDevices reads same policy",
+      "Owner/paired project management UI and own-resource constrained grants through original change API/CLI; paired metadata omits host paths, current unknown operations retain original request",
+      "Fixed raw sources/spec/architecture and one deferred actual native projection/workspace/ownership/join/replay/withdrawal acceptance source saved only"
+    ],
+    "remaining": [
+      "Enterprise OIDC/SAML/IdP and outside guest project invitations",
+      "Cross-host/cross-org actual ownership/resource migration and complete project model/MCP/settings delegation/native UI",
+      "All actual membership/revocation/transfer/fallback/concurrency/restart/paired/browser/Pi execution and unified acceptance",
+      "All other original G01-G13 scope remains active"
     ],
     "testsRun": false,
     "compilationRun": false,

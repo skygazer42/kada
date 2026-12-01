@@ -1,8 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { join } from 'node:path';
+import { isAbsolute,join } from 'node:path';
 import { z } from 'zod';
 import { atomicJson, readJson, SerialQueue } from './util.js';
 import { checkPermission, isOwnerRole, OrganizationRoleSchema, ORGANIZATION_INVITATION_TTL_MS, MAX_PENDING_INVITATIONS } from './ports/organization-policy.js';
+import { Workspace } from './workspace.js';
+import { memoryProject } from './memory-sources.js';
 
 const uuid = z.string().uuid().regex(/^[a-f0-9-]+$/), account = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/);
 const label = z.string().trim().min(1).max(80).refine(value => !/[\p{Cc}\u2028\u2029]/u.test(value)).transform(value => value.normalize('NFC'));
@@ -20,25 +22,36 @@ const accessFlags = ['files', 'controls', 'edits', 'queue', 'assistantInput', 'a
 const audienceSchema = z.discriminatedUnion('kind', [z.object({ kind: z.literal('organization') }).strict(),
   z.object({ kind: z.literal('account'), accountId: account }).strict(),
   z.object({ kind: z.literal('department'), departmentId: uuid, descendants: z.boolean().default(false) }).strict()]);
-const resourceSchema = z.object({ scope: scopeSchema, id: z.string(), label, departmentId: uuid.nullable().default(null),
+const resourceSchema = z.object({ scope: scopeSchema, id: z.string(), label, departmentId: uuid.nullable().default(null),projectId:uuid.optional(),
   maximum: accessSchema, archived: z.boolean().default(false) }).strict();
 const grantSchema = z.object({ id: z.string().regex(/^[a-f0-9]{64}$/), scope: scopeSchema, resourceId: z.string(), audience: audienceSchema,
   decision: z.enum(['allow', 'deny']), access: accessSchema.optional(),firstVersion:z.number().int().positive().optional() }).strict();
 const memberSchema = z.object({ accountId: account, role: OrganizationRoleSchema, active: z.boolean(), joinId: uuid }).strict();
+const projectMemberSchema=z.object({accountId:account,organizationJoinId:uuid,joinId:uuid,createdAt:z.number().int().nonnegative()}).strict();
+const projectSchema=z.object({id:uuid,revision:z.number().int().positive(),name:label,workspace:z.string().refine(value=>isAbsolute(value)&&!value.includes('\0')),projectRoot:z.string().refine(value=>isAbsolute(value)&&!value.includes('\0')),ownerAccountId:account,ownerJoinId:uuid,archived:z.boolean(),members:z.array(projectMemberSchema).min(1).max(500),createdAt:z.number().int().nonnegative()}).strict();
 const departmentSchema = z.object({ id: uuid, name: label, parentId: uuid.nullable(), members: z.array(account).max(500) }).strict();
 const invitationSchema = z.object({ id: uuid, accountId: account, departmentIds: z.array(uuid).max(128), createdBy: account.nullable(),
   expiresAt: z.number().int().nonnegative(), status: z.enum(['pending', 'accepted', 'cancelled']), joinId: uuid.optional() }).strict();
 const organizationSchema = z.object({ id: uuid, name: label, revision: z.number().int().positive(), archived: z.boolean(),
   members: z.array(memberSchema).min(1).max(500), departments: z.array(departmentSchema).max(128), resources: z.array(resourceSchema).max(1000),
-  grants: z.array(grantSchema).max(5000), invitations: z.array(invitationSchema), createdAt: z.number().int().nonnegative() }).strict();
+  grants: z.array(grantSchema).max(5000), invitations: z.array(invitationSchema),projects:z.array(projectSchema).max(128).default([]), createdAt: z.number().int().nonnegative() }).strict();
 type Organization = z.output<typeof organizationSchema>;
 type Resource = z.output<typeof resourceSchema>;
 type Grant = z.output<typeof grantSchema>;
+type Project=z.output<typeof projectSchema>;
 const operationSchema = z.object({ organizationId: uuid.nullable(), actor: z.string(), requestId: z.string(), fingerprint: z.string(), result: z.record(z.string(), z.unknown()) }).strict();
 const storeSchema = z.object({ version: z.literal(1), organizations: z.array(organizationSchema).max(128), operations: z.array(operationSchema) }).strict();
 type Store = z.output<typeof storeSchema>;
 const change = z.object({ revision: z.number().int().positive(), requestId: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/) });
+const projectChange=change.extend({projectId:uuid,projectRevision:z.number().int().positive()});
 const changeSchema = z.discriminatedUnion('action', [
+  change.extend({action:z.literal('register-project'),name:label,workspace:z.string(),ownerAccountId:account}).strict(),
+  projectChange.extend({action:z.literal('rename-project'),name:label}).strict(),
+  projectChange.extend({action:z.literal('archive-project'),archived:z.boolean()}).strict(),
+  projectChange.extend({action:z.literal('add-project-member'),accountId:account,organizationJoinId:uuid}).strict(),
+  projectChange.extend({action:z.literal('remove-project-member'),accountId:account,joinId:uuid}).strict(),
+  projectChange.extend({action:z.literal('leave-project'),joinId:uuid}).strict(),
+  projectChange.extend({action:z.literal('transfer-project'),accountId:account,joinId:uuid}).strict(),
   change.extend({ action: z.literal('rename'), name: label }).strict(),
   change.extend({ action: z.literal('archive'), archived: z.boolean() }).strict(),
   change.extend({ action: z.literal('invite'), accountId: account, departmentIds: z.array(uuid).max(128).default([]) }).strict(),
@@ -86,6 +99,11 @@ function requireOwner(org: Organization, actor?: string) {
   if (actor !== undefined && !isOwnerRole(requireMember(org, actor).role)) throw new OrganizationError(403, 'Only the organization owner can change this setting.');
 }
 function requireHost(actor?: string) { if (actor !== undefined) throw new OrganizationError(403, 'Only the local host can register resources and set delegation limits.'); }
+function project(org:Organization,id:string){const row=org.projects.find(row=>row.id===id);if(!row)throw new OrganizationError(404,'Original organization project not found.');return row;}
+function projectMember(org:Organization,row:Project,accountId:string){const member=activeMember(org,accountId);return member&&row.members.find(item=>item.accountId===accountId&&item.organizationJoinId===member.joinId);}
+function projectOwner(org:Organization,row:Project,actor:string){const member=projectMember(org,row,actor);return !!member&&row.ownerAccountId===actor&&row.ownerJoinId===member.joinId;}
+function requireProjectOwner(org:Organization,row:Project,actor?:string){if(actor!==undefined){requireMember(org,actor);if(!projectOwner(org,row,actor))throw new OrganizationError(403,'Only the original project owner can change its membership or ownership.');}}
+function managesResource(org:Organization,resource:Resource,actor?:string){return actor===undefined||requireMember(org,actor).role!=='member'||!!resource.projectId&&projectOwner(org,project(org,resource.projectId),actor);}
 function department(org: Organization, id: string) {
   const found = org.departments.find(row => row.id === id);
   if (!found) throw new OrganizationError(404, 'Department not found.');
@@ -102,6 +120,7 @@ function departmentAudience(org: Organization, audience: Extract<Grant['audience
 }
 function effectiveAccess(org: Organization, resource: Resource, accountId: string): (OrganizationAccess&{firstVersion?:number}) | null {
   if (org.archived || resource.archived || !activeMember(org, accountId)) return null;
+  if(resource.projectId){const row=project(org,resource.projectId);if(row.archived||!projectMember(org,row,accountId))return null;}
   const candidates = org.grants.filter(grant => grant.scope === resource.scope && grant.resourceId === resource.id);
   let selected: Grant[] = [];
   const decision = checkPermission((connector, tool) => {
@@ -118,11 +137,12 @@ function effectiveAccess(org: Organization, resource: Resource, accountId: strin
   return {...result,...(resource.scope==='shared-pages'&&selected.length&&selected.every(grant=>grant.firstVersion!==undefined)?{firstVersion:Math.min(...selected.map(grant=>grant.firstVersion!))}:{})};
 }
 function validateStore(store: Store) {
-  const organizations = new Set<string>(), resources = new Set<string>();
+  const organizations = new Set<string>(), resources = new Set<string>(),workspaces=new Set<string>(),projects=new Set<string>();
   for (const org of store.organizations) {
     if (organizations.has(org.id)) throw new OrganizationError(409, 'Duplicate organization identity in saved state.'); organizations.add(org.id);
     if (new Set(org.members.map(row => row.accountId)).size !== org.members.length || org.members.filter(row => row.role === 'owner').length !== 1 || org.members.filter(row => row.active && row.role === 'owner').length !== 1 ||
       new Set(org.departments.map(row => row.id)).size !== org.departments.length || new Set(org.grants.map(row => row.id)).size !== org.grants.length) throw new OrganizationError(409, 'Invalid saved organization membership or ownership.');
+    for(const row of org.projects){if(projects.has(row.id)||workspaces.has(row.workspace)||new Set(row.members.map(member=>member.accountId)).size!==row.members.length||new Set(row.members.map(member=>member.joinId)).size!==row.members.length||row.members.some(member=>activeMember(org,member.accountId)?.joinId!==member.organizationJoinId)||!projectOwner(org,row,row.ownerAccountId))throw new OrganizationError(409,'The original project membership, workspace or owner generation is invalid.');projects.add(row.id);workspaces.add(row.workspace);}
     const siblings = new Set<string>();
     for (const row of org.departments) {
       const name = JSON.stringify([row.parentId, row.name.toLowerCase()]);
@@ -132,6 +152,7 @@ function validateStore(store: Store) {
     }
     for (const resource of org.resources) {
       validResource(resource); if (resource.departmentId) department(org, resource.departmentId);
+      if(resource.projectId)project(org,resource.projectId);
       const key = resourceKey(resource.scope, resource.id); if (resources.has(key)) throw new OrganizationError(409, 'This resource already belongs to an organization.'); resources.add(key);
     }
     for (const grant of org.grants) {
@@ -147,7 +168,7 @@ function validateStore(store: Store) {
 export class Organizations {
   private changes = new SerialQueue();
   private path: string;
-  constructor(dataDir: string, private validateResource: (scope: OrganizationScope, id: string) => Promise<void|{version:number}>) { this.path = join(dataDir, 'organizations.json'); }
+  constructor(dataDir: string, private validateResource: (scope: OrganizationScope, id: string) => Promise<void|{version?:number;workspace?:string}>) { this.path = join(dataDir, 'organizations.json'); }
   private async load(): Promise<Store> {
     const saved = await readJson<unknown>(this.path).catch(error => { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; });
     if (saved === undefined) return { version: 1, organizations: [], operations: [] };
@@ -175,7 +196,7 @@ export class Organizations {
       const store = await this.load(), hash = fingerprint(['create', value]), receipt = this.replay(store, null, undefined, value.requestId, hash);
       if (receipt) return receipt;
       const org: Organization = { id: randomUUID(), name: value.name, revision: 1, archived: false, createdAt: Date.now(),
-        members: [{ accountId: value.ownerAccountId, role: 'owner', active: true, joinId: randomUUID() }], departments: [], resources: [], grants: [], invitations: [] };
+        members: [{ accountId: value.ownerAccountId, role: 'owner', active: true, joinId: randomUUID() }], departments: [], resources: [], grants: [], invitations: [],projects:[] };
       if (store.organizations.length >= 128) throw new OrganizationError(409, 'The organization directory is full.'); store.organizations.push(org);
       return this.save(store, org, undefined, value.requestId, hash, { id: org.id, revision: org.revision }, true);
     });
@@ -183,7 +204,7 @@ export class Organizations {
   list(actor?: string) {
     return this.changes.run(async () => (await this.load()).organizations.filter(org => actor === undefined || !org.archived && activeMember(org, actor)).map(org => ({
       id: org.id, name: org.name, revision: org.revision, archived: org.archived, role: actor === undefined ? null : activeMember(org, actor)!.role,
-      memberCount: org.members.filter(member => member.active).length, departmentCount: org.departments.length,
+      memberCount: org.members.filter(member => member.active).length, departmentCount: org.departments.length,projectCount:org.projects.filter(row=>!row.archived&&(actor===undefined||projectMember(org,row,actor))).length,
     })));
   }
   invitations(actor: string) {
@@ -215,20 +236,48 @@ export class Organizations {
     return this.changes.run(async () => {
       const org = this.find(await this.load(), id), member = actor === undefined ? undefined : requireMember(org, actor), canManage = actor === undefined || member!.role !== 'member';
       return { ...org, members: org.members.filter(row => row.active).map(row => ({ ...row, manageable: canManage && row.role !== 'owner' && row.accountId !== actor })),
-        resources: (canManage ? org.resources : org.resources.filter(row => effectiveAccess(org, row, actor!))).map(row => ({ ...row, ...(actor === undefined ? {} : { access: effectiveAccess(org, row, actor) }) })), grants: canManage ? org.grants : [],
+        projects:org.projects.filter(row=>canManage||projectMember(org,row,actor!)).map(row=>({...row,...(actor===undefined?{}:{workspace:undefined,projectRoot:undefined}),canManage:actor===undefined||projectOwner(org,row,actor)})),
+        resources: (canManage ? org.resources : org.resources.filter(row => effectiveAccess(org, row, actor!)||managesResource(org,row,actor))).map(row => ({ ...row,canManage:managesResource(org,row,actor), ...(actor === undefined ? {} : { access: effectiveAccess(org, row, actor) }) })), grants: org.grants.filter(grant=>canManage||org.resources.some(row=>row.scope===grant.scope&&row.id===grant.resourceId&&managesResource(org,row,actor))),
         invitations: canManage ? org.invitations.filter(row => row.status === 'pending' && row.expiresAt > Date.now()) : [], canManage };
     });
   }
   change(id: string, input: unknown, actor?: string) {
     const value = parse(changeSchema, input);
     return this.changes.run(async () => {
-      const store = await this.load(), org = this.find(store, id); requireManager(org, actor);
+      const store = await this.load(), org = this.find(store, id);
+      if(value.action==='register-project')requireHost(actor);
+      else if('projectId'in value){const selected=project(org,value.projectId);if(value.action==='leave-project'){if(actor===undefined||!projectMember(org,selected,actor))throw new OrganizationError(404,'Original project membership not found.');}else requireProjectOwner(org,selected,actor);}
+      else if(value.action==='save-grant'||value.action==='remove-grant'){const resource=value.action==='save-grant'?org.resources.find(row=>row.scope===value.scope&&row.id===value.resourceId):org.resources.find(row=>org.grants.some(grant=>grant.id===value.id&&grant.scope===row.scope&&grant.resourceId===row.id));if(!resource||!managesResource(org,resource,actor))requireManager(org,actor);}
+      else requireManager(org, actor);
       if (value.action === 'rename' || value.action === 'archive') requireOwner(org, actor);
       if (value.action === 'register-resource' || value.action === 'archive-resource') requireHost(actor);
       const hash = fingerprint(value), receipt = this.replay(store, id, actor, value.requestId, hash); if (receipt) return receipt;
       if (value.revision !== org.revision) throw new OrganizationError(409, 'The organization changed. Read its current revision.');
+      if('projectId'in value&&project(org,value.projectId).revision!==value.projectRevision)throw new OrganizationError(409,'The original project changed. Read its current ownership and member revision.');
       let extra: Record<string, unknown> = {};
       switch (value.action) {
+        case 'register-project':{
+          const owner=activeMember(org,value.ownerAccountId);if(!owner)throw new OrganizationError(400,'Choose the current active organization account that owns this project.');
+          if(!isAbsolute(value.workspace))throw new OrganizationError(400,'Choose the original absolute project workspace.');const workspace=(await Workspace.open(value.workspace,{create:false})).root,root=await memoryProject(workspace);
+          if(!root||store.organizations.some(item=>item.projects.some(row=>row.workspace===workspace)))throw new OrganizationError(409,'This workspace is unavailable or already has a retained organization project.');
+          const now=Date.now(),member={accountId:owner.accountId,organizationJoinId:owner.joinId,joinId:randomUUID(),createdAt:now},row:Project={id:randomUUID(),revision:1,name:value.name,workspace,projectRoot:root,ownerAccountId:owner.accountId,ownerJoinId:member.joinId,archived:false,members:[member],createdAt:now};org.projects.push(row);extra={projectId:row.id,projectRevision:row.revision};break;
+        }
+        case 'rename-project':case 'archive-project':case 'add-project-member':case 'remove-project-member':case 'leave-project':case 'transfer-project':{
+          const selected=project(org,value.projectId);
+          if(value.action==='rename-project')selected.name=value.name;
+          else if(value.action==='archive-project')selected.archived=value.archived;
+          else if(value.action==='add-project-member'){
+            if(selected.archived)throw new OrganizationError(409,'Restore this original project before adding members.');const member=activeMember(org,value.accountId);
+            if(!member||member.joinId!==value.organizationJoinId)throw new OrganizationError(409,'The original organization membership generation changed.');
+            if(projectMember(org,selected,value.accountId))throw new OrganizationError(409,'This account already belongs to the project.');selected.members.push({accountId:value.accountId,organizationJoinId:member.joinId,joinId:randomUUID(),createdAt:Date.now()});
+          }else{
+            const accountId=value.action==='leave-project'?actor!:value.accountId,member=projectMember(org,selected,accountId);
+            if(!member||member.joinId!==value.joinId)throw new OrganizationError(409,'The original project membership changed or was recreated.');
+            if(value.action==='transfer-project'){if(selected.archived||selected.ownerAccountId===accountId)throw new OrganizationError(409,'Choose another current project member on this active project.');const previousOwner=selected.ownerAccountId;selected.ownerAccountId=accountId;selected.ownerJoinId=member.joinId;extra={previousOwner};}
+            else{if(selected.ownerAccountId===accountId)throw new OrganizationError(400,'The project owner must explicitly hand over ownership before leaving or removal.');selected.members=selected.members.filter(row=>row.joinId!==member.joinId);org.grants=org.grants.filter(grant=>grant.audience.kind!=='account'||grant.audience.accountId!==accountId||!org.resources.some(row=>row.projectId===selected.id&&row.scope===grant.scope&&row.id===grant.resourceId));}
+          }
+          selected.revision++;extra={...extra,projectId:selected.id,projectRevision:selected.revision,ownerAccountId:selected.ownerAccountId};break;
+        }
         case 'rename': org.name = value.name; break;
         case 'archive': org.archived = value.archived; break;
         case 'invite': {
@@ -249,6 +298,7 @@ export class Organizations {
           if (target.role === 'owner') throw new OrganizationError(400, 'The organization owner cannot be removed or assigned another role.');
           if (value.action === 'remove-member' && value.accountId === actor) throw new OrganizationError(403, 'Use another organization manager to remove this membership.');
           if (value.action === 'set-member-role') target.role = value.role; else {
+            const projectChanges=[];for(const selected of org.projects.filter(row=>row.members.some(member=>member.accountId===value.accountId))){selected.members=selected.members.filter(member=>member.accountId!==value.accountId);if(selected.ownerAccountId===value.accountId){let successor=selected.members.filter(member=>activeMember(org,member.accountId)?.joinId===member.organizationJoinId).sort((left,right)=>left.createdAt-right.createdAt||left.joinId.localeCompare(right.joinId))[0];if(!successor){const fallback=activeMember(org,actor??org.members.find(member=>member.role==='owner')!.accountId)!;successor={accountId:fallback.accountId,organizationJoinId:fallback.joinId,joinId:randomUUID(),createdAt:Date.now()};selected.members.push(successor);}selected.ownerAccountId=successor.accountId;selected.ownerJoinId=successor.joinId;}selected.revision++;projectChanges.push({projectId:selected.id,projectRevision:selected.revision,ownerAccountId:selected.ownerAccountId});}if(projectChanges.length)extra={projectChanges};
             target.active = false;
             for (const dept of org.departments) dept.members = dept.members.filter(accountId => accountId !== value.accountId);
             org.grants = org.grants.filter(grant => grant.audience.kind !== 'account' || grant.audience.accountId !== value.accountId);
@@ -274,9 +324,11 @@ export class Organizations {
         }
         case 'register-resource': {
           const current = org.resources.findIndex(row => row.scope === value.resource.scope && row.id === value.resource.id);
-          const previous = org.resources[current], resource = { ...value.resource, archived: previous?.archived ?? false,
+          const previous = org.resources[current], resource = { ...value.resource,...((value.resource.projectId??previous?.projectId)?{projectId:value.resource.projectId??previous?.projectId}:{}), archived: previous?.archived ?? false,
             departmentId: value.resource.departmentId === undefined ? previous?.departmentId ?? null : value.resource.departmentId };
-          validResource(resource); await this.validateResource(resource.scope, resource.id);
+          validResource(resource);const actual=await this.validateResource(resource.scope, resource.id);
+          if(previous?.projectId&&resource.projectId!==previous.projectId)throw new OrganizationError(409,'Resource editing cannot move or remove its original project membership boundary.');
+          if(resource.projectId){const selected=project(org,resource.projectId);if(selected.archived||resource.scope!=='shared-templates'&&(!actual||actual.workspace!==selected.workspace||await memoryProject(actual.workspace)!==selected.projectRoot))throw new OrganizationError(409,'The original resource does not belong to this active project workspace.');}
           if (current < 0) org.resources.push(resource); else org.resources[current] = resource; break;
         }
         case 'archive-resource': {

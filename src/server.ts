@@ -83,11 +83,12 @@ export async function serve(config: Config, options?: RuntimeOptions) {
   const templates = new TemplateLibrary(config.dataDir);
   const organizations = new Organizations(config.dataDir, async (scope, id) => {
     if (!runtime) throw new OrganizationError(503, 'The local runtime is not ready.');
-    if(scope==='shared-pages'){const page=await savedPages.resource(id);return {version:page.currentVersion};}
+    if(scope==='shared-pages'){const page=await savedPages.resource(id);return {version:page.currentVersion,workspace:page.workspace};}
     if (scope === 'shared-templates') { await templates.read(id); return; }
-    if (scope === 'shared-work-items') { await runtime.workItems.get(id); return; }
+    if (scope === 'shared-work-items') { const item=await runtime.workItems.get(id);return {workspace:item.workspace}; }
     const meta = await runtime.metadata(id);
     if (meta.remotePolicy || (scope === 'shared-rooms' ? !meta.room : !!meta.room)) throw new OrganizationError(400, 'Register an original local resource of the selected type.');
+    return {workspace:meta.workspace};
   });
   const devices = new RemoteDevices(config.dataDir, organizations);
   const nativeMobile=new NativeMobile(config.dataDir,config.nativeMobile,config.remoteOrigin??`http://127.0.0.1:${config.port}`,config.port,devices);

@@ -94,7 +94,7 @@ function renderMembers(org,parent){
     const departments=org.departments.filter(row=>row.members.includes(member.accountId));if(departments.length)el('p',departments.map(row=>departmentName(org,row.id)).join('、'),box).className='muted';
     if(member.manageable){
       const role=member.role==='admin'?'member':'admin';confirmChange(box,org,'设为'+roles[role],role==='member'?'降级后，该成员发出的待接受邀请将被撤回。':'授予组织成员、部门和规则管理权限。',{action:'set-member-role',accountId:member.accountId,role});
-      confirmChange(box,org,'移除成员','撤回其部门与账户专属规则，保留已有工作和历史。',{action:'remove-member',accountId:member.accountId});
+      confirmChange(box,org,'移除成员','撤回其项目、部门和账户专属规则；若其拥有项目，交由仍在项目的最早成员承接，无其他成员时由本次组织管理者承接。本机移除则由组织 owner 承接。已有工作、凭据和历史不搬移。',{action:'remove-member',accountId:member.accountId});
     }
   }
   if(!org.canManage)return;
@@ -121,13 +121,14 @@ function renderDepartments(org,parent){
   if(org.canManage)departmentForm(org,details(parent,'新增部门'));
 }
 function resourceForm(org,parent,resource){
-  let picker,name,department,readAccess,selected;const f=form(parent,resource?'修改资源及上限':'登记资源','保存资源',()=>{
+  let picker,name,department,projectId,readAccess,selected;const f=form(parent,resource?'修改资源及上限':'登记资源','保存资源',()=>{
     if(!selected)throw new Error('选择一个原始本地资源。');
-    return change(org,{action:'register-resource',resource:{scope:selected.scope,id:selected.id,label:name.value.trim(),departmentId:department.value||null,maximum:readAccess()}},'保存资源与权限上限');});
+    return change(org,{action:'register-resource',resource:{scope:selected.scope,id:selected.id,label:name.value.trim(),departmentId:department.value||null,...(projectId.value?{projectId:projectId.value}:{}),maximum:readAccess()}},'保存资源与权限上限');});
   fieldBefore(f,parent=>{
     if(resource){selected=resource;el('p',scopes[resource.scope]+' · '+resource.id,parent);}
     else{picker=select(parent,'当前项目资源（模板来自本机目录）',[{id:'',label:'选择资源'},...state.resources.filter(row=>!org.resources.some(item=>resourceKey(item)===resourceKey(row))).map(row=>({id:resourceKey(row),label:scopes[row.scope]+' · '+row.label}))]);picker.required=true;}
     name=input(parent,'显示名称',resource?.label??'');name.required=true;name.maxLength=80;department=select(parent,'资源归属部门',departmentChoices(org),resource?.departmentId??'');const access=el('div',undefined,parent);
+    projectId=select(parent,'项目成员访问边界',[{id:'',label:'保留原组织范围'},...(org.projects||[]).map(row=>({id:row.id,label:row.name+(row.archived?'（已归档）':'')}))],resource?.projectId||'');if(resource?.projectId)projectId.disabled=true;el('p','绑定项目后，只向当前项目成员继续应用组织、部门和账户规则；普通资源编辑不能解除这个边界。',parent).className='muted';
     function choose(){selected=resource??state.resources.find(row=>resourceKey(row)===picker.value);access.replaceChildren();if(selected){if(!resource)name.value=selected.label.slice(0,80);readAccess=accessFields(access,selected.scope,resource?.maximum);}}
     if(picker)picker.addEventListener('change',choose);choose();
     if(!resource){el('p','登记后以组织规则作为访问依据，旧直接分享不能绕过；请随后添加所需规则。',parent).className='muted';const acknowledged=check(parent,'将此资源切换为组织授权');acknowledged.required=true;}
@@ -158,19 +159,41 @@ function renderResources(org,parent){
   for(const row of org.resources){const box=details(parent,scopes[row.scope]+' · '+row.label+(row.archived?'（已停用）':''));
     el('p',departmentName(org,row.departmentId),box);el('p','资源 ID：'+row.id,box).className='muted';
     if(!OWNER)el('p','当前账户：'+accessText(row.access),box);
-    if(org.canManage)el('p','本机委派上限：'+accessText(row.maximum),box);
+    if(row.projectId)el('p','归属项目：'+(org.projects.find(project=>project.id===row.projectId)?.name||row.projectId),box);
+    if(org.canManage||row.canManage)el('p','本机委派上限：'+accessText(row.maximum),box);
     if(OWNER){resourceForm(org,box,row);confirmChange(box,org,row.archived?'恢复资源访问':'停用资源',row.archived?'按现有规则恢复后续访问。':'撤回后续访问，保留历史、规则和已确认工作。',{action:'archive-resource',scope:row.scope,resourceId:row.id,archived:!row.archived});}
   }
   if(OWNER)resourceForm(org,details(parent,'登记本地资源'));
-  if(!org.canManage)return;
+  if(!org.canManage&&!org.resources.some(row=>row.canManage))return;
+  const managed={...org,resources:org.resources.filter(row=>row.canManage)};
   el('h3','访问规则',parent);
   for(const row of org.grants){const resource=org.resources.find(item=>item.scope===row.scope&&item.id===row.resourceId),to=row.audience.kind==='organization'?'整个组织':row.audience.kind==='account'?row.audience.accountId:departmentName(org,row.audience.departmentId)+(row.audience.descendants?'及下级部门':'');
-    const box=details(parent,(resource?.label??row.resourceId)+' → '+to+' · '+(row.decision==='deny'?'拒绝':'允许'));grantForm(org,box,row);
+    const box=details(parent,(resource?.label??row.resourceId)+' → '+to+' · '+(row.decision==='deny'?'拒绝':'允许'));grantForm(managed,box,row);
     confirmChange(box,org,'移除此规则','移除后重新按当前更广范围的规则计算权限。',{action:'remove-grant',id:row.id});
   }
-  if(org.resources.length)grantForm(org,details(parent,'新增访问规则'));
+  if(managed.resources.length)grantForm(managed,details(parent,'新增访问规则'));
+  if(!org.canManage)return;
   const preview=details(parent,'查看指定成员的当前有效权限'),account=select(preview,'成员',memberChoices(org)),result=el('div',undefined,preview);
   button(preview,'读取有效权限',async()=>{const value=await api('/organizations/'+org.id+'/access/'+encodeURIComponent(account.value));result.replaceChildren();el('p','组织修订 '+value.revision,result);for(const row of value.resources)el('p',row.label+'：'+accessText(row.access),result);el('p','这是当前组织策略结果；实际输入、任务控制与审批仍受原会话、设备和逐次授权限制。',result).className='muted';});
+}
+function projectChange(org,row,value,title){return change(org,{projectId:row.id,projectRevision:row.revision,...value},title);}
+function renderProjects(org,parent){
+  el('h3','项目归属与成员',parent);el('p','项目成员身份是资源访问的额外边界；权限仍由当前组织规则和本机委派上限决定。项目交接不会替换正在执行的任务、模型账户或凭据。',parent).className='muted';
+  for(const row of org.projects||[]){const box=details(parent,row.name+' · owner '+row.ownerAccountId+(row.archived?'（已归档）':''));el('p','项目修订 '+row.revision+' · '+row.id,box).className='muted';if(OWNER)el('p','原工作区：'+row.workspace,box);
+    for(const member of row.members){const slot=el('div',undefined,box);slot.className='card';el('p',member.accountId+(member.accountId===row.ownerAccountId?' · 项目所有者':''),slot);el('p','当前成员代次：'+member.joinId,slot).className='muted';
+      if(row.canManage&&member.accountId!==row.ownerAccountId)confirmChange(slot,org,'移除此项目成员','撤回这个项目的访问与账户专属规则；组织及其他项目资格不变。',{action:'remove-project-member',projectId:row.id,projectRevision:row.revision,accountId:member.accountId,joinId:member.joinId});
+      if(!OWNER&&member.accountId===identity.accountId&&member.accountId!==row.ownerAccountId)confirmChange(slot,org,'退出此项目','停止本项目后续资源访问；原任务和历史保留。',{action:'leave-project',projectId:row.id,projectRevision:row.revision,joinId:member.joinId});
+    }
+    if(!row.canManage)continue;
+    let name;const rename=form(box,'项目显示名称','保存名称',()=>projectChange(org,row,{action:'rename-project',name:name.value.trim()},'修改项目名称'));fieldBefore(rename,parent=>{name=input(parent,'名称',row.name);name.required=true;name.maxLength=80;});
+    confirmChange(box,org,row.archived?'恢复项目访问':'归档此项目',row.archived?'恢复当前成员与规则决定的后续访问。':'停止本项目全部登记资源的后续访问，保留项目、成员和历史。',{action:'archive-project',projectId:row.id,projectRevision:row.revision,archived:!row.archived});
+    if(row.archived)continue;
+    const available=org.members.filter(member=>!row.members.some(item=>item.accountId===member.accountId));
+    if(available.length){let account;const add=form(box,'加入已有组织成员','加入项目',()=>{const selected=available.find(member=>member.accountId===account.value);if(!selected)throw new Error('选择当前组织成员。');return projectChange(org,row,{action:'add-project-member',accountId:selected.accountId,organizationJoinId:selected.joinId},'加入项目成员');});fieldBefore(add,parent=>{account=select(parent,'成员',[{id:'',label:'明确选择当前组织成员'},...available.map(member=>({id:member.accountId,label:member.accountId}))]);account.required=true;});}
+    const successors=row.members.filter(member=>member.accountId!==row.ownerAccountId);
+    if(successors.length){const transfer=details(box,'交接项目所有权');let account,confirmed;const f=form(transfer,'向当前项目成员交接','确认交接',()=>{const selected=successors.find(member=>member.accountId===account.value);if(!selected||!confirmed.checked)return;return projectChange(org,row,{action:'transfer-project',accountId:selected.accountId,joinId:selected.joinId},'交接项目所有权');});fieldBefore(f,parent=>{account=select(parent,'新项目 owner',[{id:'',label:'选择当前项目成员'},...successors.map(member=>({id:member.accountId,label:member.accountId}))]);account.required=true;el('p','原 owner 保留项目成员身份，但不再作为项目 owner 管理成员和项目规则；组织管理员的原权限不受影响。',parent);confirmed=check(parent,'确认将本项目管理权交给所选成员');confirmed.required=true;});}
+  }
+  if(!OWNER)return;let name,account;const f=form(parent,'登记当前工作区为组织项目','登记项目',()=>change(org,{action:'register-project',name:name.value.trim(),workspace:state.workspace,ownerAccountId:account.value},'登记组织项目'));fieldBefore(f,parent=>{el('p','工作区：'+state.workspace,parent);name=input(parent,'项目显示名称');name.required=true;name.maxLength=80;account=select(parent,'项目 owner',[{id:'',label:'明确选择当前组织成员'},...memberChoices(org)]);account.required=true;el('p','只登记归属，不自动分享整个文件夹或加入现有资源。随后在资源登记中明确绑定项目。',parent).className='muted';});
 }
 async function openOrganization(id){
   if(busy)return;const version=++sequence;currentId=id;const org=await api('/organizations/'+id);if(version!==sequence)return;
@@ -179,7 +202,7 @@ async function openOrganization(id){
     let name;const f=form(panel,'组织名称','保存名称',()=>change(org,{action:'rename',name:name.value.trim()},'修改组织名称'));fieldBefore(f,parent=>{name=input(parent,'名称',org.name);name.required=true;name.maxLength=80;});
     confirmChange(panel,org,org.archived?'恢复组织':'归档组织',org.archived?'按现有成员和规则恢复后续访问。':'撤回组织资源后续访问，保留配置、历史和已确认工作。',{action:'archive',archived:!org.archived});
   }
-  renderMembers(org,details(panel,'成员与邀请'));renderDepartments(org,details(panel,'部门结构'));renderResources(org,details(panel,'资源与跨部门权限'));lock();
+  renderMembers(org,details(panel,'成员与邀请'));renderDepartments(org,details(panel,'部门结构'));renderProjects(org,details(panel,'项目归属与成员'));renderResources(org,details(panel,'资源与跨部门权限'));lock();
 }
 async function refresh(reopen=false){
   if(busy)return;const version=++sequence;
