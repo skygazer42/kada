@@ -102,6 +102,7 @@ export class BrowserLogins {
       return receipt.result;
     });
   }
+  operation(project:string,id:string){projectKey(project);if(!requestId.safeParse(id).success)throw new BrowserLoginError(400,'Provide the original protected save request ID.');return this.changes.run(async()=>({result:(await this.load()).operations.find(row=>row.project===project&&row.requestId===id)?.result??null}));}
   targetReceipt(taskId:string,target:BrowserLoginTarget,id:string){
     if(!z.string().uuid().safeParse(taskId).success||!browserLoginTargetSchema.safeParse(target).success||!requestId.safeParse(id).success)throw new BrowserLoginError(400,'Choose the exact original task, target and fill request.');
     return this.changes.run(async()=>{const rows=(await this.load()).fills.filter(row=>{const result=row.result,scope=result.scope;return row.requestId===id&&result.taskId===taskId&&result.questionId===target.questionId&&

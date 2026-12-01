@@ -49,6 +49,7 @@ import { Organizations, OrganizationError } from './organizations.js';
 import { createOrganizationAccess } from './organization-access.js';
 import { createSubscriptionAccess } from './subscription-access.js';
 import { BrowserLoginError } from './browser-logins.js';
+import { createBrowserLoginAccess } from './browser-logins-access.js';
 import { SavedPages, SavedPageError,ownerPageActor } from './saved-pages.js';
 import { createSavedPagesAccess } from './saved-pages-access.js';
 import { savedPagePreview } from './saved-page-preview.js';
@@ -115,6 +116,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
   let computerWorkBrowser: ReturnType<typeof createComputerWorkAccess>;
   let organizationBrowser: ReturnType<typeof createOrganizationAccess>;
   let subscriptionBrowser: ReturnType<typeof createSubscriptionAccess>;
+  let browserLoginBrowser:ReturnType<typeof createBrowserLoginAccess>;
   let pushRun: Promise<void> | undefined;
   let pushTimer: NodeJS.Timeout | undefined;
   const githubAbort = new AbortController();
@@ -176,6 +178,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       if(await cloudComputerBrowser.handle(req,res,url))return;
       if(await organizationBrowser.handle(req,res,url))return;
       if(await subscriptionBrowser.handle(req,res,url))return;
+      if(await browserLoginBrowser.handle(req,res,url))return;
       if (url.pathname === '/v1/settings/mcp/oauth/callback' && req.method === 'GET') {
         if (req.headers.host !== new URL(`http://127.0.0.1:${config.port}`).host) return send(403, { error: 'Use the local OAuth callback address.' });
         res.setHeader('Referrer-Policy', 'no-referrer');
@@ -961,6 +964,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         if (req.method === 'DELETE') return send(200, await runtime.browserLogins.remove(project, await body(req)));
         return send(405, { error: 'Method not allowed' });
       }
+      if(url.pathname==='/v1/browser-logins/browser-link'&&req.method==='POST')return send(200,await browserLoginBrowser.link((await body(req)).workspace));
       const loginReceipt = /^\/v1\/browser-logins\/receipts\/([A-Za-z0-9_-]{1,120})$/.exec(url.pathname);
       if (loginReceipt && req.method === 'GET') return send(200, await runtime.browserLogins.receipt(await runtime.credentialScope(url.searchParams.get('workspace')), loginReceipt[1]!));
       const match = /^\/v1\/tasks\/([a-f0-9-]{36})(?:\/(pause|resume|cancel|messages|confirm|view|memory))?$/.exec(url.pathname);
@@ -1054,9 +1058,10 @@ export async function serve(config: Config, options?: RuntimeOptions) {
     computerWorkBrowser = createComputerWorkAccess(runtime.remoteComputerWork,nativeComputerLinks, `http://127.0.0.1:${config.port}`, body,cloudComputerBrowser.link,nativeMobile);
     organizationBrowser = createOrganizationAccess(organizations, runtime, devices, templates, savedPages, `http://127.0.0.1:${config.port}`, body);
     subscriptionBrowser = createSubscriptionAccess(runtime, `http://127.0.0.1:${config.port}`, body);
+    browserLoginBrowser=createBrowserLoginAccess(runtime,`http://127.0.0.1:${config.port}`,req=>body(req,16_384));
     workbench = createWorkbenchAccess(runtime, `http://127.0.0.1:${config.port}`, body, {
       workboard: workboard.link, model: projectModels.link, assistants: projectAssistants.link,
-      teams: assistantTeams.link, mcp: projectMcp.link,pages:pagesBrowser.link,templates:templateBrowser.link,computers:computerWorkBrowser.link,organizations:organizationBrowser.link,subscriptions:subscriptionBrowser.link,
+      teams: assistantTeams.link, mcp: projectMcp.link,pages:pagesBrowser.link,templates:templateBrowser.link,computers:computerWorkBrowser.link,organizations:organizationBrowser.link,subscriptions:subscriptionBrowser.link,logins:browserLoginBrowser.link,
     }, pagePreviews.issue);
     remote = createRemoteHandler(runtime,{directory:join(config.dataDir,'remote'),origin:config.remoteOrigin ?? `http://127.0.0.1:${config.port}`,
       computers:config.remoteComputers,devices:()=>devices.credentials(),sharedDevices:devices,nativeClients:nativeMobile,assistantSettings:projectAssistants.settings,organizations,templates,templateRequests,pages:savedPages,...(config.nativeMobile?.pushRelayOrigin?{nativePush:{relayOrigin:config.nativeMobile.pushRelayOrigin,computerId:String((await nativeMobile.status()).id)}}:{}),push:config.remotePush && Boolean(config.remoteOrigin)});

@@ -203,6 +203,7 @@ export const workbenchPage = String.raw`<!doctype html>
         <button type="button" class="subtle" data-link="computers">跨电脑派工</button>
         <button type="button" class="subtle" data-link="organizations">组织与权限</button>
         <button type="button" class="subtle" data-link="subscriptions">应用事件订阅</button>
+        <button type="button" class="subtle" data-link="logins">网页登录</button>
     </div>
   </dialog>
   <dialog class="modal" id="reference-dialog" aria-labelledby="reference-title">
@@ -483,7 +484,8 @@ export const workbenchPage = String.raw`<!doctype html>
       if (task.question && ['waiting_user', 'clarifying'].includes(task.status)&&!actionWait) {
         state.append(element('p', task.question));
         const question = task.userQuestion;
-        if (question?.credential || question?.browserSignIn) state.append(element('p', '请在本机终端接回会话并处理该请求。', 'status-text'));
+        if (question?.credential) state.append(element('p', '请在本机终端接回会话并处理该请求。', 'status-text'));
+        if(question?.browserSignIn)state.append(element('p','请在网页登录中核对原请求、资料与浏览器后，逐次填充或接管回交。','status-text'),button('处理网页登录',()=>openLink('logins')));
         else if (question?.options.length) {
           const options = element('div', '', 'actions');
           for (const option of question.options) options.append(button(option, () => { field.value = option; field.focus(); }));

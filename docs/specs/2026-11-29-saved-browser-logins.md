@@ -80,3 +80,22 @@ owner API：GET `/v1/tasks/:id/browser-logins` 列出这个原任务当前 root/
 CLI：`logins targets TASK`、`logins target-fill TASK TARGET.json REQUEST.json`、`logins target-receipt TASK TARGET.json REQUEST_ID`。target 只有原身份选择，REQUEST.json 只有公开 name/revision/requestId。密码保存仍使用原保护输入。填充 submitted 仍不代表认证成功，也不回答登录请求；owner 用原 root/member/room takeover/continue/decline 处理实际浏览器结果。
 
 真实浏览器/站点/DPAPI/ShadowRoot/中断清理、成员及跨项目、群组换阶段、并发、关闭、原问题回交均未运行验证。仅追加后置验收源码；所有测试、编译、语法/类型/扫描/审查/来源完整性检查、浏览器/模型/账号/服务/设备和重启/部署都未执行。正常工作台登录管理界面继续接入；外部密码库、其他系统保护、自动 MFA 和完整 G07 仍保留。
+
+
+## AP：本机主人网页登录界面（源码未验证）
+
+固定 OpenMaus 同提交的 `src/components/LoginForm.tsx`（密码不回显、输入仅存表单状态、保存后清除）、`src/components/bot-panel/browser-logins.tsx`（owner/admin 浏览器登录入口与原 profile 归属）、`src/lib/logins.ts`（保护输入/保存更新和原 sign-in card）原文已保留。界面复用现有 Kada DOM/主题及本机一次性票据，业务继续沿 AO 原执行者和 Pi 问题；没有复制 React/store、cookie 导入、密码库登录或“所有 bot 可长期使用”的选项。
+
+工作台项目设置的“网页登录”、原浏览器待办上的“处理网页登录”，或 `logins browser --workspace PROJECT` 打开 `/browser-logins`。页面票据冻结原 canonical workspace 和 credential project，之后目录或项目身份变化会要求重新打开；没有把 daemon token 放进页面。HTTP Host/Origin、非 GET 必需同源、CSP nonce/frame-ancestors/form-action、固定 self 请求和禁止 redirect 继续保护输入通道。配对门户、模型和成员不能通过此页面获得凭据能力。
+
+当前项目仅列出 name/origin/browserProfile/revision/updatedAt。主人明确新增或替换时填写账号和密码，用户名/密码只存在字段及当前请求内存，不放入 sessionStorage、URL、回执或模型；确认保存、关闭输入或 pagehide 清除这两个字段。保存需当前 expectedRevision 和稳定 requestId；未知结果保留原输入/请求，公开 sessionStorage 只保存 requestId 与非秘密 metadata。重新打开时可只读查原保存 operation，或重新输入同一原请求内容；旧回执不声称新输入已生效。删除只移除保护资料，不伪称撤销浏览器 Cookie 登录态。
+
+同一页面选择原任务/群组后，只显示这个原宿主的 root/AssistantPeers/room 待办。每次明确选择一份 origin/profile/revision 匹配的资料，点击一次填充才调用原 owner API。跨项目成员在其原问题仍有效时，可从原目标生成新的一次性本机管理入口，在原成员 workspace/project 保存资料；不会接受浏览器正文任意覆盖项目。
+
+未知填充公开 metadata（原 task/target/name/revision/requestId）保留在本页 sessionStorage，读取同一 target receipt；已经明确 unknown 的结果不再提供自动填充重试。主人仍能接管核对原浏览器，再沿原问题 continue/decline。仅结束本页等待不删除原回执、不取消已可能发生的登录，也不表示登录成功。密码步骤和人类验证均有原接管控件；verification 只显示人类处理提示，没有匹配密码或填充按钮。
+
+页面通过同一个 `createBrowserLoginAccess` 使用原 BrowserLogins 与 runtime：state、entries（保存）、entries/remove、operations/:requestId、tasks/:id（待办）、tasks/:id/fill|receipt|control|project-link。project ticket 固定 workspace/project，task 路径再次核对原宿主属于当前本机工作区，子成员/阶段由原 runtime 解析；API 不返回任何秘密值。额外只读 save operation 读取原加密文件的已有 operations，不新增数据库或运行时。
+
+root `GET /v1/browser-logins/browser-link` 不开放，主人使用 POST `{workspace}` 生成原票据；正常工作台 Link/CLI 也用这条路径。密码 input 通过本机同源 POST 进入原 Windows 保护，与 CLI 保存同一资料和回执。没有浏览器插件、系统权限或驱动安装。
+
+仅新增 `test/browser-logins-page.test.ts` 后置验收源码，覆盖本机页面/CSP、票据和 Origin、未认证不受理、秘密不出响应、原保存回执及跨工作区任务拒绝；尚未运行。实际浏览器/双端/密码输入/Windows/真实网站/成员/群组/未知请求/页面关闭和统一验收全部待做；测试、编译、语法/类型/扫描/审查/来源完整性检查、浏览器/模型/账号/服务/驱动执行、重启与部署均未执行。

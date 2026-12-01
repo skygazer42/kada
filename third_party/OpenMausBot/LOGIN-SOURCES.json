@@ -26,6 +26,21 @@
       "saved": "login-source/server/host/fill-login-turn.ts",
       "gitBlob": "aaad0d6babd85e62f8e59897817d41ccc0d98654",
       "sha256": "1900bc8330cc3fc3f9fcee67e34cc59f154d2b11d3a462f64b7ceff098da4bc3"
+    },
+    {
+      "path": "src/components/LoginForm.tsx",
+      "saved": "login-source/src/components/LoginForm.tsx",
+      "sourceMethod": "Fixed-commit git show bytes retained; no source-integrity/blob/hash verification run"
+    },
+    {
+      "path": "src/components/bot-panel/browser-logins.tsx",
+      "saved": "login-source/src/components/bot-panel/browser-logins.tsx",
+      "sourceMethod": "Fixed-commit git show bytes retained; no source-integrity/blob/hash verification run"
+    },
+    {
+      "path": "src/lib/logins.ts",
+      "saved": "login-source/src/lib/logins.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained; no source-integrity/blob/hash verification run"
     }
   ],
   "changes": [
@@ -35,6 +50,12 @@
     "Original fill-login-turn current browser/site/turn/claim gates mapped to exact native root/AssistantPeers work/room stage and role project; bounded private fill rechecks original owner/binding/goal before sending, old root scope receipts remain compatible",
     "HTTPS only behind explicit adapter --login-origin exact origin and scoped-https metadata; original local scope stays default, all credential form discovery/typing/submission remain installed agent-browser auth/no-navigate, no general screen/HTTP/Boat password capability",
     "Original protected JSON gains optional member/room scope in same immutable fill receipt, metadata-only target lookup and owner API/CLI; no model/member password tool, no automatic completion/MFA/cookie isolation claim",
-    "Private fill releases runtime queue before browser work, driver callback avoids runtime lock, remaining deadline and shutdown cancellation/join preserve unknown receipts; only deferred acceptance source written, no tests/builds/checks/reviews/source-integrity/browser/model/accounts/drivers/services/install/restart/deploy run"
+    "Private fill releases runtime queue before browser work, driver callback avoids runtime lock, remaining deadline and shutdown cancellation/join preserve unknown receipts; only deferred acceptance source written, no tests/builds/checks/reviews/source-integrity/browser/model/accounts/drivers/services/install/restart/deploy run",
+    "AP: Original LoginForm private fields/drop-on-save and owner browser profile/sign-in-card entry adapted to native owner DOM/theme; no React/store, external vault, cookie import or all-bot persistent login grant copied",
+    "src/browser-logins-access.ts reuses current local browser tickets frozen to canonical workspace and credential project; task route rechecks same owner host and original runtime resolves exact actor, cross-project link comes only from original current target",
+    "src/browser-logins-page.ts public metadata management, protected in-memory username/password save/replace, original save operation lookup, name/revision deletion, exact native target selection and per-action fill; source/private fields not logged, no secret in URL/sessionStorage/response/model",
+    "Unknown saves keep only public persisted intent and private page-memory body, unknown fills keep exact original target/login/request; read sealed receipt, protected human controls or local wait dismissal never imply a cancelled/successful login or replay it",
+    "Root/member/room verification requests have human controls only, no password candidate; workbench task action/settings and CLI browser share the same protected flow",
+    "One deferred owner HTTP/Origin/ticket/metadata/save-receipt/foreign-project acceptance source written only; no tests/builds/checks/reviews/source-integrity/browser/model/accounts/devices/drivers/services/install/restart/deploy run"
   ]
 }
