@@ -38,7 +38,7 @@ export const cloudRecoveryInputSchema=z.discriminatedUnion('kind',[
 export const cloudRecoveryApplySchema=z.object({requestId:z.string().regex(/^[A-Za-z0-9_-]{1,100}$/),revision:z.number().int().positive(),previewDigest:digest,input:cloudRecoveryInputSchema}).strict();
 export type CloudRecoveryInput=z.output<typeof cloudRecoveryInputSchema>;
 export type CloudRecoveryApply=z.output<typeof cloudRecoveryApplySchema>;
-type Cloud=Pick<CloudComputers,'managementBinding'|'managementState'|'managementPreview'|'managementApply'|'managementReceipt'|'managementWorkStatus'|'managementUploadContent'|'managementCancelUpload'|'managementDownloadFile'|'nativeRecoveryState'|'nativeRecoveryInventory'|'nativeRecoveryPreview'|'nativeRecoveryApply'|'nativeRecoveryReceipt'|'nativeRecoveryResume'|'nativeRecoveryStop'>;
+type Cloud=Pick<CloudComputers,'managementBinding'|'managementState'|'managementPreview'|'managementApply'|'managementReceipt'|'managementWorkStatus'|'managementUploadContent'|'managementUploadPart'|'managementCommitUpload'|'managementCancelUpload'|'managementDownloadFile'|'managementDownloadPart'|'nativeRecoveryState'|'nativeRecoveryInventory'|'nativeRecoveryPreview'|'nativeRecoveryApply'|'nativeRecoveryReceipt'|'nativeRecoveryResume'|'nativeRecoveryStop'>;
 const capability=(kind:CloudManagementInput['kind'])=>kind==='exec'?'terminal':kind.startsWith('copy_')||kind.startsWith('phone_')?'files':'lifecycle';
 
 export class SharedCloudManagement{
@@ -92,9 +92,18 @@ export class SharedCloudManagement{
   async uploadContent(actor:CloudDesktopActor,scopeId:string,workId:string,bytes:Buffer){if(!digest.safeParse(workId).success)throw new CloudComputerError(400,'Choose the exact original phone upload receipt.');return this.paired(actor,async device=>{
     const {grant}=await this.grant(device,scopeId,'files');return this.cloud.managementUploadContent(grant,this.actor(actor),scopeId,workId,bytes,()=>this.live());
   });}
+  async uploadPart(actor:CloudDesktopActor,scopeId:string,workId:string,offset:number,bytes:Buffer){if(!digest.safeParse(workId).success)throw new CloudComputerError(400,'Choose the exact original phone upload receipt.');return this.paired(actor,async device=>{
+    const {grant}=await this.grant(device,scopeId,'files');return this.cloud.managementUploadPart(grant,this.actor(actor),scopeId,workId,offset,bytes,()=>this.live());
+  });}
+  async commitUpload(actor:CloudDesktopActor,scopeId:string,workId:string){if(!digest.safeParse(workId).success)throw new CloudComputerError(400,'Choose the exact original phone upload receipt.');return this.paired(actor,async device=>{
+    const {grant}=await this.grant(device,scopeId,'files');return this.cloud.managementCommitUpload(grant,this.actor(actor),scopeId,workId,()=>this.live());
+  });}
   async cancelUpload(actor:CloudDesktopActor,scopeId:string,workId:string){if(!digest.safeParse(workId).success)throw new CloudComputerError(400,'Choose the exact original pending phone upload receipt.');return this.paired(actor,async()=>this.cloud.managementCancelUpload(this.actor(actor),scopeId,workId),true);}
   async downloadFile(actor:CloudDesktopActor,scopeId:string,workId:string){if(!digest.safeParse(workId).success)throw new CloudComputerError(400,'Choose the exact original phone download receipt.');return this.paired(actor,async device=>{
     const {grant}=await this.grant(device,scopeId,'files');return this.cloud.managementDownloadFile(grant,this.actor(actor),scopeId,workId,()=>this.live());
+  });}
+  async downloadPart(actor:CloudDesktopActor,scopeId:string,workId:string,offset:number){if(!digest.safeParse(workId).success)throw new CloudComputerError(400,'Choose the exact original phone download receipt.');return this.paired(actor,async device=>{
+    const {grant}=await this.grant(device,scopeId,'files');return this.cloud.managementDownloadPart(grant,this.actor(actor),scopeId,workId,offset,()=>this.live());
   });}
   async recoveryState(actor:CloudDesktopActor,scopeId:string){return this.paired(actor,async device=>{const {grant}=await this.grant(device,scopeId,'recovery');return this.cloud.nativeRecoveryState(grant,this.actor(actor),scopeId);});}
   async recoveryInventory(actor:CloudDesktopActor,scopeId:string){return this.paired(actor,async device=>{const {grant}=await this.grant(device,scopeId,'recovery');return this.cloud.nativeRecoveryInventory(grant,this.actor(actor),scopeId,()=>this.live());});}

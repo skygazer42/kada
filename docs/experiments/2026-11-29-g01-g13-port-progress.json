@@ -3,7 +3,17 @@
   "baseline": "2c86b29",
   "scope": "All G01-G13 approved by user; prioritize actual source ports, then one integrated functional/regression/platform acceptance phase",
   "activeGoal": "g02做完; keep original full desktop/cloud/mobile/identity/recovery scope and pending actual acceptance; source increments do not complete the goal",
-  "latestSourceBatch": "BK_platform_desktops_and_local_process_ownership",
+  "latestSourceBatch": "BL_native_phone_chunk_transfer",
+  "batchBL_G02_native_phone_chunks": {
+    "date":"2026-12-01","previousCheckpoint":"5bd15a3",
+    "state":"Original2GiB Boat file streaming and work metadata extended to1MiB phone chunk/resume plus Android/iOS streamed pick/hash/upload/save; source only unverified",
+    "implementationMode":"One child provided backend chunks and later Android integration; root integrated iOS, original static routes/response headers and source/progress documents; no review dispatched",
+    "sources":["OpenMausBot@3aec210054cdbafec0701100796335f0de1a5b8e Apache-2.0 actual cloud-computer-files.ts/boat.ts and original bounded2GiB streaming/atomic publication ports","Codync@9dae3e2bec9b91a4a42f85a943eb3983f95d0503 Apache-2.0 original native paired encrypted PortalRelay/secure command patterns"],
+    "implementation":["Phone metadata and private snapshots up to2GiB,1MiB parts, old5MiB single-body endpoints retained, generic native encrypted RPC bound unchanged","Original receivedBytes and optional part digests in same work.phone, exact offset/content replay comparison and no jump, persisted before ack","Final commit verifies whole-file size/SHA256 before original sent-before-PUT stream; unknown cloud PUT remains original unknown and is not retransmitted","Android/iOS stream system-picked source to private cache and hash without holding whole file in memory, save original complete command/preview before effects","Resume queries original receipt, reselects same original filename/size/digest and continues receivedBytes, stop on unknown part response without new request/target","Download reads fixed original private snapshot with per-part hash/whole-file hash/total/offset/nextOffset and publishes native save only after whole hash; missing cache never re-downloads cloud file","Existing proxy forwards only explicit original part identity response headers; no arbitrary input header/URL/provider credential bridge"],
+    "unfinishedG02Development":["Phone folders/batch selection","Windows local desktop phone screen and extra cloud provider","Remote hardware identity, cross-restart viewer adoption and explicit retained local lock recovery","Cross-device/re-pairing/host-origin request transfer and native provider credential/settings"],
+    "validationPolicy":"User explicitly reaffirmed 继续暂停，先补齐源码; no testing/compilation/checks until later explicit instruction",
+    "testsRun":false,"compilationRun":false,"checksRun":false,"automaticReviewRun":false,"sourceIntegrityChecksRun":false,"browserRun":false,"nativeAppStarted":false,"realAccountsUsed":false,"realModelsInvoked":false,"realDevicesUsed":false,"realServicesInvoked":false,"dependencyInstallRun":false,"projectGenerationRun":false,"serverStarted":false,"serverRestarted":false,"systemPermissionsRequested":false,"deploymentRun":false
+  },
   "batchBK_G02_platform_desktops_and_ownership": {
     "date":"2026-12-01","previousCheckpoint":"6890a96",
     "state":"Actual fixed Cua Driver macOS/Linux UI profile integrated with original ComputerBridge/config/Pi plus local cross-process ownership for Windows/Cua; source only, unverified",

@@ -1,6 +1,6 @@
 # G02 手机文件与云电脑直接传输
 
-后续 BI 已增加独立手机恢复页，见 `docs/specs/2026-12-01-native-cloud-recovery.md`；本规格保留 BH 当时范围和后置缺口，当前总范围以 current-port-state.md 为准。
+后续 BI 已增加独立手机恢复页，见 `docs/specs/2026-12-01-native-cloud-recovery.md`，BL 增加2GiB手机分段，见 `docs/specs/2026-12-01-native-cloud-phone-chunks.md`。本规格保留 BH 当时5MiB单次范围和后置缺口，当前总范围以 current-port-state.md 为准。
 
 本批只写源码，不运行测试、编译、检查、审查、来源完整性验证、原生工程生成或任何真实 App／云账号／驱动／设备／服务。原 Pi 与 Boat 执行、原 cloud-computers.json work 记录和原 PortalClient direct／relay 继续复用。
 

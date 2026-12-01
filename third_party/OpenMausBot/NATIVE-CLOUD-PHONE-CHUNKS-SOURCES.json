@@ -1,0 +1,26 @@
+{
+  "repository":"https://github.com/milind-soni/OpenMausBot",
+  "commit":"3aec210054cdbafec0701100796335f0de1a5b8e",
+  "license":"Apache-2.0; original LICENSE and NOTICE retained",
+  "files":[
+    {"path":"server/cloud-computer-files.ts","saved":"computer-source/server/cloud-computer-files.ts","purpose":"Actual bounded streaming, file hashing, disk reserve, private paths and atomic publication"},
+    {"path":"server/boat.ts","saved":"computer-source/server/boat.ts","purpose":"Original exact machine/provider transfer and link handling"}
+  ],
+  "nativeReference":{"repository":"https://github.com/leepokai/Codync","commit":"9dae3e2bec9b91a4a42f85a943eb3983f95d0503","license":"Apache-2.0; retained LICENSE and NOTICE","manifest":"third_party/Codync/MOBILE-SOURCES.json","purpose":"Original native paired client/encrypted PortalRelay and secure original command pattern"},
+  "sourceMethod":"Existing fixed retained execution sources and Boat ports reused; no source integrity validation",
+  "adapters":{
+    "src/ports/boat-desktop-files.ts":"Original bounded stream/copy primitives extended with1MiB private-cache parts, exact replay comparison and2GiB checksum-before-streamed-PUT; old5MiB body interfaces retained",
+    "src/cloud-computers.ts":"Original work.phone metadata adds receivedBytes/part digests, durable exact actor/scope/target, sent-before-PUT and same original receipts; no additional database or scheduler",
+    "src/shared-cloud-management.ts":"Same files grant/binding and paired actor, original uploadPart/commitUpload/downloadPart methods",
+    "src/remote.ts":"Static exact-work/offset binary part and commit routes, checksums and total-file headers; native per-request size unchanged",
+    "src/native-mobile.ts":"Existing proxy forwards only the four explicit original file-checksum/offset response headers needed for chunk identity",
+    "mobile/android/core/src/main/kotlin/app/kada/mobile/core/CloudManagementCommand.kt":"Same frozen original command with2GiB metadata bound and fixed exact-work part/commit paths",
+    "mobile/android/app/src/main/kotlin/app/kada/mobile/NativeCloudManagement.kt":"System picker streams to private phone cache, exact hash reselection, resume original receivedBytes, per-part ack and whole-file verified system save",
+    "mobile/ios/KadaKit/Sources/KadaKit/CloudManagementCommand.swift":"Original Codable command2GiB metadata bounds and exact same-work chunk/commit routes",
+    "mobile/ios/Kada/NativeCloudManagement.swift":"Security-scoped bounded cache copy/hash, original secure command, exact offset resume/commit and part/whole-hash checked native save"
+  },
+  "sourceBoundary":"Existing donor streaming and actual provider execution reused. Phone chunk/offset/cache protocol and native private staging are Kada adaptations, not claimed donor-native APIs. Native transport still uses the original bounded RPC envelope.",
+  "spec":"docs/specs/2026-12-01-native-cloud-phone-chunks.md",
+  "remaining":["Folders and batch file selection","Cross-device/host-origin operation migration/native credentials, Windows phone desktop, other cloud providers/remote hardware identity/cross-restart viewer adoption","All actual2GiB/disk/weak network/revoke/restart/unknown PUT/device/provider acceptance"],
+  "testsRun":false,"compilationRun":false,"checksRun":false,"automaticReviewRun":false,"sourceIntegrityChecksRun":false,"nativeAppStarted":false,"realAccountsUsed":false,"realDevicesUsed":false,"realServicesInvoked":false,"dependencyInstallRun":false,"serverStarted":false,"serverRestarted":false,"deploymentRun":false
+}

@@ -16,7 +16,7 @@ final class CloudPhoneFilesContractTests:XCTestCase{
         XCTAssertThrowsError(try command.phoneFilePath(work))
         XCTAssertFalse(CloudManagementCommand.safeFileName("../another.bin"))
         XCTAssertFalse(String(decoding:try JSONEncoder().encode(command),as:UTF8.self).contains(host.token))
-        var large=input;large["bytes"]=5242881;var changed=preview;changed["input"]=large
+        var large=input;large["bytes"]=2147483649 as Int64;var changed=preview;changed["input"]=large
         XCTAssertThrowsError(try CloudManagementCommand(host:host,pairingId:pairing,scopeId:scope,requestId:"large",body:["requestId":"large","revision":1,"previewDigest":digest,"input":large],preview:changed))
     }
 }

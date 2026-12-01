@@ -866,6 +866,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       const cloudDesktopRelay=/^\/remote\/api\/cloud-desktops\/([a-f0-9]{64})\/viewers\/([A-Za-z0-9_-]{43})\/relay\/(page|state|open|read|write|close|assets\/([A-Za-z0-9_.\/-]+))$/.exec(route);
       const cloudManagement=/^\/remote\/api\/cloud-management(?:\/([a-f0-9]{64})\/(state|preview|apply|receipts|work)(?:\/([a-f0-9]{64})\/(status))?)?$/.exec(route);
       const cloudPhoneFile=/^\/remote\/api\/cloud-management\/([a-f0-9]{64})\/(phone-uploads|phone-files)\/([a-f0-9]{64})(?:\/(content|cancel))?$/.exec(route);
+      const cloudPhonePart=/^\/remote\/api\/cloud-management\/([a-f0-9]{64})\/(phone-uploads|phone-files)\/([a-f0-9]{64})\/(commit|parts\/(0|[1-9][0-9]{0,10}))$/.exec(route);
       const cloudRecovery=/^\/remote\/api\/cloud-management\/([a-f0-9]{64})\/recovery\/(state|inventory|preview|apply|receipts|resume|stop)$/.exec(route);
       const organization = /^\/remote\/api\/organizations(?:\/([a-f0-9-]{36})(?:\/(changes|accept))?)?$/.exec(route);
       const organizationInvitations = route === '/remote/api/organization-invitations';
@@ -895,6 +896,14 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
         const [,scopeId,action,viewId]=cloudDesktop,actor={...scope,pairingId,tokenHash};
         if(!scopeId){if(method!=='GET')throw new HttpError(405,'The paired cloud desktop directory is read-only.');send(response,200,await options.cloudDesktops.list(actor));}
         else{if(method!=='POST')throw new HttpError(405,'Use the original cloud viewer request.');const input=await json(request,16384);if(action==='receipts'&&viewId)throw new HttpError(404,'Original desktop action not found.');send(response,200,viewId?await options.cloudDesktops.closeView(actor,scopeId,viewId,input):action==='receipts'?await options.cloudDesktops.receipt(actor,scopeId,input):await options.cloudDesktops.open(actor,scopeId,input));}
+      } else if(options.cloudManagement&&cloudPhonePart){
+        const [,scopeId,kind,workId,action,rawOffset]=cloudPhonePart,actor={...scope,pairingId,tokenHash};
+        if(kind==='phone-uploads'&&action==='commit'&&method==='POST'){if(Object.keys(await json(request,1024)).length)throw new HttpError(400,'Commit only this original phone upload.');send(response,200,await options.cloudManagement.commitUpload(actor,scopeId!,workId!));}
+        else if(rawOffset!==undefined){const offset=Number(rawOffset);if(!Number.isSafeInteger(offset)||offset>2*1024**3)throw new HttpError(400,'Use the original phone-file offset.');
+          if(kind==='phone-uploads'&&method==='POST')send(response,200,await options.cloudManagement.uploadPart(actor,scopeId!,workId!,offset,await body(request,1024*1024)));
+          else if(kind==='phone-files'&&method==='GET'){const value=await options.cloudManagement.downloadPart(actor,scopeId!,workId!,offset);response.setHeader('Cache-Control','no-store');response.setHeader('X-Kada-File-SHA256',value.file.sha256);response.setHeader('X-Kada-File-Bytes',String(value.file.bytes));response.setHeader('X-Kada-Offset',String(value.offset));response.setHeader('X-Kada-Next-Offset',String(value.nextOffset));sendFile(response,{name:value.file.name,bytes:value.content.length,sha256:value.sha256},value.content);}
+          else throw new HttpError(405,'Use the original phone transfer direction.');
+        }else throw new HttpError(405,'Use the original phone upload commit.');
       } else if(options.cloudManagement&&cloudPhoneFile){
         const [,scopeId,kind,workId,action]=cloudPhoneFile,actor={...scope,pairingId,tokenHash};
         if(kind==='phone-files'&&!action&&method==='GET'){

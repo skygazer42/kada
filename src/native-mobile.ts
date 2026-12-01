@@ -140,7 +140,7 @@ export class NativeMobile{
     return new Promise<{status:number;headers:Record<string,string>;body:string;computer:ReturnType<NativeMobile['descriptor']>}>((resolve,reject)=>{
       const request=localRequest({hostname:'127.0.0.1',port:this.port,path:url.pathname+url.search,method:value.method,headers,signal:AbortSignal.timeout(60000)},response=>{
         const chunks:Buffer[]=[];let total=0;response.on('data',(part:Buffer)=>{total+=part.length;if(total>28*1024*1024){response.destroy();reject(new NativeMobileError(502,'Native response exceeds its allowed size.'));}else chunks.push(Buffer.from(part));});
-        response.on('error',reject);response.on('end',()=>{void this.allowed(key,value.token).then(async()=>{const headers:Record<string,string>={};for(const key of ['content-type','x-kada-sha256','content-disposition'])if(typeof response.headers[key]==='string')headers[key]=response.headers[key] as string;resolve({status:response.statusCode??502,headers,body:Buffer.concat(chunks,total).toString('base64'),computer:this.descriptor(await this.load())});}).catch(reject);});
+        response.on('error',reject);response.on('end',()=>{void this.allowed(key,value.token).then(async()=>{const headers:Record<string,string>={};for(const key of ['content-type','x-kada-sha256','content-disposition','x-kada-file-sha256','x-kada-file-bytes','x-kada-offset','x-kada-next-offset'])if(typeof response.headers[key]==='string')headers[key]=response.headers[key] as string;resolve({status:response.statusCode??502,headers,body:Buffer.concat(chunks,total).toString('base64'),computer:this.descriptor(await this.load())});}).catch(reject);});
       });request.on('error',reject);request.end(bytes);
     });
   }

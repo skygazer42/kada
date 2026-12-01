@@ -20,7 +20,7 @@ test('phone files retain original bytes, one PUT, immutable private snapshots an
     const url=new URL(String(input)),method=init?.method??'GET',headers=new Headers(init?.headers);
     if(url.origin==='https://transfer.invalid'){
       assert.equal(headers.get('Authorization'),null);
-      if(method==='PUT'){puts++;remoteBytes=Buffer.from(init!.body as unknown as Uint8Array);throw new Error('Original PUT answer lost after storing its bytes.');}
+      if(method==='PUT'){puts++;const parts:Buffer[]=[];for await(const part of init!.body as unknown as AsyncIterable<Uint8Array>)parts.push(Buffer.from(part));remoteBytes=Buffer.concat(parts);throw new Error('Original PUT answer lost after storing its bytes.');}
       assert.equal(method,'GET');downloads++;return new Response(remoteBytes as unknown as BodyInit,{headers:{'Content-Length':String(remoteBytes.length)}});
     }
     assert.equal(headers.get('Authorization'),'Bearer original-phone-provider-secret');
@@ -53,7 +53,7 @@ test('phone files retain original bytes, one PUT, immutable private snapshots an
   await assert.rejects(shared.downloadFile({...actor,deviceId:'another-phone'},scopeId,download.result.id),{status:401});
   process.env[env]='changed-provider-secret';await assert.rejects(shared.downloadFile(actor,scopeId,download.result.id),{status:409});process.env[env]='original-phone-provider-secret';assert.equal(downloads,1);
   await unlink(join(dataDir,'cloud-phone-files',download.result.id+'.bin'));await assert.rejects(shared.downloadFile(actor,scopeId,download.result.id),{status:410});assert.equal((await shared.receipt(actor,scopeId,downloadCommand) as FileEnvelope).result.status,'lost');assert.equal(downloads,1);
-  assert.equal(cloudManagementInputSchema.safeParse({...uploadInput,bytes:5*1024**2+1}).success,false);
+  assert.equal(cloudManagementInputSchema.safeParse({...uploadInput,bytes:2*1024**3+1}).success,false);
   await assert.rejects(shared.preview(actor,scopeId,{kind:'phone_download',path:'/home/user/.ssh/id_rsa',name:'key.txt'}),{status:400});
   const pendingCommand=await prepare({...uploadInput,path:'/tmp/not-sent.bin',name:'pending.bin'},'pending-phone-upload'),pending=await shared.apply(actor,scopeId,pendingCommand) as FileEnvelope;
   busy=true;await assert.rejects(shared.uploadContent(actor,scopeId,pending.result.id,original),{status:409});busy=false;assert.equal(puts,1);
