@@ -28,6 +28,13 @@ export function pageDataClientScript(bridge:string,writable:boolean){return '<sc
   Object.defineProperty(globalThis,'kadaPageData',{value:Object.freeze({writable,read:()=>request('read'),subscribe,write:(revision,value,requestId)=>{
     if(!writable)return Promise.reject(new Error('This page has read-only data access.'));
     return request('write',{revision,value,requestId:requestId||crypto.randomUUID()});
+  },previewMerge:(base,value,choices=[])=>{
+    if(!writable)return Promise.reject(new Error('This page has read-only data access.'));
+    return request('write',{mode:'merge-preview',base:{revision:base.revision,value:base.value,token:base.baseToken},value,choices});
+  },merge:(base,value,preview,choices,requestId)=>{
+    if(!writable)return Promise.reject(new Error('This page has read-only data access.'));
+    if(typeof requestId!=='string'||!requestId)return Promise.reject(new Error('Retain the original merge request ID before writing.'));
+    return request('write',{mode:'merge',base:{revision:base.revision,value:base.value,token:base.baseToken},value,choices:choices||[],revision:preview.revision,previewToken:preview.previewToken,requestId});
   }}),writable:false,configurable:false});
 })();
 `.replace('FOLLOWER_VALUE',()=> '('+followPageData.toString()+')').replace('BRIDGE_VALUE',JSON.stringify(bridge)).replace('WRITABLE_VALUE',JSON.stringify(writable))+'</script>';}
@@ -42,7 +49,7 @@ export function pageDataHostScript(bridge:string,path:string){return String.raw`
     pending.add(value.id);
     try{
       const input=value.operation==='write'?JSON.stringify(value.input):undefined;
-      if(input&&new TextEncoder().encode(input).length>280000)throw new Error('Page data exceeds its size limit.');
+      if(input&&new TextEncoder().encode(input).length>820000)throw new Error('Page data exceeds its size limit.');
       const response=await fetch(path,{method:value.operation==='write'?'POST':'GET',headers:{'Content-Type':'application/json'},...(input===undefined?{}:{body:input}),signal:AbortSignal.timeout(25000)}),body=await response.json();
       if(!response.ok){const error=new Error(body.error||'Page data is unavailable.');error.status=response.status;throw error;}reply({value:body});
     }catch(error){reply({error:error instanceof Error?error.message:'Page data is unavailable.',status:error&&typeof error.status==='number'?error.status:0});}

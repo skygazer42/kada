@@ -26,12 +26,14 @@ const resourceSchema = z.object({ scope: scopeSchema, id: z.string(), label, dep
   maximum: accessSchema, archived: z.boolean().default(false) }).strict();
 const grantSchema = z.object({ id: z.string().regex(/^[a-f0-9]{64}$/), scope: scopeSchema, resourceId: z.string(), audience: audienceSchema,
   decision: z.enum(['allow', 'deny']), access: accessSchema.optional(),firstVersion:z.number().int().positive().optional() }).strict();
-const memberSchema = z.object({ accountId: account, role: OrganizationRoleSchema, active: z.boolean(), joinId: uuid }).strict();
+const guestResourceSchema=z.object({scope:scopeSchema,resourceId:z.string(),projectId:uuid.optional(),access:accessSchema,firstVersion:z.number().int().positive().optional()}).strict();
+const guestScopeSchema=z.object({expiresAt:z.number().int().positive(),resources:z.array(guestResourceSchema).min(1).max(64)}).strict();
+const memberSchema = z.object({ accountId: account, role: OrganizationRoleSchema.or(z.literal('guest')), active: z.boolean(), joinId: uuid,guest:guestScopeSchema.extend({invitationId:uuid}).strict().optional() }).strict();
 const projectMemberSchema=z.object({accountId:account,organizationJoinId:uuid,joinId:uuid,createdAt:z.number().int().nonnegative()}).strict();
 const projectSchema=z.object({id:uuid,revision:z.number().int().positive(),name:label,workspace:z.string().refine(value=>isAbsolute(value)&&!value.includes('\0')),projectRoot:z.string().refine(value=>isAbsolute(value)&&!value.includes('\0')),ownerAccountId:account,ownerJoinId:uuid,archived:z.boolean(),members:z.array(projectMemberSchema).min(1).max(500),createdAt:z.number().int().nonnegative()}).strict();
 const departmentSchema = z.object({ id: uuid, name: label, parentId: uuid.nullable(), members: z.array(account).max(500) }).strict();
 const invitationSchema = z.object({ id: uuid, accountId: account, departmentIds: z.array(uuid).max(128), createdBy: account.nullable(),
-  expiresAt: z.number().int().nonnegative(), status: z.enum(['pending', 'accepted', 'cancelled']), joinId: uuid.optional() }).strict();
+  expiresAt: z.number().int().nonnegative(), status: z.enum(['pending', 'accepted', 'cancelled']), joinId: uuid.optional(),kind:z.literal('guest').optional(),guest:guestScopeSchema.optional() }).strict();
 const organizationSchema = z.object({ id: uuid, name: label, revision: z.number().int().positive(), archived: z.boolean(),
   members: z.array(memberSchema).min(1).max(500), departments: z.array(departmentSchema).max(128), resources: z.array(resourceSchema).max(1000),
   grants: z.array(grantSchema).max(5000), invitations: z.array(invitationSchema),projects:z.array(projectSchema).max(128).default([]), createdAt: z.number().int().nonnegative() }).strict();
@@ -55,6 +57,8 @@ const changeSchema = z.discriminatedUnion('action', [
   change.extend({ action: z.literal('rename'), name: label }).strict(),
   change.extend({ action: z.literal('archive'), archived: z.boolean() }).strict(),
   change.extend({ action: z.literal('invite'), accountId: account, departmentIds: z.array(uuid).max(128).default([]) }).strict(),
+  change.extend({action:z.literal('invite-guest'),accountId:account,expiresAt:z.number().int().positive(),accessExpiresAt:z.number().int().positive(),resources:z.array(guestResourceSchema.omit({firstVersion:true})).min(1).max(64)}).strict(),
+  change.extend({action:z.literal('revoke-guest'),accountId:account,joinId:uuid}).strict(),
   change.extend({ action: z.literal('cancel-invitation'), invitationId: uuid }).strict(),
   change.extend({ action: z.literal('set-member-role'), accountId: account, role: z.enum(['admin', 'member']) }).strict(),
   change.extend({ action: z.literal('remove-member'), accountId: account }).strict(),
@@ -85,7 +89,8 @@ function validResource(resource: Resource) {
   if (!validId) throw new OrganizationError(400, 'Provide the original resource ID.');
   validAccess(resource.scope, resource.maximum);
 }
-function activeMember(org: Organization, accountId: string) { return org.members.find(row => row.accountId === accountId && row.active); }
+function activeMember(org: Organization, accountId: string) { return org.members.find(row => row.accountId === accountId && row.active&&(row.role!=='guest'||!!row.guest&&row.guest.expiresAt>Date.now())); }
+const fullMember=(org:Organization,accountId:string)=>{const member=activeMember(org,accountId);return member?.role==='guest'?undefined:member;};
 function requireMember(org: Organization, actor: string) {
   const member = !org.archived && activeMember(org, actor);
   if (!member) throw new OrganizationError(404, 'Organization not found for this account.');
@@ -93,17 +98,17 @@ function requireMember(org: Organization, actor: string) {
 }
 function requireManager(org: Organization, actor?: string) {
   if (actor === undefined) return;
-  if (requireMember(org, actor).role === 'member') throw new OrganizationError(403, 'Only the organization owner and admins can manage membership and grants.');
+  if (!['owner','admin'].includes(requireMember(org, actor).role)) throw new OrganizationError(403, 'Only the organization owner and admins can manage membership and grants.');
 }
 function requireOwner(org: Organization, actor?: string) {
   if (actor !== undefined && !isOwnerRole(requireMember(org, actor).role)) throw new OrganizationError(403, 'Only the organization owner can change this setting.');
 }
 function requireHost(actor?: string) { if (actor !== undefined) throw new OrganizationError(403, 'Only the local host can register resources and set delegation limits.'); }
 function project(org:Organization,id:string){const row=org.projects.find(row=>row.id===id);if(!row)throw new OrganizationError(404,'Original organization project not found.');return row;}
-function projectMember(org:Organization,row:Project,accountId:string){const member=activeMember(org,accountId);return member&&row.members.find(item=>item.accountId===accountId&&item.organizationJoinId===member.joinId);}
+function projectMember(org:Organization,row:Project,accountId:string){const member=fullMember(org,accountId);return member&&row.members.find(item=>item.accountId===accountId&&item.organizationJoinId===member.joinId);}
 function projectOwner(org:Organization,row:Project,actor:string){const member=projectMember(org,row,actor);return !!member&&row.ownerAccountId===actor&&row.ownerJoinId===member.joinId;}
 function requireProjectOwner(org:Organization,row:Project,actor?:string){if(actor!==undefined){requireMember(org,actor);if(!projectOwner(org,row,actor))throw new OrganizationError(403,'Only the original project owner can change its membership or ownership.');}}
-function managesResource(org:Organization,resource:Resource,actor?:string){return actor===undefined||requireMember(org,actor).role!=='member'||!!resource.projectId&&projectOwner(org,project(org,resource.projectId),actor);}
+function managesResource(org:Organization,resource:Resource,actor?:string){return actor===undefined||['owner','admin'].includes(requireMember(org,actor).role)||!!resource.projectId&&projectOwner(org,project(org,resource.projectId),actor);}
 function department(org: Organization, id: string) {
   const found = org.departments.find(row => row.id === id);
   if (!found) throw new OrganizationError(404, 'Department not found.');
@@ -119,7 +124,17 @@ function departmentAudience(org: Organization, audience: Extract<Grant['audience
   });
 }
 function effectiveAccess(org: Organization, resource: Resource, accountId: string): (OrganizationAccess&{firstVersion?:number}) | null {
-  if (org.archived || resource.archived || !activeMember(org, accountId)) return null;
+  const member=activeMember(org,accountId);
+  if (org.archived || resource.archived || !member) return null;
+  if(member.role==='guest'){
+    const selected=member.guest!.resources.find(row=>row.scope===resource.scope&&row.resourceId===resource.id&&row.projectId===resource.projectId);
+    if(!selected||resource.projectId&&project(org,resource.projectId).archived)return null;
+    const denied=org.grants.some(grant=>grant.scope===resource.scope&&grant.resourceId===resource.id&&grant.decision==='deny'&&(grant.audience.kind==='organization'||grant.audience.kind==='account'&&grant.audience.accountId===accountId));
+    if(denied)return null;
+    const role=selected.access.role==='participant'&&resource.maximum.role==='participant'?'participant':'viewer',result=accessSchema.parse({role});
+    for(const flag of accessFlags)result[flag]=resource.maximum[flag]&&selected.access[flag]&&(flag==='files'||role==='participant');
+    return {...result,...(resource.scope==='shared-pages'&&selected.firstVersion!==undefined?{firstVersion:selected.firstVersion}:{})};
+  }
   if(resource.projectId){const row=project(org,resource.projectId);if(row.archived||!projectMember(org,row,accountId))return null;}
   const candidates = org.grants.filter(grant => grant.scope === resource.scope && grant.resourceId === resource.id);
   let selected: Grant[] = [];
@@ -142,11 +157,16 @@ function validateStore(store: Store) {
     if (organizations.has(org.id)) throw new OrganizationError(409, 'Duplicate organization identity in saved state.'); organizations.add(org.id);
     if (new Set(org.members.map(row => row.accountId)).size !== org.members.length || org.members.filter(row => row.role === 'owner').length !== 1 || org.members.filter(row => row.active && row.role === 'owner').length !== 1 ||
       new Set(org.departments.map(row => row.id)).size !== org.departments.length || new Set(org.grants.map(row => row.id)).size !== org.grants.length) throw new OrganizationError(409, 'Invalid saved organization membership or ownership.');
+    for(const member of org.members){
+      if((member.role==='guest')!==!!member.guest)throw new OrganizationError(409,'The saved guest role and explicit access scope disagree.');
+      if(member.guest){if(new Set(member.guest.resources.map(row=>resourceKey(row.scope,row.resourceId))).size!==member.guest.resources.length)throw new OrganizationError(409,'Saved guest resources must be distinct.');for(const resource of member.guest.resources){validAccess(resource.scope,resource.access);const validId=resource.scope==='shared-templates'?/^[a-z0-9][a-z0-9-]{0,47}$/.test(resource.resourceId):uuid.safeParse(resource.resourceId).success;if(!validId)throw new OrganizationError(409,'Saved guest resource identity is invalid.');}}
+    }
+    for(const invitation of org.invitations){if((invitation.kind==='guest')!==!!invitation.guest||invitation.kind==='guest'&&(invitation.departmentIds.length||invitation.guest!.expiresAt<=invitation.expiresAt))throw new OrganizationError(409,'Saved guest invitations require their original explicit scope and lifetime, without department membership.');if(invitation.guest){if(new Set(invitation.guest.resources.map(row=>resourceKey(row.scope,row.resourceId))).size!==invitation.guest.resources.length)throw new OrganizationError(409,'Saved guest invitation resources must be distinct.');for(const resource of invitation.guest.resources)validAccess(resource.scope,resource.access);}}
     for(const row of org.projects){if(projects.has(row.id)||workspaces.has(row.workspace)||new Set(row.members.map(member=>member.accountId)).size!==row.members.length||new Set(row.members.map(member=>member.joinId)).size!==row.members.length||row.members.some(member=>activeMember(org,member.accountId)?.joinId!==member.organizationJoinId)||!projectOwner(org,row,row.ownerAccountId))throw new OrganizationError(409,'The original project membership, workspace or owner generation is invalid.');projects.add(row.id);workspaces.add(row.workspace);}
     const siblings = new Set<string>();
     for (const row of org.departments) {
       const name = JSON.stringify([row.parentId, row.name.toLowerCase()]);
-      if (siblings.has(name) || new Set(row.members).size !== row.members.length || row.members.some(id => !activeMember(org, id))) throw new OrganizationError(409, 'Department members or sibling names conflict.'); siblings.add(name);
+      if (siblings.has(name) || new Set(row.members).size !== row.members.length || row.members.some(id => !fullMember(org, id))) throw new OrganizationError(409, 'Department members or sibling names conflict.'); siblings.add(name);
       let current: typeof row | undefined = row; const seen = new Set<string>();
       while (current) { if (seen.has(current.id)) throw new OrganizationError(409, 'Department hierarchy cannot contain a cycle.'); seen.add(current.id); current = current.parentId ? department(org, current.parentId) : undefined; }
     }
@@ -159,7 +179,7 @@ function validateStore(store: Store) {
       if (!org.resources.some(row => row.scope === grant.scope && row.id === grant.resourceId) || (grant.decision === 'allow') !== !!grant.access) throw new OrganizationError(409, 'Invalid saved organization resource grant.');
       if (grant.access) validAccess(grant.scope, grant.access);
       if (grant.audience.kind === 'department') department(org, grant.audience.departmentId);
-      if (grant.audience.kind === 'account' && !activeMember(org, grant.audience.accountId)) throw new OrganizationError(409, 'A resource grant references an inactive member.');
+      if (grant.audience.kind === 'account' && !org.members.some(row=>row.accountId===grant.audience.accountId&&row.active)) throw new OrganizationError(409, 'A resource grant references an inactive member.');
     }
   }
 }
@@ -168,7 +188,25 @@ function validateStore(store: Store) {
 export class Organizations {
   private changes = new SerialQueue();
   private path: string;
-  constructor(dataDir: string, private validateResource: (scope: OrganizationScope, id: string) => Promise<void|{version?:number;workspace?:string}>) { this.path = join(dataDir, 'organizations.json'); }
+  private devicesPath:string;
+  constructor(dataDir: string, private validateResource: (scope: OrganizationScope, id: string) => Promise<void|{version?:number;workspace?:string}>) { this.path = join(dataDir, 'organizations.json');this.devicesPath=join(dataDir,'remote','devices.json'); }
+  private async pairedAccount(accountId:string){
+    const devices=await readJson<unknown>(this.devicesPath).catch(error=>{if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;});
+    if(!Array.isArray(devices)||!devices.some(row=>row&&typeof row==='object'&&row.accountId===accountId&&typeof row.deviceId==='string'&&typeof row.tokenHash==='string'&&/^[a-f0-9]{64}$/.test(row.tokenHash)))throw new OrganizationError(404,'Select an existing paired account before creating or accepting a guest invitation.');
+  }
+  private async guestResources(org:Organization,selected:z.output<typeof guestResourceSchema>[]){
+    if(new Set(selected.map(row=>resourceKey(row.scope,row.resourceId))).size!==selected.length)throw new OrganizationError(400,'Choose each original guest resource once.');
+    const result:z.output<typeof guestResourceSchema>[]=[];
+    for(const item of selected){
+      const resource=org.resources.find(row=>row.scope===item.scope&&row.id===item.resourceId);
+      if(!resource||resource.archived||resource.projectId!==item.projectId||resource.projectId&&project(org,resource.projectId).archived)throw new OrganizationError(409,'Choose current registered resources under their exact original project boundary.');
+      validAccess(item.scope,item.access);
+      if(item.access.role==='participant'&&resource.maximum.role!=='participant'||accessFlags.some(flag=>item.access[flag]&&!resource.maximum[flag]))throw new OrganizationError(403,'Guest access exceeds the original host delegation limit.');
+      const current=await this.validateResource(resource.scope,resource.id);if(resource.scope==='shared-pages'&&(!current?.version||!Number.isSafeInteger(current.version)))throw new OrganizationError(409,'The original shared-page source version is unavailable for this guest scope.');const firstVersion=resource.scope==='shared-pages'?Math.max(item.firstVersion??0,current?.version??0):0;
+      result.push({...item,...(firstVersion?{firstVersion}:{})});
+    }
+    return result;
+  }
   private async load(): Promise<Store> {
     const saved = await readJson<unknown>(this.path).catch(error => { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; });
     if (saved === undefined) return { version: 1, organizations: [], operations: [] };
@@ -204,7 +242,7 @@ export class Organizations {
   list(actor?: string) {
     return this.changes.run(async () => (await this.load()).organizations.filter(org => actor === undefined || !org.archived && activeMember(org, actor)).map(org => ({
       id: org.id, name: org.name, revision: org.revision, archived: org.archived, role: actor === undefined ? null : activeMember(org, actor)!.role,
-      memberCount: org.members.filter(member => member.active).length, departmentCount: org.departments.length,projectCount:org.projects.filter(row=>!row.archived&&(actor===undefined||projectMember(org,row,actor))).length,
+      memberCount: org.members.filter(member => member.active&&member.role!=='guest').length,guestCount:org.members.filter(member=>member.role==='guest'&&activeMember(org,member.accountId)).length, departmentCount:actor!==undefined&&activeMember(org,actor)?.role==='guest'?0:org.departments.length,projectCount:org.projects.filter(row=>!row.archived&&(actor===undefined||projectMember(org,row,actor))).length,
     })));
   }
   invitations(actor: string) {
@@ -214,6 +252,7 @@ export class Organizations {
         (row.createdBy === null || activeMember(org, row.createdBy)?.role === 'owner' || activeMember(org, row.createdBy)?.role === 'admin')).map(row => ({
         organizationId: org.id, organizationName: org.name, invitationId: row.id, expiresAt: row.expiresAt,
         departments: org.departments.filter(dept => row.departmentIds.includes(dept.id)).map(dept => ({ id: dept.id, name: dept.name })),
+        ...(row.kind==='guest'?{kind:'guest' as const,accessExpiresAt:row.guest!.expiresAt,resources:row.guest!.resources.map(item=>({scope:item.scope,id:item.resourceId,label:org.resources.find(resource=>resource.scope===item.scope&&resource.id===item.resourceId)?.label??item.resourceId,projectId:item.projectId,access:item.access}))}:{}),
       }))));
   }
   operation(id: string | null, requestId: unknown, actor?: string) {
@@ -234,8 +273,9 @@ export class Organizations {
   }
   view(id: string, actor?: string) {
     return this.changes.run(async () => {
-      const org = this.find(await this.load(), id), member = actor === undefined ? undefined : requireMember(org, actor), canManage = actor === undefined || member!.role !== 'member';
-      return { ...org, members: org.members.filter(row => row.active).map(row => ({ ...row, manageable: canManage && row.role !== 'owner' && row.accountId !== actor })),
+      const org = this.find(await this.load(), id), member = actor === undefined ? undefined : requireMember(org, actor), canManage = actor === undefined || ['owner','admin'].includes(member!.role);
+      if(member?.role==='guest')return {id:org.id,name:org.name,revision:org.revision,archived:org.archived,createdAt:org.createdAt,members:[{accountId:member.accountId,role:member.role,active:true,joinId:member.joinId,manageable:false}],departments:[],projects:[],grants:[],invitations:[],canManage:false,guestAccess:{expiresAt:member.guest!.expiresAt},resources:org.resources.filter(row=>effectiveAccess(org,row,actor!)).map(row=>({scope:row.scope,id:row.id,label:row.label,archived:row.archived,departmentId:null,projectId:row.projectId,allowedFlags:resourcePermissions[row.scope],canManage:false,access:effectiveAccess(org,row,actor!)}))};
+      return { ...org, members: org.members.filter(row => row.active&&(row.role!=='guest'||canManage)).map(row => ({ ...row, manageable: canManage && row.role !== 'owner' && row.role!=='guest' && row.accountId !== actor })),
         projects:org.projects.filter(row=>canManage||projectMember(org,row,actor!)).map(row=>({...row,...(actor===undefined?{}:{workspace:undefined,projectRoot:undefined}),canManage:actor===undefined||projectOwner(org,row,actor)})),
         resources: (canManage ? org.resources : org.resources.filter(row => effectiveAccess(org, row, actor!)||managesResource(org,row,actor))).map(row => ({ ...row,allowedFlags:resourcePermissions[row.scope],canManage:managesResource(org,row,actor), ...(actor === undefined ? {} : { access: effectiveAccess(org, row, actor) }) })), grants: org.grants.filter(grant=>canManage||org.resources.some(row=>row.scope===grant.scope&&row.id===grant.resourceId&&managesResource(org,row,actor))),
         invitations: canManage ? org.invitations.filter(row => row.status === 'pending' && row.expiresAt > Date.now()) : [], canManage };
@@ -257,7 +297,7 @@ export class Organizations {
       let extra: Record<string, unknown> = {};
       switch (value.action) {
         case 'register-project':{
-          const owner=activeMember(org,value.ownerAccountId);if(!owner)throw new OrganizationError(400,'Choose the current active organization account that owns this project.');
+          const owner=fullMember(org,value.ownerAccountId);if(!owner)throw new OrganizationError(400,'Choose the current full organization member that owns this project.');
           if(!isAbsolute(value.workspace))throw new OrganizationError(400,'Choose the original absolute project workspace.');const workspace=(await Workspace.open(value.workspace,{create:false})).root,root=await memoryProject(workspace);
           if(!root||store.organizations.some(item=>item.projects.some(row=>row.workspace===workspace)))throw new OrganizationError(409,'This workspace is unavailable or already has a retained organization project.');
           const now=Date.now(),member={accountId:owner.accountId,organizationJoinId:owner.joinId,joinId:randomUUID(),createdAt:now},row:Project={id:randomUUID(),revision:1,name:value.name,workspace,projectRoot:root,ownerAccountId:owner.accountId,ownerJoinId:member.joinId,archived:false,members:[member],createdAt:now};org.projects.push(row);extra={projectId:row.id,projectRevision:row.revision};break;
@@ -267,7 +307,7 @@ export class Organizations {
           if(value.action==='rename-project')selected.name=value.name;
           else if(value.action==='archive-project')selected.archived=value.archived;
           else if(value.action==='add-project-member'){
-            if(selected.archived)throw new OrganizationError(409,'Restore this original project before adding members.');const member=activeMember(org,value.accountId);
+            if(selected.archived)throw new OrganizationError(409,'Restore this original project before adding members.');const member=fullMember(org,value.accountId);
             if(!member||member.joinId!==value.organizationJoinId)throw new OrganizationError(409,'The original organization membership generation changed.');
             if(projectMember(org,selected,value.accountId))throw new OrganizationError(409,'This account already belongs to the project.');selected.members.push({accountId:value.accountId,organizationJoinId:member.joinId,joinId:randomUUID(),createdAt:Date.now()});
           }else{
@@ -281,12 +321,30 @@ export class Organizations {
         case 'rename': org.name = value.name; break;
         case 'archive': org.archived = value.archived; break;
         case 'invite': {
+          if(org.members.some(row=>row.accountId===value.accountId&&row.role==='guest'&&row.active))throw new OrganizationError(409,'Revoke the original guest membership before explicitly inviting this account as a full member.');
           if (activeMember(org, value.accountId)) throw new OrganizationError(409, 'This account is already an organization member.');
           for (const dept of value.departmentIds) department(org, dept);
           for (const invitation of org.invitations) if (invitation.accountId === value.accountId && invitation.status === 'pending') invitation.status = 'cancelled';
           if (org.invitations.filter(row => row.status === 'pending' && row.expiresAt > Date.now()).length >= MAX_PENDING_INVITATIONS) throw new OrganizationError(409, 'This organization has too many pending invitations.');
           const invitation = { id: randomUUID(), accountId: value.accountId, departmentIds: [...new Set(value.departmentIds)], createdBy: actor ?? null,
             expiresAt: Date.now() + ORGANIZATION_INVITATION_TTL_MS, status: 'pending' as const }; org.invitations.push(invitation); extra = { invitation }; break;
+        }
+        case 'invite-guest':{
+          const now=Date.now();
+          if(activeMember(org,value.accountId))throw new OrganizationError(409,'This account already has current organization membership. Revoke the original guest before replacing its scope.');
+          if(value.expiresAt<=now||value.expiresAt>now+ORGANIZATION_INVITATION_TTL_MS||value.accessExpiresAt<=value.expiresAt||value.accessExpiresAt>now+90*24*60*60_000)throw new OrganizationError(400,'Choose an invitation expiry within seven days and a later guest access expiry within ninety days.');
+          await this.pairedAccount(value.accountId);const resources=await this.guestResources(org,value.resources);
+          for(const invitation of org.invitations)if(invitation.accountId===value.accountId&&invitation.status==='pending')invitation.status='cancelled';
+          if(org.invitations.filter(row=>row.status==='pending'&&row.expiresAt>now).length>=MAX_PENDING_INVITATIONS)throw new OrganizationError(409,'This organization has too many pending invitations.');
+          const invitation={id:randomUUID(),accountId:value.accountId,departmentIds:[],createdBy:actor??null,expiresAt:value.expiresAt,status:'pending' as const,kind:'guest' as const,guest:{expiresAt:value.accessExpiresAt,resources}};
+          org.invitations.push(invitation);extra={invitation};break;
+        }
+        case 'revoke-guest':{
+          const target=org.members.find(row=>row.accountId===value.accountId&&row.role==='guest'&&row.active&&row.joinId===value.joinId);
+          if(!target)throw new OrganizationError(409,'The original guest membership generation changed or was already revoked.');
+          target.active=false;org.grants=org.grants.filter(row=>row.audience.kind!=='account'||row.audience.accountId!==value.accountId);
+          for(const invitation of org.invitations)if(invitation.accountId===value.accountId&&invitation.status==='pending')invitation.status='cancelled';
+          extra={accountId:target.accountId,joinId:target.joinId,revoked:true};break;
         }
         case 'cancel-invitation': {
           const invitation = org.invitations.find(row => row.id === value.invitationId); if (!invitation) throw new OrganizationError(404, 'Invitation not found.');
@@ -295,6 +353,7 @@ export class Organizations {
         case 'set-member-role': case 'remove-member': {
           const target = org.members.find(row => row.accountId === value.accountId);
           if (!target?.active) throw new OrganizationError(404, 'Active organization member not found.');
+          if(target.role==='guest')throw new OrganizationError(400,'Guest membership cannot acquire an organization role. Revoke its exact original guest generation instead.');
           if (target.role === 'owner') throw new OrganizationError(400, 'The organization owner cannot be removed or assigned another role.');
           if (value.action === 'remove-member' && value.accountId === actor) throw new OrganizationError(403, 'Use another organization manager to remove this membership.');
           if (value.action === 'set-member-role') target.role = value.role; else {
@@ -312,7 +371,7 @@ export class Organizations {
           const previous = value.id ? department(org, value.id) : undefined;
           const parentId = value.parentId === undefined ? previous?.parentId ?? null : value.parentId, members = value.members ?? previous?.members ?? [];
           if (parentId) department(org, parentId);
-          if (members.some(accountId => !activeMember(org, accountId))) throw new OrganizationError(400, 'Choose active organization members for this department.');
+          if (members.some(accountId => !fullMember(org, accountId))) throw new OrganizationError(400, 'Choose full organization members for this department; guests have only their explicit resource scope.');
           const dept = { id: value.id ?? randomUUID(), name: value.name, parentId, members: [...new Set(members)] };
           if (value.id) org.departments[org.departments.indexOf(department(org, value.id))] = dept; else org.departments.push(dept); extra = { departmentId: dept.id }; break;
         }
@@ -344,6 +403,7 @@ export class Organizations {
           }
           if (value.audience.kind === 'department') department(org, value.audience.departmentId);
           if (value.audience.kind === 'account' && !activeMember(org, value.audience.accountId)) throw new OrganizationError(400, 'Choose an active organization account.');
+          if(value.audience.kind==='account'&&activeMember(org,value.audience.accountId)?.role==='guest'&&value.decision==='allow')throw new OrganizationError(400,'Guest allowances come only from the accepted explicit invitation scope. Revoke and invite again to change that scope.');
           const audienceId = value.audience.kind === 'organization' ? '' : value.audience.kind === 'account' ? value.audience.accountId : value.audience.departmentId;
           const grantId = fingerprint([value.scope, value.resourceId, value.audience.kind, audienceId]);
           const previous=org.grants.find(row=>row.id===grantId),page=value.scope==='shared-pages'&&value.decision==='allow'?await this.validateResource(value.scope,value.resourceId):undefined;
@@ -370,11 +430,15 @@ export class Organizations {
       if (invitation.createdBy !== null) requireManager(org, invitation.createdBy);
       if (activeMember(org, actor)) throw new OrganizationError(409, 'This account is already an organization member.');
       for (const dept of invitation.departmentIds) department(org, dept);
-      const joinId = randomUUID(), member = { accountId: actor, role: 'member' as const, active: true, joinId };
+      if(invitation.kind==='guest')await this.pairedAccount(actor);
+      const guest=invitation.kind==='guest'?{expiresAt:invitation.guest!.expiresAt,resources:await this.guestResources(org,invitation.guest!.resources),invitationId:invitation.id}:undefined;
+      if(guest&&guest.expiresAt<=Date.now())throw new OrganizationError(409,'The original guest access expired. Ask for a new explicit invitation.');
+      const joinId = randomUUID(), member:z.output<typeof memberSchema> = { accountId: actor, role: guest?'guest':'member', active: true, joinId,...(guest?{guest}:{}) };
+      if(guest)org.grants=org.grants.filter(row=>row.audience.kind!=='account'||row.audience.accountId!==actor);
       org.members = [...org.members.filter(row => row.accountId !== actor), member];
       for (const dept of org.departments) if (invitation.departmentIds.includes(dept.id)) dept.members.push(actor);
       invitation.status = 'accepted'; invitation.joinId = joinId; org.revision++;
-      return this.save(store, org, actor, value.requestId, hash, { id, revision: org.revision, accepted: true });
+      return this.save(store, org, actor, value.requestId, hash, { id, revision: org.revision, accepted: true,...(guest?{kind:'guest',joinId,accessExpiresAt:guest.expiresAt}:{}) });
     });
   }
   withBindings<T>(accountId: string, action: (bindings: readonly OrganizationBinding[]) => Promise<T>) {

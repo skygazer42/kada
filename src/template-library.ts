@@ -8,6 +8,8 @@ import { readFolderFromDisk, ShareError, writeFolder } from './ports/openmaus-sh
 import { normalizeShareFolder, readShareFolder, writeShareFolder, type ShareFolderFiles } from './ports/openmaus-share/share-folder.js';
 import { installTemplate, listTemplateInstalls, readTemplateInstall, type TemplateMutationAccess,type TemplateInstallOptions } from './template-install.js';
 import type { LocalRuntime } from './runtime.js';
+import { parsePackageDocument } from './ports/openmaus-share/package-format.js';
+import type { TemplateScope } from './ports/openmaus-share/share-card.js';
 
 function packageFolder(files: ShareFolderFiles) {
   const folder = readShareFolder(files);
@@ -59,6 +61,20 @@ export class TemplateLibrary {
   constructor(private readonly dataDir: string) { this.library = createTeamTemplates(join(dataDir, 'template-library')); }
   snapshotFolder(folder: unknown) { return packageFolder(readFolderFromDisk(sourceFolder(folder))); }
   preview(folder: unknown) { return preview(this.snapshotFolder(folder)); }
+  previewDocument(document:unknown,scope:TemplateScope){return preview(packageFolder(writeShareFolder(parsePackageDocument(document,{trust:'file'}),scope)));}
+  importDocument(slug:string,value:{document:unknown;scope:TemplateScope;digest:string;expectedDigest?:string}){
+    if(!TEAM_TEMPLATE_SLUG.test(slug)||!['bot','department'].includes(value.scope))throw new ShareError('Choose an original portable template scope and local slug.');
+    expectedDigest(value.digest);if(value.expectedDigest!==undefined)expectedDigest(value.expectedDigest);
+    return this.changes.run(async()=>{
+      const snapshot=packageFolder(writeShareFolder(parsePackageDocument(value.document,{trust:'file'}),value.scope));
+      if(snapshot.digest!==value.digest)throw new ShareError('The imported document does not match the reviewed source digest.',409);
+      const prior=this.library.has(slug)?packageFolder(this.library.files(slug)):undefined;
+      if(prior?.digest===snapshot.digest)return {slug,...preview(snapshot),replaced:false};
+      if(prior?.digest!==value.expectedDigest)throw new ShareError('The local template changed. Review its original digest before replacing it.',409);
+      const result=this.library.add(slug,normalizeShareFolder(snapshot.files),{name:snapshot.document.package.name,scope:snapshot.scope,tagline:snapshot.document.package.tagline,addedBy:snapshot.document.package.author.name});
+      return {...result.template,...preview(snapshot),replaced:result.replaced};
+    });
+  }
   install(slug: string, value: Record<string, unknown>, runtime: LocalRuntime, access?: TemplateMutationAccess,options?:TemplateInstallOptions) {
     return this.installations.run(() => installTemplate(this.dataDir, this, runtime, slug, value, access,options));
   }

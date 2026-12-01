@@ -17,7 +17,7 @@ const organizationScript = String.raw`
 const byId=id=>document.getElementById(id), prefix=OWNER?'/organization-manager':'/remote/api';
 const scopes={'shared-threads':'会话','shared-rooms':'团队','shared-work-items':'工作项','shared-templates':'模板','shared-pages':'页面与小应用'};
 const flags={files:'文件与源码',controls:'任务控制',edits:'编辑数据',queue:'排队工作',assistantInput:'向具名助手发送新指令',approvals:'参与逐次动作审批'};
-const roles={owner:'所有者',admin:'管理员',member:'成员'};
+const roles={owner:'所有者',admin:'管理员',member:'成员',guest:'访客'};
 let token=sessionStorage.getItem(OWNER?'kada-organizations':'kada-device-token')||'',state,identity,storageKey,currentId=null,sequence=0,busy=false;
 function el(tag,text,parent){const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(parent)parent.append(node);return node;}
 function notice(message,error=false){byId('notice').textContent=message;byId('notice').classList.toggle('error',error);}
@@ -32,7 +32,7 @@ function form(parent,title,submitTitle,run){const node=el('form',undefined,paren
 function fieldBefore(form,build){const content=el('div',undefined,form.fields);form.fields.insertBefore(content,form.submit);return build(content);}
 function departmentName(org,id){if(!id)return '未分配部门';const names=[];let current=org.departments.find(row=>row.id===id);while(current){names.unshift(current.name);current=current.parentId?org.departments.find(row=>row.id===current.parentId):null;}return names.join(' / ');}
 function departmentChoices(org){return [{id:'',label:'未分配部门'},...org.departments.map(row=>({id:row.id,label:departmentName(org,row.id)}))];}
-function memberChoices(org){return org.members.map(row=>({id:row.accountId,label:row.accountId+' · '+roles[row.role]}));}
+function memberChoices(org){return org.members.filter(row=>row.role!=='guest').map(row=>({id:row.accountId,label:row.accountId+' · '+roles[row.role]}));}
 function resourceKey(row){return row.scope+':'+row.id;}
 function accessText(access){return access?(access.role==='participant'?'可参与':'可查看')+Object.keys(flags).filter(key=>access[key]).map(key=>' · '+flags[key]).join(''):'没有组织访问权限';}
 function accessFields(parent,scope,current,maximum){
@@ -90,7 +90,7 @@ function createOrganization(){
 }
 function renderMembers(org,parent){
   el('h3','成员',parent);
-  for(const member of org.members){const box=el('div',undefined,parent);box.className='card';el('p',member.accountId+' · '+roles[member.role],box);
+  for(const member of org.members.filter(row=>row.role!=='guest')){const box=el('div',undefined,parent);box.className='card';el('p',member.accountId+' · '+roles[member.role],box);
     const departments=org.departments.filter(row=>row.members.includes(member.accountId));if(departments.length)el('p',departments.map(row=>departmentName(org,row.id)).join('、'),box).className='muted';
     if(member.manageable){
       const role=member.role==='admin'?'member':'admin';confirmChange(box,org,'设为'+roles[role],role==='member'?'降级后，该成员发出的待接受邀请将被撤回。':'授予组织成员、部门和规则管理权限。',{action:'set-member-role',accountId:member.accountId,role});
@@ -100,17 +100,39 @@ function renderMembers(org,parent){
   if(!org.canManage)return;
   let accountId,departments;const f=form(parent,'邀请成员','创建邀请',()=>change(org,{action:'invite',accountId:accountId.value.trim(),departmentIds:departments.filter(row=>row.control.checked).map(row=>row.id)},'邀请成员'));
   fieldBefore(f,parent=>{accountId=accountsInput(parent,'受邀账户 ID');departments=org.departments.map(row=>({id:row.id,control:check(parent,departmentName(org,row.id))}));el('p','邀请仅由指定账户接受，有效期七天；同一账户的新邀请替换旧待接受邀请。',parent).className='muted';});
-  for(const row of org.invitations){const box=el('div',undefined,parent);box.className='card';el('p',row.accountId+' · 待接受 · '+new Date(row.expiresAt).toLocaleString(),box);
+  for(const row of org.invitations.filter(row=>row.kind!=='guest')){const box=el('div',undefined,parent);box.className='card';el('p',row.accountId+' · 待接受 · '+new Date(row.expiresAt).toLocaleString(),box);
     const command=input(box,'邀请信息（可自行交付）','/join '+org.id+' '+row.id);command.readOnly=true;
     el('p','该账户也可在远程门户的组织邀请中接受。',box).className='muted';
     confirmChange(box,org,'撤回邀请','此链接将不能再加入组织。',{action:'cancel-invitation',invitationId:row.id});
   }
 }
+function renderGuests(org,parent){
+  el('h3','限定范围访客',parent);
+  if(org.guestAccess){el('p','访问到期：'+new Date(org.guestAccess.expiresAt).toLocaleString(),parent);el('p','只可访问明确邀请的资源，没有组织、部门或项目管理资格。',parent).className='muted';return;}
+  const guests=org.members.filter(row=>row.role==='guest');
+  if(!guests.length)el('p','暂无访客。',parent);
+  for(const guest of guests){const box=el('div',undefined,parent);box.className='card';el('p',guest.accountId+' · '+(guest.guest.expiresAt>Date.now()?'当前访客':'访问已到期'),box);el('p','到期：'+new Date(guest.guest.expiresAt).toLocaleString(),box);for(const item of guest.guest.resources){const resource=org.resources.find(row=>row.scope===item.scope&&row.id===item.resourceId);el('p',(resource?.label||item.resourceId)+'：'+accessText(item.access),box);}if(org.canManage)confirmChange(box,org,'撤销此原访客','撤回这个成员代次的全部访客访问及未接受邀请，保留历史与原请求。',{action:'revoke-guest',accountId:guest.accountId,joinId:guest.joinId});}
+  if(!org.canManage)return;
+  for(const invite of org.invitations.filter(row=>row.kind==='guest')){const box=el('div',undefined,parent);box.className='card';el('p',invite.accountId+' · 访客邀请待接受 · '+new Date(invite.expiresAt).toLocaleString(),box);el('p','访问到期：'+new Date(invite.guest.expiresAt).toLocaleString(),box);for(const item of invite.guest.resources){const resource=org.resources.find(row=>row.scope===item.scope&&row.id===item.resourceId);el('p',(resource?.label||item.resourceId)+'：'+accessText(item.access),box);}const command=input(box,'原账户可自行接受','/join '+org.id+' '+invite.id);command.readOnly=true;confirmChange(box,org,'撤回此访客邀请','不能再用此邀请加入；已接受的其他访客代次不因此改变。',{action:'cancel-invitation',invitationId:invite.id});}
+  let accountId,invitationExpiry,accessExpiry,projectFilter;const selections=[];const f=form(parent,'邀请已有配对账户作为访客','创建限定访客邀请',()=>{
+    const resources=selections.filter(row=>row.checkbox.checked).map(row=>({scope:row.resource.scope,resourceId:row.resource.id,...(row.resource.projectId?{projectId:row.resource.projectId}:{}),access:row.read()}));
+    if(!resources.length)throw new Error('至少明确选择一个已登记资源。');const expiresAt=new Date(invitationExpiry.value).getTime(),accessExpiresAt=new Date(accessExpiry.value).getTime();
+    if(!Number.isFinite(expiresAt)||!Number.isFinite(accessExpiresAt))throw new Error('填写邀请和访问的准确到期时间。');
+    return change(org,{action:'invite-guest',accountId:accountId.value.trim(),expiresAt,accessExpiresAt,resources},'邀请限定范围访客');
+  });
+  fieldBefore(f,parent=>{accountId=accountsInput(parent,'外部已有配对账户 ID');invitationExpiry=input(parent,'邀请到期时间（本地时区，七天内）');invitationExpiry.type='datetime-local';invitationExpiry.required=true;accessExpiry=input(parent,'访客访问到期时间（晚于邀请到期，九十天内）');accessExpiry.type='datetime-local';accessExpiry.required=true;
+    projectFilter=select(parent,'浏览项目范围',[{id:'',label:'所有当前已登记资源'},...(org.projects||[]).filter(row=>!row.archived).map(row=>({id:row.id,label:row.name}))]);
+    const summary=el('p','已选择 0 项原资源。',parent);summary.className='muted';function selectedSummary(){const chosen=selections.filter(row=>row.checkbox.checked);summary.textContent='已选择 '+chosen.length+' 项原资源：'+chosen.map(row=>row.resource.label+(row.box.hidden?'（当前筛选外）':'')).join('、');}
+    for(const resource of org.resources.filter(row=>!row.archived&&(!row.projectId||(org.projects||[]).some(project=>project.id===row.projectId&&!project.archived)))){const box=details(parent,scopes[resource.scope]+' · '+resource.label);const checkbox=check(box,'明确允许此资源',false),controls=el('div',undefined,box),read=accessFields(controls,resource.scope,{role:'viewer'},resource.maximum);controls.hidden=true;checkbox.addEventListener('change',()=>{controls.hidden=!checkbox.checked;selectedSummary();});selections.push({resource,checkbox,read,box});}
+    projectFilter.addEventListener('change',()=>{for(const row of selections)row.box.hidden=!!projectFilter.value&&row.resource.projectId!==projectFilter.value;selectedSummary();});
+    el('p','只邀请明确账户，不发送邮件或注册新账户。访客不加入部门，不继承组织范围或后来新增的项目资源；项目筛选只改变当前显示，已选资源仍会提交。',parent).className='muted';
+  });
+}
 function departmentForm(org,parent,department){
   let name,parentId,members;const f=form(parent,department?'修改部门':'新增部门','保存部门',()=>change(org,{action:'save-department',...(department?{id:department.id}:{}),name:name.value.trim(),parentId:parentId.value||null,members:members.filter(row=>row.control.checked).map(row=>row.id)},'保存部门'));
   fieldBefore(f,parent=>{name=input(parent,'部门名称',department?.name??'');name.required=true;name.maxLength=80;
     parentId=select(parent,'上级部门',departmentChoices(org).filter(row=>row.id!==department?.id).map(row=>({...row,label:row.id?row.label:'无上级部门'})),department?.parentId??'');
-    members=org.members.map(row=>({id:row.accountId,control:check(parent,row.accountId,department?.members.includes(row.accountId))}));});
+    members=org.members.filter(row=>row.role!=='guest').map(row=>({id:row.accountId,control:check(parent,row.accountId,department?.members.includes(row.accountId))}));});
 }
 function renderDepartments(org,parent){
   el('h3','部门',parent);if(!org.departments.length)el('p','尚未设置部门。',parent);
@@ -143,7 +165,7 @@ function grantForm(org,parent,grant){
   fieldBefore(f,parent=>{
     resource=select(parent,'资源',[{id:'',label:'选择资源'},...org.resources.map(row=>({id:resourceKey(row),label:scopes[row.scope]+' · '+row.label+(row.archived?'（已停用）':'')}))],grant?resourceKey({scope:grant.scope,id:grant.resourceId}):'');resource.required=true;if(grant)resource.disabled=true;
     audience=select(parent,'受众',[{id:'organization',label:'整个组织'},{id:'department',label:'部门'},{id:'account',label:'指定成员'}],grant?.audience.kind??'organization');if(grant)audience.disabled=true;
-    member=select(parent,'成员账户',memberChoices(org),grant?.audience.accountId);department=select(parent,'部门',org.departments.map(row=>({id:row.id,label:departmentName(org,row.id)})),grant?.audience.departmentId);
+    member=select(parent,'成员账户',grant?.decision==='deny'?[...memberChoices(org),...org.members.filter(row=>row.role==='guest').map(row=>({id:row.accountId,label:row.accountId+' · 访客（仅拒绝）'}))]:memberChoices(org),grant?.audience.accountId);department=select(parent,'部门',org.departments.map(row=>({id:row.id,label:departmentName(org,row.id)})),grant?.audience.departmentId);
     if(grant){member.disabled=true;department.disabled=true;}descendants=check(parent,'包含下级部门',!!grant?.audience.descendants);
     function showAudience(){member.parentElement.hidden=audience.value!=='account';department.parentElement.hidden=descendants.parentElement.hidden=audience.value!=='department';member.required=audience.value==='account';department.required=audience.value==='department';}
     audience.addEventListener('change',showAudience);showAudience();
@@ -188,7 +210,7 @@ function renderProjects(org,parent){
     let name;const rename=form(box,'项目显示名称','保存名称',()=>projectChange(org,row,{action:'rename-project',name:name.value.trim()},'修改项目名称'));fieldBefore(rename,parent=>{name=input(parent,'名称',row.name);name.required=true;name.maxLength=80;});
     confirmChange(box,org,row.archived?'恢复项目访问':'归档此项目',row.archived?'恢复当前成员与规则决定的后续访问。':'停止本项目全部登记资源的后续访问，保留项目、成员和历史。',{action:'archive-project',projectId:row.id,projectRevision:row.revision,archived:!row.archived});
     if(row.archived)continue;
-    const available=org.members.filter(member=>!row.members.some(item=>item.accountId===member.accountId));
+    const available=org.members.filter(member=>member.role!=='guest'&&!row.members.some(item=>item.accountId===member.accountId));
     if(available.length){let account;const add=form(box,'加入已有组织成员','加入项目',()=>{const selected=available.find(member=>member.accountId===account.value);if(!selected)throw new Error('选择当前组织成员。');return projectChange(org,row,{action:'add-project-member',accountId:selected.accountId,organizationJoinId:selected.joinId},'加入项目成员');});fieldBefore(add,parent=>{account=select(parent,'成员',[{id:'',label:'明确选择当前组织成员'},...available.map(member=>({id:member.accountId,label:member.accountId}))]);account.required=true;});}
     const successors=row.members.filter(member=>member.accountId!==row.ownerAccountId);
     if(successors.length){const transfer=details(box,'交接项目所有权');let account,confirmed;const f=form(transfer,'向当前项目成员交接','确认交接',()=>{const selected=successors.find(member=>member.accountId===account.value);if(!selected||!confirmed.checked)return;return projectChange(org,row,{action:'transfer-project',accountId:selected.accountId,joinId:selected.joinId},'交接项目所有权');});fieldBefore(f,parent=>{account=select(parent,'新项目 owner',[{id:'',label:'选择当前项目成员'},...successors.map(member=>({id:member.accountId,label:member.accountId}))]);account.required=true;el('p','原 owner 保留项目成员身份，但不再作为项目 owner 管理成员和项目规则；组织管理员的原权限不受影响。',parent);confirmed=check(parent,'确认将本项目管理权交给所选成员');confirmed.required=true;});}
@@ -202,7 +224,7 @@ async function openOrganization(id){
     let name;const f=form(panel,'组织名称','保存名称',()=>change(org,{action:'rename',name:name.value.trim()},'修改组织名称'));fieldBefore(f,parent=>{name=input(parent,'名称',org.name);name.required=true;name.maxLength=80;});
     confirmChange(panel,org,org.archived?'恢复组织':'归档组织',org.archived?'按现有成员和规则恢复后续访问。':'撤回组织资源后续访问，保留配置、历史和已确认工作。',{action:'archive',archived:!org.archived});
   }
-  renderMembers(org,details(panel,'成员与邀请'));renderDepartments(org,details(panel,'部门结构'));renderProjects(org,details(panel,'项目归属与成员'));renderResources(org,details(panel,'资源与跨部门权限'));lock();
+  renderMembers(org,details(panel,'成员与邀请'));renderGuests(org,details(panel,'访客与限定资源'));renderDepartments(org,details(panel,'部门结构'));renderProjects(org,details(panel,'项目归属与成员'));renderResources(org,details(panel,'资源与跨部门权限'));lock();
 }
 async function refresh(reopen=false){
   if(busy)return;const version=++sequence;
@@ -212,6 +234,7 @@ async function refresh(reopen=false){
   let datalist=byId('paired-accounts');if(OWNER){if(!datalist){datalist=el('datalist',undefined,document.body);datalist.id='paired-accounts';}datalist.replaceChildren();for(const account of state.accounts)el('option',account,datalist).value=account;}
   const nav=byId('directory');nav.replaceChildren();for(const row of state.organizations)button(nav,row.name+(row.archived?'（已归档）':'')+' · '+row.memberCount+' 人'+(row.role?' · '+roles[row.role]:''),()=>openOrganization(row.id));if(!state.organizations.length)el('p','暂无组织。',nav);
   const invites=byId('invitations');invites.replaceChildren();for(const invitation of state.invitations??[]){const box=el('div',undefined,invites);box.className='card';el('h2','邀请加入 '+invitation.organizationName,box);el('p','有效期至 '+new Date(invitation.expiresAt).toLocaleString()+(invitation.departments.length?' · '+invitation.departments.map(row=>row.name).join('、'):''),box);
+    if(invitation.kind==='guest'){el('p','限定访客访问到期：'+new Date(invitation.accessExpiresAt).toLocaleString(),box);for(const resource of invitation.resources)el('p',resource.label+'：'+accessText(resource.access),box);el('p','接受不会授予整个组织、部门、项目管理或本机目录访问。',box).className='muted';}
     const f=form(box,'以当前账户加入','接受邀请',()=>send({organizationId:invitation.organizationId,path:'/organizations/'+invitation.organizationId+'/accept',title:'接受组织邀请',body:{invitationId:invitation.invitationId,requestId:crypto.randomUUID()}}));}
   lock();if(reopen&&currentId){if(state.organizations.some(row=>row.id===currentId))await openOrganization(currentId);else{currentId=null;byId('detail').replaceChildren();el('p','此组织当前不可访问。',byId('detail'));}}
 }

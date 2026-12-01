@@ -845,7 +845,9 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       const sharedRoom = /^\/remote\/api\/shared-rooms(?:\/([a-f0-9-]{36})(?:\/(messages)|\/attachments\/(\d+)\/(\d+))?)?$/.exec(route);
       const assistantThread = /^\/remote\/api\/assistant-threads\/([a-f0-9-]{36})(?:\/(messages|uploads|confirm|question-answers|child-answers|attachments\/[A-Za-z0-9_-]{1,80}\/[a-f0-9-]{36}|artifacts\/[0-9]+\/[a-f0-9]{64}))?$/.exec(route);
       const voiceCall = /^\/remote\/api\/voice-calls\/([a-f0-9-]{36})\/([a-f0-9-]{36})\/(start|lines|tools|state|end)$/.exec(route);
-      const currentVoice = /^\/remote\/api\/voice-calls\/([a-f0-9-]{36})\/current$/.exec(route);
+      const currentVoice = /^\/remote\/api\/voice-calls\/([a-f0-9-]{36})\/(current|target)$/.exec(route);
+      const teamVoice = /^\/remote\/api\/shared-rooms\/([a-f0-9-]{36})\/voice-calls\/([a-f0-9-]{36})\/(start|lines|tools|state|end)$/.exec(route);
+      const currentTeamVoice = /^\/remote\/api\/shared-rooms\/([a-f0-9-]{36})\/voice-calls\/(current|target)$/.exec(route);
       const assistantSettings=/^\/remote\/api\/assistant-projects(?:\/([a-f0-9]{64})\/(state|roles|receipts)(?:\/([a-f0-9-]{36}))?)?$/.exec(route);
       const organization = /^\/remote\/api\/organizations(?:\/([a-f0-9-]{36})(?:\/(changes|accept))?)?$/.exec(route);
       const organizationInvitations = route === '/remote/api/organization-invitations';
@@ -854,7 +856,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       const sharedTemplate = /^\/remote\/api\/shared-templates(?:\/([a-z0-9][a-z0-9-]{0,47}))?$/.exec(route);
       const templateSubmission = /^\/remote\/api\/shared-templates\/([a-z0-9][a-z0-9-]{0,47})\/install-requests$/.exec(route);
       const templateRequest = /^\/remote\/api\/template-install-requests(?:\/([a-f0-9]{64})(?:\/(cancel))?)?$/.exec(route);
-      const sharedPage=/^\/remote\/api\/shared-pages(?:\/([a-f0-9-]{36})(?:\/(preview|comments|data|source|receipts)(?:\/([a-f0-9]{64}))?)?)?$/.exec(route);
+      const sharedPage=/^\/remote\/api\/shared-pages(?:\/([a-f0-9-]{36})(?:\/(preview|comments|data|source|receipts|collaboration)(?:\/([a-f0-9]{64}))?)?)?$/.exec(route);
       if (method === "GET" && route === "/remote/api/session") {
         const binding = options.sharedDevices ? await options.sharedDevices.withPairedDevice(tokenHash, async device => ({
           assistantChatTaskId: device.assistantChatTaskId ?? null,
@@ -871,34 +873,41 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
         send(response,200,await options.nativeClients.bindClient(tokenHash,await json(request)));
       } else if(options.nativeClients&&route==='/remote/api/native-clients/replace'&&method==='POST'){
         send(response,200,await options.nativeClients.replaceClient(tokenHash,await json(request)));
-      } else if(options.sharedDevices&&currentVoice){
+      } else if(options.sharedDevices&&(currentVoice||currentTeamVoice)){
         if(method!=='GET')throw new HttpError(405,'This voice-call method is unavailable.');
-        const taskId=currentVoice[1]!,result=await options.sharedDevices.withPairedDevice(tokenHash,async device=>{
-          if(device.assistantChatTaskId!==taskId||!device.sharedThreads?.some(row=>row.taskId===taskId&&row.replies))throw new HttpError(404,'The original voice assistant binding was withdrawn or changed.');
-          await runtime.namedAssistantChat(taskId);
-          return runtime.currentRealtimeVoice(taskId,digest(JSON.stringify(['kada/paired-voice/v1',pairingId,tokenHash,device.accountId,device.deviceId,taskId])));
-        },'shared-threads');
+        const selection=currentTeamVoice??currentVoice!,team=!!currentTeamVoice,taskId=selection[1]!,result=await options.sharedDevices.withPairedDevice(tokenHash,async device=>{
+          if(!device.sharedThreads?.some(row=>row.taskId===taskId&&row.replies))throw new HttpError(404,'The original voice reply grant was withdrawn.');
+          const target=await runtime.realtimeVoiceTarget(taskId);
+          if(target.kind!==(team?'room':'chat'))throw new HttpError(404,'The original voice target is unavailable.');
+          if(selection[2]==='target')return target.kind==='room'?{kind:target.kind,id:target.id,title:redactCredentials(target.title),roomRevision:target.roomRevision,members:target.members.map(({id,name,revision})=>({id,name:redactCredentials(name),revision}))}:{...target,title:redactCredentials(target.title)};
+          return runtime.currentRealtimeVoice(taskId,digest(JSON.stringify([team?'kada/paired-room-voice/v1':'kada/paired-voice/v1',pairingId,tokenHash,device.accountId,device.deviceId,taskId])));
+        },team?'shared-rooms':'shared-threads');
         if(result===undefined)throw new HttpError(401,'This device is no longer paired.');send(response,200,result);
-      } else if(options.sharedDevices&&voiceCall){
-        const [,taskId,callId,action]=voiceCall;
+      } else if(options.sharedDevices&&(voiceCall||teamVoice)){
+        const [,taskId,callId,action]=teamVoice??voiceCall!,team=!!teamVoice;
         if(method!==(action==='state'?'GET':'POST'))throw new HttpError(405,'This voice-call method is unavailable.');
-        const input=action==='state'?undefined:await json(request,700000),cleanup=action==='end'&&Array.isArray(input?.lines)&&input.lines.length===0;
+        const input=action==='state'?undefined:await json(request,700000),cleanup=action==='end'&&Object.keys(input!).length===1&&Array.isArray(input?.lines)&&input.lines.length===0;
         const result=await options.sharedDevices.withPairedDevice(tokenHash,async device=>{
           if(!cleanup){const grant=device.sharedThreads?.find(row=>row.taskId===taskId);
-            if(device.assistantChatTaskId!==taskId||!grant?.replies)throw new HttpError(404,'The original voice assistant binding was withdrawn or changed.');
-            await runtime.namedAssistantChat(taskId!);
+            if(!grant?.replies)throw new HttpError(404,'The original voice reply grant was withdrawn.');
+            if((await runtime.realtimeVoiceTarget(taskId!)).kind!==(team?'room':'chat'))throw new HttpError(404,'The original voice target is unavailable.');
           }
-          const binding=digest(JSON.stringify(['kada/paired-voice/v1',pairingId,tokenHash,device.accountId,device.deviceId,taskId]));
+          const binding=digest(JSON.stringify([team?'kada/paired-room-voice/v1':'kada/paired-voice/v1',pairingId,tokenHash,device.accountId,device.deviceId,taskId]));
           if(action==='state'){
             const after=url.searchParams.has('after')?Number(url.searchParams.get('after')):undefined;
             if(after!==undefined&&(!Number.isSafeInteger(after)||after<1))throw new HttpError(400,'Use the original voice cursor.');
             return runtime.realtimeVoiceState(taskId!,callId,after,binding);
           }
-          if(action==='start'){if(Object.keys(input!).length)throw new HttpError(400,'The call uses the original host voice settings.');return runtime.startRealtimeVoice(taskId!,callId,binding);}
+          if(action==='start'){
+            if(!team){if(Object.keys(input!).length)throw new HttpError(400,'The call uses the original host voice settings.');return runtime.startRealtimeVoice(taskId!,callId,binding);}
+            const target=input!.target;
+            if(Object.keys(input!).length!==1||!target||typeof target!=='object'||Array.isArray(target)||Object.keys(target).some(key=>!['kind','roomRevision','memberId','memberRevision'].includes(key))||target.kind!=='room')throw new HttpError(400,'Select only the original team member and revisions; the host retains its work budget and scope.');
+            return runtime.startRealtimeVoice(taskId!,callId,binding,target);
+          }
           if(action==='tools')return runtime.realtimeVoiceTool(taskId!,callId,input,binding);
           if(Object.keys(input!).some(key=>key!=='lines'))throw new HttpError(400,'Provide only original voice lines.');
           return action==='end'?runtime.endRealtimeVoice(taskId!,callId,input!.lines,binding):runtime.recordRealtimeVoice(taskId!,callId,input!.lines,binding);
-        },cleanup?'identity':'shared-threads');
+        },cleanup?'identity':team?'shared-rooms':'shared-threads');
         if(result===undefined)throw new HttpError(401,'This device is no longer paired.');send(response,200,result);
       } else if (options.sharedDevices && options.organizations && (organization || organizationInvitations || organizationOperation || organizationAccess)) {
         const action = organization?.[2];
@@ -916,7 +925,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
         if (result === undefined) throw new HttpError(401, 'This device is no longer paired.');
         send(response, 200, JSON.parse(JSON.stringify(result, (_key, value) => typeof value === 'string' ? redactCredentials(value) : value)));
       } else if(options.sharedDevices&&options.pages&&sharedPage){
-        const [,id,action,commentId]=sharedPage,input=method==='POST'?await json(request,280000):undefined;
+        const [,id,action,commentId]=sharedPage,input=method==='POST'?await json(request,sharedPage[2]==='data'||sharedPage[2]==='receipts'?820000:280000):undefined;
         const access:PageAccess=async work=>{
           const result=await options.sharedDevices!.withPairedDevice(tokenHash,async device=>{
             const grant=device.sharedPages?.find(item=>item.id===id);if(!grant)throw new HttpError(404,'Shared page unavailable.');
@@ -930,6 +939,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
         }else{
           const result=await access(async actor=>{
             if(!action&&method==='GET')return options.pages!.view(id,actor);
+            if(action==='collaboration'&&method==='GET'&&!commentId)return options.pages!.collaboration(id,actor);
             if(action==='receipts'&&method==='POST'&&!commentId)return options.pages!.requestReceipt(id,actor,input);
             if(action==='preview'&&method==='POST'){
               if(Object.keys(input!).some(key=>key!=='version')||input!.version!==undefined&&!Number.isSafeInteger(input!.version))throw new HttpError(400,'Choose the original saved version.');
@@ -948,7 +958,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
             if(action==='data'){
               const page=await options.pages!.view(id,actor),binding=await options.pages!.dataBinding(id,actor,page.currentVersion);if(!binding)throw new HttpError(409,'This page data is not enabled for the current access.');
               if(method==='GET')return {...await options.pages!.readData(id,page.currentVersion,binding.generation,actor),version:page.currentVersion,generation:binding.generation};
-              if(method==='POST'){const {version,generation,...data}=input!;if(version!==page.currentVersion||generation!==binding.generation)throw new HttpError(409,'The original page version or data scope changed.');return {...await options.pages!.writeData(id,page.currentVersion,binding.generation,actor,data),pageId:id,kind:'page-data',requestId:input!.requestId};}
+              if(method==='POST'){const {version,generation,...data}=input!;if(version!==page.currentVersion||generation!==binding.generation)throw new HttpError(409,'The original page version or data scope changed.');const result=await options.pages!.writeData(id,page.currentVersion,binding.generation,actor,data);return data.mode==='merge-preview'?result:{...result,pageId:id,kind:'page-data',requestId:input!.requestId};}
             }
             throw new HttpError(405,'This shared page action is unavailable.');
           });send(response,200,result);
@@ -968,6 +978,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
           if (!slug) return (await options.templates!.list(grants.map(row => row.slug))).map(row => ({...row,canRequestInstall:grants.some(grant=>grant.slug===row.slug&&grant.files===true)}));
           const grant = grants.find(row => row.slug === slug); if (!grant) throw new HttpError(404, 'Shared template not found.');
           const template = await options.templates!.read(slug);
+          if(url.searchParams.has('digest')&&url.searchParams.get('digest')!==template.digest)throw new HttpError(409,'The originally reviewed shared template release changed.');
           if (grant.files) return {...template,canRequestInstall:true};
           const { document: _document, ...preview } = template; return {...preview,canRequestInstall:false};
         });

@@ -81,9 +81,11 @@ export function createSavedPagesAccess(pages:SavedPages,runtime:LocalRuntime,pre
       }
       return send(405,{error:'Method not allowed.'});
     }
-    const match=/^\/saved-pages\/pages\/([a-f0-9-]{36})(?:\/(preview|changes|link|source|data|comments)(?:\/([a-f0-9]{64}))?)?$/.exec(url.pathname);if(!match)return send(404,{error:'未找到原页面入口。'});
+    const match=/^\/saved-pages\/pages\/([a-f0-9-]{36})(?:\/(preview|changes|link|source|data|comments|collaboration|receipts)(?:\/([a-f0-9]{64}))?)?$/.exec(url.pathname);if(!match)return send(404,{error:'未找到原页面入口。'});
     const [,id,action,comment]=match;
     if(req.method==='GET'&&!action)return send(200,await pages.inspect(workspace,id!));
+    if(req.method==='GET'&&action==='collaboration'&&!comment)return send(200,await pages.collaboration(id!,ownerPageActor,workspace));
+    if(req.method==='POST'&&action==='receipts'&&!comment)return send(200,await pages.requestReceipt(id!,ownerPageActor,await readBody(req),workspace));
     if(req.method==='POST'&&action==='changes')return send(200,await pages.change(workspace,id!,await readBody(req)));
     if(req.method==='POST'&&action==='preview'){const input=await readBody(req);if(Object.keys(input).some(key=>key!=='version')||input.version!==undefined&&!Number.isSafeInteger(input.version))throw new SavedPageError(400,'Choose a saved source version.');return send(200,await savedPagePreview(pages,previews,id!,ownerPageActor,workspace,input.version as number|undefined));}
     if(req.method==='POST'&&action==='link'){const input=await readBody(req);if(Object.keys(input).some(key=>key!=='revision')||!Number.isSafeInteger(input.revision))throw new SavedPageError(400,'Provide the displayed page revision.');return send(200,await pages.link(workspace,id!,Number(input.revision),origin));}

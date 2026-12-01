@@ -8,9 +8,10 @@ import type { LocalRuntime } from './runtime.js';
 import { templateInstallDocument } from './template-install-page.js';
 import { ShareError } from './ports/openmaus-share/folder-disk.js';
 import { Workspace } from './workspace.js';
+import type { RemoteTemplateCatalog } from './remote-template-catalog.js';
 
 export function createTemplateInstallAccess(requests: TemplateInstallRequests, versions: TemplateVersions, templates: TemplateLibrary, runtime: LocalRuntime, origin: string,
-  readBody: (request: IncomingMessage) => Promise<Record<string, unknown>>) {
+  readBody: (request: IncomingMessage) => Promise<Record<string, unknown>>,remoteCatalog?:RemoteTemplateCatalog) {
   const prefix = '/template-installs', host = new URL(origin).host, sessions = createLocalBrowserSessions();
   async function link(input: unknown) {
     if (typeof input !== 'string' || !input) throw new ShareError('Select the original installation project.');
@@ -36,7 +37,13 @@ export function createTemplateInstallAccess(requests: TemplateInstallRequests, v
     if ((await Workspace.open(workspace, { create: false })).root !== workspace) throw new ShareError('The original project directory changed.', 409);
     if (url.pathname === prefix + '/state' && req.method === 'GET') {
       const [rows, skills, installed, catalog] = await Promise.all([requests.list(workspace), runtime.skillCatalog(workspace), templates.installed(workspace), templates.list()]);
-      return send(200, { workspace, requests: rows, skills, installed, catalog });
+      return send(200, { workspace, requests: rows, skills, installed, catalog,remoteSources:remoteCatalog?.sources()??[] });
+    }
+    if(remoteCatalog){
+      const catalog=/^\/template-installs\/remote-catalogs\/([a-f0-9]{64})$/.exec(url.pathname);if(catalog&&req.method==='GET')return send(200,await remoteCatalog.catalog(catalog[1]!));
+      if(url.pathname===prefix+'/remote-imports/preview'&&req.method==='POST')return send(200,await remoteCatalog.preview(await readBody(req)));
+      if(url.pathname===prefix+'/remote-imports'&&req.method==='POST')return send(200,await remoteCatalog.import(await readBody(req),workspace));
+      const receipt=/^\/template-installs\/remote-imports\/([A-Za-z0-9_-]{1,100})$/.exec(url.pathname);if(receipt&&req.method==='GET')return send(200,await remoteCatalog.receipt(workspace,receipt[1]!));
     }
     const version = /^\/template-installs\/versions\/([A-Za-z0-9_-]{1,100})(?:\/(preview|apply|cancel|additions)|\/operations\/([a-f0-9]{64}))?$/.exec(url.pathname);
     if (version) {

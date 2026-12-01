@@ -79,7 +79,7 @@ export function createPagePreviews(origin:string,options:{prefix?:string;embedde
       try{
         if(request.method==='GET')return send(200,await snapshot.data.read());
         if(!snapshot.data.writable)return send(403,{error:'This page data is read-only.'});
-        let length=0;const chunks:Buffer[]=[];for await(const part of request){length+=part.length;if(length>280000)throw new ArtifactError(400,'Page data request exceeds its limit.');chunks.push(Buffer.from(part));}
+        let length=0;const chunks:Buffer[]=[];for await(const part of request){length+=part.length;if(length>820000)throw new ArtifactError(400,'Page data request exceeds its limit.');chunks.push(Buffer.from(part));}
         return send(200,await snapshot.data.write(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)))));
       }catch(error){const status=error&&typeof error==='object'&&'status'in error&&typeof error.status==='number'?error.status:400;return send(status,{error:error instanceof Error?error.message:'Page data is unavailable.'});}
     }

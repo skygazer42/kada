@@ -42,6 +42,43 @@ async function refresh(){
   el('h2',OWNER?'安装请求':'我的安装请求',nav);for(const row of state.requests)button(nav,row.name+' · '+status(row),()=>openRequest(row.id));
   if(!state.requests.length)el('p','暂无安装请求。',nav);
   if(OWNER){el('h2','已安装模板版本',nav);for(const row of state.installed??[])if(row.status==='complete')button(nav,row.slug+' · '+row.requestId,()=>openVersions(row.requestId));if(!(state.installed??[]).some(row=>row.status==='complete'))el('p','当前项目暂无已完成的模板安装。',nav);}
+  if(OWNER){el('h2','其他电脑的模板',nav);for(const source of state.remoteSources??[])button(nav,source.name+' · '+source.origin,()=>openRemoteCatalog(source.computerId));if(!(state.remoteSources??[]).length)el('p','先配置原电脑的具名助手配对；不会自动发现或共享模板。',nav);const pending=draft(remoteImportKey());if(pending)button(nav,'原模板导入待确认',()=>showRemoteImport(pending));}
+}
+function remoteImportKey(){return 'kada-template-import:'+state.workspace;}
+function remoteImportMatches(row,pending){return row&&row.requestId===pending.requestId&&row.computerId===pending.computerId&&row.sourceSlug===pending.slug&&row.targetSlug===pending.targetSlug&&row.digest===pending.digest;}
+function showRemoteImport(pending){
+  if(!OWNER)return;const panel=byId('detail');panel.replaceChildren();el('h2','原模板导入待确认',panel);el('p',pending.slug+' → '+pending.targetSlug,panel);el('p','来源摘要 '+pending.digest,panel).className='muted';el('p','请求 '+pending.requestId,panel).className='muted';el('p','此请求只导入本机模板目录，不安装助手、启用工具或运行任务。',panel);
+  const actions=el('div',undefined,panel);actions.className='actions';
+  async function performImport(readOnly){if(busy)return;busy=true;for(const control of actions.querySelectorAll('button'))control.disabled=true;
+    try{const row=await api('/remote-imports'+(readOnly?'/'+encodeURIComponent(pending.requestId):''),readOnly?undefined:pending);
+      if(row===null){notice('尚未找到原导入记录；保留同一请求供明确续办。');return;}
+      if(!remoteImportMatches(row,pending))throw new Error('原导入回执目标不匹配，继续保留请求。');
+      if(row.state!=='complete'){notice('原包已准备，尚未确认写入本机目录；可续办同一请求。');return;}
+      const key=remoteImportKey();if(draft(key)?.requestId===pending.requestId)sessionStorage.removeItem(key);const intent=draft(key+':intent');if(intent?.requestId===pending.requestId)sessionStorage.removeItem(key+':intent');
+      panel.replaceChildren();el('h2','模板已导入本机目录',panel);el('p',row.targetSlug+' · '+row.digest,panel);el('p','安装和版本采用仍需走原本机计划及逐次权限确认。',panel);notice('已确认原目录导入记录；没有自动安装。');
+    }catch(error){notice(error.message,true);}finally{busy=false;for(const control of actions.querySelectorAll('button'))control.disabled=false;await refresh().catch(error=>notice(error.message,true));}
+  }
+  button(actions,'读取原回执',()=>performImport(true));button(actions,'按原字段续办',()=>performImport(false));button(actions,'仅结束本机等待',()=>{if(busy)return;const key=remoteImportKey();if(draft(key)?.requestId===pending.requestId){sessionStorage.setItem(key+':last',JSON.stringify(pending));sessionStorage.removeItem(key);}panel.replaceChildren();el('p','本机等待已结束，宿主原包与回执保留；未撤销已发生的目录导入。',panel);refresh().catch(error=>notice(error.message,true));});
+  return ()=>performImport(false);
+}
+async function openRemoteCatalog(computerId){
+  if(!OWNER||busy)return;const version=++openVersion;busy=true;let catalog;
+  try{catalog=await api('/remote-catalogs/'+computerId);}finally{busy=false;}
+  if(version!==openVersion)return;const panel=byId('detail');panel.replaceChildren();el('h2',catalog.name+' 的共享模板',panel);el('p',catalog.origin,panel).className='muted';el('p','只读取此原配对当前可见的模板。导入为本机目录条目，安装另外确认。',panel);
+  const pending=draft(remoteImportKey());if(pending){button(panel,'处理原待确认导入',()=>showRemoteImport(pending));el('p','先处理原导入结果后再创建新导入请求。',panel);}
+  for(const source of catalog.templates){const box=group(panel,source.name+' · '+source.release);el('p',source.summary||source.tagline||'',box);el('p','许可证 '+source.license+' · 摘要 '+source.digest,box).className='muted';
+    if(!source.canRequestInstall){el('p','当前仅有目录查看权限，不能取得原包。',box);continue;}
+    const localSlug=input(box,'本机目录标识',source.slug),replace=check(box,'明确替换同名本机条目（将核对其当前摘要）'),previewArea=el('div',undefined,box);let accepted;
+    const previewButton=button(box,'预览此原包和本机目标',async()=>{if(busy||draft(remoteImportKey()))return;busy=true;previewButton.disabled=true;accepted=undefined;apply.disabled=true;
+      try{const targetSlug=localSlug.value.trim(),prior=(state.catalog??[]).find(row=>row.slug===targetSlug);if(prior&&prior.digest!==source.digest&&!replace.checked)throw new Error('同名本机条目已存在，请换标识或明确选择替换。');
+        const fields={computerId:catalog.computerId,bindingHash:catalog.bindingHash,selectionHash:catalog.selectionHash,slug:source.slug,digest:source.digest,targetSlug,...(prior&&replace.checked?{expectedDigest:prior.digest}:{})},review=await api('/remote-imports/preview',fields);if(version!==openVersion)return;
+        accepted=fields;previewArea.replaceChildren();el('pre',JSON.stringify({source:review.source,name:review.template.name,release:review.template.release,license:review.template.license,counts:review.template.counts,digest:review.digest,targetSlug:review.targetSlug,replacing:review.local},null,2),previewArea);apply.disabled=false;
+      }finally{busy=false;previewButton.disabled=false;}
+    });
+    const apply=button(box,'确认导入这份原模板',()=>{if(busy||!accepted||draft(remoteImportKey()))return;const key=remoteImportKey(),fingerprint=JSON.stringify(accepted),intent=draft(key+':intent'),requestId=intent?.fingerprint===fingerprint?intent.requestId:crypto.randomUUID(),body={...accepted,requestId};sessionStorage.setItem(key+':intent',JSON.stringify({fingerprint,requestId}));sessionStorage.setItem(key,JSON.stringify(body));return showRemoteImport(body)();});apply.disabled=true;previewButton.disabled=!!pending;
+    const invalidate=()=>{accepted=undefined;apply.disabled=true;previewArea.replaceChildren();};localSlug.addEventListener('input',invalidate);replace.addEventListener('change',invalidate);
+  }
+  if(!catalog.templates.length)el('p','当前原配对没有可见模板。',panel);
 }
 async function openTemplate(slug){
   if(busy)return;const version=++openVersion,source=await api('/shared-templates/'+encodeURIComponent(slug));if(version!==openVersion)return;

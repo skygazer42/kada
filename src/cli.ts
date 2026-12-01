@@ -114,6 +114,7 @@ try {
     console.log('  rooms stop-work 群组ID 回合ID controlVersion 请求ID　只停止选定工作；版本见 rooms show');
     console.log('  rooms browser --workspace 路径　打开本机项目团队管理与派活。');
     console.log('\n本机语音\n  voice transcribe 会话ID 工作区内WAV [请求ID]\n  voice show 会话ID 请求ID\n  voice send 会话ID 请求ID\n  voice render 会话ID [请求ID]\n  voice play 会话ID 请求ID');
+    console.log('\n跨电脑模板\n  templates sources\n  templates source-catalog 电脑ID\n  templates import-preview 计划.json --workspace 路径\n  templates import-source 计划.json --workspace 路径\n  templates import-receipt 原请求ID --workspace 路径\n先选原电脑/发布摘要/本机目录，再明确导入；安装仍由原组件安装操作决定。');
     console.log('files chart 任务ID 编号　为已验收的 .chart.json 生成本机预览。');
     console.log('files page 任务ID 编号　为已验收的自包含 HTML 或 JSX 页面生成隔离本机预览；终端聊天用 /preview 编号。用 Pi 原生 write/edit 修改后重新提交验收，预览不开放网络或应用权限。');
     console.log('computer profiles 查看浏览器配置。run、chat 和 computer 可用 --browser-profile 名称选择。');
@@ -334,6 +335,10 @@ try {
       if ((action === 'installed' || action?.startsWith('version-')) && !await client.healthy('template-versions')) throw new Error('Restart the daemon with template version support.');
       const path = '/v1/templates';
       if (action === 'list' && !rest.length) result = await request(path);
+      else if(action==='sources'&&!rest.length)result=await request('/v1/template-sources');
+      else if(action==='source-catalog'&&rest.length===1)result=await request('/v1/template-sources/'+segment(rest[0])+'/catalog');
+      else if((action==='import-preview'||action==='import-source')&&rest.length===1)result=await request('/v1/template-imports'+(action==='import-preview'?'/preview':''),'POST',{workspace,...await json(rest[0])});
+      else if(action==='import-receipt'&&rest.length===1)result=await request('/v1/template-imports/'+segment(rest[0])+'?'+new URLSearchParams({workspace}));
       else if (action === 'presets' && !rest.length) result = await request('/v1/template-presets');
       else if (action === 'installed' && !rest.length) result = await request('/v1/template-installations?' + new URLSearchParams({ workspace }));
       else if (action === 'requests' && !rest.length) result = await request('/v1/template-install-requests?' + new URLSearchParams({ workspace }));
@@ -350,7 +355,7 @@ try {
       else if (action === 'export' && rest.length === 2) result = await request(path + '/' + segment(rest[0]) + '/export', 'POST', { workspace, ...await json(rest[1]) });
       else if (action === 'install' && rest.length === 2) result = await request(path + '/' + segment(rest[0]) + '/install', 'POST', { workspace, ...await json(rest[1]) });
       else if (action === 'installation' && rest.length === 1) result = await request('/v1/template-installs?' + new URLSearchParams({ workspace, requestId: rest[0]! }));
-      else throw new Error('Use templates list, presets, requests, request ID, decide ID DECISION.json, browser, version-history INSTALL_ID, version-operation INSTALL_ID OP_ID, version-preview|version-apply|version-cancel INSTALL_ID PLAN.json, preview FOLDER, inspect SLUG, add SLUG CHANGE.json, remove SLUG DIGEST, export SLUG CHANGE.json, install SLUG PLAN.json, or installation REQUEST_ID.');
+      else throw new Error('Use templates list, sources, source-catalog COMPUTER_ID, import-preview|import-source PLAN.json, import-receipt REQUEST_ID, presets, requests, request ID, decide ID DECISION.json, browser, version-history INSTALL_ID, version-operation INSTALL_ID OP_ID, version-preview|version-apply|version-cancel INSTALL_ID PLAN.json, preview FOLDER, inspect SLUG, add SLUG CHANGE.json, remove SLUG DIGEST, export SLUG CHANGE.json, install SLUG PLAN.json, or installation REQUEST_ID.');
     } else if (command === 'assistants') {
       if (!await client.healthy('named-assistants')) throw new Error('后台尚不支持命名助手；请重启到当前版本。');
       const path = '/v1/assistants';

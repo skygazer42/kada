@@ -9,7 +9,17 @@ import { redactCredentials } from './util.js';
 // Source: third_party/Codync/VOICE-SOURCES.json. No separate voice Agent runtime.
 const lineSchema=z.object({id:z.string().uuid(),from:z.enum(['user','voice']),text:z.string().trim().min(1).max(16000),at:z.number().int().nonnegative()}).strict();
 export type CallLine=z.output<typeof lineSchema>;
+const voiceBudget=z.object({maxEstimatedCostUsd:z.number().positive().max(1000),maxDurationMs:z.number().int().positive().max(24*60*60000),maxTotalTokens:z.number().int().positive().optional()}).strict();
+const memberScope=z.object({id:z.string().uuid(),revision:z.number().int().positive(),workspace:z.string().min(1).max(8192)}).strict();
+export const voiceTargetSchema=z.discriminatedUnion('kind',[
+  z.object({kind:z.literal('chat')}).strict(),
+  z.object({kind:z.literal('room'),roomRevision:z.number().int().positive(),memberId:z.string().uuid(),memberRevision:z.number().int().positive(),budget:voiceBudget.optional(),scope:z.array(memberScope).min(2).max(8).optional()}).strict(),
+]);
+export type VoiceTarget=z.output<typeof voiceTargetSchema>;
+export type VoiceUsage={estimatedCostUsd:number;totalTokens:number};
+export type VoiceWorkBudget=z.output<typeof voiceBudget>;
 export type VoiceCall={id:string;createdAt:number;expiresAt:number;endedAt?:number;binding?:string;sessions:number;lines:CallLine[];sent:string[];
+  target?:VoiceTarget;usageStart?:VoiceUsage;workBudget?:VoiceWorkBudget;
   tools:Record<string,{hash:string;message?:string;lineIds?:string[];result?:unknown}>};
 export const RealtimeVoiceCalls=defineDoc<{calls:Record<string,VoiceCall>}>({scope:'session',kind:'local.realtime_voice_calls',version:1,initial:()=>({calls:{}}),checkpointWhen:()=>true});
 export class VoiceCallError extends Error{constructor(readonly status:number,message:string){super(message);}}
@@ -29,12 +39,15 @@ function addLines(call:VoiceCall,input:unknown){
 export const voiceCallTools=[
   {name:'send_to_bot',description:'Send the person’s newly transcribed words to this original Pi assistant. The actual reply arrives later. Do not send from voice responses, history, reports or silence.',parameters:{type:'object',properties:{text:{type:'string'}},required:['text'],additionalProperties:false}},
   {name:'bot_status',description:'Read the original assistant state. Approvals, confirmation, login and budget decisions remain in its original owner interface.',parameters:{type:'object',properties:{},additionalProperties:false}},
-  {name:'recent_messages',description:'Read at most 20 recent public messages in this original assistant conversation.',parameters:{type:'object',properties:{count:{type:'integer',minimum:1,maximum:20}},additionalProperties:false}},
+  {name:'recent_messages',description:'Read at most 20 actual assistant results from the original requests submitted by this call. Other conversations or team work are not returned.',parameters:{type:'object',properties:{count:{type:'integer',minimum:1,maximum:20}},additionalProperties:false}},
 ];
-export async function beginVoiceCall(harness:Harness,id:string,settings:RealtimeVoiceConfig,context:Context,binding?:string){
+export function voiceTarget(input:unknown):VoiceTarget{const result=voiceTargetSchema.safeParse(input);if(!result.success)throw new VoiceCallError(400,'Choose the original voice conversation or exact team/member revision and explicit work budget.');return result.data;}
+export const voiceScopeHash=(target:VoiceTarget)=>createHash('sha256').update(JSON.stringify(voiceTarget(target))).digest('hex');
+export async function beginVoiceCall(harness:Harness,id:string,settings:RealtimeVoiceConfig,context:Context,binding?:string,target?:VoiceTarget,usageStart?:VoiceUsage,workBudget?:VoiceWorkBudget){
   return harness.commit(async tx=>{
     const state=await tx.doc(RealtimeVoiceCalls);let call=authorized(state.calls[key(id)],binding);
-    if(!call){if(Object.values(state.calls).some(item=>!item.endedAt&&Date.now()<item.expiresAt))throw new VoiceCallError(409,'End the current call before starting a second microphone session.');if(Object.keys(state.calls).length>=256)throw new VoiceCallError(409,'This conversation reached its retained voice-call limit.');call={id,createdAt:Date.now(),expiresAt:Date.now()+settings.maxDurationMinutes*60000,...(binding?{binding}:{}),sessions:0,lines:[],sent:[],tools:{}};state.calls[key(id)]=call;}
+    if(call&&target&&voiceScopeHash(call.target??{kind:'chat'})!==voiceScopeHash(target))throw new VoiceCallError(409,'The original voice target, member, revision or budget changed. End it before selecting another.');
+    if(!call){if(Object.values(state.calls).some(item=>!item.endedAt&&Date.now()<item.expiresAt))throw new VoiceCallError(409,'End the current call before starting a second microphone session.');if(Object.keys(state.calls).length>=256)throw new VoiceCallError(409,'This conversation reached its retained voice-call limit.');call={id,createdAt:Date.now(),expiresAt:Date.now()+settings.maxDurationMinutes*60000,...(binding?{binding}:{}),...(target?{target:voiceTarget(target)}:{}),...(usageStart?{usageStart:{...usageStart}}:{}),...(workBudget?{workBudget:voiceBudget.parse(workBudget)}:{}),sessions:0,lines:[],sent:[],tools:{}};state.calls[key(id)]=call;}
     active(call);if(call.sessions>=12)throw new VoiceCallError(409,'This call reached its provider-session limit.');call.sessions++;
     return {expiresAt:call.expiresAt,lines:call.lines.slice(-30).map(item=>({from:item.from,text:redactCredentials(item.text)}))};
   },context);
@@ -66,6 +79,7 @@ export async function voiceToolClaim(harness:Harness,id:string,input:unknown,con
 }
 export function voiceToolDone(harness:Harness,id:string,toolId:string,result:unknown,context:Context,binding?:string){return harness.commit(async tx=>{const call=authorized((await tx.doc(RealtimeVoiceCalls)).calls[key(id)],binding),receipt=call?.tools[toolId];if(!call||!receipt)throw new VoiceCallError(409,'The original voice tool receipt is unavailable.');receipt.result=result;for(const line of receipt.lineIds??[])if(!call.sent.includes(line))call.sent.push(line);return result;},context);}
 export function requireVoiceCall(harness:Harness,id:string,context:Context,binding?:string){return harness.commit(async tx=>{const call=active(authorized((await tx.doc(RealtimeVoiceCalls)).calls[key(id)],binding));return {expiresAt:call.expiresAt};},context);}
+export function readVoiceCall(harness:Harness,id:string,context:Context,binding?:string,ending=false){return harness.commit(async tx=>{const saved=authorized((await tx.doc(RealtimeVoiceCalls)).calls[key(id)],binding);if(!saved)throw new VoiceCallError(404,'Original voice call not found.');const call=ending?saved:active(saved);return structuredClone(call);},context);}
 export function currentVoiceCall(harness:Harness,context:Context,binding?:string){return harness.commit(async tx=>{const calls=Object.values((await tx.doc(RealtimeVoiceCalls)).calls).filter(call=>!call.endedAt&&Date.now()<call.expiresAt),own=calls.find(call=>call.binding===binding);return {current:own?{id:own.id,expiresAt:own.expiresAt}:null,busy:calls.length>0&&!own};},context);}
 
 export async function mintRealtimeVoice(settings:RealtimeVoiceConfig){

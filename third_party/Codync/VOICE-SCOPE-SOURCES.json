@@ -1,0 +1,65 @@
+{
+  "repository": "https://github.com/leepokai/Codync",
+  "commit": "9dae3e2bec9b91a4a42f85a943eb3983f95d0503",
+  "license": "Apache-2.0; existing original root LICENSE and NOTICE retained",
+  "files": [
+    {
+      "path": "apps/desktop/src/renderer/views/call/call-link.ts",
+      "saved": "voice-scope-source/apps/desktop/src/renderer/views/call/call-link.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity verification run"
+    },
+    {
+      "path": "host/src/chat/calls/session.rs",
+      "saved": "voice-scope-source/host/src/chat/calls/session.rs",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity verification run"
+    },
+    {
+      "path": "host/src/chat/calls/tools.rs",
+      "saved": "voice-scope-source/host/src/chat/calls/tools.rs",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity verification run"
+    }
+  ],
+  "adapters": {
+    "src/voice-calls.ts": [
+      "Original call/bot/owner identity, original lines/tool ordering and reconnect retention adapted to existing same Pi session call doc",
+      "Explicit native room/member revision target and original Pi usage baseline/workBudget added; same call cannot change target/budget during reconnect, no new voice ledger"
+    ],
+    "src/runtime.ts": [
+      "Only original realtime voice method block/import extended; ordinary private original Pi input and exact original RoomState sendRoomMessage admission/turn response",
+      "Stable original binding/call/tool IDs, claim user transcript lines as authority, original receipt replay before new state/budget refusals, no arbitrary model-generated tool execution",
+      "Current native total call work budget decreases by existing Pi usage and original elapsed time; new work cannot automatically reset it",
+      "Only actual results for this call original input/turn returned; donor broader answer_approval/stop/search_memory tools are not imported"
+    ],
+    "src/voice-call-access.ts": [
+      "Existing owner ticket scope reused for actual local chat/room target display and explicit team member/revision/work budget selection"
+    ],
+    "src/voice-call-browser.ts": [
+      "Existing CallLink original serialized transcript/tool/end remains; frozen target is carried across provider reconnect; end never creates a replacement microphone session"
+    ],
+    "src/remote.ts": [
+      "Current explicit sharedThreads replies permits exact original private chat voice with existing binding domain; current runtime kind enforced",
+      "Shared team target/current/call routes reuse same original shared-rooms organization gate and distinct pairing/account/device/room binding; exact member revisions, no caller budget/scope",
+      "Identity-only exact empty-lines end cleans same original call without restoring grants; target presentation omits workspace/budget"
+    ]
+  },
+  "parentIntegration": ".harness/voice-scopes-integration.md",
+  "spec": "docs/specs/2026-11-30-voice-scopes.md",
+  "remaining": [
+    "Explicit native mobile target selection and full native/system call experience",
+    "All actual paired/browser/provider/mic/device/Pi/budget/recovery and integrated acceptance"
+  ],
+  "testsRun": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "automaticReviewRun": false,
+  "sourceIntegrityChecksRun": false,
+  "browserRun": false,
+  "realModelsInvoked": false,
+  "realAccountsUsed": false,
+  "realServicesInvoked": false,
+  "realDevicesUsed": false,
+  "dependencyInstallRun": false,
+  "serverStarted": false,
+  "serverRestarted": false,
+  "deploymentRun": false
+}

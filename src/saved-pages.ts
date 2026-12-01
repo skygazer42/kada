@@ -10,12 +10,17 @@ import { checkPageSource } from './ports/rakazo-page-validate.js';
 import { PageSourceSchema, PageTitleSchema, pageShareUrl } from './ports/saved-page-contracts.js';
 import { PageCommentBody,PageSection,PageSectionOccurrence } from './ports/page-review-contracts.js';
 import { stableJson } from './routine-fingerprint.js';
+import { mergePageData,type PageJson } from './page-data-merge.js';
 
 // Rakazo source/version/link semantics adapted to existing local artifacts and atomic JSON.
 // Fixed source, original licenses and changes: third_party/Rakazo/SAVED-PAGE-SOURCES.json.
 const uuid=z.string().uuid(),digest=z.string().regex(/^[a-f0-9]{64}$/),positive=z.number().int().positive();
 const requestId=z.string().regex(/^[A-Za-z0-9_-]{1,100}$/);
 const pageDataInput=z.object({requestId,revision:z.number().int().nonnegative(),value:z.json()}).strict();
+const dataBaseSchema=z.object({revision:z.number().int().nonnegative(),value:z.json(),token:z.string().regex(/^[A-Za-z0-9_-]{43}$/)}).strict();
+const mergeFields={base:dataBaseSchema,value:z.json(),choices:z.array(z.object({path:z.string().max(8192),choose:z.enum(['local','remote'])}).strict()).max(1024).default([])};
+const mergePreviewSchema=z.object({mode:z.literal('merge-preview'),...mergeFields}).strict();
+const mergeWriteSchema=z.object({mode:z.literal('merge'),requestId,revision:z.number().int().nonnegative(),previewToken:z.string().regex(/^[A-Za-z0-9_-]{43}$/),...mergeFields}).strict();
 const pageCommentInput=z.object({requestId,version:positive,section:PageSection,sectionOccurrence:PageSectionOccurrence.optional(),body:PageCommentBody}).strict();
 const pageResolveInput=z.object({requestId,revision:positive,resolved:z.boolean()}).strict();
 const sourceSchema=z.object({taskId:uuid,index:z.number().int().nonnegative(),deliveryId:z.string().min(1).max(120).optional(),sha256:digest}).strict();
@@ -142,6 +147,9 @@ export class SavedPages {
   async sharedCatalog(ids:readonly string[]){return (await this.load()).pages.filter(page=>ids.includes(page.id)&&page.visibility==='people'&&!page.archived).map(page=>({id:page.id,title:page.title,revision:page.revision,currentVersion:page.currentVersion,updatedAt:page.updatedAt,commentCount:page.comments.length,dataEnabled:page.dataPolicy?.enabled===true}));}
   async view(id:string,actor:PageActor,workspace?:string){
     const page=this.authorized(await this.load(),id,actor,workspace);
+    return this.pageView(page,actor);
+  }
+  private pageView(page:Page,actor:PageActor){
     return {id:page.id,title:page.title,revision:page.revision,currentVersion:page.currentVersion,updatedAt:page.updatedAt,
       versions:page.versions.filter(item=>actor.kind==='owner'||actor.kind==='paired'&&item.version>=Math.max(page.peopleFirstVersion??page.currentVersion,actor.kind==='paired'?(actor.firstVersion??page.currentVersion):1)||actor.kind==='link'&&item.version===page.currentVersion).map(({version,createdAt})=>({version,createdAt})),visibility:page.visibility,dataEnabled:page.dataPolicy?.enabled===true,
       canComment:actor.kind==='owner'||actor.kind==='paired'&&actor.canComment,canEditData:page.dataPolicy?.enabled===true&&(actor.kind==='owner'||actor.kind==='paired'&&actor.canEditData&&page.dataPolicy.participantWrite),
@@ -162,9 +170,37 @@ export class SavedPages {
   }
   async readData(id:string,version:number,generation:string,actor:PageActor,workspace?:string){
     const page=this.dataPage(await this.load(),id,version,generation,actor,workspace);
-    return {revision:page.data?.revision??0,value:page.data?.value??{},updatedAt:page.data?.updatedAt??page.createdAt};
+    const revision=page.data?.revision??0,value=page.data?.value??{},writable=actor.kind==='owner'||actor.kind==='paired'&&actor.canEditData&&page.dataPolicy!.participantWrite;
+    return {revision,value,updatedAt:page.data?.updatedAt??page.createdAt,...(writable?{baseToken:this.dataProof('base',id,version,generation,actor,[revision,value])}:{})};
+  }
+  private dataProof(kind:'base'|'merge',id:string,version:number,generation:string,actor:PageActor,value:unknown){
+    const who=actor.kind==='owner'?'owner':actor.kind==='paired'?'account:'+actor.accountId:'link';
+    return createHmac('sha256',this.shareKey).update(stableJson(['kada.page-data.'+kind+'.v1',id,version,generation,who,value])).digest('base64url');
+  }
+  private mergePlan(page:Page,id:string,version:number,generation:string,actor:PageActor,input:z.output<typeof mergePreviewSchema>|z.output<typeof mergeWriteSchema>){
+    if(Buffer.byteLength(JSON.stringify(input))>820000||[input.base.value,input.value].some(value=>Buffer.byteLength(JSON.stringify(value))>256*1024))throw new SavedPageError(400,'Original base and draft values must each fit within 256 KiB.');
+    const revision=page.data?.revision??0,value=page.data?.value??{};
+    if(input.base.revision>revision||input.base.token!==this.dataProof('base',id,version,generation,actor,[input.base.revision,input.base.value]))throw new SavedPageError(409,'The original data base belongs to another value, source version, policy or account. Reopen the original data scope.');
+    let merged;try{merged=mergePageData(input.base.value as PageJson,input.value as PageJson,value as PageJson,input.choices);}catch(error){throw new SavedPageError(400,(error as Error).message);}
+    if(merged.value!==undefined&&Buffer.byteLength(JSON.stringify(merged.value))>256*1024)throw new SavedPageError(400,'The merged page value exceeds 256 KiB.');
+    const previewToken=this.dataProof('merge',id,version,generation,actor,[input.base,input.value,input.choices,revision,value]);
+    return {revision,version,generation,...merged,previewToken};
+  }
+  mergeData(id:string,version:number,generation:string,actor:PageActor,raw:unknown,workspace?:string){
+    const preview=!!raw&&typeof raw==='object'&&(raw as {mode?:unknown}).mode==='merge-preview',input=preview?parse(mergePreviewSchema,raw):parse(mergeWriteSchema,raw);
+    return this.changes.run(async()=>{
+      const store=await this.load(),page=this.dataPage(store,id,version,generation,actor,workspace,true),who=actor.kind==='owner'?'owner':actor.kind==='paired'?'account:'+actor.accountId:'link';
+      const fingerprint=hash(stableJson(['merge',version,generation,input]));
+      if('requestId'in input){const old=page.data?.receipts.find(row=>row.id===who+':'+input.requestId);if(old){if(old.fingerprint!==fingerprint)throw new SavedPageError(409,'This original merge request already has different content.');return {revision:old.revision};}}
+      const plan=this.mergePlan(page,id,version,generation,actor,input);if(preview)return plan;
+      if(!('requestId'in input)||input.revision!==plan.revision||input.previewToken!==plan.previewToken)throw new SavedPageError(409,'The current data changed after this merge preview. Keep the draft and review the new merge.');
+      if(plan.unresolved.length||plan.value===undefined)throw new SavedPageError(409,'Choose every original conflict path before saving the merge.');
+      const data=page.data??={revision:0,value:{},updatedAt:page.createdAt,receipts:[]};if(data.receipts.length>=20000)throw new SavedPageError(409,'This page reached its retained data-write receipt limit.');
+      data.value=plan.value;data.revision++;data.updatedAt=Date.now();data.receipts.push({id:who+':'+input.requestId,fingerprint,revision:data.revision});await atomicJson(this.file,store);return {revision:data.revision};
+    });
   }
   writeData(id:string,version:number,generation:string,actor:PageActor,raw:unknown,workspace?:string){
+    if(raw&&typeof raw==='object'&&['merge-preview','merge'].includes(String((raw as {mode?:unknown}).mode)))return this.mergeData(id,version,generation,actor,raw,workspace);
     const input=parse(pageDataInput,raw);
     if(Buffer.byteLength(JSON.stringify(input.value))>256*1024)throw new SavedPageError(400,'Page data must fit within 256 KiB.');
     return this.changes.run(async()=>{
@@ -177,9 +213,17 @@ export class SavedPages {
     });
   }
   async comments(id:string,actor:PageActor,workspace?:string){
-    const page=this.authorized(await this.load(),id,actor,workspace);if(actor.kind==='link')throw new SavedPageError(403,'Public links do not expose review comments.');
+    const page=this.authorized(await this.load(),id,actor,workspace);return this.commentView(page,actor);
+  }
+  private commentView(page:Page,actor:PageActor){
+    if(actor.kind==='link')throw new SavedPageError(403,'Public links do not expose review comments.');
     const who=actor.kind==='owner'?'owner':'account:'+actor.accountId;
     return {currentVersion:page.currentVersion,items:page.comments.filter(row=>actor.kind==='owner'||row.version>=Math.max(page.peopleFirstVersion??page.currentVersion,actor.kind==='paired'?(actor.firstVersion??page.currentVersion):1)).map(({author,...comment})=>({...comment,mine:author===who,canResolve:actor.kind==='owner'||author===who,author:author==='owner'?'Owner':'Reviewer'}))};
+  }
+  async collaboration(id:string,actor:PageActor,workspace?:string){
+    const stored=this.authorized(await this.load(),id,actor,workspace),page=this.pageView(stored,actor),comments=this.commentView(stored,actor);
+    const revisions=actor.kind==='owner'?stored.revisions.map(row=>({...row})):undefined;
+    return {stamp:hash(stableJson([page,comments,revisions,stored.data?.revision??0])),page,comments,...(revisions?{revisions}:{})};
   }
   comment(id:string,actor:PageActor,raw:unknown,workspace?:string){
     const input=parse(pageCommentInput,raw);
@@ -221,9 +265,11 @@ export class SavedPages {
       const row=page.commentReceipts.find(row=>row.id===hash(JSON.stringify([who,input.requestId])));
       if(row){if(row.fingerprint!==hash(stableJson([query.commentId,input])))throw new SavedPageError(409,'This original review decision has different content.');result=row.result;}
     }else{
-      const {version,generation,...input}=parse(pageDataInput.extend({version:positive,generation:uuid}).strict(),query.body);
-      const row=page.data?.receipts.find(row=>row.id===who+':'+input.requestId);
-      if(row){if(row.fingerprint!==hash(stableJson([version,generation,input])))throw new SavedPageError(409,'This original data write has different content.');result={revision:row.revision};}
+      let originalRequest:string,fingerprint:string;
+      if(query.body.mode==='merge'){const {version,generation,...input}=parse(mergeWriteSchema.extend({version:positive,generation:uuid}).strict(),query.body);originalRequest=input.requestId;fingerprint=hash(stableJson(['merge',version,generation,input]));}
+      else{const {version,generation,...input}=parse(pageDataInput.extend({version:positive,generation:uuid}).strict(),query.body);originalRequest=input.requestId;fingerprint=hash(stableJson([version,generation,input]));}
+      const row=page.data?.receipts.find(row=>row.id===who+':'+originalRequest);
+      if(row){if(row.fingerprint!==fingerprint)throw new SavedPageError(409,'This original data write has different content.');result={revision:row.revision};}
     }
     return {id,kind:query.kind,requestId:query.requestId,...(query.commentId?{commentId:query.commentId}:{}),result};
   }

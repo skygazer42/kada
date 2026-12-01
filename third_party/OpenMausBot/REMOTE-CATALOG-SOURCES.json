@@ -1,0 +1,76 @@
+{
+  "repository": "https://github.com/milind-soni/OpenMausBot",
+  "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+  "license": "Apache-2.0; original root LICENSE and NOTICE retained",
+  "files": [
+    {
+      "path": "server/org-library.ts",
+      "saved": "remote-catalog-source/server/org-library.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained; no hash/blob/source-integrity verification executed"
+    },
+    {
+      "path": "server/team-templates.ts",
+      "saved": "remote-catalog-source/server/team-templates.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained; no hash/blob/source-integrity verification executed"
+    },
+    {
+      "path": "shared/share-folder.ts",
+      "saved": "remote-catalog-source/shared/share-folder.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained; no hash/blob/source-integrity verification executed"
+    },
+    {
+      "path": "shared/package-format.ts",
+      "saved": "remote-catalog-source/shared/package-format.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained; no hash/blob/source-integrity verification executed"
+    },
+    {
+      "path": "server/package-import.ts",
+      "saved": "remote-catalog-source/server/package-import.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained; no hash/blob/source-integrity verification executed"
+    }
+  ],
+  "spec": "docs/specs/2026-11-30-remote-template-catalog.md",
+  "adapters": {
+    "src/remote-template-catalog.ts": [
+      "Original bounded release catalogue, source identity and exact selected release semantics adapted to current original configured paired computers",
+      "Prepared local import intent and exact replay, inspired by original org-library pending add; uses original business JSON, no separate execution runtime",
+      "Original computer direct/relay identity routes reused; no public registry/admin daemon automatic management"
+    ],
+    "src/template-library.ts": [
+      "Reuses original package-format/share-folder parsing and team-templates.add for canonical document preview and digest CAS local import; no installation side effects"
+    ],
+    "src/remote.ts": [
+      "Original files share required; selected digest is fenced before document delivery; same paired organization gate"
+    ],
+    "src/template-install-access.ts": [
+      "Original owner project/session gate for catalogue/import/receipt actions"
+    ],
+    "src/template-install-page.ts": [
+      "Original owner template screen selects configured computer, exact release and local target, explicit import with stable original body/receipt"
+    ],
+    "src/server.ts": [
+      "Original daemon owner routes and lifecycle, configured native direct/relay hooks"
+    ],
+    "src/cli.ts": [
+      "Explicit sources/source-catalog/import-preview/import-source/import-receipt CLI through original daemon"
+    ]
+  },
+  "limits": [
+    "This is a native protocol adaptation of real org-library/package code, not a copy of donor managed org-library wire protocol or Store",
+    "No automatic publication/sync/installation/grants, no public marketplace or cross-host org ownership migration",
+    "All runtime, source integrity, platform, recovery and integrated acceptance remain unverified"
+  ],
+  "testsRun": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "automaticReviewRun": false,
+  "sourceIntegrityChecksRun": false,
+  "browserRun": false,
+  "realModelsInvoked": false,
+  "realAccountsUsed": false,
+  "realServicesInvoked": false,
+  "dependencyInstallRun": false,
+  "serverStarted": false,
+  "serverRestarted": false,
+  "deploymentRun": false
+}

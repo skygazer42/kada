@@ -1,0 +1,62 @@
+{
+  "repository": "https://github.com/elie222/rakazo",
+  "commit": "e64d73292179c16b29e4282b4ce6255e6e05d8be",
+  "license": "Apache-2.0; original root LICENSE and NOTICE retained",
+  "files": [
+    {
+      "path": "packages/db/src/spaces/space-members.ts",
+      "saved": "organization-guest-source/packages/db/src/spaces/space-members.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained, no blob/hash/source-integrity command run"
+    },
+    {
+      "path": "packages/db/src/spaces/organization-members.ts",
+      "saved": "organization-guest-source/packages/db/src/spaces/organization-members.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained, no blob/hash/source-integrity command run"
+    },
+    {
+      "path": "packages/db/src/billing/billing.ts",
+      "saved": "organization-guest-source/packages/db/src/billing/billing.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained, no blob/hash/source-integrity command run"
+    },
+    {
+      "path": "packages/contracts/src/spaces/organization.ts",
+      "saved": "organization-guest-source/packages/contracts/src/spaces/organization.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained, no blob/hash/source-integrity command run"
+    },
+    {
+      "path": "apps/web/src/components/spaces/SpaceMembersSettings.tsx",
+      "saved": "organization-guest-source/apps/web/src/components/spaces/SpaceMembersSettings.tsx",
+      "sourceMethod": "Fixed-commit git show bytes retained, no blob/hash/source-integrity command run"
+    },
+    {
+      "path": "apps/web/src/components/spaces/InviteDialog.tsx",
+      "saved": "organization-guest-source/apps/web/src/components/spaces/InviteDialog.tsx",
+      "sourceMethod": "Fixed-commit git show bytes retained, no blob/hash/source-integrity command run"
+    }
+  ],
+  "adapters": {
+    "src/organizations.ts": [
+      "Real GUEST_ROLE separation, acceptSpaceInvite one-space guest admission and explicit removal of inherited default space membership adapted to same native member/invitation JSON",
+      "Original accept/reuse generation, fixed invite lifetime and owner/full-member-only membership authority preserved through exact paired account+invitation+joinId and original operation receipts",
+      "Native scope adapter stores exact existing registered resource/project bindings plus explicit access and expiry, never org/department broad allowances or full project management",
+      "Native raw paired-account record read verifies existing account without creating accounts, emails, sessions or a second auth store; no additional database/runtime/scheduler/queue",
+      "Expired/revoked guests fail future access at original effectiveAccess boundary; maximum and deny remain authoritative; no workspace paths in guest projection"
+    ],
+    "src/organization-page.ts": [
+      "Source SpaceMembersSettings invite/guest display/remove and same-space result handling adapted to existing native owner/paired forms/CAS/request recovery",
+      "Explicit account, selected original resources/permissions, invite/access expiry and generation-bound revoke; no broad project wildcard or automatic new-resource access"
+    ]
+  },
+  "spec": "docs/specs/2026-11-30-organization-guests.md",
+  "differences": [
+    "Original source uses Prisma/Auth/email/link tokens; native host uses existing paired account identity and retained original organization operation receipts, so no external signup/email/token service copied",
+    "Resource-level expiry and explicit maxima are native protocol adaptation; source space-only guest principle retained",
+    "No direct promotion action: revoke original guest and explicitly invite ordinary membership; old requests cannot restore old access"
+  ],
+  "validationRun": false,
+  "testsRun": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "sourceIntegrityChecksRun": false,
+  "realAccountOrPlatformOperations": false
+}

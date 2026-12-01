@@ -39,6 +39,7 @@ import { createWorkspaceSnapshotAccess } from './workspace-snapshot-access.js';
 import { createMcpConnectionsAccess } from './mcp-connections-access.js';
 import { runMcpConnectionAction, type McpConnectionAction } from './mcp-connection-actions.js';
 import { TemplateLibrary } from './template-library.js';
+import { RemoteTemplateCatalog } from './remote-template-catalog.js';
 import { TemplateInstallRequests, type TemplateRequestAccess } from './template-install-requests.js';
 import { TemplateVersions } from './template-versions.js';
 import { createComputerWorkAccess } from './computer-work-access.js';
@@ -94,6 +95,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
   const devices = new RemoteDevices(config.dataDir, organizations);
   const nativeMobile=new NativeMobile(config.dataDir,config.nativeMobile,config.remoteOrigin??`http://127.0.0.1:${config.port}`,config.port,devices);
   const nativeComputerLinks=new NativeComputerLinks(config.dataDir,config.remoteComputers??[],()=>nativeMobile.candidates(),{retireComputerIdentity:async(computerId,recoveryId)=>{if(!runtime)throw new NativeComputerLinkError(503,'The original work registry is not ready.','binding');return runtime.remoteComputerWork.retireComputerIdentity(computerId,recoveryId);}});
+  const remoteTemplateCatalog=new RemoteTemplateCatalog(config.dataDir,config.remoteComputers??[],templates,{request:async(peer,path,value,signal)=>await nativeComputerLinks.request(peer,path,value,signal)??await options?.remoteComputerRequest?.(peer,path,value,signal),routeInfo:async peer=>await nativeComputerLinks.routeInfo(peer)??await options?.remoteComputerRouteInfo?.(peer)});
   const cloudComputers=new CloudComputers(config.dataDir,config.cloudComputers??[],{desktopChanged:(profile,bridge)=>{
     if(bridge){if(Object.hasOwn(config.browserProfiles??{},profile)||runtimeProfiles.has(profile)&&runtimeProfiles.get(profile)!==browserProfiles.get(profile))throw new CloudComputerError(409,'The original cloud desktop profile name is already owned by another driver.');browserProfiles.set(profile,bridge);runtimeProfiles.set(profile,bridge);}
     else{const original=browserProfiles.get(profile);if(original&&runtimeProfiles.get(profile)===original)runtimeProfiles.delete(profile);browserProfiles.delete(profile);}
@@ -271,10 +273,11 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         }
         return send(405,{error:'Method not allowed.'});
       }
-      const savedPage=/^\/v1\/pages\/([a-f0-9-]{36})(?:\/(source|preview|link|changes|comments|data)(?:\/([a-f0-9]{64}))?)?$/.exec(url.pathname);
+      const savedPage=/^\/v1\/pages\/([a-f0-9-]{36})(?:\/(source|preview|link|changes|comments|data|collaboration)(?:\/([a-f0-9]{64}))?)?$/.exec(url.pathname);
       if(savedPage){
         const [,id,action]=savedPage,workspace=url.searchParams.get('workspace')??'';
         if(req.method==='GET'&&!action)return send(200,await savedPages.inspect(workspace,id!));
+        if(req.method==='GET'&&action==='collaboration')return send(200,await savedPages.collaboration(id!,ownerPageActor,workspace));
         if(req.method==='GET'&&action==='source')return send(200,await savedPages.read(workspace,id!,url.searchParams.has('version')?Number(url.searchParams.get('version')):undefined));
         if(req.method==='POST'&&action==='changes')return send(200,await savedPages.change(workspace,id!,await body(req)));
         if(action==='comments'){
@@ -284,7 +287,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         if(action==='data'){
           const page=await savedPages.view(id!,ownerPageActor,workspace),binding=await savedPages.dataBinding(id!,ownerPageActor,page.currentVersion,workspace);if(!binding)throw new SavedPageError(409,'Enable data for this page first.');
           if(req.method==='GET')return send(200,{...await savedPages.readData(id!,page.currentVersion,binding.generation,ownerPageActor,workspace),version:page.currentVersion,generation:binding.generation});
-          if(req.method==='POST'){const {version,generation,...data}=await body(req,280000);if(version!==page.currentVersion||generation!==binding.generation)throw new SavedPageError(409,'The page version or data scope changed.');return send(200,await savedPages.writeData(id!,page.currentVersion,binding.generation,ownerPageActor,data,workspace));}
+          if(req.method==='POST'){const {version,generation,...data}=await body(req,820000);if(version!==page.currentVersion||generation!==binding.generation)throw new SavedPageError(409,'The page version or data scope changed.');return send(200,await savedPages.writeData(id!,page.currentVersion,binding.generation,ownerPageActor,data,workspace));}
         }
         if(req.method==='POST'&&action==='link'){
           const input=await body(req);if(Object.keys(input).some(key=>key!=='revision')||!Number.isSafeInteger(input.revision))throw new SavedPageError(400,'Provide the displayed page revision.');
@@ -333,6 +336,11 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         return send(405, { error: 'Method not allowed' });
       }
       if (url.pathname === '/v1/templates' && req.method === 'GET') return send(200, await templates.list());
+      if(url.pathname==='/v1/template-sources'&&req.method==='GET')return send(200,remoteTemplateCatalog.sources());
+      const remoteCatalog=/^\/v1\/template-sources\/([a-f0-9]{64})\/catalog$/.exec(url.pathname);if(remoteCatalog&&req.method==='GET')return send(200,await remoteTemplateCatalog.catalog(remoteCatalog[1]!));
+      if(url.pathname==='/v1/template-imports/preview'&&req.method==='POST'){const {workspace,...input}=await body(req);if(typeof workspace!=='string')throw new ShareError('Choose the original import project.');return send(200,await remoteTemplateCatalog.preview(input));}
+      if(url.pathname==='/v1/template-imports'&&req.method==='POST'){const {workspace,...input}=await body(req);if(typeof workspace!=='string')throw new ShareError('Choose the original import project.');return send(200,await remoteTemplateCatalog.import(input,workspace));}
+      const remoteImport=/^\/v1\/template-imports\/([A-Za-z0-9_-]{1,100})$/.exec(url.pathname);if(remoteImport&&req.method==='GET'){const workspace=url.searchParams.get('workspace');if(!workspace)throw new ShareError('Choose the original import project.');return send(200,await remoteTemplateCatalog.receipt(workspace,remoteImport[1]!));}
       if (url.pathname === '/v1/template-presets' && req.method === 'GET') return send(200, await templates.presets());
       if (url.pathname === '/v1/template-installs' && req.method === 'GET') return send(200, await templates.installation(url.searchParams.get('workspace'), url.searchParams.get('requestId')));
       if (url.pathname === '/v1/template-installations' && req.method === 'GET') { const workspace = url.searchParams.get('workspace'); if (!workspace) throw new ShareError('Choose the original project.'); return send(200, await templates.installed(workspace)); }
@@ -1044,7 +1052,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       workspace => runtime!.providers.selected(config.model, workspace));
     assistantTeams=createAssistantTeamsAccess(runtime,`http://127.0.0.1:${config.port}`,body);
     voiceCalls=createVoiceCallAccess(runtime,`http://127.0.0.1:${config.port}`,body);
-    pagesBrowser=createSavedPagesAccess(savedPages,runtime,pagePreviews,`http://127.0.0.1:${config.port}`,req=>body(req,280000),organizations);
+    pagesBrowser=createSavedPagesAccess(savedPages,runtime,pagePreviews,`http://127.0.0.1:${config.port}`,req=>body(req,820000),organizations);
     const templateAccess: TemplateRequestAccess = async (peer, slug, expected, work) => {
       const admitted = await devices.withPairedDevice(peer.tokenHash, async device => {
         if (device.accountId !== peer.accountId || device.deviceId !== peer.deviceId) throw new ShareError('The original requesting device changed.', 403);
@@ -1058,7 +1066,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
     };
     templateRequests = new TemplateInstallRequests(config.dataDir, templates, runtime, templateAccess);
     templateVersions = new TemplateVersions(config.dataDir, templates, runtime);
-    templateBrowser = createTemplateInstallAccess(templateRequests, templateVersions, templates, runtime, `http://127.0.0.1:${config.port}`, req => body(req, 1_100_000));
+    templateBrowser = createTemplateInstallAccess(templateRequests, templateVersions, templates, runtime, `http://127.0.0.1:${config.port}`, req => body(req, 1_100_000),remoteTemplateCatalog);
     computerWorkBrowser = createComputerWorkAccess(runtime.remoteComputerWork,nativeComputerLinks, `http://127.0.0.1:${config.port}`, body,cloudComputerBrowser.link,nativeMobile);
     organizationBrowser = createOrganizationAccess(organizations, runtime, devices, templates, savedPages, `http://127.0.0.1:${config.port}`, body);
     subscriptionBrowser = createSubscriptionAccess(runtime, `http://127.0.0.1:${config.port}`, body);
@@ -1109,6 +1117,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       ready = false;
       clearInterval(pushTimer);
       githubAbort.abort();
+      await remoteTemplateCatalog.close();
       await nativeComputerLinks.close();
       await cloudDesktopViewer.close();
       await cloudComputers.close();
