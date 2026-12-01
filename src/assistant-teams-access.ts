@@ -33,6 +33,7 @@ export function createAssistantTeamsAccess(runtime:LocalRuntime,origin:string,re
     if((await Workspace.open(workspace,{create:false})).root!==workspace)throw new RoomError(409,'原项目目录已变更。');
     if(path===prefix+'/state'&&req.method==='GET')return send(200,{workspace,teams:(await runtime.listRooms()).filter(team=>team.workspace===workspace),assistants:await runtime.assistants.directory(true)});
     if(path===prefix+'/workflow-models'&&req.method==='GET')return send(200,runtime.workflowModels());
+    if(path===prefix+'/workflow-media'&&req.method==='GET')return send(200,runtime.workflowMedia());
     if(path===prefix+'/message-sources'&&req.method==='GET')return send(200,await runtime.workflowMessageSources(workspace));
     if(path===prefix+'/routine-sources'&&req.method==='GET')return send(200,await teamRoutineSources(runtime,workspace));
     if(path===prefix+'/routine-watch-tools'&&req.method==='GET') {

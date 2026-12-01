@@ -816,7 +816,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       if(assistantDocument){
         const nonce=randomBytes(18).toString('base64url');
         response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',
-          'Content-Security-Policy':`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`});
+          'Content-Security-Policy':`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`});
         response.end(sharedProjectAssistantsPage.replace('__ASSISTANTS_NONCE__',nonce));return true;
       }
       if(pagesDocumentRequest){
@@ -825,7 +825,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       }
       if(templatesDocumentRequest){
         const nonce=randomBytes(18).toString('base64url');response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',
-          'Content-Security-Policy':`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`});response.end(templateInstallDocument(false,nonce));return true;
+          'Content-Security-Policy':`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`});response.end(templateInstallDocument(false,nonce));return true;
       }
       if(organizationDocumentRequest){
         const nonce=randomBytes(18).toString('base64url');response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',

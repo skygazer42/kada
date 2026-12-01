@@ -302,7 +302,7 @@ export function pictureMatchesMime(bytes: Uint8Array, mime: string): boolean {
   return false;
 }
 
-const avatarSchema = z.object({
+export const avatarSchema = z.object({
   mime: z.enum(AVATAR_MIMES, { error: "must be a PNG, JPEG or WebP picture" }),
   data: z.string({ error: "must be text" }).max(87_384, { message: "is larger than 64 KB" }).regex(/^[A-Za-z0-9+/]+={0,2}$/, {
     message: "must be base64",
@@ -319,7 +319,7 @@ const avatarSchema = z.object({
   }
 });
 
-const appearanceSchema = z.object({
+export const appearanceSchema = z.object({
   color: z.enum(MAUS_COLOR_NAMES, { error: "is not supported" }),
   mascotExpression: optionalText(80),
   mascotBody: optionalText(40),

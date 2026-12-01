@@ -60,7 +60,8 @@ import { reminderExtension } from './reminders.js';
 import { chatRoutinesExtension } from './chat-routines.js';
 import { chatAppSubscriptionsExtension } from './chat-app-subscriptions.js';
 import { chatTeamsExtension, type TeamInvocation } from './chat-teams.js';
-import { isWorkflowApproval,workflowUsesNodes,workflowUsesNodeConfig,validateWorkflowNodeModels,workflowUsesTriggers,validateWorkflowTriggerBinding,workflowUsesPatterns,workflowEntryMember,parseWorkflowSave,readTeamWorkflows,saveTeamWorkflow,rebaseTeamWorkflow,type RebaseWorkflow,teamWorkflowExtension,type TeamWorkflow,type WorkflowDecision } from './team-workflows.js';
+import { isWorkflowApproval,workflowUsesNodes,workflowUsesNodeConfig,validateWorkflowNodeModels,workflowUsesTriggers,workflowUsesImages,validateWorkflowTriggerBinding,workflowUsesPatterns,workflowEntryMember,parseWorkflowSave,readTeamWorkflows,saveTeamWorkflow,rebaseTeamWorkflow,type RebaseWorkflow,teamWorkflowExtension,type TeamWorkflow,type WorkflowDecision } from './team-workflows.js';
+import { workflowImageQuote,generateWorkflowImage,type WorkflowImageQuote } from './workflow-images.js';
 import { workflowObjectInput } from './workflow-context.js';
 import { MemberApplications, memberAppKey,readOnlyAppPin,type MemberAppPin } from './member-apps.js';
 import { historyExtension, historyInstructions, historyMatch, historyQuery, type HistoryMessage } from './history.js';
@@ -84,7 +85,7 @@ import { assistantPeersExtension, restoreAssistantStopBoundaries, settleAssistan
 import { answerAssistantWork, answerAssistantBrowserWork, assistantWorkAvailability, guideAssistantWork, sourceAssistantWork, type AssistantInputRequest, type AssistantPeerControlRunner } from './assistant-peer-inputs.js';
 import { RoomError, advanceRoomQueue, answerRoomBrowser, createRoomBrowsers, interruptRoomQueue, originalRoomBrowserRequest, pendingRoomTurn, readRoomAttachment,
   readRoomTurn, roomTurnBudgetExceeded, settleRoomRoutineBudgets, pendingRoomReports, acknowledgeRoomReport, authorizeRoomApplication, roomApplicationApproval,roomWorkflowApprovals,decideRoomWorkflow,
-  roomBrowserQuestions,roomQuestions,answerRoomQuestion,requestRoomTurnStop,settleRoomTurnStops, roomMessageInput, roomTranscript, sendRoomMessage,readRoomMessageReceipt,roomHasPendingWork,authorizeRoomMemory, type RoomBrowserRequest, type RoomBrowserScope } from './assistant-rooms.js';
+  roomBrowserQuestions,roomQuestions,answerRoomQuestion,requestRoomTurnStop,settleRoomTurnStops, roomMessageInput, roomTranscript, sendRoomMessage,readRoomMessageReceipt,roomHasPendingWork,roomImageInFlight,authorizeRoomMemory, type RoomBrowserRequest, type RoomBrowserScope } from './assistant-rooms.js';
 import { VoiceNoteError, VoiceNotes, readVoiceClip, saveVoiceReply, siliconFlowVoiceSynthesizer, siliconFlowVoiceTranscriber,
   transcriptionText, validateVoiceClip, verifyVoiceReply, voiceNoteKey, type VoiceSynthesizer, type VoiceTranscriber } from './voice-notes.js';
 import { ThreadReports, selectThreadModel, threadReportRequestPrefix,threadReportKey, threadTaskId, threadTitle, threadTools,workQueueStateVersion,workQueueOrderVersion,workQueuePage,workQueueActions,unstartedWork,currentThreadWork,
@@ -154,6 +155,7 @@ export interface TaskMeta {
   chatWorkflowNodes?:true;
   chatWorkflowNodeConfig?:true;
   chatWorkflowTriggers?:true;
+  chatWorkflowImages?:true;
   chatComputers?:true;
   chatPages?:true;
   chatWorkItems?: { project: string };
@@ -1089,7 +1091,7 @@ export class LocalRuntime {
         ...(this.config.discovery === true && !this.options.legacyResources && localChat ? { discovery: true, userMemory: true as const, memoryTracking: true as const } : {}),
         ...(!room && !options.consultation&&(options.prepare || options.chat) ? { preparation: true } : {}),
         ...(options.chat ? { entrypoint: "chat" as const } : {}),
-        ...(options.chat && localChat ? { chatReminders: 'managed' as const, chatRoutines: 'workflows' as const,chatRoutineEvents:true as const,chatRoutineContinuity:true as const,chatRoutineWatch:'mcp' as const, chatTeams: 'projects' as const,chatTeamEdits:true as const,chatTeamQuestions:true as const,chatTeamStops:true as const,chatTeamApprovals:true as const,chatTeamWorkflows:'context' as const,chatWorkflowPatterns:true as const,chatWorkflowNodes:true as const,chatWorkflowNodeConfig:true as const,chatWorkflowTriggers:true as const,chatComputers:true as const } : {}),
+        ...(options.chat && localChat ? { chatReminders: 'managed' as const, chatRoutines: 'workflows' as const,chatRoutineEvents:true as const,chatRoutineContinuity:true as const,chatRoutineWatch:'mcp' as const, chatTeams: 'projects' as const,chatTeamEdits:true as const,chatTeamQuestions:true as const,chatTeamStops:true as const,chatTeamApprovals:true as const,chatTeamWorkflows:'context' as const,chatWorkflowPatterns:true as const,chatWorkflowNodes:true as const,chatWorkflowNodeConfig:true as const,chatWorkflowTriggers:true as const,...(this.config.workflowImages?{chatWorkflowImages:true as const}:{}),chatComputers:true as const } : {}),
         ...(workItemProject ? { chatWorkItems: { project: workItemProject } } : {}),
         ...(options.chat && gmail ? { chatGmail:gmail.fingerprint } : {}),
         ...(gmail && gmailTools.length ? { gmailWrite:{fingerprint:gmail.fingerprint,tools:gmailTools} } : {}),
@@ -1179,6 +1181,11 @@ export class LocalRuntime {
   }
 
   workflowModels() { return this.options.models.getModels().map(model=>({provider:model.provider,modelId:model.id,name:model.name,thinkingLevels:getSupportedThinkingLevels(model)})); }
+  workflowMedia(){const config=this.config.workflowImages;return {images:config?{provider:'openai-compatible-images',model:config.imageModel,estimatedCostUsd:config.estimatedCostUsd}:null,video:false};}
+  private requireWorkflowImages(workflow:Pick<TeamWorkflow,'steps'>,source?:Pick<TaskMeta,'chatWorkflowImages'|'chatTeamWorkflows'>){
+    if(!workflowUsesImages(workflow))return;
+    if(!this.config.workflowImages||source&&(!source.chatWorkflowImages||!['approvals','context'].includes(String(source.chatTeamWorkflows))))throw new RoomError(409,'Image workflow nodes require the original configured host provider and this chat’s saved image/approval capability.');
+  }
 
   async roomWorkflows(id:string) {
     return this.changes.run(async()=>{
@@ -1199,6 +1206,7 @@ export class LocalRuntime {
     const {requestId,...value}=raw;
     if(typeof requestId!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(requestId)||Object.hasOwn(value,'team_id'))throw new RoomError(400,'Provide the original workflow save request and definition fields.');
     const input=parseWorkflowSave({...value,team_id:id});
+    this.requireWorkflowImages(input);
     return this.changes.run(async()=>{
       const meta=await this.metadata(id);
       if(!isRoom(meta)||meta.remotePolicy||meta.workspace!==workspace||(await Workspace.open(workspace,{create:false})).root!==workspace)throw new RoomError(404,'Workflow team not found in the original project.');
@@ -1775,6 +1783,7 @@ export class LocalRuntime {
       if(workflowUsesTriggers(workflow)&&!source.chatWorkflowTriggers)throw new RoomError(409,'Workflow trigger nodes are unavailable in this original chat.');
     }
     validateWorkflowNodeModels(workflow,meta.room,this.options.models);
+    this.requireWorkflowImages(workflow,originChat?await this.metadata(originChat):undefined);
     if(binding)validateWorkflowTriggerBinding(workflow,binding);
     await this.requireRoutineRoom(workspace,room,workflow.steps.some(isWorkflowApproval)||workflowUsesNodes(workflow));
     return workflow;
@@ -1920,7 +1929,7 @@ export class LocalRuntime {
             if(input.workflow&&workflowUsesNodes(input.workflow)&&!source.chatWorkflowNodes)throw new RoomError(409,'Independent workflow nodes are unavailable in this original chat.');
             if(input.workflow&&workflowUsesNodeConfig(input.workflow)&&!source.chatWorkflowNodeConfig)throw new RoomError(409,'Workflow node model settings are unavailable in this original chat.');
             if(input.workflow&&workflowUsesTriggers(input.workflow)&&!source.chatWorkflowTriggers)throw new RoomError(409,'Workflow trigger nodes are unavailable in this original chat.');
-            if(input.workflow)validateWorkflowNodeModels(input.workflow,target.room,this.options.models);
+            if(input.workflow){validateWorkflowNodeModels(input.workflow,target.room,this.options.models);this.requireWorkflowImages(input.workflow,source);}
             if(input.scope!==undefined||!sameTeamWorkspace(roomSummary(target),source.workspace)) {
               const scope=input.scope?.map(assistantCollaboratorRef);
               if(source.chatTeams!=='projects'||!scope||scope.length!==target.room.length||new Set(scope.map(member=>member.id)).size!==scope.length||
@@ -2701,6 +2710,7 @@ export class LocalRuntime {
             if(workflowUsesNodes(input)&&!source.chatWorkflowNodes)throw new RoomError(409,'Independent workflow nodes are unavailable in this original chat.');
       if(workflowUsesNodeConfig(input)&&!source.chatWorkflowNodeConfig)throw new RoomError(409,'Workflow node model settings are unavailable in this original chat.');
       if(workflowUsesTriggers(input)&&!source.chatWorkflowTriggers)throw new RoomError(409,'Workflow trigger nodes are unavailable in this original chat.');
+            this.requireWorkflowImages(input,source);
             return saveTeamWorkflow(active.harness,input,team.roomRevision??1,team.room,'chat-'+meta.id+'-workflow-'+caller.taskId,ctx,this.options.models);
           }),
           read:async(id,workflowId,revision,caller)=>{
@@ -2713,6 +2723,7 @@ export class LocalRuntime {
             if(workflowUsesNodes(found)&&!source.chatWorkflowNodes)throw new RoomError(409,'Independent workflow nodes are unavailable in this original chat.');
       if(workflowUsesNodeConfig(found)&&!source.chatWorkflowNodeConfig)throw new RoomError(409,'Workflow node model settings are unavailable in this original chat.');
       if(workflowUsesTriggers(found)&&!source.chatWorkflowTriggers)throw new RoomError(409,'Workflow trigger nodes are unavailable in this original chat.');
+            this.requireWorkflowImages(found,source);
             return found;
           },
           run:async(input,workflow,caller)=>{
@@ -2729,7 +2740,7 @@ export class LocalRuntime {
             const receipt=await decideRoomWorkflow(active.root,input.request_id,input.approval_id,input.decision,input.digest,input.notes,()=>team.control==='active',ctx);
             if(team.control==='active'){active.enabled=true;active.harness.resume();}return receipt;
           }),
-        },typeof meta.chatTeamWorkflows==='string',meta.chatTeamWorkflows==='approvals'||meta.chatTeamWorkflows==='context',meta.chatTeamWorkflows==='context',meta.chatWorkflowPatterns===true,meta.chatWorkflowNodes===true,meta.chatWorkflowNodeConfig===true,meta.chatWorkflowTriggers===true)]:[]),
+        },typeof meta.chatTeamWorkflows==='string',meta.chatTeamWorkflows==='approvals'||meta.chatTeamWorkflows==='context',meta.chatTeamWorkflows==='context',meta.chatWorkflowPatterns===true,meta.chatWorkflowNodes===true,meta.chatWorkflowNodeConfig===true,meta.chatWorkflowTriggers===true,meta.chatWorkflowImages===true&&!!this.config.workflowImages)]:[]),
         ...(credentialManagement ? [credentialManagement] : []),
         ...(questions ? [questions] : []),
         ...(!remote && meta.chatWorkItems ? [chatWorkItemsExtension(this.workItems, meta.workspace, meta.chatWorkItems.project, meta.id)] : []),
@@ -2898,6 +2909,7 @@ export class LocalRuntime {
       const roomBrowsers = meta.room ? createRoomBrowsers({ taskId: meta.id, harness: () => this.active.get(meta.id)!.harness,
         appsFor: name => participantApps.get(name),
         memoryFor:name=>participantMemories.get(name),
+        ...(this.config.workflowImages?{images:{quote:()=>workflowImageQuote(this.config.workflowImages!),generate:(quote:WorkflowImageQuote,prompt:string,signal:AbortSignal)=>generateWorkflowImage(this.config.workflowImages!,quote,prompt,signal)}}:{}),
         enabled: () => this.roomBrowserEnabled(meta.id),
         select: pin => {
           const computer = this.computerFor(pin.profile);
@@ -3516,7 +3528,7 @@ export class LocalRuntime {
       const limited = turn ? await roomTurnBudgetExceeded(active.harness, ctx) : undefined;
       await settleRoomRoutineBudgets(active.harness, id => this.routines.settleBudget(id), ctx);
       await this.queueRoomReports(active);
-      if (turn && Date.now() < turn.deadlineAt && !limited && !await this.budgetReason(active)) return;
+      if (turn && Date.now() < turn.deadlineAt && !limited && (!await this.budgetReason(active)||await roomImageInFlight(active.harness,ctx))) return;
       if (turn) await this.abortAll(active);
       active.enabled = await advanceRoomQueue(active.root, this.roomExecution(active.meta), ctx);
       await this.queueRoomReports(active);

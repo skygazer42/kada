@@ -13,6 +13,7 @@ import { TEAM_TEMPLATE_SLUG } from './ports/openmaus-share/team-templates.js';
 import { memberFromAgent } from './ports/openmaus-share/member-profile.js';
 import { nativeRoutineSchedule, nativeTemplateConnection, playbookSkillFiles, presetPersona } from './ports/openmaus-share/native-components.js';
 import type { RoutineInput } from './routines.js';
+import { assistantAppearanceSchema } from './assistant-appearance.js';
 
 const key = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/), digest = z.string().regex(/^[a-f0-9]{64}$/);
 const requestId = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/), uuid = z.string().uuid();
@@ -21,6 +22,7 @@ const roleSelection = z.object({ key, name: z.string().min(1).max(80), tools: z.
   skills: z.array(skillName).max(16).default([]), instructions: z.string().max(16000).optional(), description: z.string().max(1000).optional(),
   memoryScope: z.enum(['shared', 'isolated']).optional(), playbooks: z.array(key).max(16).optional(),
   seedMemory:z.literal(true).optional(),
+  appearance:z.literal('source').optional(),
 }).strict();
 const connectionId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/);
 const connectionKey = z.string().regex(/^[a-z][a-z0-9_-]{0,27}$/);
@@ -52,7 +54,7 @@ const parentInstallationSchema=z.object({requestId,operationId:digest}).strict()
 export type TemplateInstallOptions={references?:TemplateReferences;parentInstallation?:z.output<typeof parentInstallationSchema>};
 export type TemplateInstallPreview={kind:'preview';plan:TemplateInstallPlan;profiles:Record<string,unknown>[];references:TemplateReferences;rooms:Record<string,unknown>[];routines:Record<string,unknown>[];connections:Record<string,unknown>[]};
 const roleBaselineSchema = z.object({ name: z.string(), description: z.string(), instructions: z.string(),
-  skills: z.array(skillSchema).optional() }).strict();
+  skills: z.array(skillSchema).optional(),appearance:assistantAppearanceSchema.nullable().optional() }).strict();
 const memberRefSchema = z.object({ id: uuid, revision: z.number().int().positive(), workspace: z.string().optional() }).strict();
 const roomBaselineSchema = z.object({ title: z.string(), revision: z.number().int().positive(), members: z.array(memberRefSchema) }).strict();
 const routineBaselineSchema = z.object({ revision: z.number().int().positive(), definition: z.record(z.string(), z.unknown()) }).strict();
@@ -217,6 +219,7 @@ export async function installTemplate(dataDir: string, library: TemplateLibrary,
     const definition = { workspace: workspace.root, name: selected.name, description: selected.description ?? source.description,
       instructions: selected.instructions ?? source.soul, model: null, tools: selected.tools,
       skills: [...selected.skills.map(name => skills.get(name)!), ...(selected.playbooks ?? []).map(key => playbooks.get(key)!)], ...(selected.memoryScope ? { memoryScope: selected.memoryScope } : {}),
+      ...(selected.appearance==='source'?{appearance:source.appearance}:{}),
     };
     const request = { requestId: (kind === 'agent' ? 'template-role-' : 'template-preset-') + hash([workspace.root, plan.requestId, selected.key]), workspace: workspace.root, project };
     const preview = await runtime.assistants.previewCreate(definition, request);
@@ -234,7 +237,7 @@ export async function installTemplate(dataDir: string, library: TemplateLibrary,
     ...(options.references?{references}:{}),...(parent?{parentInstallation:parent}:{}),notInstalled: { agents: pkg.agents.length - plan.agents.length, skills: (pkg.skills?.entries.length ?? 0) - plan.skills.length,
       sourceRooms: (pkg.rooms?.length ?? 0) - selectedRooms.length, routines: (pkg.routines?.length ?? 0) - selectedRoutines.length, playbooks: (pkg.playbooks?.length ?? 0) - selectedPlaybooks.length,
       connections: (pkg.connections?.length ?? 0) - selectedConnections.length, presets: (pkg.presets?.length ?? 0) - selectedPresets.length,
-      appearances: pkg.agents.length + (pkg.presets ?? []).filter(preset => !!preset.bot.appearance).length,
+      appearances: pkg.agents.length + (pkg.presets ?? []).filter(preset => !!preset.bot.appearance).length-roles.filter(role=>role.definition.appearance).length,
       seedMemories: pkg.agents.filter(agent => !!agent.seed).length + (pkg.presets ?? []).filter(preset => !!preset.seed).length-roles.filter(role=>role.seedPreview).length },
   };
   receipt.playbooks ??= {}; receipt.rooms ??= {}; receipt.routines ??= {};
@@ -247,7 +250,8 @@ export async function installTemplate(dataDir: string, library: TemplateLibrary,
     ...routinePlans.map(({ source }) => ({ part: 'routines[' + source.key + ']', detail: 'Imported paused on this computer with the owner-selected per-run budget and skip overlap; source cloud routing, startup execution and automatic enabling are not inherited.' })),
     ...selectedPlaybooks.map(row => ({ part: 'playbooks[' + row.key + ']', detail: 'Original summary, triggers and complete instructions become a pinned native Pi Skill; no second playbook runtime.' })),
     ...selectedConnections.map(row => ({ part: 'connections[' + row.key + ']', detail: 'Native MCP registration starts disabled with environment-backed header slots; no credentials read, connection discovery or application permissions granted by installation.' })),
-    ...selectedPresets.map(row => ({ part: 'presets[' + row.key + ']', detail: 'Portable persona and selected native Skills become a new named assistant; source looks and unselected seed notes stay in the reviewed package. Tools come only from the explicit owner selection.' })),
+    ...selectedPresets.map(row => ({ part: 'presets[' + row.key + ']', detail: 'Portable persona, explicitly selected appearance and selected native Skills become a new named assistant; unselected source looks and seed notes stay in the reviewed package. Tools come only from the explicit owner selection.' })),
+    ...roles.filter(role=>role.definition.appearance).map(role=>({part:role.kind+'['+role.key+'].appearance',detail:'The owner-selected original color, mascot hints and bounded inline PNG/JPEG/WebP avatar/crop are native assistant presentation metadata, without changing tools, model, history or permissions.'})),
     ...roles.filter(role=>role.seedPreview).map(role=>({part:role.kind+'['+role.key+'].seed',detail:'Explicit starter notes enter only this new assistant private native memory as tentative imported source evidence. Original memory capture policy, corrections/forgetting and isolated scope remain; no shared-memory writes or automatic reimport on source upgrades.'})),
   ];
   const save = () => atomicJson(file, receipt);
@@ -278,7 +282,7 @@ export async function installTemplate(dataDir: string, library: TemplateLibrary,
       if (current.revision !== installed.revision || current.archived) throw new ShareError('An imported assistant changed after this installation started. Its current settings were preserved.', 409);
       (role.kind === 'agent' ? receipt.agents : receipt.presets!)[role.key] = { id: installed.id, revision: installed.revision, name: installed.name }; await save();
       baselines[role.kind === 'agent' ? 'agents' : 'presets'][role.key] = { name: current.name, description: current.description, instructions: current.instructions,
-        ...(current.skills === undefined ? {} : { skills: current.skills }) }; await save();
+        ...(current.skills === undefined ? {} : { skills: current.skills }),appearance:current.appearance??null }; await save();
       if(role.seed){const result=await apply(()=>runtime.importAssistantSeed(workspace.root,{id:installed.id,revision:installed.revision},{requestId:'template-seed-'+hash([workspace.root,plan.requestId,role.kind,role.key]),packageId:pkg.id,digest:plan.digest,files:role.seed!}));
         receipt.seedMemories??={};receipt.seedMemories[role.kind+':'+role.key]=result;await save();}
     }

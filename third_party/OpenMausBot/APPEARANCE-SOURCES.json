@@ -1,0 +1,125 @@
+{
+  "repository": "https://github.com/milind-soni/OpenMausBot",
+  "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+  "license": "Apache-2.0; original root LICENSE and NOTICE retained",
+  "files": [
+    {
+      "path": "shared/package-format.ts",
+      "saved": "appearance-source/shared/package-format.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity verification run"
+    },
+    {
+      "path": "shared/bot-profile.ts",
+      "saved": "appearance-source/shared/bot-profile.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity verification run"
+    },
+    {
+      "path": "server/package-import.ts",
+      "saved": "appearance-source/server/package-import.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity verification run"
+    },
+    {
+      "path": "server/package-parts.ts",
+      "saved": "appearance-source/server/package-parts.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity verification run"
+    },
+    {
+      "path": "server/org-library-releases.ts",
+      "saved": "appearance-source/server/org-library-releases.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity verification run"
+    }
+  ],
+  "adapters": {
+    "src/assistant-appearance.ts": [
+      "Original package-format appearance/avatar color/crop/base64/64-KiB/actual raster MIME schema exported and reused at the native assistant API/storage boundary",
+      "Original package-parts releaseLook uses image-byte digest and crop, not URL or base64 representation, for release/written comparisons"
+    ],
+    "src/assistants.ts": [
+      "Existing native definition/create/update/list/get/replay/CAS persists optional appearance in the same assistant record; null clears and omission preserves; no new image service/DB/runtime"
+    ],
+    "src/ports/openmaus-share/member-profile.ts": [
+      "Original package-import member appearance/color/expression/body mapping now also retains the validated source avatar for explicit native adoption"
+    ],
+    "src/ports/openmaus-share/native-components.ts": [
+      "Portable preset appearance enters the same explicit selected new-assistant creation; no source tools/model/permissions inherited"
+    ],
+    "src/template-install.ts": [
+      "Owner plan explicitly selects appearance:source, no source look automatically granted by old plans",
+      "Original installation baseline and operation replay capture actual native appearance beside original role fields"
+    ],
+    "src/template-versions.ts": [
+      "Original package-parts releaseLook/pair and org-library-releases takesRelease applied to the native appearance field for explicit preview/adopt/rollback/CAS",
+      "Donor AGENT_UPDATED does not automatically update look; this native-protocol extension is not a claim of a copied donor avatar updater",
+      "Legacy receipts/version stamps without an appearance baseline remain unowned and need explicit field adoption, retaining manual native values"
+    ],
+    "src/assistant-appearance-ui.ts": [
+      "Native owner-page presentation of validated raster avatars/crop/source colors, no external image request, unsafe HTML or new renderer"
+    ],
+    "src/project-assistants-page.ts": [
+      "Current exact revision form supports local file selection/color/crop/clear using same owner/paired settings API; only data images shown"
+    ],
+    "src/template-install-page.ts": [
+      "Explicit source-look checkbox and actual before/after look previews in original component/version workflow; existing unknown request handling retained"
+    ],
+    "src/template-library.ts": [
+      "Read-only catalogue adds public color/avatar-present/crop metadata only, not original avatar bytes without document share"
+    ]
+  },
+  "spec": "docs/specs/2026-11-30-template-appearance.md",
+  "limits": [
+    "Mascot expression/body retained as display text; no proprietary donor mascot runtime/animation generation",
+    "No independent team-wide look exists in the native room protocol; imported member assistant appearance is supported",
+    "Native mobile appearance editing/renderer and full end-to-end validation remain"
+  ],
+  "testsRun": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "automaticReviewRun": false,
+  "sourceIntegrityChecksRun": false,
+  "browserRun": false,
+  "realModelsInvoked": false,
+  "realAccountsUsed": false,
+  "realServicesInvoked": false,
+  "dependencyInstallRun": false,
+  "serverStarted": false,
+  "serverRestarted": false,
+  "deploymentRun": false,
+  "nativeSharedAppearance": {
+    "date": "2026-11-30",
+    "spec": "docs/specs/2026-11-30-native-template-appearance.md",
+    "sourceMethods": [
+      "shared/package-format.ts appearanceSchema/avatarSchema/pictureMatchesMime color/crop/base64/64-KiB actual raster contract",
+      "server/package-import.ts original source avatar/crop values, adapted to current native paired TemplateLibrary document sharing"
+    ],
+    "adapters": [
+      "mobile/android/app/src/main/kotlin/app/kada/mobile/NativeTemplateAppearance.kt",
+      "mobile/android/app/src/main/kotlin/app/kada/mobile/NativeSharedLibrary.kt",
+      "mobile/ios/Kada/NativeTemplateAppearance.swift",
+      "mobile/ios/Kada/NativeSharedLibrary.swift"
+    ],
+    "changes": [
+      "Native directory original color summary and original key-matched agent/preset color/crop/avatar state presentation",
+      "Avatar bytes decoded only from current files-authorized canRequestInstall=true original document; metadata hasAvatar never authorizes file fetch or image fabrication",
+      "Source raster/base64/crop/64-KiB contract plus bounded native dimension/thumbnail decoding, no URL image request/token forwarding/new server/runtime/store/dependency or command/draft changes"
+    ],
+    "remaining": [
+      "Native appearance editing, full mascot/independent team-wide appearance and actual framework/device/permission integrated acceptance"
+    ],
+    "testsRun": false,
+    "compilationRun": false,
+    "checksRun": false,
+    "automaticReviewRun": false,
+    "sourceIntegrityChecksRun": false,
+    "projectGenerationRun": false,
+    "dependencyResolutionRun": false,
+    "nativeAppStarted": false,
+    "realDevicesUsed": false,
+    "realModelsInvoked": false,
+    "realAccountsUsed": false,
+    "realServicesInvoked": false,
+    "dependencyInstallRun": false,
+    "serverStarted": false,
+    "serverRestarted": false,
+    "deploymentRun": false
+  }
+}

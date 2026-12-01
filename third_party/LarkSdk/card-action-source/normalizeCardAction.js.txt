@@ -1,0 +1,25 @@
+function normalizeCardAction(event, opts) {
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m;
+    const messageId = (_b = (_a = event.context) === null || _a === void 0 ? void 0 : _a.open_message_id) !== null && _b !== void 0 ? _b : event.open_message_id;
+    const chatId = (_d = (_c = event.context) === null || _c === void 0 ? void 0 : _c.open_chat_id) !== null && _d !== void 0 ? _d : event.open_chat_id;
+    const operatorOpenId = (_e = event.operator) === null || _e === void 0 ? void 0 : _e.open_id;
+    if (!messageId || !chatId || !operatorOpenId)
+        return null;
+    return {
+        messageId,
+        chatId,
+        operator: {
+            openId: operatorOpenId,
+            userId: (_f = event.operator) === null || _f === void 0 ? void 0 : _f.user_id,
+            name: (_g = event.operator) === null || _g === void 0 ? void 0 : _g.name,
+        },
+        action: {
+            value: (_h = event.action) === null || _h === void 0 ? void 0 : _h.value,
+            tag: (_k = (_j = event.action) === null || _j === void 0 ? void 0 : _j.tag) !== null && _k !== void 0 ? _k : 'unknown',
+            name: (_l = event.action) === null || _l === void 0 ? void 0 : _l.name,
+            option: (_m = event.action) === null || _m === void 0 ? void 0 : _m.option,
+        },
+        raw: (opts === null || opts === void 0 ? void 0 : opts.includeRaw) ? event : undefined,
+    };
+}
+

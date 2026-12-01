@@ -1,4 +1,5 @@
 import { kadaWebTheme } from './web-theme.js';
+import { assistantAppearanceUi,assistantAppearanceCss } from './assistant-appearance-ui.js';
 
 function assistantsPage(shared:boolean){return String.raw`<!doctype html>
 <html lang="zh-CN">
@@ -8,6 +9,7 @@ function assistantsPage(shared:boolean){return String.raw`<!doctype html>
   <title>项目助手 · Kada</title>
   <style>
     ${kadaWebTheme}
+    ${assistantAppearanceCss}
     main { --window-width: 760px; }
     label { display:block; font-weight:650; }
     input:not([type=checkbox]), select, textarea { display:block; width:100%; margin:5px 0 12px; }
@@ -34,6 +36,15 @@ function assistantsPage(shared:boolean){return String.raw`<!doctype html>
       <fieldset id="fields">
         <label for="name">名称</label><input id="name" required maxlength="80">
         <label for="description">说明</label><textarea id="description" maxlength="1000"></textarea>
+        <details><summary>助手外观</summary><div id="appearance-preview"></div>
+          <label for="appearance-color">颜色</label><select id="appearance-color"><option value="">使用默认外观</option></select>
+          <label for="appearance-expression">形象表情说明</label><input id="appearance-expression" maxlength="80">
+          <label for="appearance-body">形象身体说明</label><input id="appearance-body" maxlength="40">
+          <label for="appearance-file">头像（PNG、JPEG、WebP，最多 64 KiB）</label><input id="appearance-file" type="file" accept="image/png,image/jpeg,image/webp">
+          <label for="appearance-crop">头像裁剪</label><select id="appearance-crop"><option value="circle">圆形</option><option value="rounded">圆角</option><option value="square">方形</option></select>
+          <button id="appearance-remove-avatar" type="button">移除头像</button><button id="appearance-clear" type="button">恢复默认外观</button>
+          <p>外观只修改展示资料。形象说明保留为文字，不生成或下载图片。</p>
+        </details>
         <label for="instructions">指令</label><textarea id="instructions" required maxlength="16000"></textarea>
         <label for="model">模型</label><select id="model"></select>
         <label for="thinking-level">推理级别</label><select id="thinking-level"></select>
@@ -60,6 +71,7 @@ function assistantsPage(shared:boolean){return String.raw`<!doctype html>
   </div>
 </main>
 <script nonce="__ASSISTANTS_NONCE__">
+${assistantAppearanceUi}
 const field = id => document.getElementById(id);
 const roles = field('roles'), models = field('model'), status = field('status');
 const shared = ${JSON.stringify(shared)};
@@ -67,7 +79,7 @@ const sharedProject = new URLSearchParams(location.search).get('project');
 const key = shared ? 'kada-device-token' : 'kada-project-assistants-session';
 const requestRoot = shared ? '/remote/api/assistant-projects/' + encodeURIComponent(sharedProject ?? '') : '/project-assistants';
 field('portal').hidden = !shared;
-let token, current, catalog = [], skillCatalog = [], browserProfiles = [], defaultModel, pending, workspaceArgument;
+let token, current, catalog = [], skillCatalog = [], browserProfiles = [], defaultModel, pending, workspaceArgument,currentAvatar=null;
 function option(select, value, label) {
   const item = document.createElement('option');
   item.value = value;
@@ -106,6 +118,9 @@ function render(role) {
   for (const id of ['name','description','instructions']) field(id).value = role?.[id] ?? '';
   field('tools').value = role?.tools.join('\n') ?? '';
   field('memoryScope').value = role?.memoryScope ?? 'shared';
+  const color=field('appearance-color');color.replaceChildren();option(color,'','使用默认外观');for(const name of Object.keys(appearanceColors))option(color,name,name);
+  color.value=role?.appearance?.color??'';field('appearance-expression').value=role?.appearance?.mascotExpression??'';field('appearance-body').value=role?.appearance?.mascotBody??'';
+  currentAvatar=role?.appearance?.avatar?structuredClone(role.appearance.avatar):null;field('appearance-crop').value=currentAvatar?.crop??'circle';field('appearance-file').value='';renderAppearance();
   const browser = field('browser-profile');
   browser.replaceChildren();
   option(browser, '', '使用默认浏览器');
@@ -151,6 +166,17 @@ function renderThinking(selected = field('thinking-level').value) {
   select.value = selected;
 }
 models.addEventListener('change', () => renderThinking());
+function readAppearance(){const color=field('appearance-color').value;if(!color)return null;const expression=field('appearance-expression').value.trim(),body=field('appearance-body').value.trim();return{color,...(expression?{mascotExpression:expression}:{}),...(body?{mascotBody:body}:{}),...(currentAvatar?{avatar:{...currentAvatar,crop:field('appearance-crop').value}}:{})};}
+function renderAppearance(){const box=field('appearance-preview');box.replaceChildren();appearancePreview(box,readAppearance(),field('name').value||'助手');}
+for(const id of ['appearance-color','appearance-expression','appearance-body','appearance-crop','name'])field(id).addEventListener('input',renderAppearance);
+field('appearance-remove-avatar').addEventListener('click',()=>{currentAvatar=null;field('appearance-file').value='';renderAppearance();});
+field('appearance-clear').addEventListener('click',()=>{field('appearance-color').value='';field('appearance-expression').value='';field('appearance-body').value='';currentAvatar=null;field('appearance-file').value='';renderAppearance();});
+field('appearance-file').addEventListener('change',()=>void perform(async()=>{
+  const file=field('appearance-file').files?.[0];if(!file)return;
+  if(file.size>65536||!['image/png','image/jpeg','image/webp'].includes(file.type))throw new Error('请选择最多 64 KiB 的 PNG、JPEG 或 WebP 原图片。');
+  const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(const value of bytes)binary+=String.fromCharCode(value);currentAvatar={mime:file.type,data:btoa(binary),crop:field('appearance-crop').value};
+  if(!field('appearance-color').value)field('appearance-color').value='green';renderAppearance();
+}));
 async function refresh(preferred, saved) {
   const state = await request('state');
   const chosen = preferred ?? state.roles[0]?.id ?? '';
@@ -194,6 +220,7 @@ field('editor').addEventListener('submit', event => {
       const [name, version] = option.value.split('@');
       return { name, version };
     });
+    const appearance=readAppearance();
     const body = {
       name:field('name').value, description:field('description').value, instructions:field('instructions').value,
       tools:field('tools').value.split(/\r?\n/).map(name => name.trim()).filter(Boolean),
@@ -202,6 +229,7 @@ field('editor').addEventListener('submit', event => {
       ...(browserProfile !== (current?.browserProfile ?? null) ? { browserProfile } : {}),
       ...(thinkingLevel !== (current?.thinkingLevel ?? null) ? { thinkingLevel } : {}),
       ...(JSON.stringify(skills) !== JSON.stringify(current?.skills ?? null) ? { skills } : {}),
+      ...(JSON.stringify(appearance)!==JSON.stringify(current?.appearance??null)?{appearance}:{}),
       ...(current ? { revision:current.revision, archived:field('archived').checked } : {}),
     };
     const signature = JSON.stringify([path, body]);

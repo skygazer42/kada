@@ -1,0 +1,7 @@
+function cardActionId(action) {
+    var _a, _b, _c;
+    const serialized = typeof action.value === 'string' ? action.value : JSON.stringify((_a = action.value) !== null && _a !== void 0 ? _a : '');
+    const valuePart = serialized.length > 128 ? serialized.slice(0, 128) : serialized;
+    return `${action.tag}|${(_b = action.name) !== null && _b !== void 0 ? _b : ''}|${(_c = action.option) !== null && _c !== void 0 ? _c : ''}|${valuePart}`;
+}
+

@@ -1,12 +1,13 @@
 import { kadaWebTheme } from './web-theme.js';
+import { assistantAppearanceUi,assistantAppearanceCss } from './assistant-appearance-ui.js';
 
 export function templateInstallDocument(owner: boolean, nonce: string) {
-  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>模板安装 · Kada</title>
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>模板安装 · Kada</title><style>${assistantAppearanceCss}</style>
 <style>${kadaWebTheme}main{max-width:1080px;margin:auto;padding:20px}h1{font-size:1.4rem}h2{font-size:1.15rem}.layout{display:grid;grid-template-columns:minmax(210px,300px) minmax(0,1fr);gap:20px}nav{display:grid;align-content:start;gap:8px}nav button{text-align:left;white-space:normal;overflow-wrap:anywhere}section,form{min-width:0}label{display:grid;gap:6px;margin:10px 0}input:not([type=checkbox]),textarea{width:100%;box-sizing:border-box}textarea{min-height:8rem}fieldset,details{min-width:0;border:1px solid var(--line);border-radius:var(--control-radius);padding:12px;margin:12px 0}legend{padding:0 5px}.actions{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}.check{display:flex;gap:8px;align-items:start}.muted{color:var(--muted)}pre{white-space:pre-wrap;overflow-wrap:anywhere}.error{color:#a2342d}[hidden]{display:none!important}button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}@media(max-width:720px){main{padding:14px}.layout{grid-template-columns:minmax(0,1fr)}nav{max-height:220px;overflow:auto}input,textarea{font-size:16px}}</style></head>
 <body class="kada-desktop"><main class="kada-window"><header class="kada-titlebar"><h1>${owner ? '模板安装与版本' : '共享模板与安装请求'}</h1><p id="project" class="muted"></p></header>
 <p id="notice" role="status" aria-live="polite"></p><div class="actions"><button id="reload" type="button">刷新列表</button>${owner ? '' : '<a href="/remote">返回会话</a>'}</div>
 <div class="layout"><nav id="catalog" aria-label="模板与安装请求"></nav><section id="detail"><p class="muted">${owner ? '选择请求后，确认当前项目、助手工具和每次任务预算。' : '选择一个共享模板申请安装，或查看原请求结果。'}</p></section></div></main>
-<script nonce="${nonce}">const OWNER=${owner};${templateInstallScript}</script></body></html>`;
+<script nonce="${nonce}">const OWNER=${owner};${assistantAppearanceUi}\n${templateInstallScript}</script></body></html>`;
 }
 
 const templateInstallScript = String.raw`
@@ -79,6 +80,7 @@ function componentFields(selection,pkg,fields,newOnly=false,team){
   for(const kind of ['agents','presets'])for(const key of selection[kind]){
     const source=pkg[kind].find(item=>item.key===key),profile=kind==='presets'?source.bot:source,box=group(fields,labels[kind]+'：'+source.name);
     const name=input(box,'新助手名称',profile.name||source.name),tools=input(box,'允许工具（逗号分隔）','read');
+    let adoptAppearance;if(profile.appearance){appearancePreview(box,profile.appearance,profile.name||source.name);adoptAppearance=check(box,'将此来源外观一并安装到新助手');}
     let seedChoice,seedScope;
     if(source.seed&&Object.keys(source.seed.memory).length){
       const notes=el('details',undefined,box);el('summary','来源种子记忆（'+Object.keys(source.seed.memory).length+' 个文件）',notes);for(const [path,text]of Object.entries(source.seed.memory)){el('h4',path,notes);el('pre',text,notes);}
@@ -91,6 +93,7 @@ function componentFields(selection,pkg,fields,newOnly=false,team){
     name.required=true;name.maxLength=80;description.maxLength=1000;instructions.required=true;
     readers.push(()=>{if(!instructions.value.trim())throw new Error('请填写助手人设：'+name.value);
       const body={key,name:name.value.trim(),tools:tools.value.split(',').map(value=>value.trim()).filter(Boolean),skills:source.skills??[],playbooks:source.playbooks??[]};
+      if(adoptAppearance?.checked)body.appearance='source';
       if(seedScope?.value==='isolated')body.memoryScope='isolated';
       if(seedChoice?.checked){if(seedScope.value!=='isolated'||!body.tools.includes('user_memory_search'))throw new Error('导入种子记忆需保留私有范围和 user_memory_search 工具。');body.seedMemory=true;}
       if(description.value!==(profile.description??source.description??''))body.description=description.value;
@@ -168,7 +171,7 @@ function renderVersionChanges(preview,parent,force,onChange){
   for(const step of preview.changes){const box=el('details',undefined,parent);el('summary',step.item+' · '+({components:'新增组件',connection:'连接配置',role:'助手字段',skill:'Skill 版本',room:'团队',workflow:'流程版本引用',routine:'日程'})[step.kind],box);
     if(step.kind==='components'){
       el('p','以下组件最后创建，引用本次已提交的助手、团队和依赖版本；日程保持暂停，连接保持禁用。',box);
-      for(const role of step.preview.profiles){el('h4','新助手：'+role.name,box);el('p','工具：'+role.tools.join(', ')+' · Skills：'+(role.skills??[]).map(pin=>pin.name).join(', '),box);el('pre',role.instructions,box);}
+      for(const role of step.preview.profiles){el('h4','新助手：'+role.name,box);if(role.appearance)appearancePreview(box,role.appearance,role.name);el('p','工具：'+role.tools.join(', ')+' · Skills：'+(role.skills??[]).map(pin=>pin.name).join(', '),box);el('pre',role.instructions,box);}
       for(const role of step.preview.profiles)if(role.seed){el('h4',role.name+' · 私有种子记忆',box);for(const file of role.seed.files){el('p',file.path+' · '+file.bytes+' 字节',box);el('pre','来源摘要：'+file.sha256,box);}}
       for(const role of step.preview.reusedAgents){el('p','复用助手：'+role.name+' · '+role.id+' · 修订 '+role.revision,box);el('p','原工具：'+role.tools.join(', ')+' · 模型：'+(role.model?role.model.provider+'/'+role.model.modelId:'项目默认'),box);}
       for(const room of step.preview.rooms)el('p','新团队：'+room.title+' · 来源成员：'+room.members.join(', '),box);
@@ -177,14 +180,14 @@ function renderVersionChanges(preview,parent,force,onChange){
     }
     else if(step.kind==='connection'){el('p','原连接 '+step.id+' · 修订 '+step.before.revision,box);el('pre','原配置：\n'+JSON.stringify(step.before.definition,null,2)+'\n目标配置：\n'+JSON.stringify(step.definition,null,2),box);el('p','保持停用，工具须在原 MCP 管理页重新审阅；现有逐动作审批要求保留。此处仅映射环境变量名称，不读取凭据值。',box);}
     else if(step.kind==='skill')el('pre',(step.added?'新增依赖：'+step.name:'原版本 '+step.beforeVersion)+'\n目标版本 '+step.version+'\n'+(step.added?'按所列助手绑定导入；原同名 Skill 不覆盖':'禁用状态保留'),box);
-    else if(step.kind==='role'){for(const [field,value]of Object.entries(step.patch)){el('h4',field,box);el('pre','原值：\n'+(typeof step.before[field]==='string'?step.before[field]:JSON.stringify(step.before[field]))+'\n目标值：\n'+(typeof value==='string'?value:JSON.stringify(value)),box);}}
+    else if(step.kind==='role'){for(const [field,value]of Object.entries(step.patch)){el('h4',field==='appearance'?'外观':field,box);if(field==='appearance'){el('p','原外观',box);appearancePreview(box,step.before.appearance,step.before.name);el('p','目标外观',box);appearancePreview(box,value,step.patch.name||step.before.name);el('pre',appearanceDescription(value),box);}else el('pre','原值：\n'+(typeof step.before[field]==='string'?step.before[field]:JSON.stringify(step.before[field]))+'\n目标值：\n'+(typeof value==='string'?value:JSON.stringify(value)),box);}}
     else if(step.kind==='room'){if(step.title!==undefined)el('p',step.before.title+' → '+step.title,box);if(step.members)el('pre','成员修订：'+JSON.stringify(step.members.map(({roleItem,...member})=>member),null,2),box);el('p','原成员名单及工具、模型、浏览器和应用访问范围保留；已有权限只能收窄。',box);}
     else if(step.kind==='workflow'){el('p',step.before.title+' · 原流程版本 '+step.before.revision+' · 原团队版本 '+step.before.roomRevision,box);el('p','保留 '+step.before.stepCount+' 个节点的流程正文，仅同步团队版本引用。',box);el('p','依赖团队：'+step.roomItem,box);el('pre','正文摘要：'+step.before.contentHash,box);}
     else{if(step.linkOnly)el('p','此任务只同步流程与团队引用，不纳入模板管理。',box);if(step.workflowItem)el('p','采用本次迁移后的流程版本；原输入与执行预算保留。',box);el('p',step.beforeStatus==='paused'?'此任务保持暂停。':'此任务保持已安排状态，按原预算执行。',box);el('pre',JSON.stringify(step.patch,null,2),box);if(step.targetAccess){el('p','目标助手：'+step.targetAccess.name+' · '+(step.targetAccess.model?step.targetAccess.model.provider+'/'+step.targetAccess.model.modelId:'项目默认模型'),box);el('p','当前工具：'+step.targetAccess.tools.join(', '),box);if(step.targetAccess.browserProfile)el('p','浏览器配置：'+step.targetAccess.browserProfile,box);}}
   }
   el('h3','保留与未采用',parent);if(!preview.kept.length)el('p','没有额外保留项。',parent);
   const offered=new Set();for(const row of preview.kept){el('p',row.item+' · '+row.reason,parent);
-    if(/^(?:(?:agent|preset):[a-z0-9_-]+:(?:name|description|instructions|skills)|room:[a-z0-9_-]+:title|team:title|routine:[a-z0-9_-]+:(?:objective|schedule)|connection:[a-z][a-z0-9_-]{0,27}:definition)$/.test(row.item)&&!offered.has(row.item)){
+    if(/^(?:(?:agent|preset):[a-z0-9_-]+:(?:name|description|instructions|skills|appearance)|room:[a-z0-9_-]+:title|team:title|routine:[a-z0-9_-]+:(?:objective|schedule)|connection:[a-z][a-z0-9_-]{0,27}:definition)$/.test(row.item)&&!offered.has(row.item)){
       offered.add(row.item);const control=check(parent,'明确采用来源值：'+row.item+'（仍受原生限制）',force.has(row.item));control.addEventListener('change',()=>{if(control.checked)force.add(row.item);else force.delete(row.item);onChange();});}
   }
 }

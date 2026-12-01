@@ -1,0 +1,59 @@
+{
+  "repository": "https://github.com/elie222/rakazo",
+  "commit": "e64d73292179c16b29e4282b4ce6255e6e05d8be",
+  "license": "Apache-2.0; original root LICENSE/NOTICE retained",
+  "files": [
+    {
+      "path": "packages/adapters/src/messaging/markdown-split.ts",
+      "saved": "feishu-split-source/packages/adapters/src/messaging/markdown-split.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained, no hash/blob/source-integrity validation run"
+    },
+    {
+      "path": "packages/adapters/src/providers/messaging/lark/text-parts.ts",
+      "saved": "feishu-split-source/packages/adapters/src/providers/messaging/lark/text-parts.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained, no hash/blob/source-integrity validation run"
+    }
+  ],
+  "adapters": {
+    "src/ports/feishu-semantic-parts.ts": [
+      "Original block-first splitTree semantics, preserving whole source blocks where possible",
+      "Original breakBefore newline/space/grapheme and Intl.Segmenter character boundary",
+      "Original oversize code reserialization/fence closure adapted to raw fenced code, existing native nanobot pipe-table boundaries repeated per whole row",
+      "Original chat Markdown AST parser dependency not installed; do not introduce another messaging runtime for a small raw source adapter"
+    ],
+    "src/paired-channel.ts": [
+      "Optional native transport splitter preserves original source:index keys and last Action",
+      "Original first native Outbox has optional splitter ID so legacy in-progress/unknown deliveries do not reinterpret their part IDs; no parallel split journal/database"
+    ],
+    "src/domestic-channels.ts": [
+      "Only Feishu uses feishu-blocks-v1; other channels retain original splitting"
+    ]
+  },
+  "secondarySource": {
+    "repository": "https://github.com/HKUDS/nanobot",
+    "commit": "7379c99f71413bdf13bc6644d5a478fda6be990b",
+    "license": "MIT; existing retained",
+    "manifest": "../nanobot/SOURCES.json",
+    "paths": [
+      "nanobot/channels/feishu/runtime.py"
+    ],
+    "methods": [
+      "_CODE_BLOCK_RE",
+      "_TABLE_RE",
+      "_build_card_elements",
+      "_split_elements_by_table_limit"
+    ]
+  },
+  "spec": "docs/specs/2026-11-30-feishu-semantic-chunking.md",
+  "limits": [
+    "2200 UTF-16 bound; oversized table single header+row fails before sending rather than splitting a cell or dropping it",
+    "No full nested Markdown AST/list/quote/footnote rewriter; explicit source-limited top-level code/table adapter",
+    "Whitespace-only overflow fails without silently discarding source"
+  ],
+  "testsRun": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "reviewRun": false,
+  "sourceIntegrityChecksRun": false,
+  "realPlatformOperations": false
+}

@@ -2,10 +2,11 @@
 // Original methods and license are retained in third_party/nanobot/SOURCES.json.
 import type { DomesticGroupConfig,DomesticChannelConfig } from '../config.js';
 import { extname } from 'node:path';
+import type { DomesticCardAction } from './lark-card-actions.js';
 export type DomesticMedia = { channel: 'feishu'; key: string; type: 'file' | 'image'; name: string } |
   { channel: 'dingtalk'; downloadCode: string; name: string } |
   { channel: 'wecom'; url: string; aesKey?: string; name: string };
-export type DomesticMessage = { id: string; text: string; replyTo?: string; media: DomesticMedia[]; senderId?: string; routeId?:string };
+export type DomesticMessage = { id: string; text: string; replyTo?: string; media: DomesticMedia[]; senderId?: string; routeId?:string;cardAction?:DomesticCardAction };
 export function domesticRoutes(settings:DomesticChannelConfig):{id:string;settings:DomesticChannelConfig}[] {
   const groups=settings.groups??(settings.group?[settings.group]:[]);
   if(!groups.length&&settings.privateChats===undefined)return [{id:'private',settings}];

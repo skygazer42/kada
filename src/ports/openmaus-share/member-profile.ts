@@ -12,6 +12,7 @@ export function memberFromAgent(agent: PackageAgent) {
       color: agent.appearance.color,
       ...(agent.appearance.mascotExpression ? { mascotExpression: agent.appearance.mascotExpression } : {}),
       ...(agent.appearance.mascotBody ? { mascotBody: agent.appearance.mascotBody } : {}),
+      ...(agent.appearance.avatar?{avatar:structuredClone(agent.appearance.avatar)}:{}),
     },
   };
 }

@@ -23,6 +23,8 @@ import { renderWorkflowTemplate,workflowObjectInput,WorkflowContextError,type Wo
 import { ChoiceFields,questionChoices } from './questions.js';
 import { toolResultReader } from './tool-results.js';
 import { memberMemoryKey } from './member-memory.js';
+import type { WorkflowImageQuote } from './workflow-images.js';
+import { MediaGenerationError,MEDIA_IMAGE_MAX_BYTES,type GeneratedImage } from './ports/rakazo-media-provider.js';
 
 export class RoomError extends Error {
   constructor(readonly status: 400 | 404 | 409, message: string) { super(message); }
@@ -53,23 +55,26 @@ type RoomBrowserOptions = {
   extensions: Map<string, Extension>;
   appsFor?(name: string): Extension | undefined;
   memoryFor?(name:string):Extension|undefined;
+  images?:{quote():WorkflowImageQuote;generate(quote:WorkflowImageQuote,prompt:string,signal:AbortSignal):Promise<GeneratedImage>};
 };
 type Attachment = { id: number; name: string; bytes: number };
+type RoomFile=AssistantFile&{generatedImage?:true};
 type Handoff = { receiver: Speaker; message: string };
 type HumanDecision={decision:WorkflowDecision;notes?:string;step:number;visit:number};
 type Forwarded = Handoff & { stage?: number;workflowStep?:number;workflowDecision?:HumanDecision; from?: string; handoffMembers?: { id: string; name: string }[]; attachments?: Attachment[];previousResult?:string;previousResultTruncated?:true };
-type WorkflowApproval={id:string;turnId:string;step:number;visit:number;title:string;prompt:string;template?:string;input:WorkflowInput;event?:EventIdentity;previousRun?:RoutinePreviousRun;previousResult:string;previousResultTruncated?:true;
+type WorkflowImageAttempt={quote:WorkflowImageQuote;prompt:string;state:'ready'|'dispatching'|'completed'|'uncertain'|'failed';usageConversation?:ConversationId;result?:{attachment:Attachment;path:string;mimeType:GeneratedImage['mimeType'];sha256:string};problem?:string};
+type WorkflowApproval={id:string;turnId:string;step:number;visit:number;title:string;prompt:string;template?:string;input:WorkflowInput;event?:EventIdentity;previousRun?:RoutinePreviousRun;previousResult:string;previousResultTruncated?:true;image?:WorkflowImageAttempt;
   workflowId:string;workflowRevision:number;createdAt:number;expiresAt:number;digest:string;status:'pending'|'approved'|'rejected'|'expired'|'cancelled';decision?:HumanDecision&{at:number}};
 type WorkflowCheckpoint={step:number;stage:number;previousResult:string;previousResultTruncated?:true};
 type DeliveryState={phase:'deliver';forwarded?:Forwarded}|({phase:'approval'}&WorkflowCheckpoint)|({phase:'control'}&WorkflowCheckpoint);
 type Turn = { current: Speaker; memberId: string; candidates: Speaker[]; messageEntryId: EntryId; fingerprint: string; deadlineAt?: number;
   stop?:{requestId:string;version:string;at:number;confirmed:boolean};
-  taskId?: TaskId; stage?: number; fileWorkId?: string; attachments?: AssistantFile[]; publications?: Record<string, Attachment>;
+  taskId?: TaskId; stage?: number; fileWorkId?: string; attachments?: RoomFile[]; publications?: Record<string, Attachment>;
   handoff?: Handoff; outcome?: Outcome; answerEntryId?: EntryId; limits?: Limits;
   browserQuestions?: Record<string, RoomBrowserQuestion>; continuation?: string;questions?:Record<string,RoomQuestion>;questionContinuation?:string; startedAt?: number; finishedAt?: number;
   budget?: RoutineBudget; budgetExhausted?: true; browserRequest?:string; reportTo?: { sourceTaskId: string; revision: number; reported?: true;questions?:true;approvals?:true };
   workflow?:{definition:TeamWorkflow;speakers:Speaker[];roomId?:string;input?:JsonObject;currentStep?:number;limitReached?:true;stopReason?:string;pending?:string;approvals?:Record<string,WorkflowApproval>;
-    results:{step:number;visit?:number;route?:WorkflowRoute;memberId?:string;type?:'approval'|'condition'|'end'|'trigger';decision?:WorkflowDecision;title:string;summary:string;messageEntryId:EntryId;truncated?:true}[]};
+    results:{step:number;visit?:number;route?:WorkflowRoute;memberId?:string;type?:'approval'|'condition'|'end'|'trigger'|'image';decision?:WorkflowDecision;title:string;summary:string;messageEntryId:EntryId;truncated?:true}[]};
   event?:EventIdentity;previousRun?:RoutinePreviousRun;memoryUser?:string;routine?: { occurrenceId: string; budget: RoutineBudget;trigger?:'manual'|'event'; exhausted?: true; settled?: true } };
 export type RoomWorkAdmission = { occurrenceId?: string; budget: RoutineBudget; requireAdmission(): Promise<void>;
   trigger?:'manual'|'event';
@@ -203,11 +208,15 @@ async function canContinue(tx: Tx, speakers: Iterable<ConversationId>, limits: L
   const { tokens, cost } = await roomUsage(tx, speakers);
   return (limits.tokenLimit === null || tokens < limits.tokenLimit) && cost < limits.costLimit;
 }
+function roomImageReservation(turn:Turn){const flow=turn.workflow,request=flow?.pending?flow.approvals?.[flow.pending]:undefined;return request?.decision?.decision==='approve'&&request.image&&['dispatching','completed'].includes(request.image.state)?request.image.quote.estimatedCostUsd:0;}
+export function roomImageInFlight(harness:Harness,context:Context){return harness.commit(async tx=>{const state=await tx.doc(RoomState),turn=state.active?state.turns[state.active]:undefined;if(!turn||turn.outcome||turn.stop||!turn.limits||Date.now()>=(turn.deadlineAt??0))return false;const reserved=roomImageReservation(turn),used=await roomUsage(tx,Object.values(state.seats));return reserved>0&&used.cost<=turn.limits.costLimit&&used.cost-reserved<turn.limits.costLimit&&(turn.limits.tokenLimit===null||used.tokens<turn.limits.tokenLimit);},context);}
 
 async function roomBudgetBlocked(tx: Tx, now: number, conversation?: ConversationId) {
   const state = await tx.doc(RoomState), turn = state.active ? state.turns[state.active] : undefined;
   if (!turn || !(turn.budget ?? turn.routine?.budget) || conversation !== undefined && turn.current.target !== conversation || turn.deadlineAt === undefined || !turn.limits) return;
-  if (now >= turn.deadlineAt || !await canContinue(tx, Object.values(state.seats), turn.limits)) {
+  const reserved=roomImageReservation(turn),used=reserved?await roomUsage(tx,Object.values(state.seats)):undefined;
+  const awaitingReserved=!!used&&used.cost<=turn.limits.costLimit&&used.cost-reserved<turn.limits.costLimit&&(turn.limits.tokenLimit===null||used.tokens<turn.limits.tokenLimit);
+  if (now >= turn.deadlineAt || !awaitingReserved&&!await canContinue(tx, Object.values(state.seats), turn.limits)) {
     turn.budgetExhausted = true;
     if (turn.routine) turn.routine.exhausted = true;
     return 'The original room occurrence budget is exhausted.';
@@ -458,18 +467,87 @@ function roomDelivery(options?: RoomBrowserOptions) { return defineTask<Delivery
     },context);
   },control:async(task,runtime,context)=>{
     const {input}=task,checkpoint=task.state.checkpoint;if(checkpoint.phase!=='control')throw new Error('The original workflow control checkpoint is unavailable.');
+    let generated:WorkflowImageAttempt['result'];
+    const selected=(await runtime.snapshot(RoomState,context))?.turns[input.key]?.workflow?.definition.steps[checkpoint.step];
+    if(selected?.type==='image'){
+      let ready=false,prompt='',quote:WorkflowImageQuote|undefined,workId='',workspacePath='',approvalId='approval-'+checkpoint.stage,usageConversation:ConversationId|undefined;
+      await runtime.commit(async tx=>{
+        const state=await tx.doc(RoomState),turn=state.turns[input.key]!,flow=turn.workflow!;
+        if(turn.outcome)return {status:'terminal',outcome:{status:'completed',result:null}};
+        if(turn.stop)return {status:'sleeping',until:runtime.now()+500,checkpoint};
+        let approval=flow.approvals?.[approvalId];
+        if(approval?.image?.state==='completed'){if(!approval.image.result)throw new RoomError(409,'The original completed image file record is missing.');generated=plain(approval.image.result);ready=true;return;}
+        if(approval?.image?.state==='dispatching'||approval?.image?.state==='uncertain'){
+          approval.image.state='uncertain';flow.stopReason='The original image call has an unknown outcome; it was not sent again.';
+          await finishWorkflow(tx,input.key,runtime.now(),'unanswered');return {status:'terminal',outcome:{status:'completed',result:null}};
+        }
+        if(!options?.images||!options.enabled()||runtime.now()>=input.deadlineAt||!await canContinue(tx,Object.values(state.seats),input.limits)){
+          flow.stopReason='The original image provider, work or remaining budget is unavailable.';await finishWorkflow(tx,input.key,runtime.now(),'unanswered');return {status:'terminal',outcome:{status:'completed',result:null}};
+        }
+        if((turn.attachments?.length??0)>=5||!turn.fileWorkId){flow.stopReason='The original room has no available image attachment slot.';await finishWorkflow(tx,input.key,runtime.now(),'unanswered');return {status:'terminal',outcome:{status:'completed',result:null}};}
+        if(!approval){
+          try{prompt=flow.definition.context?renderWorkflowTemplate(selected.prompt,await workflowData(tx,turn,input)):selected.prompt;quote=options.images.quote();}
+          catch{flow.stopReason='The original rendered image prompt or provider is unavailable.';await finishWorkflow(tx,input.key,runtime.now(),'unanswered');return {status:'terminal',outcome:{status:'completed',result:null}};}
+          if(!prompt.trim()||prompt.length>4000){flow.stopReason='The rendered image prompt exceeds the original 4000-character limit.';await finishWorkflow(tx,input.key,runtime.now(),'unanswered');return {status:'terminal',outcome:{status:'completed',result:null}};}
+          const used=await roomUsage(tx,Object.values(state.seats));if(used.cost+quote.estimatedCostUsd>input.limits.costLimit){flow.stopReason='The configured image estimate exceeds this original workflow budget.';await finishWorkflow(tx,input.key,runtime.now(),'unanswered');return {status:'terminal',outcome:{status:'completed',result:null}};}
+          const createdAt=runtime.now(),expiresAt=Math.min(input.deadlineAt,createdAt+10*60_000),display='Generate one image with '+quote.provider+' / '+quote.model+'\nAPI: '+quote.baseUrl+'\nConfigured estimated cost: $'+quote.estimatedCostUsd+' (not an invoice or provider spending cap).\n\n'+prompt;
+          const digest=createHash('sha256').update(JSON.stringify([flow.roomId,input.requestId,flow.definition,checkpoint.step,checkpoint.stage,prompt,quote])).digest('hex');
+          approval={id:approvalId,turnId:input.requestId,step:checkpoint.step,visit:checkpoint.stage+1,title:selected.title,prompt:display,input:input.content.workflow!.input,previousResult:checkpoint.previousResult,workflowId:flow.definition.id,workflowRevision:flow.definition.revision,createdAt,expiresAt,digest,status:'pending',image:{quote,prompt,state:'ready'}};
+          flow.approvals??={};flow.approvals[approvalId]=approval;flow.pending=approvalId;flow.currentStep=checkpoint.step;turn.stage=checkpoint.stage;
+        }
+        if(!approval.image)throw new RoomError(409,'The original image approval identity changed.');
+        if(!approval.decision){if(runtime.now()<approval.expiresAt)return {status:'sleeping',until:Math.min(runtime.now()+500,approval.expiresAt),checkpoint};approval.status='expired';flow.stopReason='The image approval expired.';await finishWorkflow(tx,input.key,runtime.now(),'unanswered');return {status:'terminal',outcome:{status:'completed',result:null}};}
+        if(approval.decision.decision!=='approve'||approval.image.state!=='ready'){flow.stopReason='The original image action was declined or cannot be dispatched.';await finishWorkflow(tx,input.key,runtime.now(),'unanswered');return {status:'terminal',outcome:{status:'completed',result:null}};}
+        quote=plain(approval.image.quote);prompt=approval.image.prompt;
+        let currentQuote:WorkflowImageQuote;
+        try{currentQuote=options.images.quote();}catch{flow.stopReason='The approved image provider credential is unavailable.';await finishWorkflow(tx,input.key,runtime.now(),'unanswered');return {status:'terminal',outcome:{status:'completed',result:null}};}
+        if(runtime.now()>=approval.expiresAt||currentQuote.fingerprint!==quote.fingerprint){flow.stopReason='The approved image provider or credential changed before dispatch.';await finishWorkflow(tx,input.key,runtime.now(),'unanswered');return {status:'terminal',outcome:{status:'completed',result:null}};}
+        const used=await roomUsage(tx,Object.values(state.seats));if(used.cost+quote.estimatedCostUsd>input.limits.costLimit){flow.stopReason='The remaining original budget cannot cover this image estimate.';await finishWorkflow(tx,input.key,runtime.now(),'unanswered');return {status:'terminal',outcome:{status:'completed',result:null}};}
+        usageConversation=turn.current.target;const usage=await tx.doc(UsageDoc,usageConversation),bucket=usage.tools.workflow_generate_image??={input:0,output:0,cacheRead:0,cacheWrite:0,totalTokens:0,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}};
+        bucket.cost.total+=quote.estimatedCostUsd;bucket.cost.output+=quote.estimatedCostUsd;
+        approval.image.state='dispatching';approval.image.usageConversation=usageConversation;workId=turn.fileWorkId;workspacePath=(await tx.doc(AgentDoc,ROOT_CONVERSATION_ID)).cwd;ready=true;
+      },context);
+      if(!ready)return;
+      if(!generated){
+        try{
+          runtime.signal.throwIfAborted();const signal=AbortSignal.any([runtime.signal,AbortSignal.timeout(Math.max(1,input.deadlineAt-runtime.now()))]);
+          if(!options?.enabled()||!options.images||!quote)throw new Error('The original image host stopped.');
+          const image=await options.images.generate(quote,prompt,signal),workspace=await openRoomWorkspace(workspacePath);
+          const name='workflow-image-'+checkpoint.step+'-'+checkpoint.stage+({ 'image/png':'.png','image/jpeg':'.jpg','image/webp':'.webp'}[image.mimeType]);
+          const path=join('agents','assistant-work',workId,'outputs',name),file=await publishAssistantBytes(workspace,path,image.bytes);
+          await runtime.commit(async tx=>{
+            const state=await tx.doc(RoomState),turn=state.turns[input.key]!,flow=turn.workflow!,approval=flow.approvals?.[approvalId];
+            if(!approval?.image||approval.image.state!=='dispatching')throw new RoomError(409,'The original image dispatch record changed.');
+            if(turn.outcome||turn.stop||state.active!==input.key||!options?.enabled()||runtime.now()>=input.deadlineAt){approval.image.state='uncertain';flow.stopReason='The image returned after its original work stopped; original bytes were retained.';await finishWorkflow(tx,input.key,runtime.now(),'unanswered');return {status:'terminal',outcome:{status:'completed',result:null}};}
+            const attachment={id:(turn.attachments?.length??0)+1,name,bytes:file.bytes};turn.attachments??=[];turn.attachments.push({...file,sourcePath:name,generatedImage:true});turn.publications??={};turn.publications['workflow-image:'+checkpoint.stage]=attachment;
+            generated={attachment,path,mimeType:image.mimeType,sha256:file.sha256};approval.image.result=plain(generated);approval.image.state='completed';
+            await tx.appendEntry(RoomMessage,ROOT_CONVERSATION_ID,{data:{role:'attachment',text:'',requestId:input.requestId,memberId:'workflow',revision:flow.definition.revision,name:selected.title,at:runtime.now(),attachments:[attachment]}});
+          },context);
+        }catch(error){
+          await runtime.commit(async tx=>{const turn=(await tx.doc(RoomState)).turns[input.key]!,flow=turn.workflow!,approval=flow.approvals?.[approvalId];
+            if(approval?.image?.state==='dispatching'){
+              const rejected=error instanceof MediaGenerationError&&!error.uncertain;approval.image.state=rejected?'failed':'uncertain';approval.image.problem=error instanceof MediaGenerationError?error.code:'original_result_unconfirmed';
+              if(rejected&&approval.image.usageConversation){const usage=await tx.doc(UsageDoc,approval.image.usageConversation),bucket=usage.tools.workflow_generate_image;if(bucket){bucket.cost.total-=approval.image.quote.estimatedCostUsd;bucket.cost.output-=approval.image.quote.estimatedCostUsd;}}
+            }
+            flow.stopReason='The original image action did not produce a confirmed deliverable. No replacement request was sent.';await finishWorkflow(tx,input.key,runtime.now(),'unanswered');return {status:'terminal',outcome:{status:'completed',result:null}};
+          },context);return;
+        }
+        if(!generated)return;
+      }
+    }
     return runtime.commit(async tx=>{
       const state=await tx.doc(RoomState),turn=state.turns[input.key]!,flow=turn.workflow!,step=flow.definition.steps[checkpoint.step]!;
       if(!isWorkflowControl(step))throw new RoomError(409,'The original control node changed.');
       if(turn.stop)return {status:'sleeping',until:runtime.now()+500,checkpoint};
       if(turn.outcome)return {status:'terminal',outcome:{status:'completed',result:null}};
-      await roomBudgetBlocked(tx,runtime.now());
-      if(runtime.now()>=input.deadlineAt||!await canContinue(tx,Object.values(state.seats),input.limits)) {
+      if(!generated)await roomBudgetBlocked(tx,runtime.now());
+      if(runtime.now()>=input.deadlineAt||!generated&&!await canContinue(tx,Object.values(state.seats),input.limits)) {
         flow.stopReason='The original workflow budget ended before its control node.';await finishWorkflow(tx,input.key,runtime.now(),'unanswered');return {status:'terminal',outcome:{status:'completed',result:null}};
       }
       let output:string,route:WorkflowRoute;
       try {
-        if(step.type==='end'){output=flow.definition.context?renderWorkflowTemplate(step.message,await workflowData(tx,turn,input)):step.message;output=output||step.title;route={next:null};}
+        if(step.type==='image'){if(!generated)throw new RoomError(409,'The original image file is unavailable.');output=JSON.stringify({attachmentId:generated.attachment.id,name:generated.attachment.name,bytes:generated.attachment.bytes,path:generated.path,mimeType:generated.mimeType,sha256:generated.sha256});route=workflowRoute(flow.definition,checkpoint.step,output);delete flow.pending;}
+        else if(step.type==='end'){output=flow.definition.context?renderWorkflowTemplate(step.message,await workflowData(tx,turn,input)):step.message;output=output||step.title;route={next:null};}
         else if(step.type==='trigger'){route=workflowRoute(flow.definition,checkpoint.step,'');output=JSON.stringify({declared:step.triggerType,actual:turn.event?(turn.event.message?'message':turn.event.webhook?'webhook':'event'):turn.routine&&turn.routine.trigger!=='manual'?'schedule':'manual',...(turn.event?{source:turn.event.source,eventId:turn.event.eventId}:{}),next:route.next});}
         else{route=workflowRoute(flow.definition,checkpoint.step,'',await workflowData(tx,turn,input));output=JSON.stringify({matched:route.matched,next:route.next});}
       }catch(error){
@@ -484,6 +562,7 @@ function roomDelivery(options?: RoomBrowserOptions) { return defineTask<Delivery
         await finishWorkflow(tx,input.key,runtime.now(),step.type==='end'&&step.status==='failed'?'unanswered':'answered');return {status:'terminal',outcome:{status:'completed',result:null}};
       }
       if(checkpoint.stage+1>=flow.definition.maxVisits!){flow.limitReached=true;await finishWorkflow(tx,input.key,runtime.now(),'unanswered');return {status:'terminal',outcome:{status:'completed',result:null}};}
+      if(!await canContinue(tx,Object.values(state.seats),input.limits)){await roomBudgetBlocked(tx,runtime.now());flow.stopReason='The original workflow budget ended before its next node; completed outputs were retained.';await finishWorkflow(tx,input.key,runtime.now(),'unanswered');return {status:'terminal',outcome:{status:'completed',result:null}};}
       const nextStep=flow.definition.steps[route.next]!,stage=checkpoint.stage+1;
       flow.currentStep=route.next;turn.stage=stage;delete turn.continuation;delete turn.questionContinuation;
       const next={step:route.next,stage,previousResult:output.slice(0,8000),...(output.length>8000?{previousResultTruncated:true as const}:{})};
@@ -502,6 +581,7 @@ function roomDelivery(options?: RoomBrowserOptions) { return defineTask<Delivery
   } },
   abort: async (task, runtime, context) => {
     await runtime.commit(async tx => {
+      const turn=(await tx.doc(RoomState)).turns[task.input.key];for(const approval of Object.values(turn?.workflow?.approvals??{}))if(approval.image?.state==='dispatching')approval.image.state='uncertain';
       if(task.state.checkpoint.phase!=='deliver')await finishWorkflow(tx,task.input.key,runtime.now(),'interrupted');
       else await settle(tx, task.input, task.state.checkpoint.forwarded, runtime.conversationId, runtime.now(), true);
       return { status: 'terminal', outcome: { status: 'aborted' } };
@@ -815,7 +895,7 @@ const RoomSaveFile = defineTool({
     const { original, roomWorkspace, memberWorkspace, workId } = await stageAttachment(api, context, id, 'canSaveFile');
     if (!workId) throw new Error('The original room attachment directory is missing.');
     const room = await openRoomWorkspace(roomWorkspace), destination = await openRoomWorkspace(memberWorkspace);
-    const { file, data } = await room.readBinarySnapshot(original.path, roomAttachmentLimit);
+    const { file, data } = await room.readBinarySnapshot(original.path, original.generatedImage?MEDIA_IMAGE_MAX_BYTES:roomAttachmentLimit);
     if (file.sha256 !== original.sha256 || file.bytes !== original.bytes) throw new Error('The fixed attachment changed.');
     const saved = await publishAssistantBytes(destination, join('agents', 'assistant-work', workId, 'room-inputs', id + '-' + basename(original.sourcePath)), data);
     return { output: [{ type: 'text', text: JSON.stringify(saved) }] };
@@ -837,7 +917,7 @@ export async function readRoomAttachment(root: Conversation, workspace: Workspac
     return { ...saved };
   }, context);
   try {
-    const { file, data } = await workspace.readBinarySnapshot(original.path, roomAttachmentLimit);
+    const { file, data } = await workspace.readBinarySnapshot(original.path, original.generatedImage?MEDIA_IMAGE_MAX_BYTES:roomAttachmentLimit);
     if (file.sha256 === original.sha256 && file.bytes === original.bytes) return { file: { ...file, name: basename(original.sourcePath) }, data };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;

@@ -1,0 +1,81 @@
+{
+  "repository": "https://github.com/elie222/rakazo",
+  "commit": "e64d73292179c16b29e4282b4ce6255e6e05d8be",
+  "license": "Apache-2.0; original root LICENSE, UPSTREAM-NOTICE and existing NOTICE retained",
+  "files": [
+    {
+      "path": "packages/adapters/src/providers/media/openai/openai-media.ts",
+      "saved": "media-source/packages/adapters/src/providers/media/openai/openai-media.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity validation performed"
+    },
+    {
+      "path": "packages/adapters/src/media/media-generation-provider.ts",
+      "saved": "media-source/packages/adapters/src/media/media-generation-provider.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity validation performed"
+    },
+    {
+      "path": "packages/adapters/src/media/image-mime-type.ts",
+      "saved": "media-source/packages/adapters/src/media/image-mime-type.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity validation performed"
+    },
+    {
+      "path": "packages/adapter-kit/src/media-generation.ts",
+      "saved": "media-source/packages/adapter-kit/src/media-generation.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity validation performed"
+    },
+    {
+      "path": "packages/contracts/src/threads/attachments.ts",
+      "saved": "media-source/packages/contracts/src/threads/attachments.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity validation performed"
+    },
+    {
+      "path": "packages/adapters/src/web/web-ssrf.ts",
+      "saved": "media-source/packages/adapters/src/web/web-ssrf.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity validation performed"
+    }
+  ],
+  "adapters": {
+    "src/ports/rakazo-media-provider.ts": [
+      "Original OpenAIMediaGenerationProvider.generateImage single POST /images/generations, n=1, image model/prompt, 180-second deadline, inline or URL response, original format validation and 10 MiB attachment limits adapted to native standalone class",
+      "Original prompt schema, media error categories, strict wrapped Base64 decode and actual PNG/JPEG/WebP MIME recognition retained; unsupported video stays explicit",
+      "Config stores only tokenEnv/imageModel/baseUrl; token is captured per call, no silent retry/fallback or new runtime/ledger; status/uncertain expose definite rejection versus unresolved external effects to original Pi integration",
+      "Original public DNS/redirect-free/uncredentialed output URL policy uses native ApplicationCredentials.publicCredentialAddress and existing CredentialNetwork/Node HTTPS pin approach instead of importing donor undici/proxy/runtime stack",
+      "Configured API base accepts HTTPS or explicit loopback HTTP, no URL credentials/query/fragment. Output URL requires public HTTPS 443, no key echo, no auth/cookies/redirect/compression, original deadline and byte bounds",
+      "Parent retains integration ownership of existing Pi durable execution, per-action approval, budget/usage, workflow/context and workspace publication; no tool/role grant or business receipt store introduced here"
+    ],
+    "test/workflow-media-provider.test.ts": [
+      "Deferred source only for original single-call/frozen credential/MIME, definite rejection/uncertain no retry, malformed encoding/private DNS and pinned credential-free output fetch; never executed"
+    ],
+    "src/workflow-images.ts": [
+      "Strict owner config, original provider/key scope fingerprint and configured positive cost estimate; no node-level account/model/tool grant",
+      "Exact original quote before calling provider, source error/unknown semantics preserved"
+    ],
+    "src/assistant-rooms.ts": [
+      "Existing Pi Deliver control phase generates actual image only after original per-visit workflow approval; original dispatch/completed/unknown state in RoomState, original Pi UsageDoc estimate charged before POST",
+      "Actual bytes published through original Workspace/publishAssistantBytes and original room attachments, next node JSON path/MIME/hash with current permission; no second media runtime/ledger/DB"
+    ],
+    "src/team-workflows.ts": [
+      "Image node schema/title/prompt/next and original context/routing/capability-pinned chat schema, no text-only outputType placeholder"
+    ]
+  },
+  "spec": "docs/specs/2026-11-30-workflow-media-provider.md",
+  "integrationInstructions": ".harness/media-provider-integration.md",
+  "remaining": [
+    "Fal job/video workflow approval/checkpoint integration",
+    "Image editing/audio/additional providers and all actual functional/platform/unified acceptance"
+  ],
+  "testsRun": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "sourceIntegrityChecksRun": false,
+  "automaticReviewRun": false,
+  "realModelsInvoked": false,
+  "realAccountsUsed": false,
+  "realServicesInvoked": false,
+  "browserRun": false,
+  "serverStarted": false,
+  "serverRestarted": false,
+  "dependencyInstallRun": false,
+  "deploymentRun": false,
+  "workflowIntegrationSpec": "docs/specs/2026-11-30-workflow-images.md"
+}

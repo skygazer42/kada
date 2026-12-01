@@ -8,6 +8,7 @@ import type { MemberAppPin } from './member-apps.js';
 import { memoryProject } from './memory-sources.js';
 import { validateModel, validateThinkingLevel } from './models.js';
 import { atomicJson, readJson, SerialQueue } from './util.js';
+import { assistantAppearance,type AssistantAppearance } from './assistant-appearance.js';
 
 export type AssistantRef = { id: string; revision: number };
 export type AssistantDirectoryScope='project'|'registered';
@@ -18,7 +19,7 @@ export function assistantDirectoryScope(value:unknown):AssistantDirectoryScope|u
 }
 export type AssistantSkill = { name: string; version: string };
 type Definition = { name: string; description: string; instructions: string; model: ModelRef | null; tools: string[];
-  memoryScope?: 'shared' | 'isolated'; skills?: AssistantSkill[]; browserProfile?: string; thinkingLevel?: ModelThinkingLevel };
+  memoryScope?: 'shared' | 'isolated'; skills?: AssistantSkill[]; browserProfile?: string; thinkingLevel?: ModelThinkingLevel;appearance?:AssistantAppearance|null };
 export type Assistant = AssistantRef & Definition & { project: string; archived: boolean; createdAt: number; updatedAt: number };
 export type AssistantPin = AssistantRef & Definition & { project: string; model: ModelRef; skillPins?: SkillState };
 export type AssistantCollaboratorRef = AssistantRef & { workspace?: string };
@@ -27,9 +28,9 @@ export type AssistantMutation = { requestId: string; project: string; workspace:
 type StoredAssistant = Assistant & { operations?: { requestId: string; fingerprint: string; result: Assistant }[] };
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const requiredDefinitionKeys = ['name', 'description', 'instructions', 'model', 'tools'];
-const definitionKeys = [...requiredDefinitionKeys, 'memoryScope', 'skills', 'browserProfile', 'thinkingLevel'];
+const definitionKeys = [...requiredDefinitionKeys, 'memoryScope', 'skills', 'browserProfile', 'thinkingLevel','appearance'];
 const requiredStoredKeys = [...requiredDefinitionKeys, 'id', 'revision', 'project', 'archived', 'createdAt', 'updatedAt'];
-const storedKeys = [...requiredStoredKeys, 'memoryScope', 'skills', 'browserProfile', 'thinkingLevel'];
+const storedKeys = [...requiredStoredKeys, 'memoryScope', 'skills', 'browserProfile', 'thinkingLevel','appearance'];
 export class AssistantError extends Error { constructor(readonly status: 400 | 404 | 409, message: string) { super(message); } }
 
 function fields(input: unknown, allowed: readonly string[]): Record<string, unknown> {
@@ -102,8 +103,10 @@ function definition(input: Record<string, unknown>): Definition {
     ...(input.memoryScope === undefined ? {} : { memoryScope: memoryScope(input.memoryScope) }),
     ...(input.skills === undefined || input.skills === null ? {} : { skills: skillSelection(input.skills) }),
     ...(input.browserProfile === undefined || input.browserProfile === null ? {} : { browserProfile: browserProfile(input.browserProfile) }),
-    ...(input.thinkingLevel === undefined || input.thinkingLevel === null ? {} : { thinkingLevel: thinkingLevel(input.thinkingLevel) }) };
+    ...(input.thinkingLevel === undefined || input.thinkingLevel === null ? {} : { thinkingLevel: thinkingLevel(input.thinkingLevel) }),
+    ...(input.appearance===undefined?{}:{appearance:look(input.appearance)}) };
 }
+function look(input:unknown){try{return assistantAppearance(input);}catch(error){throw new AssistantError(400,(error as Error).message);}}
 const nameKey = (name: string) => name.trim().normalize('NFC').toLowerCase();
 export async function assistantProject(workspace: unknown): Promise<string> {
   if (typeof workspace !== 'string' || !isAbsolute(workspace)) throw new AssistantError(400, 'Provide an existing absolute project workspace.');
@@ -112,9 +115,9 @@ export async function assistantProject(workspace: unknown): Promise<string> {
   return project;
 }
 function publicAssistant(item: Assistant): Assistant {
-  const { id, revision, project, name, description, instructions, model, tools, archived, createdAt, updatedAt, memoryScope, skills, browserProfile, thinkingLevel } = item;
+  const { id, revision, project, name, description, instructions, model, tools, archived, createdAt, updatedAt, memoryScope, skills, browserProfile, thinkingLevel,appearance } = item;
   return { id, revision, project, name, description, instructions, model, tools, archived, createdAt, updatedAt, ...(memoryScope ? { memoryScope } : {}),
-    ...(skills === undefined ? {} : { skills: structuredClone(skills) }), ...(browserProfile ? { browserProfile } : {}), ...(thinkingLevel ? { thinkingLevel } : {}) };
+    ...(skills === undefined ? {} : { skills: structuredClone(skills) }), ...(browserProfile ? { browserProfile } : {}), ...(thinkingLevel ? { thinkingLevel } : {}),...(appearance===undefined?{}:{appearance:structuredClone(appearance)}) };
 }
 function storedAssistant(input: unknown, allowed: readonly string[] = storedKeys): Assistant {
   const value = fields(input, allowed); definition(value);
@@ -251,7 +254,8 @@ export class Assistants {
       ...(value.memoryScope === undefined ? {} : { memoryScope: memoryScope(value.memoryScope) }),
       ...(value.skills === undefined ? {} : { skills: skillSelection(value.skills) }),
       ...(value.browserProfile === undefined ? {} : { browserProfile: browserProfile(value.browserProfile) }),
-      ...(value.thinkingLevel === undefined ? {} : { thinkingLevel: value.thinkingLevel === null ? undefined : thinkingLevel(value.thinkingLevel) }) };
+      ...(value.thinkingLevel === undefined ? {} : { thinkingLevel: value.thinkingLevel === null ? undefined : thinkingLevel(value.thinkingLevel) }),
+      ...(value.appearance===undefined?{}:{appearance:look(value.appearance)}) };
     const requestPatch = { ...patch, thinkingLevel: value.thinkingLevel === null ? null : patch.thinkingLevel };
     const fingerprint = createHash('sha256').update(JSON.stringify(['update', id, expected, requestPatch, request?.project, request?.workspace])).digest('hex');
     return this.changes.run(async () => {

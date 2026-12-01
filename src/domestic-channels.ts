@@ -2,11 +2,13 @@ import { basename, extname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { setTimeout } from 'node:timers/promises';
 import type { Config, DomesticChannelConfig } from './config.js';
-import { hash, readChannelBytes, TransportError, withPairedChannel, type ChannelDocument, type ChannelName, type PairedState } from './paired-channel.js';
+import { hash, readChannelBytes, TransportError, withPairedChannel, type ChannelAction,type ChannelDocument, type ChannelName, type PairedState } from './paired-channel.js';
 import { attachmentLimit } from './remote.js';
-import { SerialQueue } from './util.js';
+import { redactCredentials,SerialQueue } from './util.js';
 import { domesticRoutes,routedDomesticMessage,feishuMediaType,dingTalkMediaType,wecomMediaType, type DomesticMedia, type DomesticMessage } from './ports/nanobot-channels.js';
 import { feishuOutgoing } from './ports/nanobot-feishu-outbound.js';
+import { larkActionCard,larkCardMessage } from './ports/lark-card-actions.js';
+import { feishuSemanticParts } from './ports/feishu-semantic-parts.js';
 
 export type DomesticChannel = 'feishu' | 'dingtalk' | 'wecom';
 const names = { feishu: 'Feishu', dingtalk: 'DingTalk', wecom: 'WeCom' } as const;
@@ -15,6 +17,7 @@ export type DomesticAdapter = {
   start(receive: (message: DomesticMessage) => Promise<void>, fail: () => void): Promise<void>;
   stop(): void;
   text(text: string, sendId: string,routeId?:string): Promise<string>;
+  action?(text:string,action:ChannelAction,sendId:string,routeId?:string):Promise<string>;
   file(name: string, bytes: ArrayBuffer, sendId: string,routeId?:string): Promise<string>;
   document(messageId: string, media: DomesticMedia): Promise<ChannelDocument | undefined>;
 };
@@ -74,12 +77,19 @@ async function openDomesticAdapter(channel: DomesticChannel, settings: DomesticC
         const dispatcher = new lark.EventDispatcher({ logger }).register({ 'im.message.receive_v1': async (data: unknown) => {
           const message = routedDomesticMessage(channel,data,settings);
           if (message) await receive(message).catch(() => { fail(); throw new TransportError(name); });
+        },'card.action.trigger':async(data:unknown)=>{
+          if(!data||typeof data!=='object'||Array.isArray(data))return {toast:{type:'error',content:'原卡片动作格式不可用。'}};
+          const normalized=lark.normalizeCardAction(data as Parameters<typeof lark.normalizeCardAction>[0]);
+          const message=normalized?larkCardMessage(normalized,settings):undefined;
+          if(!message)return {toast:{type:'error',content:'此原卡片动作不可用，请回到获授权的原对话。'}};
+          await receive(message).catch(()=>{fail();throw new TransportError(name);});
+          return {toast:{type:'info',content:'请看原对话中的原请求处理结果。'}};
         } });
         await socket.start({ eventDispatcher: dispatcher });
       },
       stop() { socket.close({ force: true }); },
-      // shortcut: original 2200-character relay chunks may divide long Markdown blocks; semantic relay chunking is a later delivery increment.
       async text(text, sendId,routeId) {let delivered:string|undefined;const parts=feishuOutgoing(text);for(let index=0;index<parts.length;index++){const part=parts[index]!;delivered=await post(part.type,part.content,index===0?sendId:hash(JSON.stringify([sendId,'feishu-part',index])),routeId);}if(!delivered)throw new TransportError(name,400);return delivered;},
+      action(text,action,sendId,routeId){const selected=routeId??(routes.length===1?routes[0]!.id:undefined);if(!selected)throw new TransportError(name,400);return post('interactive',larkActionCard(text,action,sendId,selected),sendId,selected);},
       async file(path, bytes, sendId,routeId) {
         const type=feishuMediaType(path);
         if(type.messageType==='image'){
@@ -225,6 +235,7 @@ export function createDomesticAdapterMux(adapter:DomesticAdapter,routeIds:readon
       },
       stop(){receivers.delete(id);},
       text(text,sendId){return adapter.text(text,sendId,id);},
+      ...(adapter.action?{action(text:string,action:ChannelAction,sendId:string){return adapter.action!(text,action,sendId,id);}}:{}),
       file(path,bytes,sendId){return adapter.file(path,bytes,sendId,id);},
       document(messageId,media){return adapter.document(messageId,media);},
     };
@@ -264,10 +275,12 @@ async function runDomesticRoute(config:Config,channel:DomesticChannel,settings:D
     file: join(config.dataDir, channel, identity + '.json'),
     initial: peer => ({ peer, appId: settings.appId, userId: settings.userId, current: prefix + 'initial', open: [], outbox: {}, inbox: {}, handled: {} }),
     transport: { name, secrets: [secret], commandPrefix: '/', textLimit: 2200, textActions: true,
+      ...(channel==='feishu'?{splitter:{id:'feishu-blocks-v1',split:feishuSemanticParts}}:{}),
       sendText(text, action, sendId) {
         const instruction = action === 'confirm' ? '\n\n/confirm ' + sendId : action === 'answer' ? '\n\n/answer ' + sendId + ' <答复内容>' : '';
         return platform(() => adapter.text(text + instruction, sendId));
       },
+      ...(adapter.action?{sendAction(text:string,action:ChannelAction,sendId:string){const shown=action.kind==='answer'?{...action,options:action.options?.map(option=>redactCredentials([secret,pairingToken].reduce((value,key)=>value.replaceAll(key,'[credential]'),option)))}:action;return platform(()=>adapter.action!(text,shown,sendId));}}:{}),
       sendFile(path, bytes, sendId) { return platform(() => adapter.file(path, bytes, sendId)); },
     },
   }, async (state, relay) => {
@@ -284,12 +297,15 @@ async function runDomesticRoute(config:Config,channel:DomesticChannel,settings:D
         if (failure) throw new TransportError(name);
         await turns.run(async () => {
           for (const message of Object.values(state.inbox)) {
+            if(message.cardAction&&(channel!=='feishu'||message.senderId!==settings.userId||message.cardAction.routeId!==message.routeId||message.media.length||!message.replyTo)){
+              state.handled[message.id]=true;delete state.inbox[message.id];await relay.save();continue;
+            }
             if (settings.group && (!message.senderId || !settings.group.allowedUserIds.includes(message.senderId) ||
               message.senderId !== settings.userId && /^\s*\/(?:confirm|answer|join|organizations)(?:\s|$)/.test(message.text))) {
               state.handled[message.id] = true; delete state.inbox[message.id]; await relay.save(); continue;
             }
-            const text = settings.group && !message.text.trimStart().startsWith('/') ? '[' + name + ' 群聊成员 ' + message.senderId + ']\n' + message.text : message.text;
-            await relay.consume({ id: hash(message.id), text, replyTo: message.replyTo,
+            const text = settings.group && !message.cardAction&&!message.text.trimStart().startsWith('/') ? '[' + name + ' 群聊成员 ' + message.senderId + ']\n' + message.text : message.text;
+            await relay.consume({ id: hash(message.id), text, replyTo: message.replyTo,...(message.cardAction?{replyKey:message.cardAction.sendId,cardAction:message.cardAction}:{}),
               documents: message.media.map(media => () => platform(() => adapter.document(message.id, media))) });
             state.handled[message.id] = true; delete state.inbox[message.id]; await relay.save();
           }

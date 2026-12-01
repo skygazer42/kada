@@ -1,0 +1,183 @@
+interface InteractiveCardActionEvent {
+    open_id: string;
+    user_id?: string;
+    tenant_key: string;
+    open_message_id: string;
+    token: string;
+    action: {
+        value: Record<string, any>;
+        tag: string;
+        option?: string;
+        timezone?: string;
+    };
+}
+interface InteractiveCard {
+    config?: InteractiveCardConfig;
+    header?: InteractiveCardHeader;
+    elements?: InteractiveCardElement[];
+    i18n_elements?: Record<string, InteractiveCardElement[]>;
+    card_link?: InteractiveCardUrlItem;
+}
+interface InteractiveCardConfig {
+    enable_forward?: boolean;
+    update_multi?: boolean;
+    wide_screen_mode?: boolean;
+}
+type InteractiveCardHeaderTemplate = 'blue' | 'wathet' | 'turquoise' | 'green' | 'yellow' | 'orange' | 'red' | 'carmine' | 'violet' | 'purple' | 'indigo' | 'grey';
+interface InteractiveCardHeader {
+    title: InteractiveCardTitle;
+    template?: InteractiveCardHeaderTemplate;
+}
+type InteractiveCardElement = InteractiveCardDivElement | InteractiveCardMarkdownElement | InteractiveCardDividerElement | InteractiveCardImageElement | InteractiveCardNoteElement | InterfaceCardActionElement;
+interface InteractiveCardTitle extends Omit<InteractiveCardPlainTextItem, 'lines'> {
+    i18n?: Record<string, string>;
+}
+type InteractiveCardTextItem = InteractiveCardPlainTextItem | InteractiveCardLarkMdItem;
+interface InteractiveCardPlainTextItem {
+    tag: 'plain_text';
+    content?: string;
+    lines?: number;
+}
+interface InteractiveCardLarkMdItem {
+    tag: 'lark_md';
+    content?: string;
+}
+interface InteractiveCardImageItem {
+    tag: 'img';
+    img_key: string;
+    alt: InteractiveCardPlainTextItem;
+    preview?: boolean;
+}
+interface InteractiveCardUrlItem {
+    url: string;
+    android_url?: string;
+    ios_url?: string;
+    pc_url?: string;
+}
+interface InteractiveCardField {
+    is_short: boolean;
+    text: InteractiveCardTextItem;
+}
+interface InteractiveCardDivElement {
+    tag: 'div';
+    text: InteractiveCardTextItem;
+    fields?: InteractiveCardField[];
+    extra?: any;
+}
+interface InteractiveCardMarkdownElement {
+    tag: 'markdown';
+    content: string;
+    text_align?: 'left' | 'center' | 'right';
+    href?: Record<string, InteractiveCardUrlItem>;
+}
+interface InteractiveCardDividerElement {
+    tag: 'hr';
+}
+interface InteractiveCardImageElement extends InteractiveCardImageItem {
+    title?: InteractiveCardTextItem;
+    custom_width?: number;
+    compact_width?: boolean;
+    mode?: 'crop_center' | 'fit_horizontal';
+}
+interface InteractiveCardNoteElement {
+    tag: 'note';
+    elements: (InteractiveCardTextItem | InteractiveCardImageItem)[];
+}
+interface InterfaceCardActionElement {
+    tag: 'action';
+    actions: InteractiveCardActionItem[];
+    layout?: 'bisected' | 'trisection' | 'flow';
+}
+type InteractiveCardActionItem = InteractiveCardDatePickerActionItem | InteractiveCardButtonActionItem | InteractiveCardOverflowActionItem | InteractiveCardSelectMenuActionItem;
+interface InteractiveCardActionBaseItem {
+    confirm?: {
+        title: InteractiveCardPlainTextItem;
+        text: InteractiveCardPlainTextItem;
+    };
+}
+interface InteractiveCardActionOptionItem {
+    text?: InteractiveCardPlainTextItem;
+    value?: string;
+}
+interface InteractiveCardDatePickerActionItem extends InteractiveCardActionBaseItem {
+    tag: 'date_picker' | 'picker_time' | 'picker_datetime';
+    initial_date?: string;
+    initial_time?: string;
+    initial_datetime?: string;
+    placeholder?: InteractiveCardPlainTextItem;
+    value?: Record<string, any>;
+}
+interface InteractiveCardButtonActionItem extends InteractiveCardActionBaseItem {
+    tag: 'button';
+    text?: InteractiveCardTextItem;
+    url?: string;
+    multi_utl?: InteractiveCardUrlItem;
+    type?: 'default' | 'primary' | 'danger';
+    value?: Record<string, any>;
+}
+interface InteractiveCardOverflowActionItem extends InteractiveCardActionBaseItem {
+    tag: 'overflow';
+    options?: (InteractiveCardActionOptionItem & {
+        url?: string;
+        multi_utl?: InteractiveCardUrlItem;
+    })[];
+    value?: Record<string, any>;
+}
+interface InteractiveCardSelectMenuActionItem extends InteractiveCardActionBaseItem {
+    tag: 'select_static' | 'select_person';
+    placeholder?: InteractiveCardPlainTextItem;
+    initial_option?: string;
+    option?: InteractiveCardActionOptionItem[];
+    value?: Record<string, any>;
+}
+
+
+interface CardActionEvent {
+    messageId: string;
+    chatId: string;
+    operator: {
+        openId: string;
+        userId?: string;
+        name?: string;
+    };
+    action: {
+        value: unknown;
+        tag: string;
+        name?: string;
+        option?: string;
+    };
+    raw?: unknown;
+}
+
+interface RawCardActionEvent {
+    /**
+     * Current shape (observed from `card.action.trigger` v2): message/chat ids
+     * are nested under `context`. Top-level variants kept as fallback in case
+     * older or alternate surfaces (webhook vs WS, older schema) still deliver
+     * them at the root.
+     */
+    context?: {
+        open_message_id?: string;
+        open_chat_id?: string;
+    };
+    open_message_id?: string;
+    open_chat_id?: string;
+    token?: string;
+    operator?: {
+        open_id?: string;
+        user_id?: string;
+        union_id?: string;
+        name?: string;
+    };
+    action?: {
+        value?: unknown;
+        tag?: string;
+        name?: string;
+        option?: string;
+        timezone?: string;
+    };
+}
+declare function normalizeCardAction(event: RawCardActionEvent, opts?: {
+    includeRaw?: boolean;
+}): CardActionEvent | null;
+

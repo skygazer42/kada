@@ -1,0 +1,23 @@
+{
+  "repository": "https://github.com/elie222/rakazo",
+  "commit": "e64d73292179c16b29e4282b4ce6255e6e05d8be",
+  "license": "Apache-2.0; existing root LICENSE/NOTICE retained",
+  "files": [
+    {
+      "path": "packages/adapters/src/providers/messaging/lark/lark-adapter.ts",
+      "saved": "card-transport-source/packages/adapters/src/providers/messaging/lark/lark-adapter.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/integrity command run"
+    },
+    {
+      "path": "packages/adapters/src/providers/messaging/lark/lark-messaging.ts",
+      "saved": "card-transport-source/packages/adapters/src/providers/messaging/lark/lark-messaging.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/integrity command run"
+    }
+  ],
+  "changes": [
+    "Original SDK-owned transport/recipient/idempotency/error principles adapted through existing native channel machinery",
+    "Original fixed adapter supports messages only, so card event normalization/button protocol uses installed pinned Lark SDK actual source, separately retained under third_party/LarkSdk"
+  ],
+  "spec": "docs/specs/2026-11-30-domestic-card-actions.md",
+  "validationRun": false
+}

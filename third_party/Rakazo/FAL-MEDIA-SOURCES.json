@@ -1,0 +1,60 @@
+{
+  "repository": "https://github.com/elie222/rakazo",
+  "commit": "e64d73292179c16b29e4282b4ce6255e6e05d8be",
+  "license": "Apache-2.0; existing original LICENSE, UPSTREAM-NOTICE and NOTICE retained",
+  "files": [
+    {
+      "path": "packages/adapters/src/media/media-generation-provider.ts",
+      "saved": "media-source/packages/adapters/src/media/media-generation-provider.ts",
+      "sourceMethod": "Original fixed-commit source retained during the image provider port; reused without source-integrity/blob/hash validation"
+    },
+    {
+      "path": "packages/adapter-kit/src/media-generation.ts",
+      "saved": "media-source/packages/adapter-kit/src/media-generation.ts",
+      "sourceMethod": "Original fixed-commit source retained during the image provider port; reused without source-integrity/blob/hash validation"
+    },
+    {
+      "path": "packages/contracts/src/threads/attachments.ts",
+      "saved": "media-source/packages/contracts/src/threads/attachments.ts",
+      "sourceMethod": "Original fixed-commit source retained during the image provider port; reused without source-integrity/blob/hash validation"
+    },
+    {
+      "path": "packages/adapters/src/web/web-ssrf.ts",
+      "saved": "media-source/packages/adapters/src/web/web-ssrf.ts",
+      "sourceMethod": "Original fixed-commit source retained during the image provider port; reused without source-integrity/blob/hash validation"
+    }
+  ],
+  "adapters": {
+    "src/ports/rakazo-fal-media-provider.ts": [
+      "Original FalMediaGenerationProvider constructor/path/request/submit/poll/download and media input/output contracts directly adapted to native standalone provider",
+      "Original Fal POST defaults for images num_images=1,image_size=square,output_format=png and videos num_frames=65,frames_per_second=16,resolution=480p retained",
+      "Single submit returns real request_id and original same-origin status_url/response_url; strict durable job preserves kind/model/config/credential scope and original request URL pair",
+      "One poll performs status/result/download for the same original job without internal sleep/retry or resubmit; Pi owns task checkpoints, deadlines, scheduling, approvals, usage and publication",
+      "Original 30-second/100000-byte queue responses, 60-second/10 MiB media download, MIME contracts and no credential forwarding retained; native publicCredentialAddress/CredentialNetwork DNS/TLS pin plus PNG/MP4 header checks replace donor proxy/undici stack",
+      "Original MediaGenerationError code/status/uncertain reused from existing image port, no shared image provider file modified; lost paid submit response stays unknown, changed configuration/key cannot silently resume another job"
+    ],
+    "test/workflow-fal-media-provider.test.ts": [
+      "Deferred source only: one original submit and same-job polls/key change, wrong-source or request URLs, uncertain no resubmit, public TLS pin without queue credential, private DNS refusal and unconfigured capabilities. Not executed."
+    ]
+  },
+  "spec": "docs/specs/2026-11-30-fal-media-provider.md",
+  "integrationInstructions": ".harness/fal-media-integration.md",
+  "remaining": [
+    "Parent-owned Pi workflow/approval/usage/job checkpoint and publication integration",
+    "Actual provider/model/device/browser/runtime and all G01-G13 integrated acceptance",
+    "Audio/editing/additional providers and native media playback"
+  ],
+  "testsRun": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "sourceIntegrityChecksRun": false,
+  "automaticReviewRun": false,
+  "realModelsInvoked": false,
+  "realAccountsUsed": false,
+  "realServicesInvoked": false,
+  "browserRun": false,
+  "serverStarted": false,
+  "serverRestarted": false,
+  "dependencyInstallRun": false,
+  "deploymentRun": false
+}

@@ -12,9 +12,10 @@ type Peer = { accountId: string; deviceId: string };
 type ChannelSession = Peer & { assistantChatTaskId?: string | null };
 type MessageId = number | string;
 export type ChannelName = "Telegram" | "Discord" | "Slack" | "Teams" | 'Feishu' | 'DingTalk' | 'WeCom';
-type Action = { kind: "confirm"; revision: number; digest: string } |
-  { kind: "answer"; questionId?: string; cursor: number | null; childId?: number };
-type Outbox = { conversation: string; action?: Action; messageId?: MessageId };
+export type ChannelAction = { kind: "confirm"; revision: number; digest: string } |
+  { kind: "answer"; questionId?: string; cursor: number | null; childId?: number; options?:string[] };
+type Action = ChannelAction;
+type Outbox = { conversation: string; action?: Action; messageId?: MessageId;splitter?:string };
 export type PairedState = { peer: Peer; current: string; open: string[]; outbox: Record<string, Outbox> };
 export type ChannelDocument = { name: string; mime?: string; bytes: Buffer };
 export type ChannelMessage = {
@@ -23,6 +24,7 @@ export type ChannelMessage = {
   replyTo?: MessageId;
   replyKey?: string;
   confirmation?: boolean;
+  cardAction?:{kind:'confirm';routeId:string}|{kind:'answer';routeId:string;option:number};
   documents?: readonly (() => Promise<ChannelDocument | undefined>)[];
 };
 type ChannelTransport = {
@@ -32,6 +34,8 @@ type ChannelTransport = {
   textLimit: number;
   textActions?: true;
   sendText(text: string, action: Action["kind"] | undefined, sendId: string): Promise<MessageId>;
+  sendAction?(text:string,action:Action,sendId:string):Promise<MessageId>;
+  splitter?:{id:string;split(text:string,limit:number):string[]};
   sendFile(path: string, bytes: ArrayBuffer, sendId: string, href: string): Promise<MessageId>;
 };
 type Relay = {
@@ -62,6 +66,17 @@ export const hash = (value: string) => createHash("sha256").update(value).digest
 const route = (conversation: string) => conversation.startsWith('assistant:')
   ? '/remote/api/assistant-threads/' + conversation.slice('assistant:'.length) : "/remote/api/conversations/" + conversation;
 const outboxKey = (conversation: string, source: string) => hash(JSON.stringify([conversation, source]));
+
+/** Callback values identify an original outbox action; answer text comes only from its saved options. */
+export function pairedCardInput(state:PairedState,message:ChannelMessage):ChannelMessage|undefined{
+  if(!message.cardAction||typeof message.replyKey!=='string'||!/^([a-f0-9]{64})$/.test(message.replyKey)||message.replyTo===undefined||message.documents?.length)return;
+  const post=state.outbox[message.replyKey],action=post?.action;
+  if(!post||post.messageId!==message.replyTo||!action||action.kind!==message.cardAction.kind)return;
+  if(message.cardAction.kind==='confirm')return {...message,text:'',confirmation:true};
+  if(action.kind!=='answer'||!Number.isSafeInteger(message.cardAction.option)||message.cardAction.option<0||message.cardAction.option>=Math.min(action.options?.length??0,6))return;
+  const text=action.options![message.cardAction.option]!;if(!text.trim()||text.length>4000)return;
+  return {...message,text,confirmation:false};
+}
 
 function briefText(brief: TaskBrief) {
   const list = (label: string, values: string[]) => values.length ? label + "\n- " + values.join("\n- ") : "";
@@ -180,12 +195,12 @@ export async function withPairedChannel<State extends PairedState>(
     return (await accepted.json() as { id: string }).id;
   }
 
-  async function publish(conversation: string, source: string, send: (key: string) => Promise<MessageId>, action?: Action) {
+  async function publish(conversation: string, source: string, send: (key: string) => Promise<MessageId>, action?: Action,splitter?:string) {
     signal.throwIfAborted();
     const key = outboxKey(conversation, source);
     if (state.outbox[key]) return;
     // Record the attempt before sending because an accepted request can lose its response.
-    const post: Outbox = { conversation, action };
+    const post: Outbox = { conversation, action,...(splitter?{splitter}:{}) };
     state.outbox[key] = post;
     await save();
     try {
@@ -205,11 +220,14 @@ export async function withPairedChannel<State extends PairedState>(
   }
 
   async function say(conversation: string, source: string, text: string, action?: Action) {
-    const redacted = [...transport.secrets, pairingToken].reduce((value, secret) => value.replaceAll(secret, "[credential]"), text);
-    const parts = textParts(redacted, transport.textLimit);
+    const redacted = redactCredentials([...transport.secrets, pairingToken].reduce((value, secret) => value.replaceAll(secret, "[credential]"), text));
+    const first=state.outbox[outboxKey(conversation,source+':0')],splitter=transport.splitter;
+    if(first?.splitter&&first.splitter!==splitter?.id)throw new Error('Restore the original channel splitter before continuing this saved delivery.');
+    const useSplitter=!!splitter&&(!first||first.splitter===splitter.id);
+    const parts = useSplitter?splitter!.split(redacted,transport.textLimit):textParts(redacted, transport.textLimit);
     for (const [index, part] of parts.entries()) {
       const target = index === parts.length - 1 ? action : undefined;
-      await publish(conversation, source + ":" + index, key => transport.sendText(part, target?.kind, key), target);
+      await publish(conversation, source + ":" + index, key => target&&transport.sendAction?transport.sendAction(part,target,key):transport.sendText(part, target?.kind, key), target,index===0&&useSplitter?splitter!.id:undefined);
     }
   }
 
@@ -244,12 +262,12 @@ export async function withPairedChannel<State extends PairedState>(
     if (task?.status === "waiting_user" && task.question && !task.userQuestion?.credential && !task.userQuestion?.browserSignIn) {
       const question = task.userQuestion;
       await say(conversation, source + "question:" + (question?.id ?? cursor), [task.question, question?.detail, ...(question?.options ?? [])]
-        .filter(Boolean).join("\n"), { kind: "answer", questionId: question?.id, cursor });
+        .filter(Boolean).join("\n"), { kind: "answer", questionId: question?.id, cursor,...(question?.options?.length?{options:[...question.options]}:{}) });
     }
     for (const question of task?.childQuestions ?? []) {
       await say(conversation, source + "child:" + question.childId + ":" + question.questionId,
         [question.name, question.text, question.detail, ...(question.options ?? [])].filter(Boolean).join("\n"),
-        { kind: "answer", childId: question.childId, questionId: question.questionId, cursor });
+        { kind: "answer", childId: question.childId, questionId: question.questionId, cursor,...(question.options?.length?{options:[...question.options]}:{}) });
     }
   }
   async function sync(conversation: string) {
@@ -291,7 +309,8 @@ export async function withPairedChannel<State extends PairedState>(
     return true;
   }
   async function consume(message: ChannelMessage) {
-    if (transport.textActions) {
+    if(message.cardAction){const original=pairedCardInput(state,message);if(!original)return;message=original;}
+    if (transport.textActions&&!message.cardAction) {
       const keyed = new RegExp('^' + transport.commandPrefix + '(confirm|answer) ([a-f0-9]{64})(?:\\s+([\\s\\S]+))?$').exec(message.text.trim());
       if (keyed) message = { ...message, replyKey: keyed[2], confirmation: keyed[1] === 'confirm', text: keyed[3] ?? '' };
     }
@@ -299,7 +318,7 @@ export async function withPairedChannel<State extends PairedState>(
     const documents = message.documents ?? [];
     const hasFiles = documents.length > 0;
     const text = message.text;
-    const command = hasFiles ? "" : text.trim();
+    const command = hasFiles||message.cardAction ? "" : text.trim();
     const commandPrefix = transport.commandPrefix;
     const post = message.replyKey ? state.outbox[message.replyKey] : anchor(message.replyTo);
     const binding = await currentBinding();

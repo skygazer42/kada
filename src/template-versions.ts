@@ -19,17 +19,18 @@ import { TEAM_TEMPLATE_SLUG } from './ports/openmaus-share/team-templates.js';
 import { Workspace } from './workspace.js';
 import { atomicJson, errorText, readJson, redactCredentials, SerialQueue } from './util.js';
 import { workflowContentHash,isWorkflowMember,type TeamWorkflow } from './team-workflows.js';
+import { assistantAppearanceSchema,assistantAppearanceValue } from './assistant-appearance.js';
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/), requestId = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/);
 const key = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/), skillName = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(64);
 const pin = z.object({ name: skillName, version: digest }).strict();
-const fields = ['name', 'description', 'instructions', 'skills'] as const;
+const fields = ['name', 'description', 'instructions', 'skills','appearance'] as const;
 type Field = typeof fields[number];
 const textRules = { name: z.string().min(1).max(80), description: z.string().max(1000), instructions: z.string().min(1).max(16000) };
-const valuesSchema = z.object({ name: z.string(), description: z.string(), instructions: z.string(), skills: z.array(pin).max(16).optional() }).strict();
-const patchSchema = z.object({ ...textRules, skills: z.array(pin).max(16) }).partial().strict(), pairSchema = z.object({ r: digest, w: digest }).strict();
+const valuesSchema = z.object({ name: z.string(), description: z.string(), instructions: z.string(), skills: z.array(pin).max(16).optional(),appearance:assistantAppearanceSchema.nullable().optional() }).strict();
+const patchSchema = z.object({ ...textRules, skills: z.array(pin).max(16),appearance:assistantAppearanceSchema.nullable() }).partial().strict(), pairSchema = z.object({ r: digest, w: digest }).strict();
 const roleSchema = z.object({ kind: z.enum(['agent', 'preset']), key, id: z.string().uuid(), revision: z.number().int().positive(), values: valuesSchema,
-  parts: z.object({ name: pairSchema, description: pairSchema, instructions: pairSchema, skills: pairSchema }).strict(),
+  parts: z.object({ name: pairSchema, description: pairSchema, instructions: pairSchema, skills: pairSchema,appearance:pairSchema.optional() }).strict(),
   custom: z.array(z.enum(fields)), bindings: z.record(skillName, digest), references: z.object({ skills: z.array(skillName), playbooks: z.array(key) }).strict(),
 }).strict();
 const skillSchema = z.object({ kind: z.enum(['skill', 'playbook']), key, name: skillName, version: digest, part: pairSchema }).strict();
@@ -80,7 +81,7 @@ const stepSchema = z.discriminatedUnion('kind', [componentStepSchema,connectionS
 const draftSchema = z.object({ direction: z.enum(['upgrade', 'rollback']), before: snapshotSchema, next: snapshotSchema,
   steps: z.array(stepSchema), kept: z.array(keptSchema), revision: z.number().int().positive() }).strict();
 const targetSchema = z.object({ direction: z.enum(['upgrade', 'rollback']), slug: z.string().regex(TEAM_TEMPLATE_SLUG).optional(), digest: digest.optional(),
-  force: z.array(z.string().regex(/^(?:(?:agent|preset):[a-z0-9][a-z0-9_-]{0,63}:(?:name|description|instructions|skills)|room:[a-z0-9][a-z0-9_-]{0,63}:title|team:title|routine:[a-z0-9][a-z0-9_-]{0,63}:(?:objective|schedule)|connection:[a-z][a-z0-9_-]{0,27}:definition)$/)).max(256).default([]),
+  force: z.array(z.string().regex(/^(?:(?:agent|preset):[a-z0-9][a-z0-9_-]{0,63}:(?:name|description|instructions|skills|appearance)|room:[a-z0-9][a-z0-9_-]{0,63}:title|team:title|routine:[a-z0-9][a-z0-9_-]{0,63}:(?:objective|schedule)|connection:[a-z][a-z0-9_-]{0,27}:definition)$/)).max(256).default([]),
   dependencies:z.array(z.discriminatedUnion('kind',[z.object({kind:z.literal('skill'),key:skillName}).strict(),z.object({kind:z.literal('playbook'),key,name:skillName}).strict()])).max(32).optional(),
   connections:z.array(z.object({key:connectionKey,headers:templateConnectionDefinitionSchema.shape.headers}).strict()).max(50).optional(),
   additions:additionsSchema.optional(),
@@ -102,8 +103,8 @@ type VersionRoom = z.output<typeof roomSchema>;
 type VersionRoutine = z.output<typeof routineSchema>;
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const clone = <T>(value: T): T => structuredClone(value);
-const roleValues = (role: Pick<Assistant, 'name' | 'description' | 'instructions' | 'skills'>): Values => ({ name: role.name, description: role.description, instructions: role.instructions,
-  ...(role.skills === undefined ? {} : { skills: clone(role.skills) }) });
+const roleValues = (role: Pick<Assistant, 'name' | 'description' | 'instructions' | 'skills'|'appearance'>): Values => ({ name: role.name, description: role.description, instructions: role.instructions,
+  ...(role.skills === undefined ? {} : { skills: clone(role.skills) }),...(role.appearance===undefined?{}:{appearance:clone(role.appearance)}) });
 const memberRefs = (members: { id: string; revision: number; workspace?: string }[]) => members.map(({ id, revision, workspace }) => ({ id, revision, ...(workspace ? { workspace } : {}) }));
 const workflowStamp=(workflow:TeamWorkflow)=>({id:workflow.id,revision:workflow.revision,roomRevision:workflow.roomRevision,title:workflow.title,stepCount:workflow.steps.length,contentHash:workflowContentHash(workflow)});
 const routineValues = (rule: RoutineInput): z.output<typeof routineValuesSchema> => ({ objective: rule.objective, schedule: clone(rule.schedule) as unknown as Record<string, unknown>,
@@ -112,12 +113,12 @@ function installedSelection(snapshot:Snapshot){return {agents:Object.values(snap
 function persona(pkg: PackageDefinition, role: Pick<Role, 'kind' | 'key'>) {
   if (role.kind === 'agent') {
     const source = pkg.agents.find(row => row.key === role.key);
-    return source && { name: source.name.trim().normalize('NFC'), description: (source.description ?? '').trim(), instructions: source.soul ?? '',
+    return source && { name: source.name.trim().normalize('NFC'), description: (source.description ?? '').trim(), instructions: source.soul ?? '',appearance:source.appearance,
       references: { skills: source.skills ?? [], playbooks: source.playbooks ?? [] } };
   }
   const preset = pkg.presets?.find(row => row.key === role.key); if (!preset) return;
   const source = presetPersona(preset);
-  return { name: source.name.trim().normalize('NFC'), description: source.description.trim(), instructions: source.soul ?? '', references: { skills: source.skills, playbooks: source.playbooks } };
+  return { name: source.name.trim().normalize('NFC'), description: source.description.trim(), instructions: source.soul ?? '',appearance:source.appearance, references: { skills: source.skills, playbooks: source.playbooks } };
 }
 function assigned(references: Role['references'], skills: Snapshot['skills']) {
   return new Set(Object.values(skills).filter(row => row.kind === 'skill' ? references.skills.includes(row.key) : references.playbooks.includes(row.key)).map(row => row.name));
@@ -222,9 +223,10 @@ export class TemplateVersions {
           const values: Values = baseline ? clone(baseline) : current ? roleValues(current) : { name: ref.name, description: released.description, instructions: released.instructions, skills: [] };
           const custom: Field[] = (['name', 'description', 'instructions'] as const).filter(field => !known || partHash(values[field]) !== partHash(released[field]));
           if (!known) custom.push('skills');
+          if(baseline?.appearance===undefined||partHash(assistantAppearanceValue(values.appearance))!==partHash(assistantAppearanceValue(released.appearance)))custom.push('appearance');
           const roots = new Map(Object.values(snapshot.skills).map(row => [row.name, row.version]));
           snapshot.roles[kind + ':' + key] = { kind, key, id: ref.id, revision: ref.revision, values,
-            parts: { name: pair(released.name, values.name), description: pair(released.description, values.description), instructions: pair(released.instructions, values.instructions), skills: pair(values.skills, values.skills) },
+            parts: { name: pair(released.name, values.name), description: pair(released.description, values.description), instructions: pair(released.instructions, values.instructions), skills: pair(values.skills, values.skills),appearance:pair(assistantAppearanceValue(released.appearance),assistantAppearanceValue(values.appearance)) },
             custom, bindings: known ? Object.fromEntries((values.skills ?? []).filter(pin => roots.get(pin.name) === pin.version).map(pin => [pin.name, pin.version])) : {}, references: released.references };
         }
       }
@@ -521,6 +523,12 @@ export class TemplateVersions {
         if (!textRules[field].safeParse(released[field]).success || released[field].includes('\0') || field === 'instructions' && !released[field].trim()) { kept.push({ item: item + ':' + field, reason: 'The source value exceeds the native field contract; it was not truncated.' }); continue; }
         patch[field] = released[field]; nextRole.parts[field] = pair(released[field], released[field]); nextRole.custom = nextRole.custom.filter(value => value !== field);
       }
+      const appearanceForced=forced.has(item+':appearance'),lookStamp=role.parts.appearance,releaseAppearance=assistantAppearanceValue(released.appearance),currentAppearance=assistantAppearanceValue(values.appearance);
+      if(appearanceForced||!lookStamp&&partHash(releaseAppearance)!==partHash(currentAppearance)||lookStamp&&partHash(releaseAppearance)!==lookStamp.r){
+        if(appearanceForced||!role.custom.includes('appearance')&&takesRelease(lookStamp,releaseAppearance,currentAppearance)){
+          patch.appearance=clone(released.appearance);nextRole.parts.appearance=pair(releaseAppearance,releaseAppearance);nextRole.custom=nextRole.custom.filter(field=>field!=='appearance');
+        }else kept.push({item:item+':appearance',reason:'The source appearance was not explicitly installed, or the current appearance was customized locally; keep it unless explicitly adopting this field.'});
+      }
       const oldAssigned = assigned(role.references, before.skills), desired = assigned(released.references, next.skills), pinForce = forced.has(item + ':skills');
       const bindings = clone(role.bindings);
       const nextPins = (values.skills ?? []).flatMap(pin => {
@@ -632,10 +640,12 @@ export class TemplateVersions {
       if (!current || current.archived) { kept.push({ item: step.item, reason: 'The current native assistant is missing or archived.' }); continue; }
       const values = roleValues(current), patch: z.output<typeof patchSchema> = {};
       for (const field of fields) if (Object.hasOwn(step.patch, field)) {
-        if (!forced.has(step.item + ':' + field) && partHash(values[field]) !== partHash(step.done.values[field])) { kept.push({ item: step.item + ':' + field, reason: 'The field changed after this version operation; the local value is retained.' }); continue; }
+        if (!forced.has(step.item + ':' + field) && partHash(field==='appearance'?assistantAppearanceValue(values.appearance):values[field]) !== partHash(field==='appearance'?assistantAppearanceValue(step.done.values.appearance):step.done.values[field])) { kept.push({ item: step.item + ':' + field, reason: 'The field changed after this version operation; the local value is retained.' }); continue; }
         if (field === 'skills') patch.skills = step.before.skills ?? [];
+        else if(field==='appearance')patch.appearance=clone(step.before.appearance??null);
         else patch[field] = step.before[field];
-        next.roles[step.item]!.parts[field] = clone(original.parts[field]);
+        if(field==='appearance'){if(original.parts.appearance)next.roles[step.item]!.parts.appearance=clone(original.parts.appearance);else delete next.roles[step.item]!.parts.appearance;}
+        else next.roles[step.item]!.parts[field] = clone(original.parts[field]);
         next.roles[step.item]!.custom = next.roles[step.item]!.custom.filter(value => value !== field);
         if (original.custom.includes(field) && !next.roles[step.item]!.custom.includes(field)) next.roles[step.item]!.custom.push(field);
         if (field === 'skills') next.roles[step.item]!.bindings = clone(original.bindings);
@@ -717,7 +727,7 @@ export class TemplateVersions {
             step.done = { revision: result.revision, values: roleValues(result) };
             const role = operation.next.roles[step.item]!;
             role.revision = result.revision; role.values = step.done.values;
-            if (operation.direction === 'upgrade') for (const field of fields) if (Object.hasOwn(step.patch, field)) role.parts[field] = pair(step.released[field], step.done.values[field]);
+            if (operation.direction === 'upgrade') for (const field of fields) if (Object.hasOwn(step.patch, field)) role.parts[field] = field==='appearance'?pair(assistantAppearanceValue(step.released.appearance),assistantAppearanceValue(step.done.values.appearance)):pair(step.released[field], step.done.values[field]);
           } else if (step.kind === 'room') {
             const members = step.members?.map(({ roleItem, ...member }) => {
               if (!roleItem) return member;

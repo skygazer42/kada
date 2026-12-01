@@ -1,0 +1,16 @@
+            // Card button click — dedup + lock + queue (by chatId).
+            // The key includes the action's identity (tag + value) so that
+            // different buttons on the same card by the same user are NOT
+            // collapsed by the dedup cache. A genuine Feishu re-delivery
+            // of the same click still hashes to the same key.
+            'card.action.trigger': (raw) => __awaiter(this, void 0, void 0, function* () {
+                const evt = normalizeCardAction(raw, { includeRaw });
+                if (!evt)
+                    return;
+                const actionId = cardActionId(evt.action);
+                yield this.safety.pushAction(`card:${evt.messageId}:${evt.operator.openId}:${actionId}`, evt.chatId, () => __awaiter(this, void 0, void 0, function* () {
+                    const h = this.handlers.cardAction;
+                    if (h)
+                        yield h(evt);
+                }));
+            }),

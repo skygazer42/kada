@@ -7,7 +7,7 @@ import type { TemplateMcpDefinition } from '../../mcp-tools.js';
 // OpenMaus server/presets.ts and routes/bots-create.ts: only the portable persona reaches a new assistant.
 export function presetPersona(preset: PackagePreset) {
   return { name: preset.bot.name ?? preset.name, description: preset.bot.description ?? preset.description ?? '', soul: preset.bot.soul,
-    skills: preset.skills ?? [], playbooks: preset.playbooks ?? [] };
+    skills: preset.skills ?? [], playbooks: preset.playbooks ?? [],appearance:preset.bot.appearance??null };
 }
 
 // Original package-import.ts connection branch registers a disabled slot, without credential values.

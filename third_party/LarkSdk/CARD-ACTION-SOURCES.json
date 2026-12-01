@@ -1,0 +1,66 @@
+{
+  "repository": "https://github.com/larksuite/node-sdk",
+  "version": "1.77.0",
+  "license": "MIT; original Copyright (c) 2022 Lark Technologies Pte. Ltd. retained in card-action-source/LICENSE",
+  "files": [
+    {
+      "path": "lib/index.js",
+      "saved": "card-action-source/normalizeCardAction.js.txt",
+      "section": "normalizeCardAction actual context/message/operator/value parser",
+      "sourceMethod": "Installed pinned package source excerpt, no hash or source-integrity check run"
+    },
+    {
+      "path": "lib/index.js",
+      "saved": "card-action-source/LarkChannel-card-handler.js.txt",
+      "section": "actual card.action.trigger registration and per-action dedupe queue"
+    },
+    {
+      "path": "lib/index.js",
+      "saved": "card-action-source/cardActionId.js.txt",
+      "section": "original button action identity for repeated callbacks"
+    },
+    {
+      "path": "types/index.d.ts",
+      "saved": "card-action-source/card-contracts.d.ts.txt",
+      "section": "InteractiveCard button value and RawCardActionEvent/CardActionEvent contracts"
+    },
+    {
+      "path": "LICENSE",
+      "saved": "card-action-source/LICENSE"
+    },
+    {
+      "path": "package.json",
+      "saved": "card-action-source/package.json"
+    }
+  ],
+  "adapters": {
+    "src/ports/lark-card-actions.ts": [
+      "Imports actual SDK normalizeCardAction output contract and maps original native outbox key into typed button value",
+      "Exact configured route/operator/message/action admission with strict bounded fields and deterministic full tuple SHA-256 identity; source SDK identity truncated to 128 chars is not copied as a collision-prone native receipt",
+      "SDK button shape used for confirm and original question-option buttons. Free-text form not added: installed raw callback contract has no form_value."
+    ],
+    "src/domestic-channels.ts": [
+      "Original SDK-authenticated WSClient EventDispatcher also registers card.action.trigger; raw event normalized by installed SDK",
+      "Same original independent native route inbox/outbox persists callback before admission; no replacement runtime/queue/database",
+      "Original text action codes retained; action text uses original secret redaction and unknown-outcome behavior"
+    ],
+    "src/paired-channel.ts": [
+      "Exact original outbox messageId/action kind/sendId before callback; option text resolved only from saved question options",
+      "Original current brief digest/revision and current question ID/cursor remain authoritative",
+      "Card option text never enters command parsing; native desired-state IDs, credentials and budget not accepted from callback"
+    ]
+  },
+  "comparisonSource": {
+    "repository": "https://github.com/elie222/rakazo",
+    "commit": "e64d73292179c16b29e4282b4ce6255e6e05d8be",
+    "license": "Apache-2.0",
+    "manifest": "../Rakazo/CARD-TRANSPORT-SOURCES.json",
+    "finding": "Fixed Lark adapter handles only im.message.receive_v1. Its transport is a reference, not claimed as a button implementation."
+  },
+  "spec": "docs/specs/2026-11-30-domestic-card-actions.md",
+  "testsRun": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "sourceIntegrityChecksRun": false,
+  "realPlatformOperations": false
+}
