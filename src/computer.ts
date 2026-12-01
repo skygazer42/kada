@@ -247,7 +247,7 @@ export class ComputerBridge {
       takingOver: this.takingOver,
       activeTool: this.activeTool ?? null,
       uncertain: this.uncertain,
-      ...(this.config?.desktop?{kind:this.config.desktop.driver===platformDesktopServer?this.config.desktop.platform+'-desktop':'windows-desktop',driver:this.config.desktop.driver,deviceId:this.config.desktop.deviceId,sessionId:this.config.desktop.sessionId,driverControl:this.config.desktop.driver===platformDesktopServer?this.platformControl??null:this.desktopControl??null,driverControlObservedAt:this.desktopControlAt??null,controlProblem:this.desktopControlProblem??null,localProcessOwnership:this.desktopOwnership?.status()??null}:{}),
+      ...(this.config?.desktop?{kind:this.config.desktop.driver===platformDesktopServer?this.config.desktop.platform+'-desktop':'windows-desktop',driver:this.config.desktop.driver,driverKey:this.desktopIdentity?.key??null,deviceId:this.config.desktop.deviceId,sessionId:this.config.desktop.sessionId,driverControl:this.config.desktop.driver===platformDesktopServer?this.platformControl??null:this.desktopControl??null,driverControlObservedAt:this.desktopControlAt??null,controlProblem:this.desktopControlProblem??null,localProcessOwnership:this.desktopOwnership?.status()??null}:{}),
     };
   }
 

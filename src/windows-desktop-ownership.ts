@@ -11,6 +11,12 @@ import { atomicJson,readJson } from './util.js';
 // Exact installed source and the retained-lock adaptation: third_party/WindowsMCP/OWNERSHIP-SOURCES.json.
 const ownerSchema=z.object({version:z.literal(1),session:z.string().regex(/^(?:win|cua)-[a-f0-9]{64}$/),instance:z.string().uuid(),driver:z.string().regex(/^[a-f0-9]{64}$/).optional()}).strict();
 export const windowsDesktopOwnershipDirectory=()=>join(userInfo().homedir,'.kada','desktop-ownership');
+export const desktopOwnershipRecordSchema=ownerSchema;
+export function desktopOwnershipPaths(session:string,directory=windowsDesktopOwnershipDirectory()){
+  if(!/^(?:win|cua)-[a-f0-9]{64}$/.test(session))throw new Error('Use the original local desktop session identity.');
+  const root=resolve(directory),resource=join(root,createHash('sha256').update(session).digest('hex'));
+  return {root,resource,lock:resource+'.lock',record:resource+'.owner.json'};
+}
 
 export async function acquireWindowsDesktopOwnership(session:string,onLost:()=>void,directory=windowsDesktopOwnershipDirectory()){
   if(!/^(?:win|cua)-[a-f0-9]{64}$/.test(session))throw new Error('Use the original local desktop session identity.');

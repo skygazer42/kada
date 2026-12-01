@@ -32,7 +32,7 @@
 | 项 | 未完成内容 |
 | --- | --- |
 | G01 | 主要刷新流程源码已接，当前没有新增已确认内核缺口；旧会话、角色改版／撤权和恢复实际验收尚未运行 |
-| G02 | 手机文件夹／批量；重配对／其他设备／宿主未知请求迁移、跨宿主归属恢复和手机凭据设置；更多云厂商；远端硬件身份；保留锁明确恢复。Windows截图型手机接管与原云viewer重启找回源码已接；Windows／macOS／Linux驱动、物理控制／图形／依赖／OS同意、中继弱网／释放／大文件／重启、账号配置和真机效果待验收 |
+| G02 | 手机文件夹／批量；重配对／其他设备／宿主未知请求迁移、跨宿主归属恢复和手机凭据设置；额外云厂商主流程接线；独立远端MCP原机身份／硬件级证明。软件宿主/本地图形会话签名及保留锁主人明确恢复源码已接；全部真实图形／物理控制／驱动依赖／OS同意、中继弱网／大文件／重启／账号／真机验收仍未执行 |
 | G03 | 跨账号完整宿主登记／目录、跨宿主组织归属和工作迁移 |
 | G04 | 各聊天平台完整配置入口、企业组织路由和平台限制处理的实际接入 |
 | G05 | 企业 IdP／外部身份注册、跨组织／宿主迁移和完整项目配置委派 |
@@ -67,3 +67,7 @@ BL（2026-12-01）：手机文件沿原work/phone metadata接2GiB流式暂存、
 BM（2026-12-01）：两端“本机应用接管”接原Windows-MCP真实PNG／缩放／原点与Click/Type/Scroll/Move/Shortcut。主人独立sharedSystemDesktops授准确profile/driver digest/device/session，不推导云／聊天／文件权限。原ComputerBridge精确human holder／Pi队列／物理generation前置受理，当前frame一次性输入后消耗；原输入先unknown持久化，重放只读，未知可明确保留后仅读新图。Android/iOS安全命令／截图选点／点击拖拽／输入滚动组合键／回交已接原入口；截图只在内存，回交未知不成功。规格 `docs/specs/2026-12-01-native-system-desktop.md`；此为截图型明确人机控制，不声称VNC/视频。源码有出处，所有验证和实际平台仍暂停。
 
 BN（2026-12-01）：原cloud-computers.json新增可选有界viewers，原actor/scope/request/resource/driver/viewId先保存再takeover。宿主重启仅读同一原记录，精确humanHold.owner/资源修订/账号/driver与当前grant全部匹配才续连接，不新takeover、不恢复旧输入；关闭先终态再尝试准确原holder回交，缺记录拒绝成功。原配对receipt/撤权后close可按原身份找回，旧ticket/session/WebSocket/relay/cursor不迁移，客户端明确重连。规格 `docs/specs/2026-12-01-cloud-viewer-host-restart.md`；全部真实崩溃边界／恢复及编译等验收未执行，G02目标仍active。
+
+BO（2026-12-01）：保留锁恢复接现有owner API/CLI，准确review/instance/driver/文件身份/随机nonce与主人双确认后才隔离原owner/lock，保留不可变意图与回执。同一活动或连接中本机session拒绝恢复，不按PID/超时猜测，不调用司机。回执明确driverInputRelease=owner-attested/driverInvoked=false，非技术探测释放；原未知输入与数据不重写。规格 `docs/specs/2026-12-01-desktop-ownership-recovery.md`；模块由独立子任务提供，父接原鉴权与callback，无运行验收。
+
+BP（2026-12-01）：原Codync/NativeMobile Ed25519宿主key签准确scope/driver/device/session/physicalSession/新nonce/30秒窗口，Android/iOS按原配对key核验并在原安全存储固定graphicalsession。每次开屏/input/显示新图重新取挑战；无本地ownership的任意远端MCP不由本机代签。此为软件host/session身份，明确不冒充TPM或不可克隆硬件证明。规格 `docs/specs/2026-12-01-desktop-host-proof.md`；源码与硬件平台能力边界及全部真实验证分列，目标wholeG02保持active。

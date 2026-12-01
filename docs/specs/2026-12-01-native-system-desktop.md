@@ -1,5 +1,7 @@
 # G02 原生手机接管 Windows 本机应用
 
+后续BP增加原NativeMobile宿主签名与图形会话挑战，见 `docs/specs/2026-12-01-desktop-host-proof.md`；签名基于已有配对公钥的软件身份，不是TPM硬件证明。
+
 只写源码；用户已明确继续暂停全部测试、编译、检查、审查、来源完整性与真实驱动／App／设备／账号／服务操作。保持原 Pi／ComputerBridge、Windows-MCP、持有者／按键释放、native PortalClient direct/relay。普通配置仍关闭，不安装或启动驱动、不请求系统授权。
 
 ## 固定真实执行参考

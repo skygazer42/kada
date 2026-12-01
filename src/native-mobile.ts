@@ -10,6 +10,7 @@ import type { NativeMobileConfig } from './config.js';
 import { computerId,decode,nativeHandshake,rawPublic,verifyDevice,type NativeFrames } from './ports/relay/channel.js';
 import { sigCanonical } from './ports/relay/sig.js';
 import { VERSION } from './version.js';
+import { desktopHostProofBytes,type DesktopHostProof } from './desktop-host-proof.js';
 
 const publicKey=z.string().regex(/^[A-Za-z0-9_-]{43}$/),scopeId=z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/);
 const digest=z.string().regex(/^[a-f0-9]{64}$/),requestId=z.string().regex(/^[A-Za-z0-9_-]{1,100}$/),signature=z.string().regex(/^[A-Za-z0-9_-]{86}$/);
@@ -47,6 +48,7 @@ export class NativeMobile{
   }
   private descriptor(state:State){const settings=this.enabled(),signing=createPrivateKey(state.signing);return {id:computerId(signing),name:settings.name,origin:this.origin,signKey:rawPublic(createPublicKey(signing)).toString('base64url'),boxKey:rawPublic(createPublicKey(createPrivateKey(state.box))).toString('base64url'),...(settings.relayOrigin?{relay:settings.relayOrigin}:{})};}
   async status(){if(!this.config)return {enabled:false,id:null};return this.changes.run(async()=>({...this.descriptor(await this.load()),enabled:true,relayConnected:this.relay?.readyState===WebSocket.OPEN,relayProblem:this.relayProblem??null}));}
+  async signDesktopHostProof(input:Omit<DesktopHostProof,'computerId'>){this.enabled();return this.changes.run(async()=>{const state=await this.load(),descriptor=this.descriptor(state),value={...input,computerId:descriptor.id},payload=desktopHostProofBytes(value);return {computerId:descriptor.id,signKey:descriptor.signKey,payload:payload.toString('base64'),signature:sign(null,payload,createPrivateKey(state.signing)).toString('base64url')};});}
   candidates(){this.refreshDiscovery?.();return {enabled:!!this.config?.discovery,computers:[...this.discovered.values()].filter(item=>Date.now()-item.seenAt<120000),trusted:false};}
   async offer(input:unknown){
     this.enabled();const value=z.object({accountId:scopeId,deviceId:scopeId}).strict().parse(input);

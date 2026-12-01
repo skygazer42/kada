@@ -126,6 +126,7 @@ try {
     console.log('files chart 任务ID 编号　为已验收的 .chart.json 生成本机预览。');
     console.log('files page 任务ID 编号　为已验收的自包含 HTML 或 JSX 页面生成隔离本机预览；终端聊天用 /preview 编号。用 Pi 原生 write/edit 修改后重新提交验收，预览不开放网络或应用权限。');
     console.log('computer profiles 查看浏览器配置。run、chat 和 computer 可用 --browser-profile 名称选择。');
+    console.log('computer ownership-preview 原session　仅读准确保留锁预览。\ncomputer ownership-apply REVIEW.json　提交完整review和主人明确acknowledgement；须先独立确认原实例停止/驱动输入释放。只隔离准确原锁并保留回执，不执行驱动、不自动重连。默认桌面因保留锁无法启动时，先用未启用该驱动的本机配置启动原后台再使用恢复入口。');
     console.log('skills import|publish 目录 [当前版本] --workspace 路径\nskills export 名称 版本 目标目录 --workspace 路径');
     console.log('model browser --workspace 路径　生成本机项目模型设置链接。');
     console.log('assistants browser --workspace 路径　生成本机项目助手设置链接。');
@@ -673,8 +674,10 @@ try {
     } else if (command === 'computer') {
       if ((browserProfile || action === 'profiles') && !await client.healthy('browser-profiles')) throw new Error('请重启到支持浏览器配置的后台版本。');
       if (action === 'profiles') result = await request('/v1/computer/profiles');
+      else if(action==='ownership-preview'&&rest.length===1)result=await request('/v1/computer/ownership/preview','POST',{session:rest[0]});
+      else if(action==='ownership-apply'&&rest.length===1)result=await request('/v1/computer/ownership/apply','POST',await json(rest[0]));
       else {
-        if (!['status','takeover','return'].includes(action)) throw new Error('Use computer profiles, status, takeover or return.');
+        if (!['status','takeover','return'].includes(action)) throw new Error('Use computer profiles, status, takeover, return, ownership-preview or ownership-apply.');
         const query = browserProfile ? '?profile=' + encodeURIComponent(browserProfile) : '';
         result = action === 'status' ? await request('/v1/computer' + query) : await request('/v1/computer/' + action + query, 'POST', {});
       }

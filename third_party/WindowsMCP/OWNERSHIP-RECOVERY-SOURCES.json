@@ -1,0 +1,74 @@
+{
+  "parentIntegration":{"src/server.ts":"Existing owner-authenticated preview/apply only, exact current default/named bridge process-ownership/session callback","src/cli.ts":"computer ownership-preview SESSION and ownership-apply REVIEW.json; explicit owner double attestation, no driver invocation or auto reconnect"},
+  "purpose": "G02 owner-attested recovery of one exact retained local win/cua process lock; implementation source only",
+  "runtimeSources": [
+    {
+      "repository": "https://github.com/moxystudio/node-proper-lockfile",
+      "version": "4.1.2",
+      "fixedDistribution": "https://registry.npmjs.org/proper-lockfile/-/proper-lockfile-4.1.2.tgz",
+      "existingPackageLockIntegrity": "sha512-TjNPblN4BwAWMXU8s9AEz4JmQxnD1NNL7bNOY/AKUzyamc379FWASUhc/K1pL2noVb+XmZKLL68cjzLsiOAMaA==",
+      "license": "MIT; Copyright (c) 2018 Made With MOXY Lda <hello@moxy.studio>; existing installed LICENSE retained",
+      "filesRead": [
+        "node_modules/proper-lockfile/index.js: promise lock/release adaptation",
+        "node_modules/proper-lockfile/lib/lockfile.js: atomic mkdir, metadata lock mtime, onCompromised and rmdir release",
+        "node_modules/proper-lockfile/LICENSE"
+      ],
+      "executionReuse": "The already installed dependency is directly imported for the separate recovery metadata critical section; no dependency installation or copied locking engine",
+      "sourceMethod": "Directed reads of installed real source and prior fixed package-lock metadata only; no source-integrity or upstream version check"
+    },
+    {
+      "repository": "https://github.com/CursorTouch/Windows-MCP",
+      "commit": "10c2564cc8c3f27e0f753050839c165c036f1667",
+      "license": "MIT; original LICENSE.md and attribution retained by the existing G02 source package",
+      "files": [
+        "src/windows_mcp/tools/control_status.py: original release=true contract",
+        "src/windows_mcp/desktop/control.py: original ControlCoordinator.release/status"
+      ],
+      "executionReuse": "Normal ComputerBridge still owns actual original driver release; this recovery module does not invoke the driver or infer input release from process or heartbeat state",
+      "sourceMethod": "Existing fixed G02 source/provenance contract reused without hash/blob/source-integrity checks or any real driver call"
+    }
+  ],
+  "adapters": {
+    "src/windows-desktop-ownership.ts": [
+      "Export the already-used strict owner schema and pure same-session path derivation; no acquisition/release behavior changed"
+    ],
+    "src/desktop-ownership-recovery.ts": [
+      "Owner caller must supply exact reviewed win/cua session, original owner instance/driver, owner file byte digest, owner/lock stat snapshots, revision and nonce",
+      "Required caller isConnected callback refuses the same active local process session before preview/apply and before source mutation",
+      "Explicit matching acknowledgement states original instance stopped and original driver input released; basis remains owner-attestation, never technical proof",
+      "Immutable archive intent and current pending intent are saved before reserving the original lock with an atomic nonempty recovery marker directory",
+      "Original owner file is moved first and original marked lock last, preserving both in a revision-specific archive without recursive deletion or arbitrary input paths",
+      "Resume only the saved same review; final receipt and replays use archived original resources and never modify a later current owner",
+      "Already-installed proper-lockfile serializes recovery metadata only; its stale/heartbeat state never authorizes or performs desktop input release",
+      "File type, exact session/instance/driver, digest, changed lock state and interrupted intent conflicts fail explicitly rather than pretending successful recovery",
+      "No driver invocation, model tool, new runtime, database, scheduler, automatic reconnect, PID probe, remote hardware claim or historical manual-hold migration"
+    ]
+  },
+  "spec": "docs/specs/2026-12-01-desktop-ownership-recovery.md",
+  "deferredSource": ["test/desktop-ownership-recovery.test.ts"],
+  "remaining": [
+    "Existing authenticated owner CLI/API must wire this class and provide the real active/connecting session callback; parent task owns that integration",
+    "All code and synthetic assertions remain unverified until the user starts validation",
+    "Original instance stop and original driver input release are explicitly attested by the owner, not automatically proven",
+    "Corrupted authoritative records and same-OS-user malicious edits require independent repair; this module never guesses or deletes them",
+    "Remote hardware identity, native Windows session attestation, real driver recovery and explicit reconnect acceptance remain outside this module"
+  ],
+  "recoveryInvoked": false,
+  "testsRun": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "automaticReviewRun": false,
+  "sourceIntegrityChecksRun": false,
+  "gitVerificationRun": false,
+  "realWindowsDriverInvoked": false,
+  "realCuaDriverInvoked": false,
+  "realModelsInvoked": false,
+  "realAccountsUsed": false,
+  "realServicesInvoked": false,
+  "systemPermissionsRequested": false,
+  "dependencyInstallRun": false,
+  "serverStarted": false,
+  "serverRestarted": false,
+  "deploymentRun": false,
+  "gitCommitCreated": false
+}

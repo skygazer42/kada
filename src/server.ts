@@ -12,6 +12,7 @@ import { createCloudDesktopViewer } from './cloud-desktop-viewer.js';
 import { SharedCloudDesktops,cloudDesktopGrantSchema } from './shared-cloud-desktops.js';
 import { SharedCloudManagement,cloudManagementGrantSchema } from './shared-cloud-management.js';
 import { SharedSystemDesktops,systemDesktopGrantSchema } from './shared-system-desktops.js';
+import { DesktopOwnershipRecovery } from './desktop-ownership-recovery.js';
 import { VERSION } from "./version.js";
 import { LocalRuntime, type RuntimeOptions,type ComputerRuntime } from "./runtime.js";
 import { AssistantError,assistantProject,assistantDirectoryScope, type AssistantRef, type AssistantCollaboratorRef } from './assistants.js';
@@ -89,6 +90,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
   const browserProfiles = new Map<string, ComputerBridge>();
   const runtimeProfiles=new Map<string,ComputerRuntime>(config.browserProfiles?[]:options?.browserProfiles??[]);
   const closeComputers = () => Promise.all([computer.close(), ...[...browserProfiles.values()].map(profile => profile.close())]);
+  const desktopOwnershipRecovery=new DesktopOwnershipRecovery({isConnected:session=>[computer,...browserProfiles.values()].some(bridge=>{const status=bridge.status(),ownership=status.localProcessOwnership;return ownership?.session===session&&ownership.state!=='released'||status.connected&&bridge.browserSession()===session;})});
   let runtime: LocalRuntime | undefined;
   const templates = new TemplateLibrary(config.dataDir);
   const organizations = new Organizations(config.dataDir, async (scope, id) => {
@@ -114,7 +116,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
   const sharedCloudDesktops=pairedCloudViewer?new SharedCloudDesktops(cloudComputers,pairedCloudViewer,devices,()=>ready):undefined;
   const sharedCloudManagement=new SharedCloudManagement(cloudComputers,devices,()=>ready);
   const systemDesktopSource=(profile:string|null)=>profile===null?computer:browserProfiles.get(profile);
-  const sharedSystemDesktops=new SharedSystemDesktops(config.dataDir,devices,systemDesktopSource,async(profile,driver,action,viewId)=>{if(!runtime)throw new CloudComputerError(503,'The original runtime is not ready.');return runtime.computerControl(action,profile??undefined,driver,viewId);},()=>ready);
+  const sharedSystemDesktops=new SharedSystemDesktops(config.dataDir,devices,systemDesktopSource,async(profile,driver,action,viewId)=>{if(!runtime)throw new CloudComputerError(503,'The original runtime is not ready.');return runtime.computerControl(action,profile??undefined,driver,viewId);},()=>ready,proof=>nativeMobile.signDesktopHostProof(proof));
   const cloudComputerBrowser=createCloudComputerAccess(cloudComputers,`http://127.0.0.1:${config.port}`,body,cloudViewerControl,cloudDesktopViewer);
   let remote: ReturnType<typeof createRemoteHandler>;
   let workboard: ReturnType<typeof createWorkboardAccess>;
@@ -441,6 +443,8 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         return send(201, await workbench.link((await body(req)).workspace));
       }
       if (url.pathname === '/v1/computer/profiles' && req.method === 'GET') return send(200, runtime.computerProfiles());
+      if(url.pathname==='/v1/computer/ownership/preview'&&req.method==='POST'){const input=await body(req);if(Object.keys(input).some(key=>key!=='session')||typeof input.session!=='string')throw new CloudComputerError(400,'Select the displayed original local desktop session.');return send(200,await desktopOwnershipRecovery.preview(input.session));}
+      if(url.pathname==='/v1/computer/ownership/apply'&&req.method==='POST')return send(200,await desktopOwnershipRecovery.apply(await body(req) as Parameters<DesktopOwnershipRecovery['apply']>[0]));
       const computerProfile = url.searchParams.get('profile') ?? undefined;
       if (url.pathname === '/v1/computer' && req.method === 'GET') return send(200, runtime.computerStatus(computerProfile));
       if (['/v1/computer/takeover','/v1/computer/return'].includes(url.pathname) && req.method === 'POST') {

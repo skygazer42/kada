@@ -3,7 +3,15 @@
   "baseline": "2c86b29",
   "scope": "All G01-G13 approved by user; prioritize actual source ports, then one integrated functional/regression/platform acceptance phase",
   "activeGoal": "g02做完; keep original full desktop/cloud/mobile/identity/recovery scope and pending actual acceptance; source increments do not complete the goal",
-  "latestSourceBatch": "BN_original_cloud_viewer_restart",
+  "latestSourceBatch": "BO_BP_retained_ownership_recovery_and_signed_host",
+  "batchBO_BP_G02_ownership_recovery_host_proof": {
+    "date":"2026-12-01","previousCheckpoint":"fc5323f",
+    "state":"Owner-only exact retained-lock recovery and native original host/software graphical-session signature challenge integrated; source only unverified",
+    "sources":["Existing proper-lockfile4.1.2 MIT lock API and original Windows-MCP/Cua release semantics retained","Codync@9dae3e2bec9b91a4a42f85a943eb3983f95d0503 Apache-2.0 original host Ed25519/computerID/RelayCrypto and existing NativeMobile key store"],
+    "implementation":["Original exact retained lock/owner/driver/instance/bytes/stat review and double owner acknowledgement before durable intent/quarantine/receipt, old replay cannot alter later owner","Existing authenticated owner CLI/API only, current default/named bridge process ownership and session callback; no phone/model unlock, PID/stale inference, driver invocation or automatic reconnect","Original NativeMobile host signing key binds current exact scope/driver/device/session/local physical-session digest/nonce/30second time window","Android/iOS verify pinned host key/computerID/signature/current challenge/driver/scope/time and previous graphical-session in original secure store before open/input/frame display","Arbitrary remote HTTP MCP has no original local process ownership and cannot inherit current native host signature; software proof explicitly is not TPM/hardware attestation"],
+    "unfinishedG02Development":["Phone folders/batch, cross-device/host-origin request migration and native credentials/settings","Additional cloud provider main flow integration","Standalone remote MCP original-machine/hardware-backed attestation requires platform support; native software host/session proof alone does not prove it"],
+    "testsRun":false,"compilationRun":false,"checksRun":false,"automaticReviewRun":false,"sourceIntegrityChecksRun":false,"browserRun":false,"nativeAppStarted":false,"realDriverInvoked":false,"realModelsInvoked":false,"realAccountsUsed":false,"realDevicesUsed":false,"realServicesInvoked":false,"dependencyInstallRun":false,"systemPermissionsRequested":false,"serverStarted":false,"serverRestarted":false,"deploymentRun":false
+  },
   "batchBN_G02_cloud_viewer_restart": {
     "date":"2026-12-01","previousCheckpoint":"535573a",
     "state":"Original cloud viewer intent/actor/target/holder persisted in the existing bounded cloud business file; exact original connection and identity-only receipt/close can load after restart without new takeover; source only unverified",

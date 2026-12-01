@@ -1,0 +1,21 @@
+{
+  "repository":"https://github.com/leepokai/Codync",
+  "commit":"9dae3e2bec9b91a4a42f85a943eb3983f95d0503",
+  "license":"Apache-2.0; original LICENSE and NOTICE retained",
+  "retainedSourceManifest":"MOBILE-SOURCES.json",
+  "actualExecution":["Original host Ed25519 computer identity and raw signing-key verification retained in src/ports/relay/channel.ts and native RelayCrypto","Existing NativeMobile signing key persists in original native-mobile.json; no new identity or credential store","Existing Kotlin BouncyCastle and Swift CryptoKit verify the original paired host signature"],
+  "adapters":{
+    "src/desktop-host-proof.ts":"Strict short-lived current scope/driver/local graphical session/nonce software identity payload, canonical stableJson bytes",
+    "src/native-mobile.ts":"Sign only validated desktop payload with original NativeMobile host private key",
+    "src/shared-system-desktops.ts":"Current exact grant and original local process-ownership/session gate, rejects arbitrary remote MCP inheritance",
+    "src/server.ts":"Narrow original signer callback and existing original system desktop service",
+    "src/remote.ts":"Authenticated exact-scope desktop proof endpoint",
+    "mobile/android/core/src/main/kotlin/app/kada/mobile/core/DesktopHostProof.kt":"Original pinned-host Ed25519 signature/computerID/nonce/scope/driver/time/session verification",
+    "mobile/ios/KadaKit/Sources/KadaKit/DesktopHostProof.swift":"Original pinned-host signature and exact short-lived payload verification via existing CryptoKit",
+    "mobile/android/app/src/main/kotlin/app/kada/mobile/NativeSystemDesktops.kt":"Fresh nonce proof before native input/open/frame, original secure session pin",
+    "mobile/ios/Kada/NativeSystemDesktops.swift":"Fresh same original signed proof and Keychain graphical-session pin"
+  },
+  "sourceBoundary":"Codync host key/crypto reused; new desktop nonce/session payload is a necessary protocol adapter. It binds software host and current original local graphics session; it is not TPM/hardware attestation and does not prove a standalone remote MCP endpoint's physical machine.",
+  "spec":"docs/specs/2026-12-01-desktop-host-proof.md",
+  "testsRun":false,"compilationRun":false,"checksRun":false,"automaticReviewRun":false,"sourceIntegrityChecksRun":false,"nativeAppStarted":false,"realAccountsUsed":false,"realDevicesUsed":false,"realServicesInvoked":false,"dependencyInstallRun":false,"serverStarted":false,"serverRestarted":false,"deploymentRun":false
+}
