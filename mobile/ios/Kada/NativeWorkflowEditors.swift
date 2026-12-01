@@ -21,21 +21,24 @@ private struct WorkflowSaveIntent:Codable,Equatable{
 @MainActor private final class WorkflowEditorsModel:ObservableObject{
     let source:PortalClient;let pairing:String
     @Published var rows:[WorkflowRecord]=[];@Published var pending:WorkflowSaveIntent?;@Published var target:WorkflowEditorTarget?;@Published var busy=false;@Published var problem=""
+    @Published var runnerAvailable=false
     private let store=DeviceStore();private var client:PortalClient?;private var work:Task<Void,Never>?;private var active=true
     init(source:PortalClient,pairing:String){self.source=source;self.pairing=pairing}
-    func refresh(){guard active,!busy else{return};busy=true;work=Task{do{let current:PortalClient;if let client{current=client}else{current=await source.fork();guard active else{await current.close();return};client=current};let session=try await current.session();guard session["pairingId"] as? String==pairing,session["accountId"] as? String==source.host.accountId,session["deviceId"] as? String==source.host.deviceId else{throw PortalError("原流程配对身份已变化。")};let raw=try store.draft(canvasKey(source,pairing));let saved=raw.isEmpty ? nil:try JSONDecoder().decode(WorkflowSaveIntent.self,from:Data(raw.utf8));if let saved{try saved.validate();guard saved.belongs(source,pairing) else{throw PortalError("原流程待续记录属于其他身份，保留原记录。")}};guard let values=try await current.request("/remote/api/workflow-editors") as? [WorkflowRecord] else{throw PortalError("原流程目录不可用。")};guard active else{return};pending=saved;rows=values;problem=""}catch is CancellationError{}catch{if active{problem=error.localizedDescription}};if active{busy=false}}}
+    func refresh(){guard active,!busy else{return};busy=true;work=Task{do{let current:PortalClient;if let client{current=client}else{current=await source.fork();guard active else{await current.close();return};client=current};let session=try await current.session();runnerAvailable=session["workflowRunners"] as? Bool==true;guard session["pairingId"] as? String==pairing,session["accountId"] as? String==source.host.accountId,session["deviceId"] as? String==source.host.deviceId else{throw PortalError("原流程配对身份已变化。")};let raw=try store.draft(canvasKey(source,pairing));let saved=raw.isEmpty ? nil:try JSONDecoder().decode(WorkflowSaveIntent.self,from:Data(raw.utf8));if let saved{try saved.validate();guard saved.belongs(source,pairing) else{throw PortalError("原流程待续记录属于其他身份，保留原记录。")}};guard let values=try await current.request("/remote/api/workflow-editors") as? [WorkflowRecord] else{throw PortalError("原流程目录不可用。")};guard active else{return};pending=saved;rows=values;problem=""}catch is CancellationError{}catch{if active{problem=error.localizedDescription}};if active{busy=false}}}
     func stop(){active=false;work?.cancel();let original=client;client=nil;Task{await original?.close()}}
 }
 struct NativeWorkflowEditorsView:View{
     @StateObject private var model:WorkflowEditorsModel
     @Environment(\.dismiss) private var dismiss
+    @State private var running=false
     init(source:PortalClient,pairingId:String){_model=StateObject(wrappedValue:WorkflowEditorsModel(source:source,pairing:pairingId))}
     var body:some View{NavigationStack{VStack{
-        if !model.problem.isEmpty{Text(model.problem).foregroundStyle(.red).padding(.horizontal)}
-        if let target=model.target{NativeWorkflowCanvas(source:model.source,pairing:model.pairing,roomId:target.roomId,grantId:target.grantId)}
+        if !running && !model.problem.isEmpty{Text(model.problem).foregroundStyle(.red).padding(.horizontal)}
+        if running{NativeWorkflowRunnersView(source:model.source,pairingId:model.pairing){running=false}}
+        else if let target=model.target{NativeWorkflowCanvas(source:model.source,pairing:model.pairing,roomId:target.roomId,grantId:target.grantId)}
         else{List{if let pending=model.pending{Section("原保存结果待确认"){Button("接回原保存："+((try? pending.body()["id"] as? String) ?? "")){model.target = .init(roomId:pending.roomId,grantId:pending.grantId)}}};ForEach(Array(model.rows.enumerated()),id:\.offset){_,row in Button(canvasText(row,"title")){model.target = .init(roomId:canvasText(row,"roomId"),grantId:canvasText(row,"grantId"))}.disabled(model.busy||row["available"] as? Bool != true||model.pending != nil&&(model.pending?.roomId != canvasText(row,"roomId")||model.pending?.grantId != canvasText(row,"grantId")))};if model.rows.isEmpty{Text("当前没有获授权的流程编辑器，请在原电脑分享团队的流程编辑范围。")}}}
         if model.busy{ProgressView()}
-    }.navigationTitle("流程画布").toolbar{ToolbarItem(placement:.cancellationAction){Button(model.target==nil ? "共享工作":"流程目录"){if model.target==nil{dismiss()}else{model.target=nil;model.refresh()}}};ToolbarItem(placement:.primaryAction){Button("刷新"){model.refresh()}.disabled(model.busy||model.target != nil)}}.onAppear{model.refresh()}.onDisappear{model.stop()}}}
+    }.navigationTitle(running ? "执行流程":"流程画布").toolbar{ToolbarItem(placement:.cancellationAction){Button(model.target==nil ? "共享工作":"流程目录"){if model.target==nil{dismiss()}else{model.target=nil;model.refresh()}}};ToolbarItemGroup(placement:.primaryAction){if model.runnerAvailable && model.target==nil && !running{Button("执行流程"){running=true}.disabled(model.busy)};Button("刷新"){model.refresh()}.disabled(model.busy||model.target != nil||running)}}.onAppear{model.refresh()}.onDisappear{model.stop()}}}
 }
 private struct NativeWorkflowCanvas:UIViewRepresentable{
     let source:PortalClient;let pairing:String;let roomId:String;let grantId:String

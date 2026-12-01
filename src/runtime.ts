@@ -87,7 +87,7 @@ import { AssistantPeers, AssistantPeerError, assistantWorkView, outstandingAssis
 import { assistantPeersExtension, restoreAssistantStopBoundaries, settleAssistantStops, stopAssistantWork } from './assistant-peers.js';
 import { answerAssistantWork, answerAssistantBrowserWork, assistantWorkAvailability, guideAssistantWork, sourceAssistantWork, type AssistantInputRequest, type AssistantPeerControlRunner } from './assistant-peer-inputs.js';
 import { RoomError, advanceRoomQueue, answerRoomBrowser, createRoomBrowsers, interruptRoomQueue, originalRoomBrowserRequest, pendingRoomTurn, readRoomAttachment,
-  readRoomTurn, roomTurnBudgetExceeded, settleRoomRoutineBudgets, pendingRoomReports, acknowledgeRoomReport, authorizeRoomApplication, roomApplicationApproval,roomWorkflowApprovals,decideRoomWorkflow,
+  readRoomTurn,readRoomTurnOperation,readRoomTurnFiles,type RoomTurnOperation, roomTurnBudgetExceeded, settleRoomRoutineBudgets, pendingRoomReports, acknowledgeRoomReport, authorizeRoomApplication, roomApplicationApproval,roomWorkflowApprovals,decideRoomWorkflow,
   roomBrowserQuestions,roomQuestions,answerRoomQuestion,requestRoomTurnStop,settleRoomTurnStops, roomMessageInput, roomTranscript, sendRoomMessage,readRoomMessageReceipt,roomHasPendingWork,roomImageInFlight,authorizeRoomMemory, type RoomBrowserRequest, type RoomBrowserScope } from './assistant-rooms.js';
 import { VoiceNoteError, VoiceNotes, readVoiceClip, saveVoiceReply, siliconFlowVoiceSynthesizer, siliconFlowVoiceTranscriber,
   transcriptionText, validateVoiceClip, verifyVoiceReply, voiceNoteKey, type VoiceSynthesizer, type VoiceTranscriber } from './voice-notes.js';
@@ -257,6 +257,16 @@ function publicTaskMeta({ threadEditReceipts: _receipts, roomEditReceipts:_roomE
 function roomSummary(meta: TaskMeta & { room: AssistantCollaboratorPin[] }) {
   return { id: meta.id, title: meta.objective, workspace: meta.workspace, control: meta.control, createdAt: meta.createdAt, revision: meta.roomRevision ?? 1,
     members: meta.room.map(({ id, revision, name, model, workspace,memoryScope,tools }) => ({ id, revision, name, model, ...(workspace ? { workspace } : {}),...(tools.some(tool=>(memberMemoryTools as readonly string[]).includes(tool))?{memory:{scope:memoryScope??'shared',tools:tools.filter(tool=>(memberMemoryTools as readonly string[]).includes(tool))}}:{}) })) };
+}
+export const browserRoomWorkId=(workspace:string,requestId:string)=>'browser-'+createHash('sha256').update(JSON.stringify([workspace,requestId])).digest('hex');
+function browserRoomWorkInput(workspace:string,id:string,raw:Record<string,unknown>){
+  const {requestId,revision,memberId,message,workflow:ref,input,files,scope}=raw;
+  if(Object.keys(raw).some(key=>!['requestId','revision','memberId','message','workflow','input','files','scope','budget'].includes(key))||typeof requestId!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(requestId)||!Number.isSafeInteger(revision)||Number(revision)<1||!raw.budget||typeof raw.budget!=='object')throw new RoomError(400,'Provide the original work request, budget and current team revision.');
+  const selected=ref as {id:string;revision:number}|undefined;
+  if(selected!==undefined&&(!selected||Object.keys(selected).some(key=>!['id','revision'].includes(key))||typeof selected.id!=='string'||!Number.isSafeInteger(selected.revision)||selected.revision<1))throw new RoomError(400,'Choose the saved workflow ID and revision.');
+  const structured=input===undefined?undefined:workflowObjectInput(input),budget=budgetValues(raw.budget as TaskBudget),turnId=browserRoomWorkId(workspace,requestId),normalized=roomMessageInput({memberId,message,requestId:turnId,roomRevision:revision,files}),refs=scope===undefined?undefined:roomMemberRefs(scope);
+  const fingerprint=createHash('sha256').update(JSON.stringify([id,normalized,budget,selected,structured,refs])).digest('hex');
+  return {revision,selected,structured,budget,turnId,normalized,refs,fingerprint};
 }
 
 function isRoom(meta: TaskMeta): meta is TaskMeta & { room: AssistantCollaboratorPin[] } { return meta.room !== undefined; }
@@ -1199,16 +1209,7 @@ export class LocalRuntime {
   }
 
   async browserRoomWork(workspace:string,id:string,raw:Record<string,unknown>) {
-    const {requestId,revision,memberId,message,workflow:ref,input,files,scope}=raw;
-    if(Object.keys(raw).some(key=>!['requestId','revision','memberId','message','workflow','input','files','scope','budget'].includes(key))||
-      typeof requestId!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(requestId)||!Number.isSafeInteger(revision)||Number(revision)<1||!raw.budget||typeof raw.budget!=='object')throw new RoomError(400,'Provide the original work request, budget and current team revision.');
-    const selected=ref as {id:string;revision:number}|undefined;
-    if(selected!==undefined&&(!selected||Object.keys(selected).some(key=>!['id','revision'].includes(key))||typeof selected.id!=='string'||!Number.isSafeInteger(selected.revision)||selected.revision<1))throw new RoomError(400,'Choose the saved workflow ID and revision.');
-    const structured=input===undefined?undefined:workflowObjectInput(input),budget=budgetValues(raw.budget as TaskBudget),
-      turnId='browser-'+createHash('sha256').update(JSON.stringify([workspace,requestId])).digest('hex');
-    const normalized=roomMessageInput({memberId,message,requestId:turnId,roomRevision:revision,files});
-    const refs=scope===undefined?undefined:roomMemberRefs(scope);
-    const fingerprint=createHash('sha256').update(JSON.stringify([id,normalized,budget,selected,structured,refs])).digest('hex');
+    const {revision,selected,structured,budget,turnId,normalized,refs,fingerprint}=browserRoomWorkInput(workspace,id,raw);
     return this.changes.run(async()=>{
       const meta=await this.metadata(id);
       if(!isRoom(meta)||meta.remotePolicy||meta.workspace!==workspace||(await Workspace.open(workspace,{create:false})).root!==workspace)throw new RoomError(404,'Team not found in the original project.');
@@ -1230,6 +1231,13 @@ export class LocalRuntime {
     });
   }
 
+  async browserRoomWorkReceipt(id:string,raw:Record<string,unknown>){return this.changes.run(async()=>{const meta=await this.metadata(id);if(!isRoom(meta)||meta.remotePolicy)throw new RoomError(404,'Original local workflow room not found.');const value=browserRoomWorkInput(meta.workspace,id,raw),active=await this.open(meta,false);return readRoomTurnOperation(active.harness,value.turnId,{kind:'run',fingerprint:value.fingerprint},ctx);});}
+  async browserRoomActionReceipt(id:string,runRequestId:string,operation:Exclude<RoomTurnOperation,{kind:'run'}>){return this.changes.run(async()=>{const meta=await this.metadata(id);if(!isRoom(meta)||meta.remotePolicy)throw new RoomError(404,'Original local workflow room not found.');const active=await this.open(meta,false);return readRoomTurnOperation(active.harness,browserRoomWorkId(meta.workspace,runRequestId),operation,ctx);});}
+  async browserRoomWorkResult(id:string,runRequestId:string){return this.changes.run(async()=>{
+    const meta=await this.metadata(id);if(!isRoom(meta)||meta.remotePolicy)throw new RoomError(404,'Original local workflow room not found.');const active=await this.open(meta,false),turnId=browserRoomWorkId(meta.workspace,runRequestId),turn=await readRoomTurn(active.harness,turnId,ctx);
+    if(!turn)throw new RoomError(404,'The original workflow run was not found.');
+    return {...turn,questions:(await roomQuestions(active.root,ctx)).filter(row=>row.turnId===turnId),files:await readRoomTurnFiles(active.harness,turnId,ctx),browserRequests:(await roomBrowserQuestions(active.root,ctx)).filter(row=>row.question.turnId===turnId).map(({question})=>({name:question.name,text:question.text,kind:question.browserSignIn}))};
+  });}
   workflowModels() { return this.options.models.getModels().map(model=>({provider:model.provider,modelId:model.id,name:model.name,thinkingLevels:getSupportedThinkingLevels(model)})); }
   workflowMedia(){const config=this.config.workflowImages,fal=this.config.workflowFal;return {
     images:config?{provider:'openai-compatible-images',model:config.imageModel,estimatedCostUsd:config.estimatedCostUsd}:fal?.imageModel?{provider:'fal',model:fal.imageModel,estimatedCostUsd:fal.estimatedImageCostUsd}:null,

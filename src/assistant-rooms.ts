@@ -28,7 +28,7 @@ import { MediaGenerationError,MEDIA_IMAGE_MAX_BYTES,type GeneratedImage } from '
 import type { FalMediaJob,FalMediaPoll } from './ports/rakazo-fal-media-provider.js';
 
 export class RoomError extends Error {
-  constructor(readonly status: 400 | 404 | 409, message: string) { super(message); }
+  constructor(readonly status: 400 | 403 | 404 | 409, message: string) { super(message); }
 }
 
 type Outcome = 'answered' | 'unanswered' | 'interrupted';
@@ -1105,6 +1105,27 @@ export function readRoomTurn(harness: Harness, requestId: string, context: Conte
   }, context);
 }
 /** Own-input acknowledgement only; no transcript, live outcome or grant is returned. */
+export type RoomTurnOperation={kind:'run';fingerprint:string}|{kind:'stop';requestId:string;version:string}|{kind:'answer';requestId:string;questionId:string;text:string}|{kind:'decision';approvalId:string;digest:string;decision:WorkflowDecision;notes?:string};
+export function readRoomTurnOperation(harness:Harness,turnId:string,operation:RoomTurnOperation,context:Context){return harness.commit(async tx=>{
+  const turn=(await tx.doc(RoomState)).turns['room:'+turnId];if(!turn)return null;
+  const base={recorded:true as const,turnId,operation:operation.kind};
+  if(operation.kind==='run'){
+    if(turn.browserRequest!==operation.fingerprint||!turn.workflow)throw new RoomError(409,'The original workflow admission has different input or scope.');
+    return {...base,workflowId:turn.workflow.definition.id,workflowRevision:turn.workflow.definition.revision,roomRevision:turn.workflow.definition.roomRevision};
+  }
+  if(operation.kind==='stop'){if(!turn.stop)return null;if(turn.stop.requestId!==operation.requestId||turn.stop.version!==operation.version)throw new RoomError(409,'The original stop request has different fields.');return {...base,version:turn.stop.version};}
+  if(operation.kind==='answer'){const question=turn.questions?.[operation.questionId];if(!question?.answer)return null;if(question.answer.requestId!==operation.requestId||question.answer.text!==operation.text)throw new RoomError(409,'The original information answer has different fields.');return {...base,questionId:question.id};}
+  const approval=turn.workflow?.approvals?.[operation.approvalId];if(!approval?.decision)return null;
+  if(approval.digest!==operation.digest||approval.decision.decision!==operation.decision||(approval.decision.notes??'')!==(operation.notes??''))throw new RoomError(409,'The original workflow decision has different fields.');
+  return {...base,approvalId:approval.id,digest:approval.digest,decision:approval.decision.decision};
+},context);}
+function roomAttachmentMetadata(turn:Turn|undefined,attachment:Attachment){const file=turn?.attachments?.[attachment.id-1];return file&&file.bytes===attachment.bytes?{...attachment,sha256:file.sha256}:{...attachment,sha256:null,unavailable:true as const};}
+export function readRoomTurnFiles(harness:Harness,turnId:string,context:Context){return harness.commit(async tx=>{
+  const turn=(await tx.doc(RoomState)).turns['room:'+turnId];if(!turn)return [];
+  const entries=[...new Set([turn.answerEntryId,...(turn.workflow?.results??[]).map(row=>row.messageEntryId)].filter((id):id is EntryId=>id!==undefined))],files=[];
+  for(const entryId of entries){const message=await tx.entry(RoomMessage,entryId);if(message?.data.requestId!==turnId)continue;for(const attachment of message.data.attachments??[])files.push({entryId:Number(entryId),...roomAttachmentMetadata(turn,attachment)});}
+  return files;
+},context);}
 export function readRoomMessageReceipt(harness:Harness,requestId:string,context:Context){return harness.commit(async tx=>{const turn=(await tx.doc(RoomState)).turns['room:'+requestId];return turn?{recorded:true as const,memberId:turn.memberId,messageEntryId:Number(turn.messageEntryId)}:undefined;},context);}
 
 export function pendingRoomReports(harness: Harness, context: Context) {
@@ -1353,7 +1374,7 @@ export function roomTranscript(root: Conversation, before: number | undefined, c
     const state = await tx.doc(RoomState), messages = [];
     for (const { id, data } of page.slice(0, limit).filter(RoomMessage.is).reverse()) {
       const turn = data.role === 'user' ? state.turns[`room:${data.requestId}`] : undefined;
-      messages.push({ id, ...data, ...(turn ? { status: await turnStatus(tx, turn),controlVersion:roomControlVersion(data.requestId,turn),...(turn.stop?{stop:plain(turn.stop)}:{}) } : {}) });
+      messages.push({ id, ...data, ...(data.attachments?{attachments:data.attachments.map(file=>roomAttachmentMetadata(state.turns['room:'+data.requestId],file))}:{}),...(turn ? { status: await turnStatus(tx, turn),controlVersion:roomControlVersion(data.requestId,turn),...(turn.stop?{stop:plain(turn.stop)}:{}) } : {}) });
     }
     return { messages, nextBefore: page.length > limit ? messages[0]?.id ?? null : null, active: await activeRoomTurn(tx) ?? null };
   }, context);

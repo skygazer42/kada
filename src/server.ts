@@ -694,13 +694,14 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       }
       const projectSettingsShare=/^\/v1\/remote\/((?:un)?share)-project-settings$/.exec(url.pathname);
       const workPlanningShare=/^\/v1\/remote\/((?:un)?share)-work-planning$/.exec(url.pathname);
-      if(url.pathname==='/v1/remote/workflow-editor-grants'&&req.method==='POST'){const input=await body(req);if(Object.keys(input).some(key=>!['accountId','deviceId'].includes(key))||typeof input.accountId!=='string'||typeof input.deviceId!=='string')throw new RoomError(400,'Choose the original paired account and device.');return send(200,await devices.workflowEditorGrants(input.accountId,input.deviceId));}
-      const workflowEditorShare=/^\/v1\/remote\/((?:un)?share)-workflow-editor$/.exec(url.pathname);
+      const workflowGrantList=/^\/v1\/remote\/workflow-(editor|runner)-grants$/.exec(url.pathname);
+      if(workflowGrantList&&req.method==='POST'){const input=await body(req);if(Object.keys(input).some(key=>!['accountId','deviceId'].includes(key))||typeof input.accountId!=='string'||typeof input.deviceId!=='string')throw new RoomError(400,'Choose the original paired account and device.');return send(200,await devices.workflowEditorGrants(input.accountId,input.deviceId,workflowGrantList[1] as 'editor'|'runner'));}
+      const workflowEditorShare=/^\/v1\/remote\/((?:un)?share)-workflow-(editor|runner)$/.exec(url.pathname);
       if(workflowEditorShare&&req.method==='POST'){
         const {accountId,deviceId,...raw}=await body(req);if(typeof accountId!=='string'||typeof deviceId!=='string')throw new RoomError(400,'Choose the original paired account and device.');
         const input=workflowEditorGrantSchema.omit({grantId:true}).extend({grantId:workflowEditorGrantSchema.shape.grantId.optional()}).strict().parse(raw),shared=workflowEditorShare[1]==='share';
         if(shared){const meta=await runtime.metadata(input.roomId);if(!meta.room||meta.remotePolicy||meta.consultation||meta.thread?.archivedAt||meta.workspace!==input.workspace||(meta.roomRevision??1)!==input.revision)throw new RoomError(409,'Choose the original team, project and current revision for this editor.');}
-        return send(200,await devices.setSharedWorkflowEditor(accountId,deviceId,input,shared));
+        return send(200,await devices.setSharedWorkflowEditor(accountId,deviceId,input,shared,workflowEditorShare[2] as 'editor'|'runner'));
       }
       if(workPlanningShare&&req.method==='POST'){
         const input=await body(req);

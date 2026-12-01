@@ -17,8 +17,8 @@ export const workflowEditorActionSchema=z.discriminatedUnion('action',[
   z.object({action:z.literal('receipt'),body:z.object({requestId}).strict()}).strict(),
 ]);
 
-export async function workflowEditorScope(runtime:LocalRuntime,device:RemoteDevice,roomId:string,grantId:string){
-  const row=device.sharedWorkflowEditors?.find(value=>value.roomId===roomId&&value.grantId===grantId);
+export async function workflowEditorScope(runtime:LocalRuntime,device:RemoteDevice,roomId:string,grantId:string,purpose:'editor'|'runner'='editor'){
+  const row=(purpose==='editor'?device.sharedWorkflowEditors:device.sharedWorkflowRunners)?.find(value=>value.roomId===roomId&&value.grantId===grantId);
   if(!row)throw new RoomError(404,'The original workflow editing grant is unavailable.');
   const grant=workflowEditorGrantSchema.parse(row),meta=await runtime.metadata(roomId);
   if(device.organizationThreadIds?.includes(roomId)&&!device.sharedThreads?.some(value=>value.taskId===roomId&&value.replies))throw new RoomError(403,'Current organization participant access is required for this original workflow editor.');
@@ -26,11 +26,11 @@ export async function workflowEditorScope(runtime:LocalRuntime,device:RemoteDevi
   if((await Workspace.open(grant.workspace,{create:false})).root!==grant.workspace)throw new RoomError(409,'The original workflow project changed.');
   return {grant,meta};
 }
-export async function workflowEditorDirectory(runtime:LocalRuntime,device:RemoteDevice){
+export async function workflowEditorDirectory(runtime:LocalRuntime,device:RemoteDevice,purpose:'editor'|'runner'='editor'){
   const rows=[];
-  for(const raw of device.sharedWorkflowEditors??[]){
+  for(const raw of (purpose==='editor'?device.sharedWorkflowEditors:device.sharedWorkflowRunners)??[]){
     const grant=workflowEditorGrantSchema.parse(raw);
-    try{const {meta}=await workflowEditorScope(runtime,device,grant.roomId,grant.grantId);rows.push({roomId:grant.roomId,grantId:grant.grantId,revision:grant.revision,title:redactCredentials(meta.objective),available:true});}
+    try{const {meta}=await workflowEditorScope(runtime,device,grant.roomId,grant.grantId,purpose);rows.push({roomId:grant.roomId,grantId:grant.grantId,revision:grant.revision,title:redactCredentials(meta.objective),available:true});}
     catch(error){if(error instanceof RoomError&&[403,404,409].includes(error.status)||(error as NodeJS.ErrnoException).code==='ENOENT')rows.push({roomId:grant.roomId,grantId:grant.grantId,revision:grant.revision,title:'原流程编辑授权不可用，请在原电脑更新',available:false});else throw error;}
   }
   return rows;

@@ -32,6 +32,7 @@ import { VoiceCallError } from './voice-calls.js';
 import { nativeProjectSettingsState,pairedProjectInput,projectSettingsReceipt } from './native-project-settings.js';
 import { workflowEditorActionSchema,workflowEditorScope,workflowEditorDirectory,originalWorkflowDefinition,type WorkflowEditorGrant } from './native-workflow-editors.js';
 import { nativeWorkflowEditorPage } from './native-workflow-editor-page.js';
+import { workflowRunnerActionSchema,workflowRunnerMutationSchema,workflowRunReceipt,workflowRunRequest,performWorkflowRun } from './native-workflow-runners.js';
 import type { SharedCloudDesktop,SharedCloudDesktops } from './shared-cloud-desktops.js';
 import type { SharedCloudManagementGrant,SharedCloudManagement } from './shared-cloud-management.js';
 import type { SystemDesktopGrant,SharedSystemDesktops } from './shared-system-desktops.js';
@@ -76,6 +77,7 @@ export interface RemoteDevice {
   organizationWorkItemIds?: string[];
   organizationThreadIds?:string[];
   sharedWorkflowEditors?:WorkflowEditorGrant[];
+  sharedWorkflowRunners?:WorkflowEditorGrant[];
   sharedThreads?: { taskId: string; replies?: true; controls?: true; files?: true; queue?:true }[];
   sharedAssistantProjects?:string[];
   sharedTeamProjects?:string[];
@@ -882,6 +884,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       const teamSettings=/^\/remote\/api\/team-projects(?:\/([a-f0-9]{64})\/(state|teams|receipts)(?:\/([a-f0-9-]{36}))?)?$/.exec(route);
       const workPlanning=/^\/remote\/api\/work-projects(?:\/([a-f0-9]{64})\/(items))?$/.exec(route);
       const workflowEditor=/^\/remote\/api\/workflow-editors(?:\/([a-f0-9-]{36})\/([a-f0-9-]{36}))?$/.exec(route);
+      const workflowRunner=/^\/remote\/api\/workflow-runners(?:\/([a-f0-9-]{36})\/([a-f0-9-]{36}))?$/.exec(route);
       const projectSettings=/^\/remote\/api\/settings-projects(?:\/([a-f0-9]{64})\/(state|model|mcp-tools|receipts))?$/.exec(route);
       const cloudDesktop=/^\/remote\/api\/cloud-desktops(?:\/([a-f0-9]{64})\/(viewers|receipts)(?:\/([A-Za-z0-9_-]{43})\/(close))?)?$/.exec(route);
       const cloudDesktopRelay=/^\/remote\/api\/cloud-desktops\/([a-f0-9]{64})\/viewers\/([A-Za-z0-9_-]{43})\/relay\/(page|state|open|read|write|close|assets\/([A-Za-z0-9_.\/-]+))$/.exec(route);
@@ -909,7 +912,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
           ...(runtime.config.realtimeVoice ? { realtimeVoice: true } : {}),
           ...(options.computers?.length ? { computers: options.computers.map(({name,origin})=>({name,origin})) } : {}),
           ...(options.organizations ? { organizations: true } : {}), ...(options.templates ? { sharedTemplates: true } : {}),...(options.templateRequests?{templateInstalls:true}:{}),...(options.pages?{sharedPages:true}:{}),computerDispatch:true,computerDispatchQueue:true,...(options.cloudDesktops?{cloudDesktops:true}:{}),...(options.cloudManagement?{cloudManagement:true}:{}),...(options.systemDesktops?{systemDesktops:true}:{}),
-          ...(options.sharedDevices ? { actionApprovals: true, workItems: true, workPlanning:true,workflowEditors:true,sharedThreads: true, sharedRooms: true,teamSettings:true,projectSettings:true,...(options.assistantSettings?{assistantSettings:true}:{}) } : {}) });
+          ...(options.sharedDevices ? { actionApprovals: true, workItems: true, workPlanning:true,workflowEditors:true,workflowRunners:true,sharedThreads: true, sharedRooms: true,teamSettings:true,projectSettings:true,...(options.assistantSettings?{assistantSettings:true}:{}) } : {}) });
       } else if(options.systemDesktops&&systemDesktop){
         const [,scopeId,action,viewId,operation]=systemDesktop,actor={...scope,pairingId,tokenHash};
         if(!scopeId){if(method!=='GET')throw new HttpError(405,'The original system desktop directory is read-only.');send(response,200,await options.systemDesktops.list(actor));}
@@ -1194,6 +1197,23 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       } else if(options.sharedDevices&&route==='/remote/api/workflow-editor-page'&&method==='GET'){
         const paired=await options.sharedDevices.withPairedDevice(tokenHash,async()=>true,'identity');if(!paired)throw new HttpError(401,'The original native device is no longer paired.');
         const nonce=randomBytes(18).toString('base64url');response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});response.end(nativeWorkflowEditorPage(nonce));
+      } else if(options.sharedDevices&&workflowRunner){
+        const [,roomId,grantId]=workflowRunner;
+        if(!roomId){if(method!=='GET')throw new HttpError(405,'Read the original workflow runner directory.');const rows=await options.sharedDevices.withPairedDevice(tokenHash,device=>workflowEditorDirectory(runtime,device,'runner'),'shared-rooms');if(!rows)throw new HttpError(401,'This original device is no longer paired.');send(response,200,rows);}
+        else{
+          if(method!=='POST'||!grantId)throw new HttpError(405,'Use the original workflow runner action.');const parsed=workflowRunnerActionSchema.safeParse(await json(request,1024*1024));if(!parsed.success)throw new HttpError(400,'Provide the original workflow operation and complete bounded input.');const query=parsed.data;
+          const result=await options.sharedDevices.withPairedDevice(tokenHash,async device=>{
+            if(query.action==='receipt'){const operation=workflowRunnerMutationSchema.safeParse({action:query.body.operation,body:query.body.input});if(!operation.success)throw new HttpError(400,'Retain the exact original operation body when reading its receipt.');return {roomId,grantId,operation:operation.data.action,requestId:operation.data.body.requestId,result:await workflowRunReceipt(runtime,roomId,grantId,pairingId,operation.data)};}
+            const {grant}=await workflowEditorScope(runtime,device,roomId,grantId,'runner');
+            if(query.action==='state'){const room=await runtime.roomDetails(roomId);return {roomId,grantId,title:redactCredentials(room.title),revision:room.revision,workspace:grant.workspace,control:room.control,members:room.members.map(({id,name,revision,workspace})=>({id,name:redactCredentials(name),revision,workspace:workspace??grant.workspace})),workflows:(await runtime.roomWorkflows(roomId)).map(flow=>({...flow,title:redactCredentials(flow.title),steps:flow.steps.map(step=>({...step,title:redactCredentials(step.title)}))}))};}
+            if(query.action==='result'){
+              const run=await runtime.browserRoomWorkResult(roomId,workflowRunRequest(pairingId,roomId,grantId,'run',query.body.requestId)),files=device.sharedThreads?.some(row=>row.taskId===roomId&&row.files)?run.files.map(file=>({id:file.entryId+':'+file.id,name:file.name,bytes:file.bytes,...(file.sha256?{sha256:file.sha256,href:'/remote/api/shared-rooms/'+roomId+'/attachments/'+file.entryId+'/'+file.id}:{unavailable:true})})):[];
+              return JSON.parse(JSON.stringify({...run,files},(_key,value)=>typeof value==='string'?redactCredentials(value):value));
+            }
+            originalWorkflowDefinition(query.body);return {roomId,grantId,operation:query.action,requestId:query.body.requestId,result:await performWorkflowRun(runtime,grant,pairingId,query)};
+          },query.action==='receipt'?'identity':'shared-rooms');
+          if(!result)throw new HttpError(401,'This original device is no longer paired.');send(response,200,result);
+        }
       } else if(options.sharedDevices&&workflowEditor){
         const [,roomId,grantId]=workflowEditor;
         if(!roomId){if(method!=='GET')throw new HttpError(405,'Read the original workflow editor directory.');const rows=await options.sharedDevices.withPairedDevice(tokenHash,device=>workflowEditorDirectory(runtime,device),'shared-rooms');if(!rows)throw new HttpError(401,'This original device is no longer paired.');send(response,200,rows);}
@@ -1344,7 +1364,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
             messages: view.messages.map(({ requestId: _request, originalAnswerId: _answer,controlVersion:_control,stop:_stop, text, name, toName, attachments, ...message }) =>
               ({ ...message, text: redactCredentials(text), name: redactCredentials(name), ...(toName === undefined ? {} : { toName: redactCredentials(toName) }),
                 ...(attachments ? { attachments: attachments.map(file => ({ ...file, name: redactCredentials(file.name),
-                  ...(grant.files ? { href: `/remote/api/shared-rooms/${id}/attachments/${message.id}/${file.id}` } : {}) })) } : {}) })),
+                  ...(grant.files&&file.sha256 ? { href: `/remote/api/shared-rooms/${id}/attachments/${message.id}/${file.id}` } : {}) })) } : {}) })),
             active: view.active ? { memberId: view.active.memberId } : null, nextBefore: view.nextBefore,
           };
         }, 'shared-rooms');

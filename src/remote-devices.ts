@@ -177,18 +177,18 @@ export class RemoteDevices {
     });
   }
 
-  async workflowEditorGrants(accountId:string,deviceId:string){this.validate(accountId,deviceId);return this.changes.run(async()=>{const device=(await this.credentials()).find(row=>row.accountId===accountId&&row.deviceId===deviceId);if(!device)throw Object.assign(new Error('Original paired device not found.'),{status:404});return (device.sharedWorkflowEditors??[]).map(row=>workflowEditorGrantSchema.parse(row));});}
-  async setSharedWorkflowEditor(accountId:string,deviceId:string,raw:unknown,shared:boolean){
+  async workflowEditorGrants(accountId:string,deviceId:string,purpose:'editor'|'runner'='editor'){this.validate(accountId,deviceId);return this.changes.run(async()=>{const device=(await this.credentials()).find(row=>row.accountId===accountId&&row.deviceId===deviceId);if(!device)throw Object.assign(new Error('Original paired device not found.'),{status:404});return ((purpose==='editor'?device.sharedWorkflowEditors:device.sharedWorkflowRunners)??[]).map(row=>workflowEditorGrantSchema.parse(row));});}
+  async setSharedWorkflowEditor(accountId:string,deviceId:string,raw:unknown,shared:boolean,purpose:'editor'|'runner'='editor'){
     this.validate(accountId,deviceId);
     const input=workflowEditorGrantSchema.omit({grantId:true}).extend({grantId:workflowEditorGrantSchema.shape.grantId.optional()}).strict().parse(raw);
     if(shared&&(await Workspace.open(input.workspace,{create:false})).root!==input.workspace)throw Object.assign(new Error('Choose the original canonical workflow project.'),{status:409});
     return this.changes.run(async()=>{
       const devices=await this.credentials(),device=devices.find(row=>row.accountId===accountId&&row.deviceId===deviceId);if(!device)throw Object.assign(new Error('Original paired device not found.'),{status:404});
-      const rows=device.sharedWorkflowEditors??[],prior=rows.find(row=>row.roomId===input.roomId);
+      const field=purpose==='editor'?'sharedWorkflowEditors':'sharedWorkflowRunners',rows=device[field]??[],prior=rows.find(row=>row.roomId===input.roomId);
       if(shared&&prior?.workspace===input.workspace&&prior.revision===input.revision)return {shared:true,grant:prior};
       if(prior&&input.grantId!==prior.grantId)throw Object.assign(new Error('Read the original editor grant before replacing or withdrawing it.'),{status:409});
-      if(!shared){if(prior){device.sharedWorkflowEditors=rows.filter(row=>row!==prior);await atomicJson(this.path,devices);}return {shared:false};}
-      const grant={roomId:input.roomId,workspace:input.workspace,revision:input.revision,grantId:randomUUID()};device.sharedWorkflowEditors=[...rows.filter(row=>row.roomId!==input.roomId),grant];await atomicJson(this.path,devices);return {shared:true,grant};
+      if(!shared){if(prior){device[field]=rows.filter(row=>row!==prior);await atomicJson(this.path,devices);}return {shared:false};}
+      const grant={roomId:input.roomId,workspace:input.workspace,revision:input.revision,grantId:randomUUID()};device[field]=[...rows.filter(row=>row.roomId!==input.roomId),grant];await atomicJson(this.path,devices);return {shared:true,grant};
     });
   }
 

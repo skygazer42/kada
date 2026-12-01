@@ -1,0 +1,22 @@
+{
+  "repository": "https://github.com/Anil-matcha/suparagent",
+  "commit": "f2ae9d0f5cc40e9acca9133be1b7abe9cb9af4fc",
+  "license": "Apache-2.0; existing LICENSE and NOTICES retained",
+  "files": [
+    {"path": "backend/app/services/workflow_service.py", "saved": "workflow-source/backend/app/services/workflow_service.py", "symbols": ["start_run", "get_run"], "implementation": "Original workflow admission, run state and branch/approval checkpoint semantics through the existing native Pi workflow adaptation"},
+    {"path": "backend/app/schemas/workflow.py", "saved": "workflow-source/backend/app/schemas/workflow.py", "implementation": "Original saved node/route/human-decision contracts, reused through existing Kada workflow schema"},
+    {"path": "frontend/components/workflows/WorkflowCanvas.tsx", "saved": "workflow-source/frontend/components/workflows/WorkflowCanvas.tsx", "implementation": "Original saved workflow selection and run/step/human interaction, adapted to native forms"}
+  ],
+  "existingAdaptersReused": ["assistant-teams-page.ts original run scope/budget/input form", "assistant-teams-access.ts original work/stop/question/workflow-approval actions", "Original Pi RoomState and TeamWorkflows", "Codync MOBILE-SOURCES original native transport/store and existing SharedWork intent/download patterns"],
+  "ports": ["src/native-workflow-runners.ts", "mobile/android/app/src/main/kotlin/app/kada/mobile/NativeWorkflowRunners.kt", "mobile/ios/Kada/NativeWorkflowRunners.swift"],
+  "adaptations": [
+    "Explicit owner runner grant separate from editor grant, current original team revision and organization participant gate",
+    "Run original saved workflow with exact member/workspace/revision scope and user budget, no source service/database/runtime copied",
+    "Original run admission parser/fingerprint shared with receipt reader; original Pi run, stop, answer and decision records are the only operation authority",
+    "Original native encrypted command before effect, unchanged full body/request on unknown retry, own minimal receipt after scope withdrawal, per-scope last-run navigation only",
+    "Original human workflow decisions and information answers do not approve member application writes; browser login stays in original protected host flow",
+    "Own run result and files from original message/snapshot identities; independent existing files grant and SHA256 required for native download/share",
+    "Original room attachment metadata includes stored snapshot digest for existing native download contract; unavailable snapshot metadata remains explicit without deleting history or inventing a digest"
+  ],
+  "testsRun": false, "newTestsWritten": false, "compilationRun": false, "checksRun": false, "sourceIntegrityChecksRun": false, "nativeAppRun": false, "realModelsInvoked": false, "realAccountsUsed": false
+}
