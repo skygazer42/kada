@@ -37,7 +37,8 @@
       "DingTalk handle_message group conversation routing and WeCom _process_message chatid/chattype",
       "Existing exact Feishu mention/group, DingTalk group:conversationId and WeCom chatid/chattype admission now select one explicitly configured route; per-group approver/token references keep native binding identity.",
       "Feishu _extract_share_card_content/_extract_interactive_content/_extract_element_content visible fields, schema-2 body, columns/table and user_dsl preference, adapted with bounded depth/visits/text and explicit source marker; no action payload or event-to-approval dispatch",
-      "Feishu _IMAGE_EXTS/_AUDIO_EXTS/_VIDEO_EXTS/_FILE_TYPE_MAP and audio/media inbound keys/Opus-in-Ogg names; DingTalk _guess_upload_type and original downloadCode/recognition handling; source markers keep non-text content outside native commands"
+      "Feishu _IMAGE_EXTS/_AUDIO_EXTS/_VIDEO_EXTS/_FILE_TYPE_MAP and audio/media inbound keys/Opus-in-Ogg names; DingTalk _guess_upload_type and original downloadCode/recognition handling; source markers keep non-text content outside native commands",
+      "AU explicit privateChats reuse exact original private sender/chat-type admission alongside original group routes; new private pins bind original paired assistantChatTaskId, default user is never implicitly included."
     ],
     "src/domestic-channels.ts": [
       "DingTalk _send_batch_message/_send_markdown_text/_download_dingtalk_file",
@@ -49,7 +50,19 @@
       "Feishu _upload_image_sync/_upload_file_sync/send image/audio/media/file branches use existing official SDK keys; DingTalk _send_media_ref uses source upload media type and sampleImageMsg/sampleFile body",
       "WeCom send upload.media_type adapted to installed SDK explicit image/AMR voice/MP4 video/file protocol; no transcoding or new ASR provider",
       "Existing ChannelDocument MIME enriched from actual supported image/PDF headers so media enters original native input-images path; original pairing/sender/group/size/digest/network/outbox fences retained, no unknown-send fallback/retry",
-      "All raw fixed source files and MIT license already retained; no source integrity checks, tests, compilation, review, browser, real platforms or runtime calls performed"
+      "All raw fixed source files and MIT license already retained; no source integrity checks, tests, compilation, review, browser, real platforms or runtime calls performed",
+      "AU one original SDK/mux serves all explicit private/group routes with exact recipient UUID separation and original independent paired state. Feishu original outbound format methods use installed message.create; stable per-part IDs, no unknown-send fallback, no new DB/Agent or source checks."
+    ],
+    "src/ports/nanobot-feishu-outbound.ts": [
+      "feishu/runtime.py _detect_msg_format, _markdown_to_post, _build_card_elements, _split_headings, _parse_md_table, _strip_md_formatting and _split_elements_by_table_limit directly adapted to TypeScript functions",
+      "Original send config.wide_screen_mode/elements, one-table-per-card and plain/post/card selection; no donor Python runtime, card actions or fallback retry copied"
     ]
+  },
+  "multiPrivateRichPort": {
+    "date": "2026-11-30",
+    "spec": "docs/specs/2026-11-30-domestic-private-rich.md",
+    "sourceIntegrityChecksRun": false,
+    "validationRun": false,
+    "limit": "Original paired 2200-character chunking retained; long Markdown semantic chunking and card callbacks remain."
   }
 }

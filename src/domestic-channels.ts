@@ -6,6 +6,7 @@ import { hash, readChannelBytes, TransportError, withPairedChannel, type Channel
 import { attachmentLimit } from './remote.js';
 import { SerialQueue } from './util.js';
 import { domesticRoutes,routedDomesticMessage,feishuMediaType,dingTalkMediaType,wecomMediaType, type DomesticMedia, type DomesticMessage } from './ports/nanobot-channels.js';
+import { feishuOutgoing } from './ports/nanobot-feishu-outbound.js';
 
 export type DomesticChannel = 'feishu' | 'dingtalk' | 'wecom';
 const names = { feishu: 'Feishu', dingtalk: 'DingTalk', wecom: 'WeCom' } as const;
@@ -38,7 +39,7 @@ async function openDomesticAdapter(channel: DomesticChannel, settings: DomesticC
   log: (line: string) => void): Promise<DomesticAdapter> {
   const name = names[channel];
   const routes=domesticRoutes(settings);
-  function destination(routeId?:string){const selected=routeId===undefined&&routes.length===1?routes[0]:routes.find(route=>route.id===routeId);if(!selected)throw new TransportError(name,400);return {recipient:selected.settings.group?.chatId??selected.settings.userId,group:!!selected.settings.group};}
+  function destination(routeId?:string){const selected=routeId===undefined&&routes.length===1?routes[0]:routes.find(route=>route.id===routeId);if(!selected)throw new TransportError(name,400);return {recipient:selected.settings.group?.chatId??selected.settings.userId,group:!!selected.settings.group,scoped:selected.id!=='private'};}
   const logger = { debug() {}, info() {}, trace() {}, warn() { log(name + ' SDK warning.'); }, error() { log(name + ' SDK error.'); } };
   async function request(url: string | URL, init?: RequestInit) {
     let response: Response;
@@ -60,9 +61,9 @@ async function openDomesticAdapter(channel: DomesticChannel, settings: DomesticC
     const socket = new lark.WSClient({ appId: settings.appId, appSecret: secret, logger, httpInstance,
       handshakeTimeoutMs: 15_000, onError: () => failed() });
     async function post(type: string, content: object, sendId: string,routeId?:string) {
-      const {recipient,group}=destination(routeId);
+      const {recipient,group,scoped}=destination(routeId);
       const result = await client.im.message.create({ params: { receive_id_type: group ? 'chat_id' : 'open_id' }, data: {
-        receive_id: recipient, msg_type: type, content: JSON.stringify(content), uuid: (group ? hash(JSON.stringify([recipient, sendId])) : sendId).slice(0, 50),
+        receive_id: recipient, msg_type: type, content: JSON.stringify(content), uuid: (scoped ? hash(JSON.stringify([recipient, sendId])) : sendId).slice(0, 50),
       } });
       if (result.code !== 0 || !result.data?.message_id) throw new TransportError(name, result.code === 99991663 ? 401 : 400);
       return result.data.message_id;
@@ -77,7 +78,8 @@ async function openDomesticAdapter(channel: DomesticChannel, settings: DomesticC
         await socket.start({ eventDispatcher: dispatcher });
       },
       stop() { socket.close({ force: true }); },
-      text(text, sendId,routeId) { return post('text', { text }, sendId,routeId); },
+      // shortcut: original 2200-character relay chunks may divide long Markdown blocks; semantic relay chunking is a later delivery increment.
+      async text(text, sendId,routeId) {let delivered:string|undefined;const parts=feishuOutgoing(text);for(let index=0;index<parts.length;index++){const part=parts[index]!;delivered=await post(part.type,part.content,index===0?sendId:hash(JSON.stringify([sendId,'feishu-part',index])),routeId);}if(!delivered)throw new TransportError(name,400);return delivered;},
       async file(path, bytes, sendId,routeId) {
         const type=feishuMediaType(path);
         if(type.messageType==='image'){
@@ -250,14 +252,15 @@ export async function runDomesticChannel(config: Config, channel: DomesticChanne
 
 async function runDomesticRoute(config:Config,channel:DomesticChannel,settings:DomesticChannelConfig,signal:AbortSignal,adapter:DomesticAdapter,log:(line:string)=>void,secret:string,pairingToken:string) {
   const name: ChannelName = names[channel];
-  // Keep existing private state filenames; group delivery requires an explicitly pinned shared chat.
+  const assistantChatTaskId=settings.group?.assistantChatTaskId??settings.assistantChatTaskId;
+  // Existing unpinned private/group state names stay stable; new private pins retain a separate original scope.
   const identity = hash(JSON.stringify([settings.appId, settings.userId, pairingToken,
-    ...(settings.group ? [settings.group.chatId, settings.group.assistantChatTaskId] : [])])), prefix = channel + '-' + identity.slice(0, 12) + '-';
+    ...(settings.group ? [settings.group.chatId, settings.group.assistantChatTaskId] : settings.assistantChatTaskId?['private-assistant',settings.assistantChatTaskId]:[])])), prefix = channel + '-' + identity.slice(0, 12) + '-';
   async function platform<T>(run: () => Promise<T>) {
     try { return await run(); } catch (error) { if (error instanceof TransportError) throw error; throw new TransportError(name); }
   }
   await withPairedChannel<DomesticState>(config, signal, { pairingToken, prefix, log,
-    ...(settings.group ? { assistantChatTaskId: settings.group.assistantChatTaskId } : {}),
+    ...(assistantChatTaskId ? { assistantChatTaskId } : {}),
     file: join(config.dataDir, channel, identity + '.json'),
     initial: peer => ({ peer, appId: settings.appId, userId: settings.userId, current: prefix + 'initial', open: [], outbox: {}, inbox: {}, handled: {} }),
     transport: { name, secrets: [secret], commandPrefix: '/', textLimit: 2200, textActions: true,

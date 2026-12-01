@@ -307,7 +307,7 @@ export async function withPairedChannel<State extends PairedState>(
     const conversation = post?.conversation ?? state.current;
 
     if (settings.assistantChatTaskId && (command === commandPrefix + 'organizations' || command.startsWith(commandPrefix + 'join '))) {
-      await say(conversation, source, 'Manage organization membership in the host workbench or a private paired channel.');
+      await say(conversation, source, 'Manage organization membership in the host workbench or a separate paired channel with that permission.');
       return;
     }
 
@@ -442,7 +442,7 @@ export async function withPairedChannel<State extends PairedState>(
   async function currentBinding(session?: ChannelSession) {
     const current = session ?? await (await portal('/remote/api/session')).json() as ChannelSession;
     if (current.accountId !== state.peer.accountId || current.deviceId !== state.peer.deviceId) throw new Error('The channel pairing identity changed.');
-    if (settings.assistantChatTaskId && current.assistantChatTaskId !== settings.assistantChatTaskId) throw new Error('Bind this group pairing to the exact explicitly shared assistant chat before starting its connector.');
+    if (settings.assistantChatTaskId && current.assistantChatTaskId !== settings.assistantChatTaskId) throw new Error('Bind this channel pairing to the exact explicitly shared assistant chat before starting its connector.');
     if (!current.assistantChatTaskId) return;
     if (!/^[a-f0-9-]{36}$/.test(current.assistantChatTaskId)) throw new Error('Kada returned an invalid original assistant chat binding.');
     return 'assistant:' + current.assistantChatTaskId;
@@ -464,7 +464,7 @@ export async function withPairedChannel<State extends PairedState>(
     const binding = await currentBinding(peer);
     if (settings.assistantChatTaskId && (state.current !== prefix + 'initial' && state.current !== binding ||
       state.open.some(id => id !== binding) || Object.values(state.outbox).some(post => post.conversation !== binding))) {
-      throw new Error('The shared channel state contains another conversation; preserve it and use a separate group pairing.');
+      throw new Error('The shared channel state contains another conversation; preserve it and use a separate channel pairing.');
     }
     if (binding) { state.current = binding; keepOpen(binding); await save(); }
     await run(state, { async consume(message) {

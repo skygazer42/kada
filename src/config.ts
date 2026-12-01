@@ -57,7 +57,8 @@ export interface DomesticGroupConfig {
   approverUserId?: string;
   pairingTokenEnv?: string;
 }
-export interface DomesticChannelConfig { appId: string; userId: string; secretEnv: string; pairingTokenEnv: string; group?: DomesticGroupConfig; groups?: DomesticGroupConfig[] }
+export interface DomesticPrivateConfig { userId:string; pairingTokenEnv:string; assistantChatTaskId:string }
+export interface DomesticChannelConfig { appId: string; userId: string; secretEnv: string; pairingTokenEnv: string; group?: DomesticGroupConfig; groups?: DomesticGroupConfig[]; privateChats?:DomesticPrivateConfig[]; assistantChatTaskId?:string }
 
 export function discordSnowflake(value: unknown): value is string {
   return typeof value === "string" && /^[1-9]\d{0,19}$/.test(value) && BigInt(value) <= 0xffff_ffff_ffff_ffffn;
@@ -311,7 +312,7 @@ export async function loadConfig(filename = "harness.config.json"): Promise<Conf
     if (raw[channel] === undefined) continue;
     const input = raw[channel] as Partial<DomesticChannelConfig> | null;
     if (!input || typeof input !== 'object' || Array.isArray(input) ||
-      Object.keys(input).some(key => !['appId', 'userId', 'secretEnv', 'pairingTokenEnv', 'group', 'groups'].includes(key)) ||
+      Object.keys(input).some(key => !['appId', 'userId', 'secretEnv', 'pairingTokenEnv', 'group', 'groups', 'privateChats', 'assistantChatTaskId'].includes(key)) ||
       typeof input.appId !== 'string' || !/^[A-Za-z0-9_-]{1,160}$/.test(input.appId) ||
       typeof input.userId !== 'string' || !/^[A-Za-z0-9_@.-]{1,160}$/.test(input.userId) ||
       typeof input.secretEnv !== 'string' || !envName.test(input.secretEnv) ||
@@ -319,6 +320,10 @@ export async function loadConfig(filename = "harness.config.json"): Promise<Conf
       throw new Error(channel + ' requires appId, the private user or group approver userId, secretEnv and pairingTokenEnv variable names.');
     }
     if(input.group!==undefined&&input.groups!==undefined||input.groups!==undefined&&(!Array.isArray(input.groups)||!input.groups.length||input.groups.length>32))throw new Error(channel+' requires either one group or 1–32 explicit groups.');
+    if(input.assistantChatTaskId!==undefined&&(typeof input.assistantChatTaskId!=='string'||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(input.assistantChatTaskId)||input.group!==undefined||input.groups!==undefined||input.privateChats!==undefined))throw new Error(channel+' top-level assistantChatTaskId only pins its original single private route. Use per-route bindings for explicit groups/privateChats.');
+    if(input.privateChats!==undefined&&(!Array.isArray(input.privateChats)||!input.privateChats.length||input.privateChats.length>32))throw new Error(channel+' privateChats requires 1–32 explicitly paired private users.');
+    for(const chat of input.privateChats??[])if(!chat||typeof chat!=='object'||Array.isArray(chat)||Object.keys(chat).some(key=>!['userId','pairingTokenEnv','assistantChatTaskId'].includes(key))||typeof chat.userId!=='string'||!/^[A-Za-z0-9_@.-]{1,160}$/.test(chat.userId)||typeof chat.pairingTokenEnv!=='string'||!envName.test(chat.pairingTokenEnv)||typeof chat.assistantChatTaskId!=='string'||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(chat.assistantChatTaskId))throw new Error(channel+' private routes require one exact userId, pairing token environment name and original paired assistantChatTaskId.');
+    if(new Set((input.privateChats??[]).map(chat=>chat.userId)).size!==(input.privateChats?.length??0))throw new Error(channel+' private user IDs must be distinct.');
     const groups=input.groups??(input.group===undefined?[]:[input.group]);
     for(const group of groups)if (!group || typeof group !== 'object' || Array.isArray(group) ||
       Object.keys(group).some(key => !['chatId', 'allowedUserIds', 'assistantChatTaskId', 'botOpenId', 'approverUserId', 'pairingTokenEnv'].includes(key)) ||
@@ -337,6 +342,8 @@ export async function loadConfig(filename = "harness.config.json"): Promise<Conf
       ...(group.botOpenId?{botOpenId:group.botOpenId}:{}),...(group.approverUserId?{approverUserId:group.approverUserId}:{}),...(group.pairingTokenEnv?{pairingTokenEnv:group.pairingTokenEnv}:{})}));
     domestic[channel] = { appId: input.appId, userId: input.userId, secretEnv: input.secretEnv, pairingTokenEnv: input.pairingTokenEnv,
       ...(input.groups?{groups:normalized}:input.group?{group:normalized[0]}:{}),
+      ...(input.privateChats?{privateChats:input.privateChats.map(chat=>({userId:chat.userId,pairingTokenEnv:chat.pairingTokenEnv,assistantChatTaskId:chat.assistantChatTaskId}))}:{}),
+      ...(input.assistantChatTaskId?{assistantChatTaskId:input.assistantChatTaskId}:{}),
     };
   }
   if (typeof maxEstimatedCostUsd !== "number" || !Number.isFinite(maxEstimatedCostUsd) || maxEstimatedCostUsd <= 0) throw new Error("maxEstimatedCostUsd must be a positive number");

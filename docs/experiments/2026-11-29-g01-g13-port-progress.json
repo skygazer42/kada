@@ -2036,5 +2036,43 @@
     "nativeAppStarted": false,
     "signingRun": false,
     "systemPermissionsRequested": false
+  },
+  "batchAU_G04_G12_private_routes_rich_feishu": {
+    "date": "2026-11-30",
+    "previousCheckpoint": "dd5f685",
+    "state": "Explicit mixed native private/group paired routes and fixed nanobot Feishu text/post/card/table outbound methods source ported; wholly unverified",
+    "sources": [
+      "HKUDS/nanobot@7379c99f71413bdf13bc6644d5a478fda6be990b nanobot/channels/feishu/runtime.py _on_message/send/_detect_msg_format/_markdown_to_post/_build_card_elements/_split_headings/_parse_md_table/_strip_md_formatting/_split_elements_by_table_limit (MIT)",
+      "Same fixed nanobot dingtalk/runtime.py NanobotDingTalkHandler.process/handle_message/_send_batch_message and wecom/runtime.py _process_message/send (MIT)",
+      "Existing Kada domestic adapter mux, original withPairedChannel/Saved native Pi sessions and attempted-before-send inbox/outbox"
+    ],
+    "implementation": [
+      "All three domestic connectors accept 1-32 explicit private users plus original group/groups, each private has exact user/token-env/original named-assistant binding; explicit routes never implicitly add the default user",
+      "One original SDK connection/mux, original separate inbox/outbox/file locks and fixed recipient; current paired session must match selected original assistant, no new account/directory/Agent permission",
+      "Original unpinned single-private/group state algorithms retained; new private pins get a separate explicit state scope, no history/credentials/unknown record deletion or migration",
+      "Feishu new private/group dedupe includes original recipient; native helper ports source text/post/card format selection, HTTP(S) links/line order, protected fenced code/headings/plain table cells and one-table-per-card grouping",
+      "Existing message.create sends source card structure with deterministic per-part UUIDs and final original message ID, no automatic text fallback/new send ID after partial/unknown effects; native per-action text approval/answer codes unchanged",
+      "Spec/license/reference manifests and deferred source scenarios saved; no validation or platform operations"
+    ],
+    "remaining": [
+      "Actual platform provisioning, card button callbacks, enterprise identity mapping, ASR/transcoding and integrated acceptance",
+      "Original paired 2200-character chunks can still divide overlong Markdown blocks; semantic long-content chunking is a later delivery increment",
+      "G06 independent provider subscription/callback/renewal, native settings/system/background and all other original G01-G13 remaining scope"
+    ],
+    "testsRun": false,
+    "compilationRun": false,
+    "checksRun": false,
+    "sourceIntegrityChecksRun": false,
+    "automaticReviewRun": false,
+    "browserRun": false,
+    "realModelsInvoked": false,
+    "realAccountsUsed": false,
+    "realServicesInvoked": false,
+    "realDevicesUsed": false,
+    "dependencyInstallRun": false,
+    "driverInstallRun": false,
+    "serverStarted": false,
+    "serverRestarted": false,
+    "deploymentRun": false
   }
 }

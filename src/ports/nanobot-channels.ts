@@ -7,9 +7,11 @@ export type DomesticMedia = { channel: 'feishu'; key: string; type: 'file' | 'im
   { channel: 'wecom'; url: string; aesKey?: string; name: string };
 export type DomesticMessage = { id: string; text: string; replyTo?: string; media: DomesticMedia[]; senderId?: string; routeId?:string };
 export function domesticRoutes(settings:DomesticChannelConfig):{id:string;settings:DomesticChannelConfig}[] {
-  const groups=settings.groups??(settings.group?[settings.group]:undefined);
-  return groups?groups.map(group=>({id:'group:'+group.chatId,settings:{appId:settings.appId,userId:group.approverUserId??settings.userId,
-    secretEnv:settings.secretEnv,pairingTokenEnv:group.pairingTokenEnv??settings.pairingTokenEnv,group}})):[{id:'private',settings}];
+  const groups=settings.groups??(settings.group?[settings.group]:[]);
+  if(!groups.length&&settings.privateChats===undefined)return [{id:'private',settings}];
+  return [...groups.map(group=>({id:'group:'+group.chatId,settings:{appId:settings.appId,userId:group.approverUserId??settings.userId,
+    secretEnv:settings.secretEnv,pairingTokenEnv:group.pairingTokenEnv??settings.pairingTokenEnv,group}})),
+    ...(settings.privateChats??[]).map(chat=>({id:'private:'+chat.userId,settings:{appId:settings.appId,secretEnv:settings.secretEnv,...chat}}))];
 }
 export function routedDomesticMessage(channel:'feishu'|'dingtalk'|'wecom',raw:unknown,settings:DomesticChannelConfig):DomesticMessage|undefined {
   for(const route of domesticRoutes(settings)) {
