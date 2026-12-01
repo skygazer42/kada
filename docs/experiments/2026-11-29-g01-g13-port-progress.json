@@ -3,7 +3,16 @@
   "baseline": "2c86b29",
   "scope": "All G01-G13 approved by user; prioritize actual source ports, then one integrated functional/regression/platform acceptance phase",
   "activeGoal": "g02做完; keep original full desktop/cloud/mobile/identity/recovery scope and pending actual acceptance; source increments do not complete the goal",
-  "latestSourceBatch": "BM_native_windows_phone_control",
+  "latestSourceBatch": "BN_original_cloud_viewer_restart",
+  "batchBN_G02_cloud_viewer_restart": {
+    "date":"2026-12-01","previousCheckpoint":"535573a",
+    "state":"Original cloud viewer intent/actor/target/holder persisted in the existing bounded cloud business file; exact original connection and identity-only receipt/close can load after restart without new takeover; source only unverified",
+    "implementationMode":"One child implemented cloud-computers/cloud-desktop-viewer/shared-cloud-desktops; parent integrated documentation and current state, no review agents",
+    "sources":["OpenMausBot@3aec210054cdbafec0701100796335f0de1a5b8e Apache-2.0 original target/lease/liveness/RFB proxy and existing Pi/Boat viewer/control ports","noVNC1.7.0 MPL-2.0 unchanged renderer and existing connection lifecycle"],
+    "implementation":["Optional existing store viewers max256, originalid/request/fingerprint/resource revision/driver/account/paired actor/scope/grant before takeover","Only exact persisted original humanHold.owner plus same target/grant can remint original connection; never re-takeover/create/start/replace from a stored intent","Original paired receipt and own identity-only close load saved actor/scope/request and exact holder after restart/revoke","Terminal state saved before release, missing original record cannot fake closed; another holder is not returned","No provider VNC URL/password/ticket/socket/relay cursor/input persisted or replayed, native explicitly reconnects original viewer; existing synchronous lists show process-loaded records"],
+    "unfinishedG02Development":["Phone folder/batch, cross-device/host-origin request migration and native provider credentials/settings","Additional cloud provider, remote hardware identity and explicit retained local process lock recovery"],
+    "testsRun":false,"compilationRun":false,"checksRun":false,"automaticReviewRun":false,"sourceIntegrityChecksRun":false,"browserRun":false,"nativeAppStarted":false,"realAccountsUsed":false,"realModelsInvoked":false,"realDevicesUsed":false,"realServicesInvoked":false,"dependencyInstallRun":false,"serverStarted":false,"serverRestarted":false,"systemPermissionsRequested":false,"deploymentRun":false
+  },
   "batchBM_G02_native_system_desktop": {
     "date":"2026-12-01","previousCheckpoint":"215e608",
     "state":"Original Windows-MCP screenshot and UI input connected to independent paired exact-profile grant and Android/iOS native selection/command/receipt/close flow; source only unverified",

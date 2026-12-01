@@ -1,0 +1,64 @@
+{
+  "repository": "https://github.com/milind-soni/OpenMausBot",
+  "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+  "license": "Apache-2.0; existing root LICENSE and NOTICE retained",
+  "retainedSourceManifest": "NATIVE-CLOUD-DESKTOP-SOURCES.json",
+  "sources": [
+    {
+      "path": "server/routes/desktop-viewer.ts",
+      "retained": "computer-source/server/routes/desktop-viewer.ts",
+      "methods": ["createDesktopViewer", "DesktopTarget", "exact controlLeaseId", "target/liveness checks", "RFB-only proxy"],
+      "use": "Continue the existing Kada port's original target, hold ownership, per-connection liveness and cleanup; retained source read without integrity checks"
+    },
+    {
+      "path": "src/lib/desktop-connection.ts",
+      "retained": "computer-source/src/lib/desktop-connection.ts",
+      "methods": ["connectDesktop", "socketUrl", "openDesktop"],
+      "use": "Existing Boat viewer and noVNC connection adaptation retained; this batch does not claim donor host-restart persistence"
+    }
+  ],
+  "kadaAdapters": {
+    "src/cloud-computers.ts": [
+      "Optional bounded original viewer business records in the existing cloud-computers.json v1 store",
+      "Original intent saved atomically before the existing Pi/ComputerBridge takeover",
+      "Exact resource revision, driver, account binding and persisted humanHold owner for original restoration or return",
+      "Closed receipts remain terminal; no new provider, VM, Agent loop, runtime, scheduler, database or cross-process coordinator"
+    ],
+    "src/cloud-desktop-viewer.ts": [
+      "Reuse original view ID and immutable input after host restart; only fresh intent can invoke original takeover",
+      "Provider endpoint and viewer tickets remain ephemeral; only original connection may be reminted",
+      "Persist terminal receipt before hand-back; report missing record or unconfirmed original return without returning another holder",
+      "Old relay streams, cursors, input sequences and input are never restored or replayed"
+    ],
+    "src/shared-cloud-desktops.ts": [
+      "Restore exact original paired actor, scope, share generation and input ownership",
+      "Identity-only own receipt and close after grant withdrawal, while viewing still needs current exact grant",
+      "Preserve original open, receipt, close and relay response shapes"
+    ]
+  },
+  "spec": "docs/specs/2026-12-01-cloud-viewer-host-restart.md",
+  "deferredTestSource": "test/cloud-viewer-host-restart.test.ts",
+  "dependencies": "Existing Pi, ComputerBridge, Boat provider, SerialQueue/atomicJson and noVNC 1.7.0 only; no added dependencies",
+  "knownLimits": [
+    "Source implementation only; no acceptance or verification claim",
+    "Local synchronous viewer list contains this process's loaded originals; original open and paired receipt/close load records on demand",
+    "No transparent revival of old page tickets, WebSocket or RFB relay stream; explicit original connection is required",
+    "History is bounded and retained; full history refuses new intents rather than deleting old receipts",
+    "Existing business store is single-process; cross-process writers, real host crashes, accounts, devices and services remain deferred"
+  ],
+  "testsRun": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "automaticReviewRun": false,
+  "sourceIntegrityChecksRun": false,
+  "browserRun": false,
+  "nativeAppStarted": false,
+  "realDevicesUsed": false,
+  "realModelsInvoked": false,
+  "realAccountsUsed": false,
+  "realServicesInvoked": false,
+  "dependencyInstallRun": false,
+  "serverStarted": false,
+  "serverRestarted": false,
+  "deploymentRun": false
+}

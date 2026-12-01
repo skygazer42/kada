@@ -1,0 +1,9 @@
+# G02 原云接管跨重启只恢复同一持有者
+
+沿原cloud-computers.json保存有界viewer原请求、准确resource/driver/account和pairedactor/scope，不持久化VNC地址/密码/ticket/socket/RFB输入。先存原意图再takeover，重启后只在同一humanHold.owner和原授权都匹配时恢复连接，不能因原意图存在而重新执行takeover。
+
+关闭或失败先保存终态，未知回交保留错误；原open重放不能起新viewer。仍然有效配对的原actor可在grant撤回后只查自己的最小回执并清理自己的holder，不得到新画面或别人的控制。旧无记录hold不猜成功，原主人可处理。
+
+保留原同进程SerialQueue/atomicJson与Pi执行，未加数据库/执行器/调度。同步列表只反映本进程已载入记录，按原请求或配对receipt按需恢复；满256拒绝新意图，不删未知记录。旧页面/session/relay/cursor/input不恢复，原生显式重连。来源沿OpenMaus fixed3aec210054cdbafec0701100796335f0de1a5b8e和noVNC原许可，必要适配见CLOUD-VIEWER-RESTART-SOURCES.json。
+
+独立子任务实现cloud/viewer/shared三源；父只做文档与原客户端结果形状衔接。用户继续暂停全部测试/编译/检查/审查/来源完整性和真实平台，崩溃写入窗口及实际恢复效果仍未验收。
