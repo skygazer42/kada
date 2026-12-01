@@ -332,7 +332,7 @@ const routinesDoc = defineDoc({
   scope: "session",
   kind: "local.routines",
   version: 1,
-  initial: (): { rules: Record<string, StoredRoutine>;retired?:Record<string,true> } => ({ rules: {} }),
+  initial: (): { rules: Record<string, StoredRoutine>;retired?:Record<string,true>;creationReceipts?:Record<string,{fingerprint:string;result:Routine}> } => ({ rules: {} }),
   checkpointWhen: () => true,
 });
 
@@ -1103,12 +1103,13 @@ export class LocalRoutines {
     if(!Number.isSafeInteger(cursor)||cursor<0)throw new RoutineError(409,'The original message source cursor is invalid.');return cursor;
   }
 
-  async create(input: RoutineInput,sourceFingerprint?:string,initialStatus: 'scheduled' | 'paused' = 'scheduled'): Promise<Routine> {
+  async create(input: RoutineInput,sourceFingerprint?:string,initialStatus: 'scheduled' | 'paused' = 'scheduled',retainCreationReceipt=false): Promise<Routine> {
     const details = definition(input);
     const id = input.id === undefined ? randomUUID() : inputId(input.id);
+    const creationFingerprint=retainCreationReceipt?createHash('sha256').update(JSON.stringify([details,sourceFingerprint??null,initialStatus])).digest('hex'):undefined;
     const { harness, conversationId, timer } = await this.open();
     {
-      const replay=await harness.commit(async tx=>{const state=await tx.doc(routinesDoc),saved=snapshot(state.rules[keyFor(id)]);if(!saved){if(state.retired?.[keyFor(id)])throw new RoutineError(409,'This original creation request was retired.');return;}
+      const replay=await harness.commit(async tx=>{const state=await tx.doc(routinesDoc),saved=snapshot(state.rules[keyFor(id)]);if(creationFingerprint){const receipt=state.creationReceipts?.[keyFor(id)];if(receipt){if(receipt.fingerprint!==creationFingerprint)throw new RoutineError(409,'This original routine creation request already has different fields.');return snapshot(receipt.result);}if(saved)throw new RoutineError(409,'The original immutable creation receipt is unavailable; keep the original rule.');}if(!saved){if(state.retired?.[keyFor(id)])throw new RoutineError(409,'This original creation request was retired.');return;}
         if(JSON.stringify(definition(saved))!==JSON.stringify(details))throw new RoutineError(409,'This routine ID already belongs to a different request.');checkRoutineSource(saved,sourceFingerprint);return toRoutine(saved);},context);
       if(replay)return replay;
     }
@@ -1121,6 +1122,7 @@ export class LocalRoutines {
       const state=await tx.doc(routinesDoc),{rules}=state;
       const key = keyFor(id);
       const previous = snapshot(rules[key]);
+      if(creationFingerprint){const receipt=state.creationReceipts?.[key];if(receipt){if(receipt.fingerprint!==creationFingerprint)throw new RoutineError(409,'This original routine creation request already has different fields.');return snapshot(receipt.result);}if(previous)throw new RoutineError(409,'The original immutable creation receipt is unavailable; keep the original rule.');}
       if (previous) {
         if (JSON.stringify(definition(previous)) !== JSON.stringify(details)) {
           throw new RoutineError(409, "This routine ID already belongs to a different request.");
@@ -1139,6 +1141,7 @@ export class LocalRoutines {
         });
       }
       rules[key] = next;
+      if(creationFingerprint){state.creationReceipts??={};state.creationReceipts[key]={fingerprint:creationFingerprint,result:toRoutine(snapshot(next))};}
       return toRoutine(next);
     }, context);
     harness.resume();
@@ -1151,6 +1154,11 @@ export class LocalRoutines {
       const { rules } = await tx.doc(routinesDoc);
       return Object.values(snapshot(rules)).map(toRoutine);
     }, context);
+  }
+  async createReceipt(id:string,input:RoutineInput,sourceFingerprint?:string,initialStatus:'scheduled'|'paused'='scheduled'){
+    inputId(id);if(input.id!==undefined&&input.id!==id)throw new RoutineError(400,'Choose the original rule creation identity.');
+    const fingerprint=createHash('sha256').update(JSON.stringify([definition(input),sourceFingerprint??null,initialStatus])).digest('hex'),{harness}=await this.open();
+    return harness.commit(async tx=>{const receipt=(await tx.doc(routinesDoc)).creationReceipts?.[keyFor(id)];if(!receipt)return;if(receipt.fingerprint!==fingerprint)throw new RoutineError(409,'This original rule creation request already has different fields.');return snapshot(receipt.result);},context);
   }
   async messageWatches(){const {harness}=await this.open();return harness.commit(async tx=>Object.values(snapshot((await tx.doc(routinesDoc)).rules)).filter(rule=>rule.message&&rule.status==='scheduled').map(rule=>({id:rule.id,revision:rule.revision,workspace:rule.workspace!,message:rule.message!,cursor:rule.messageCursor??0})),context);}
   async updateOperation(id:string,requestId:string){inputId(id);inputId(requestId);const {harness,conversationId}=await this.open();return harness.commit(tx=>updateReceipt(tx,conversationId,id,requestId),context);}

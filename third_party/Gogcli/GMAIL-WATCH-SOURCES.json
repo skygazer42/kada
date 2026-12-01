@@ -1,0 +1,93 @@
+{
+  "repository": "https://github.com/openclaw/gogcli",
+  "commit": "c235e12a7103b25c2bf0c01e21d5246f0e66655b",
+  "license": "MIT; original LICENSE retained, Copyright (c) 2026 Peter Steinberger",
+  "files": [
+    {
+      "path": "internal/cmd/gmail_watch_cmds.go",
+      "saved": "gmail-watch-source/internal/cmd/gmail_watch_cmds.go",
+      "sourceMethod": "Previously retained fixed-commit bytes; no source-integrity/blob/hash verification run"
+    },
+    {
+      "path": "internal/cmd/gmail_watch_source.go",
+      "saved": "gmail-watch-source/internal/cmd/gmail_watch_source.go",
+      "sourceMethod": "Previously retained fixed-commit bytes; no source-integrity/blob/hash verification run"
+    },
+    {
+      "path": "internal/gmailwatch/auth.go",
+      "saved": "gmail-watch-source/internal/gmailwatch/auth.go",
+      "sourceMethod": "Previously retained fixed-commit bytes; no source-integrity/blob/hash verification run"
+    },
+    {
+      "path": "internal/gmailwatch/http.go",
+      "saved": "gmail-watch-source/internal/gmailwatch/http.go",
+      "sourceMethod": "Previously retained fixed-commit bytes; no source-integrity/blob/hash verification run"
+    },
+    {
+      "path": "internal/gmailwatch/history.go",
+      "saved": "gmail-watch-source/internal/gmailwatch/history.go",
+      "sourceMethod": "Previously retained fixed-commit bytes; no source-integrity/blob/hash verification run"
+    },
+    {
+      "path": "internal/gmailwatch/state.go",
+      "saved": "gmail-watch-source/internal/gmailwatch/state.go",
+      "sourceMethod": "Previously retained fixed-commit bytes; no source-integrity/blob/hash verification run"
+    },
+    {
+      "path": "internal/gmailwatch/processor.go",
+      "saved": "gmail-watch-source/internal/gmailwatch/processor.go",
+      "sourceMethod": "Previously retained fixed-commit bytes; no source-integrity/blob/hash verification run"
+    },
+    {
+      "path": "internal/gmailwatch/transitions.go",
+      "saved": "gmail-watch-source/internal/gmailwatch/transitions.go",
+      "sourceMethod": "Previously retained fixed-commit bytes; no source-integrity/blob/hash verification run"
+    }
+  ],
+  "adapters": {
+    "src/ports/gogcli-gmail-watch.ts": [
+      "Original requestGmailWatch/Users.Stop/buildWatchState and GmailWatchSource.ListHistory/historyPageFromGmail adapted to fixed native Google REST and existing host-managed OAuth access-token environment reference",
+      "Original uint64 ParseHistoryID/FormatHistoryID and complete-page cursor semantics retained; bounded 20 pages/5000 minimal event identities, stale404 never replaced by recent-message guesses",
+      "Every effect/history/frozen-batch verification first confirms actual Gmail profile account with the same frozen token; no new OAuth store/service, generic endpoint or automatic mutation retry"
+    ],
+    "src/gmail-watch-webhook.ts": [
+      "Original Authorizer/HTTPHandler/ParsePush/DecodePushPayload account/audience/identity/bounded base64 semantics adapted to Node standard RSA verification against the fixed Google cert endpoint",
+      "Go idtoken.NewValidator is not copied into Node; crypto/Google cert-cache JWT validation is a necessary runtime adaptation, not claimed verbatim donor source",
+      "No donor unauthenticated/shared query-token fallback, hook-forward server, recent-message resync or body fetch copied; callback only delivers authenticated original metadata to existing native registry/Pi routine admission",
+      "Original numeric JSON uint64 push IDs preserved with Node JSON source reviver, exact configured subscription/service-account/audience/account checked before native receive"
+    ],
+    "src/config.ts": [
+      "Explicit strict same mailbox/source/topic/subscription/service-account/credential-reference profiles, no implicit setup or account creation"
+    ],
+    "src/runtime.ts": [
+      "Same original LocalRoutines and existing maintenance-ready tick/close reused; no second event runner/scheduler"
+    ],
+    "src/server.ts": [
+      "Google OIDC callback before generic hooks/owner auth, original owner project API/ticket page, unchanged paired/account permissions"
+    ],
+    "src/cli.ts": [
+      "gmail-watches owner list/browser/save/enabled/explicit-ack renew/stop/original operation through original daemon"
+    ],
+    "src/workbench-page.ts": [
+      "Existing project-settings Gmail push subscription link, original theme/session only"
+    ]
+  },
+  "spec": "docs/specs/2026-11-30-gmail-watch-provider.md",
+  "integration": ".harness/gmail-watch-provider-integration.md",
+  "testsRun": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "automaticReviewRun": false,
+  "sourceIntegrityChecksRun": false,
+  "browserRun": false,
+  "realModelsInvoked": false,
+  "realAccountsUsed": false,
+  "realServicesInvoked": false,
+  "realDevicesUsed": false,
+  "realGoogleCertificatesFetched": false,
+  "dependencyInstallRun": false,
+  "serverStarted": false,
+  "serverRestarted": false,
+  "deploymentRun": false,
+  "integrationSpec": "docs/specs/2026-11-30-gmail-native-watch.md"
+}

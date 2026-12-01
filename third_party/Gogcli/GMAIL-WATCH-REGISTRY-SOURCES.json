@@ -1,0 +1,35 @@
+{
+  "repository": "https://github.com/openclaw/gogcli",
+  "commit": "c235e12a7103b25c2bf0c01e21d5246f0e66655b",
+  "license": "MIT; original root LICENSE retained",
+  "retainedSources": [
+    "gmail-watch-source/internal/gmailwatch/state.go",
+    "gmail-watch-source/internal/gmailwatch/transitions.go",
+    "gmail-watch-source/internal/gmailwatch/processor.go",
+    "gmail-watch-source/internal/cmd/gmail_watch_state.go",
+    "gmail-watch-source/internal/cmd/gmail_watch_source.go",
+    "gmail-watch-source/internal/cmd/gmail_watch_cmds.go"
+  ],
+  "adapters": {
+    "src/gmail-watches.ts": [
+      "Original ParseHistoryID/IsStaleHistoryID/AdvanceHistory/RestoreProgress map to decimal BigInt cursor and original push/event identities",
+      "Original watch registration/expiration/renew-after state mapped to explicit current native mailbox profile and desired lifecycle with original stable operation receipts",
+      "Original processor delivery-failure progress restoration maps to persisted bounded native frozen history batch/next, then exact LocalRoutines.receiveEvent admission before cursor advance",
+      "Original auth/rate-limit transitions and same-account source checks retained via provider verifyAccount/watch/stop/history; current token may rotate but not account",
+      "No Go Repository/HTTP watch service/poller/OAuth store/scheduler or event execution runtime copied; original native runtime tick/Pi tasks remain authoritative"
+    ]
+  },
+  "differences": [
+    "Original recent-message stale-history resync not used: native 404 is resync-required with original cursor preserved and human resolution required",
+    "Original registration progress preserved for every renew; only first registration can establish a missing cursor",
+    "Native full original request operations and frozen batch are business state in same registry, not a copied task queue",
+    "Gmail account-wide watch exclusive management requires explicit owner acknowledge; no inspect-ownership API exists, so external-owner detection is not claimed"
+  ],
+  "providerManifest": "GMAIL-WATCH-SOURCES.json",
+  "spec": "docs/specs/2026-11-30-gmail-watch-registry.md",
+  "testsRun": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "sourceIntegrityChecksRun": false,
+  "realProviderOrAccountOperations": false
+}

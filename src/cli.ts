@@ -89,6 +89,7 @@ try {
     console.log('  remote thread-accounts 会话ID\n  remote grant-thread-account 会话ID 账户ID viewer|participant [files] [controls]\n  remote revoke-thread-account 会话ID 账户ID\n  remote bind-assistant-chat 账户ID 设备ID 原具名会话ID\n  remote unbind-assistant-chat 账户ID 设备ID\n  remote share-thread-files|unshare-thread-files 会话ID 账户ID 设备ID');
     console.log('  remote share-assistant-settings|unshare-assistant-settings 项目绝对路径 账户ID 设备ID（管理该项目的助手配置）');
     console.log('  remote share-team-settings|unshare-team-settings 项目绝对路径 账户ID 设备ID（单独授权同项目团队定义；不授予消息、文件或派工）');
+    console.log('Gmail 原生推送：gmail-watches browser | list | save PLAN.json | enable/disable ID REVISION REQUEST_ID | renew/stop ID PLAN.json | operation REQUEST_ID，均带 --workspace 原项目。gmailWatches 显式配置原邮箱、OAuth accessTokenEnv、已设 Pub/Sub topic/subscription、callbackOrigin 和推送服务账户；不会创建云资源。登记/续期/停止须明确 acknowledgeMailboxWatch:true，影响该邮箱账户级 watch；暂停只关本机投递。');
     console.log('组织与部门：organizations browser | list | create CONFIG.json | inspect 组织ID | change 组织ID CHANGE.json | access 组织ID 账户ID | operation 组织ID 请求ID | create-operation 请求ID。组织变更携带当前 revision 和稳定 requestId；登记资源及权限上限仅限本机 owner。聊天渠道用 /organizations 查看所属组织，用 /join 组织ID 邀请ID 接受绑定当前账户的邀请。');
     console.log('网页登录资料：logins browser | list | save METADATA.json [--password-stdin] | remove 名称 修订 | fill 任务ID 登录问题ID REQUEST.json | receipt 请求ID。METADATA.json 只放 name/origin/browserProfile/username/expectedRevision/requestId；密码由无回显终端或明确的私有 stdin 提供。targets TASK 列出主会话/原成员/群组登录问题；target-fill TASK TARGET.json REQUEST.json 与 target-receipt TASK TARGET.json REQUEST_ID 只传公开原目标/资料修订。HTTPS 需 adapter 明确 --login-origin，默认仍为原本地测试页。填充不自动回答登录已完成。');
     console.log('应用事件订阅：subscriptions browser | list | catalog 应用名[,应用名] | inventory | save CONFIG.json | inspect ID | sync | enable/disable ID 修订 请求ID | remove ID 修订 请求ID | adopt ID REVIEW.json | operation 请求ID。catalog 返回原服务事件目录及实际连接账户 ID/别名/状态，新来源选择有效精确 ID。普通本地主会话可经 app_events_catalog / app_subscriptions_info / app_subscription_save / app_subscription_control 接回此会话原生规则；保存不立即执行。appEventBroker 配置现有服务 HTTPS origin 与 tokenEnv；或显式 appEventComposio:{tokenEnv,webhookSecretEnv,userId,accountIds,callbackOrigin} 直连自己的 Composio 项目，在该项目配置 callbackOrigin+/hooks/composio 和对应签名密钥。两种来源互斥，凭据仍只在环境变量。事件沿原 webhook 类型规则和已批准修订受理；登记未知或已有未接管远端触发器须核对原清单，不盲目重建。');
@@ -211,7 +212,7 @@ try {
   } else if (command === "models") {
     const models = cloudModels().getModels(id);
     console.log(models.map(m => `${m.provider}/${m.id}`).join("\n"));
-  } else if (['model','skills','mcp','routines','remote','inbox','files','computer','tasks','work-items','credentials','assistants','rooms','voice','snapshots','gmail','templates','organizations','logins','subscriptions','pages','computers'].includes(command)) {
+  } else if (['model','skills','mcp','routines','remote','inbox','files','computer','tasks','work-items','credentials','assistants','rooms','voice','snapshots','gmail','gmail-watches','templates','organizations','logins','subscriptions','pages','computers'].includes(command)) {
     const {ensureDaemon} = await import('./daemon.js');
     await ensureDaemon(config,args.values.config);
     const action = id ?? 'list';
@@ -285,6 +286,16 @@ try {
       else if(action==='preview-draft'&&rest.length===2)result=await request(path+'/'+segment(rest[0])+'/revisions/'+segment(rest[1])+'/preview'+query,'POST',{});
       else if(action==='publish-draft'&&rest.length===3)result=await request(path+'/'+segment(rest[0])+'/revisions/'+segment(rest[1])+'/publish'+query,'POST',await json(rest[2]));
       else throw new Error('Use pages list, save CONFIG.json, inspect ID, source ID [VERSION], preview ID [VERSION], change ID CHANGE.json, or link ID REVISION; pages browser opens the page/data/organization/review manager.');
+    } else if(command==='gmail-watches'){
+      if(!await client.healthy('gmail-watches'))throw new Error('Restart the original daemon with native Gmail watch support.');
+      const path='/v1/gmail-watches',query='?'+new URLSearchParams({workspace});
+      if(action==='list'&&!rest.length)result=await request(path+query);
+      else if(action==='browser'&&!rest.length)result=await request(path+'/browser','POST',{workspace});
+      else if(action==='save'&&rest.length===1)result=await request(path,'POST',{...await json(rest[0]),workspace});
+      else if(['enable','disable'].includes(action)&&rest.length===3)result=await request(path+'/'+segment(rest[0])+'/enabled','POST',{workspace,revision:Number(rest[1]),requestId:rest[2],enabled:action==='enable'});
+      else if(['renew','stop'].includes(action)&&rest.length===2)result=await request(path+'/'+segment(rest[0])+'/'+action,'POST',{...await json(rest[1]),workspace});
+      else if(action==='operation'&&rest.length===1)result=await request('/v1/gmail-watch-operations/'+segment(rest[0])+query);
+      else throw new Error('Use gmail-watches browser, list, save PLAN.json, enable/disable ID REVISION REQUEST_ID, renew/stop ID PLAN.json, or operation REQUEST_ID with the original --workspace.');
     } else if (command === 'subscriptions') {
       if (!await client.healthy('app-event-subscriptions')) throw new Error('Restart the daemon with app-event subscription support.');
       const path = '/v1/app-event-subscriptions';

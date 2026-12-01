@@ -203,6 +203,7 @@ export const workbenchPage = String.raw`<!doctype html>
         <button type="button" class="subtle" data-link="computers">跨电脑派工</button>
         <button type="button" class="subtle" data-link="organizations">组织与权限</button>
         <button type="button" class="subtle" data-link="subscriptions">应用事件订阅</button>
+        <button type="button" class="subtle" data-link="gmailWatches">Gmail 推送订阅</button>
         <button type="button" class="subtle" data-link="logins">网页登录</button>
     </div>
   </dialog>

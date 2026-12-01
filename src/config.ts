@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { gmailWatchProfilesSchema,type GmailWatchProfile } from './ports/gogcli-gmail-watch.js';
 import { resolve } from "node:path";
 import type { ModelThinkingLevel } from '@earendil-works/pi-ai';
 import {cleanPayloadFilter,PAYLOAD_FILTER_MAX_FIELDS} from './webhook-payload-filter.js';
@@ -135,6 +136,7 @@ export interface Config {
   eventWebhooks?:EventWebhookConfig[];
   appEventBroker?: AppEventBrokerConfig;
   appEventComposio?:AppEventComposioConfig;
+  gmailWatches?:GmailWatchProfile[];
   workflowImages?:WorkflowImagesConfig;
   workflowFal?:WorkflowFalConfig;
   realtimeVoice?:RealtimeVoiceConfig;
@@ -319,6 +321,7 @@ export async function loadConfig(filename = "harness.config.json"): Promise<Conf
   const maxEstimatedCostUsd = raw.maxEstimatedCostUsd ?? 1;
   const appEventBroker = raw.appEventBroker === undefined ? undefined : appEventBrokerConfig(raw.appEventBroker);
   const appEventComposio=raw.appEventComposio===undefined?undefined:appEventComposioConfig(raw.appEventComposio);
+  const gmailWatches=raw.gmailWatches===undefined?undefined:gmailWatchProfilesSchema.parse(raw.gmailWatches);
   const workflowImages=raw.workflowImages===undefined?undefined:workflowImagesSchema.parse(raw.workflowImages);
   const workflowFal=raw.workflowFal===undefined?undefined:workflowFalSchema.parse(raw.workflowFal);
   if(workflowImages&&workflowFal?.imageModel)throw new Error('Choose workflowImages or workflowFal.imageModel for images; workflowFal.videoModel may coexist with workflowImages.');
@@ -369,6 +372,7 @@ export async function loadConfig(filename = "harness.config.json"): Promise<Conf
     dataDir: resolve(process.env.HARNESS_DATA_DIR ?? raw.dataDir as string ?? ".harness"),
     ...(appEventBroker ? { appEventBroker } : {}),
     ...(appEventComposio?{appEventComposio}:{}),
+    ...(gmailWatches?{gmailWatches}:{}),
     ...(workflowImages?{workflowImages}:{}),
     ...(workflowFal?{workflowFal}:{}),
     ...(realtimeVoice?{realtimeVoice}:{}),

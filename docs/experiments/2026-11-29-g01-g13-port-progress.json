@@ -2342,5 +2342,51 @@
     "deploymentRun": false,
     "signingRun": false,
     "systemPermissionsRequested": false
+  },
+  "batchBB_parallel_native_gmail_watch": {
+    "date": "2026-11-30",
+    "previousCheckpoint": "694a579",
+    "state": "Three parallel Gmail provider/OIDC, original watch registry and owner page source integrated with parent configuration, original runtime maintenance/close/Pi rule receipts, daemon/CLI/workbench; entirely unverified",
+    "sources": [
+      "Gogcli/openclaw@c235e12a7103b25c2bf0c01e21d5246f0e66655b actual Gmail watch start/status/renew/stop, gmailWatchSource.ListHistory, auth/http/history/processor/state/transitions/repository (MIT, fixed raw source and root LICENSE retained)",
+      "Existing Kada original LocalRoutines/Pi event identity/admission/receipt, original owner browser tickets/workspace/Host-Origin and existing runtime maintenance; no donor Go runtime copied"
+    ],
+    "implementation": [
+      "Explicit unique mailbox/profile/env-reference/existing PubSub topic/subscription/HTTPS callback/service-account config, fixed Google Gmail API profile identity before original effect/history, no new OAuth store or cloud resource creation",
+      "Actual users.watch/stop and full history paging with uint64 decimal IDs, 20-page/5000-event bounds, no partial cursor or arbitrary endpoint, known refusal vs unknown external effect explicit",
+      "Original account-wide watch acknowledgement for registration/renewal/stop, separate local delivery enabled state, exact same request operation before effect, unknown watch never blindly retried, acknowledged cleanup stop can resolve unknown old watch without claiming old success",
+      "Signed Google PubSub RS256 cert validation via standard crypto/fixed endpoint, exact issuer/audience/service-account/email/expiry/current callback Host/subscription, bounded raw/base64 metadata, numeric push uint64 preserved with original JSON source",
+      "Same original watch business row stores confirmed cursor/expiry/config and frozen exact history/admission index, verify actual mailbox before restart replay; only original LocalRoutines receiveEvent IDs/rule revisions/scalar metadata, cursor advances after complete native admission",
+      "History404 resync-required, current profile/project/rule changes refuse, maintenance on existing ready tick only; unknown/rate-limit/current-rule/source restrictions and graceful original close, no second timer/executor/DB/message service",
+      "Owner normal ticket page actual public directory/rules/new notify or budgeted task/dedicated watch controls/exact receipt and same-body journal, CLI and project workbench link; no credentials returned",
+      "Original LocalRoutines optional immutable creation receipt/fingerprint/initial result stored in same Pi routines transaction, read-only full original receipt valid after later edits/cancel, default old callers unchanged",
+      "Current G01-G13 source/remaining map added and linked, fixed actual implementation/license/spec mappings plus deferred source scenarios only"
+    ],
+    "remaining": [
+      "Actual Google/PubSub/IAM/OAuth/public callback setup, token lifecycle, cert rotation, rate limits, recovery/permissions/provider effects and all integrated acceptance",
+      "Native Google Calendar/Graph/other watch leases and cross-host watch ownership/migration; no arbitrary recent-mail resync or email body sync",
+      "Native host/provider/MCP/system/background settings and full Ticket/cross-project team/workflow editing; other documented G01-G13 work",
+      "Media audio/editing/additional providers/cross-work adoption, full domestic platform setup/actions, enterprise IdP/cross-host org ownership and complete G01-G13 scope"
+    ],
+    "testsRun": false,
+    "compilationRun": false,
+    "checksRun": false,
+    "automaticReviewRun": false,
+    "sourceIntegrityChecksRun": false,
+    "browserRun": false,
+    "nativeAppStarted": false,
+    "realDevicesUsed": false,
+    "realModelsInvoked": false,
+    "realAccountsUsed": false,
+    "realServicesInvoked": false,
+    "realGoogleCertificatesFetched": false,
+    "dependencyInstallRun": false,
+    "projectGenerationRun": false,
+    "dependencyResolutionRun": false,
+    "serverStarted": false,
+    "serverRestarted": false,
+    "deploymentRun": false,
+    "signingRun": false,
+    "systemPermissionsRequested": false
   }
 }

@@ -29,6 +29,8 @@ import { watchGithubIssues } from "./github-routine-events.js";
 import { githubWebhook } from './github-webhook.js';
 import { eventWebhook } from './event-webhook.js';
 import { composioWebhook } from './composio-webhook.js';
+import { gmailWatchWebhook } from './gmail-watch-webhook.js';
+import { createGmailWatchAccess } from './gmail-watch-access.js';
 import { createWorkboardAccess } from './workboard-access.js';
 import { createWorkbenchAccess } from './workbench-access.js';
 import { createProjectModelAccess } from './project-model-access.js';
@@ -120,6 +122,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
   let computerWorkBrowser: ReturnType<typeof createComputerWorkAccess>;
   let organizationBrowser: ReturnType<typeof createOrganizationAccess>;
   let subscriptionBrowser: ReturnType<typeof createSubscriptionAccess>;
+  let gmailWatchBrowser:ReturnType<typeof createGmailWatchAccess>;
   let browserLoginBrowser:ReturnType<typeof createBrowserLoginAccess>;
   let pushRun: Promise<void> | undefined;
   let pushTimer: NodeJS.Timeout | undefined;
@@ -160,9 +163,11 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         const preview=await savedPagePreview(savedPages,pagePreviews,source.id,{kind:'link',token:shareToken},undefined,source.version);
         res.writeHead(302,{'Location':preview.url,'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow'});res.end();return;
       }
-      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','workflow-triggers','workflow-message-triggers','room-questions','room-work-stops','template-library','template-install','template-components','template-install-requests','template-versions','template-version-browser','organizations','organization-sharing','organization-browser','saved-browser-logins','app-event-subscriptions','app-event-subscriptions-browser','saved-pages','remote-computer-work','computer-delivery-outbox','computer-work-browser','native-computer-routing','native-client-management','http-computer','cloud-computers','cloud-desktop','cloud-desktop-work','cloud-desktop-viewer','cloud-desktop-recovery','realtime-voice','native-mobile','page-data','page-collaboration','saved-pages-browser'] });
+      if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','workflow-triggers','workflow-message-triggers','room-questions','room-work-stops','template-library','template-install','template-components','template-install-requests','template-versions','template-version-browser','organizations','organization-sharing','organization-browser','saved-browser-logins','app-event-subscriptions','app-event-subscriptions-browser','gmail-watches','saved-pages','remote-computer-work','computer-delivery-outbox','computer-work-browser','native-computer-routing','native-client-management','http-computer','cloud-computers','cloud-desktop','cloud-desktop-work','cloud-desktop-viewer','cloud-desktop-recovery','realtime-voice','native-mobile','page-data','page-collaboration','saved-pages-browser'] });
       const composioHook=await composioWebhook(req,url.pathname,config.appEventComposio,runtime.appEventSubscriptions);
       if(composioHook)return send(composioHook.status,composioHook.data);
+      const gmailHook=await gmailWatchWebhook(req,url.pathname,config.gmailWatches??[],runtime.gmailWatches);
+      if(gmailHook)return send(gmailHook.status,gmailHook.data);
       const eventHook=await eventWebhook(req,url.pathname,config.eventWebhooks??[],runtime.routines);
       if(eventHook)return send(eventHook.status,eventHook.data);
       const hook = await githubWebhook(req, url.pathname, config.githubWebhooks ?? [], runtime.routines);
@@ -184,6 +189,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       if(await cloudComputerBrowser.handle(req,res,url))return;
       if(await organizationBrowser.handle(req,res,url))return;
       if(await subscriptionBrowser.handle(req,res,url))return;
+      if(await gmailWatchBrowser.handle(req,res,url))return;
       if(await browserLoginBrowser.handle(req,res,url))return;
       if (url.pathname === '/v1/settings/mcp/oauth/callback' && req.method === 'GET') {
         if (req.headers.host !== new URL(`http://127.0.0.1:${config.port}`).host) return send(403, { error: 'Use the local OAuth callback address.' });
@@ -302,6 +308,18 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       if (url.pathname === '/v1/app-event-subscriptions') {
         if (req.method === 'GET') return send(200, await runtime.appEventSubscriptions.list());
         if (req.method === 'POST') return send(200, await runtime.appEventSubscriptions.save(await body(req).catch(() => { throw new Error('Invalid app-event subscription settings.'); })));
+      }
+      if(url.pathname==='/v1/gmail-watches'){
+        if(req.method==='GET'){const workspace=url.searchParams.get('workspace');if(!workspace)throw new Error('Choose the original Gmail watch project.');return send(200,await runtime.gmailWatches.list(workspace));}
+        if(req.method==='POST'){const {workspace,...input}=await body(req);if(typeof workspace!=='string')throw new Error('Choose the original Gmail watch project.');return send(200,await runtime.gmailWatches.save(workspace,input));}
+      }
+      if(url.pathname==='/v1/gmail-watches/browser'&&req.method==='POST')return send(200,await gmailWatchBrowser.link((await body(req)).workspace));
+      const gmailWatchOperation=/^\/v1\/gmail-watch-operations\/([A-Za-z0-9_-]{1,120})$/.exec(url.pathname);
+      if(gmailWatchOperation&&req.method==='GET'){const workspace=url.searchParams.get('workspace');if(!workspace)throw new Error('Choose the original Gmail watch project.');return send(200,await runtime.gmailWatches.operation(workspace,gmailWatchOperation[1]!));}
+      const gmailWatch=/^\/v1\/gmail-watches\/([a-f0-9-]{36})\/(enabled|renew|stop)$/.exec(url.pathname);
+      if(gmailWatch&&req.method==='POST'){
+        const {workspace,...input}=await body(req);if(typeof workspace!=='string')throw new Error('Choose the original Gmail watch project.');
+        return send(200,await (gmailWatch[2]==='enabled'?runtime.gmailWatches.setEnabled(workspace,gmailWatch[1]!,input):gmailWatch[2]==='renew'?runtime.gmailWatches.renew(workspace,gmailWatch[1]!,input):runtime.gmailWatches.stop(workspace,gmailWatch[1]!,input)));
       }
       if (url.pathname === '/v1/app-event-subscriptions/browser-link' && req.method === 'POST') return send(200, await subscriptionBrowser.link((await body(req)).workspace));
       const subscriptionOperation = /^\/v1\/app-event-subscriptions\/operations\/([A-Za-z0-9_-]{1,120})$/.exec(url.pathname);
@@ -1077,10 +1095,11 @@ export async function serve(config: Config, options?: RuntimeOptions) {
     computerWorkBrowser = createComputerWorkAccess(runtime.remoteComputerWork,nativeComputerLinks, `http://127.0.0.1:${config.port}`, body,cloudComputerBrowser.link,nativeMobile);
     organizationBrowser = createOrganizationAccess(organizations, runtime, devices, templates, savedPages, `http://127.0.0.1:${config.port}`, body);
     subscriptionBrowser = createSubscriptionAccess(runtime, `http://127.0.0.1:${config.port}`, body);
+    gmailWatchBrowser=createGmailWatchAccess(runtime,`http://127.0.0.1:${config.port}`,body);
     browserLoginBrowser=createBrowserLoginAccess(runtime,`http://127.0.0.1:${config.port}`,req=>body(req,16_384));
     workbench = createWorkbenchAccess(runtime, `http://127.0.0.1:${config.port}`, body, {
       workboard: workboard.link, model: projectModels.link, assistants: projectAssistants.link,
-      teams: assistantTeams.link, mcp: projectMcp.link,pages:pagesBrowser.link,templates:templateBrowser.link,computers:computerWorkBrowser.link,organizations:organizationBrowser.link,subscriptions:subscriptionBrowser.link,logins:browserLoginBrowser.link,
+      teams: assistantTeams.link, mcp: projectMcp.link,pages:pagesBrowser.link,templates:templateBrowser.link,computers:computerWorkBrowser.link,organizations:organizationBrowser.link,subscriptions:subscriptionBrowser.link,gmailWatches:gmailWatchBrowser.link,logins:browserLoginBrowser.link,
     }, pagePreviews.issue);
     remote = createRemoteHandler(runtime,{directory:join(config.dataDir,'remote'),origin:config.remoteOrigin ?? `http://127.0.0.1:${config.port}`,
       computers:config.remoteComputers,devices:()=>devices.credentials(),sharedDevices:devices,nativeClients:nativeMobile,assistantSettings:projectAssistants.settings,organizations,templates,templateRequests,pages:savedPages,...(config.nativeMobile?.pushRelayOrigin?{nativePush:{relayOrigin:config.nativeMobile.pushRelayOrigin,computerId:String((await nativeMobile.status()).id)}}:{}),push:config.remotePush && Boolean(config.remoteOrigin)});
