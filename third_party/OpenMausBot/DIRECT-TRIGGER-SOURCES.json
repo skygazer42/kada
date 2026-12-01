@@ -1,0 +1,74 @@
+{
+  "repository": "https://github.com/milind-soni/OpenMausBot",
+  "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+  "license": "Apache-2.0; original root LICENSE and NOTICE retained",
+  "files": [
+    {
+      "path": "cloudflare/composio-broker/src/common.ts",
+      "saved": "direct-trigger-source/cloudflare/composio-broker/src/common.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity validation performed"
+    },
+    {
+      "path": "cloudflare/composio-broker/src/triggers.ts",
+      "saved": "direct-trigger-source/cloudflare/composio-broker/src/triggers.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity validation performed"
+    },
+    {
+      "path": "cloudflare/composio-broker/src/app-events.ts",
+      "saved": "direct-trigger-source/cloudflare/composio-broker/src/app-events.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity validation performed"
+    },
+    {
+      "path": "cloudflare/composio-broker/wrangler.jsonc",
+      "saved": "direct-trigger-source/cloudflare/composio-broker/wrangler.jsonc",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity validation performed"
+    }
+  ],
+  "adapters": {
+    "src/ports/composio-triggers.ts": [
+      "Original common.composioRequest/listConnectedAccounts, trigger type schema/usableType/catalog, listRemoteInstances, createTrigger upsert, setRemoteEnabled/deleteRemote adapted to original native AppTriggerBroker lifecycle",
+      "Original wrangler API base https://backend.composio.dev/api/v3.1 retained as fixed HTTPS endpoint; no Worker/D1/install/session/event queue copied",
+      "Explicit original user/account allowlist, original account activity checks, complete bounded inventory and current ownership before mutation; unknown quota is null"
+    ],
+    "src/composio-webhook.ts": [
+      "Original signatureHeaders/verifyComposioSignature/composioWebhook/routeEnvelope/messageBody/statusBody adapted to Node rawBody/crypto and original server route",
+      "Original UTF-8 HMAC key and id.timestamp.body, v1 Base64 signatures/300-second bound/envelope-ID binding; selected metadata and minimal expired-account/disabled-trigger identity only"
+    ],
+    "src/app-event-subscriptions.ts": [
+      "Same original business document/SerialQueue/runtime tick/LocalRoutines receipts, source key/credential scope and explicit unknown adoption",
+      "Direct callbacks omit broker polling/cursors; unclaimed same-config remote triggers require original owner inventory/hash/adopt instead of blind upsert reuse",
+      "Original shared-instance/otherBindings principle adapted to current native known remoteId groups; cross-host remote ownership coordination remains outside this increment"
+    ],
+    "src/runtime.ts": [
+      "Existing maintenance admission and main-human-chat capabilities accept either explicit broker or direct source"
+    ],
+    "src/server.ts": [
+      "Same original daemon routes signed /hooks/composio callback before owner bearer routes; callback does not expose owner API"
+    ],
+    "src/subscription-page.ts": [
+      "Original owner editor/CLI/catalog/lifecycle reused; direct callback setup address and unavailable quota shown without fabricated counts"
+    ]
+  },
+  "spec": "docs/specs/2026-11-30-direct-app-events.md",
+  "remaining": [
+    "Other independent providers/native watch renewal, cross-host ownership, project/public endpoint provisioning and integrated acceptance",
+    "All other original G01-G13 scope remains active"
+  ],
+  "testsRun": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "sourceIntegrityChecksRun": false,
+  "automaticReviewRun": false,
+  "browserRun": false,
+  "realModelsInvoked": false,
+  "realAccountsUsed": false,
+  "realServicesInvoked": false,
+  "realDevicesUsed": false,
+  "realCallbacksSent": false,
+  "realSubscriptionsCreated": false,
+  "dependencyInstallRun": false,
+  "driverInstallRun": false,
+  "serverStarted": false,
+  "serverRestarted": false,
+  "deploymentRun": false
+}

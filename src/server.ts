@@ -28,6 +28,7 @@ import type { RoutineInput } from './routines.js';
 import { watchGithubIssues } from "./github-routine-events.js";
 import { githubWebhook } from './github-webhook.js';
 import { eventWebhook } from './event-webhook.js';
+import { composioWebhook } from './composio-webhook.js';
 import { createWorkboardAccess } from './workboard-access.js';
 import { createWorkbenchAccess } from './workbench-access.js';
 import { createProjectModelAccess } from './project-model-access.js';
@@ -158,6 +159,8 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         res.writeHead(302,{'Location':preview.url,'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow'});res.end();return;
       }
       if (url.pathname === "/health" && req.method === "GET") return send(200, { status: "ok", version: VERSION, capabilities: ["ordinary-chat", "desktop-workbench", "workbench-approvals", "workbench-queue", "workbench-queue-edit", "workbench-work-stop", "work-memory-view",'assistant-settings','project-model-page','project-mcp-page','mcp-connections-page','workspace-snapshot-page','named-assistants','project-assistants-page','assistant-teams-page','assistant-memory','assistant-collaboration','assistant-directory','assistant-directory-refresh','assistant-channel-binding','assistant-rooms','voice-notes','chart-preview','page-preview','local-threads','thread-reports','thread-models','thinking-levels','task-handoff','remote-web','routines','routine-assistants','browser-profiles','member-browser','room-browser','workflow-approvals','workflow-triggers','workflow-message-triggers','room-questions','room-work-stops','template-library','template-install','template-components','template-install-requests','template-versions','template-version-browser','organizations','organization-sharing','organization-browser','saved-browser-logins','app-event-subscriptions','app-event-subscriptions-browser','saved-pages','remote-computer-work','computer-delivery-outbox','computer-work-browser','native-computer-routing','native-client-management','http-computer','cloud-computers','cloud-desktop','cloud-desktop-work','cloud-desktop-viewer','cloud-desktop-recovery','realtime-voice','native-mobile','page-data','page-collaboration','saved-pages-browser'] });
+      const composioHook=await composioWebhook(req,url.pathname,config.appEventComposio,runtime.appEventSubscriptions);
+      if(composioHook)return send(composioHook.status,composioHook.data);
       const eventHook=await eventWebhook(req,url.pathname,config.eventWebhooks??[],runtime.routines);
       if(eventHook)return send(eventHook.status,eventHook.data);
       const hook = await githubWebhook(req, url.pathname, config.githubWebhooks ?? [], runtime.routines);

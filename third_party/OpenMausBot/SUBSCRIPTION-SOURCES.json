@@ -62,6 +62,12 @@
     "AM: original connectionStatus /v1/connectors?services= reads explicit app account IDs/alias/status, schema/response bounded and credential-redacted; catalog/page/API/CLI share actual accounts, no account authorization or service provision",
     "Original AppTriggerManager.resolveAccount active/explicit-selection boundary adapted to exact provider account ID on new/changed-unregistered sources; each native equals field requires a selected scalar payload mapping, old saved operations replay before account revalidation",
     "src/chat-app-subscriptions.ts adapts original chat request/tool listing/target ownership to existing Pi extension/main human input, same workspace and native reportTo/originChat rule IDs; read/catalog/save/lifecycle only, no donor message/runtime/undo store or global adoption/sync/test-event privileges",
-    "Existing original subscription request IDs/current revisions, unknown remote create guards and runtime tick/cursor/LocalRoutines execution keep authority; original raw source snapshots and one deferred acceptance extension saved, all tests/builds/checks/reviews/source-integrity/browser/model/account/provider/service/install/restart/deploy actions suspended"
-  ]
+    "Existing original subscription request IDs/current revisions, unknown remote create guards and runtime tick/cursor/LocalRoutines execution keep authority; original raw source snapshots and one deferred acceptance extension saved, all tests/builds/checks/reviews/source-integrity/browser/model/account/provider/service/install/restart/deploy actions suspended",
+    "AV: direct original Composio v3.1 account/type/upsert/inventory/manage and signed V3 callback methods adapt to existing native subscription store/runtime tick and LocalRoutines admission. Direct-source manifests/raw original files retained; no Worker/D1/event queue/poll lease, no real provider/model/account operations or validation. See DIRECT-TRIGGER-SOURCES.json."
+  ],
+  "directTriggerAdaptation": {
+    "manifest": "DIRECT-TRIGGER-SOURCES.json",
+    "spec": "docs/specs/2026-11-30-direct-app-events.md",
+    "sourceIntegrityChecksRun": false
+  }
 }

@@ -56,8 +56,8 @@ const inventorySchema = z.object({
   triggers: z.array(bindingSchema),
   unbound: z.array(z.object({ triggerId: z.string(), enabled: z.boolean() })).nullable(),
   remoteError: z.string().optional(),
-  limits: z.object({ plan: z.enum(["desktop", "cloud"]), eventsPerDay: z.number() }),
-  usage: z.object({ eventsToday: z.number() }),
+  limits: z.object({ plan: z.enum(["desktop", "cloud", "direct"]), eventsPerDay: z.number().nullable() }),
+  usage: z.object({ eventsToday: z.number().nullable() }),
 });
 export type BrokerInventory = z.infer<typeof inventorySchema>;
 
@@ -75,6 +75,7 @@ const brokerEventSchema = z.object({
   }).passthrough(),
 });
 export type BrokerEvent = z.infer<typeof brokerEventSchema>;
+export type AppTriggerEvent=Omit<BrokerEvent,'seq'>;
 const pollSchema = z.object({ events: z.array(z.unknown()).max(50), cursor: z.number().int().nonnegative() });
 
 export interface AppTriggerBroker {
@@ -89,7 +90,7 @@ export interface AppTriggerBroker {
   testEvent(triggerId: string, data: Record<string, unknown>): Promise<void>;
 }
 
-async function boundedText(response: Response): Promise<string> {
+export async function boundedText(response: Response): Promise<string> {
   if (Number(response.headers.get('content-length')) > 4 * 1024 * 1024) { await response.body?.cancel(); throw new BrokerError('The connected-apps response exceeds 4 MiB.', 502); }
   const reader = response.body?.getReader(); if (!reader) throw new BrokerError('The connected-apps response is missing.', 502);
   const chunks: Uint8Array[] = []; let bytes = 0;

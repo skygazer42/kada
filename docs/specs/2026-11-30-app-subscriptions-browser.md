@@ -60,3 +60,8 @@ G08 触发接线追加时，事件任务创建页补入原 Native Routine 必需
 保存仅表示本机目标状态，原 runtime tick 登记和维护第三方来源，active 表示当前接收状态；具体执行须读原 routines_info/routine_history。没有注册时即时执行、自动 test event、run_now、批量 sync、连接授权、未知 inventory adoption 或自动 undo 工具。未知远端创建仍由现有主人清单流程核对，聊天不能通过新订阅重试。
 
 这是原 connected-apps 服务链路的聊天/账户接线，未新增独立供应商登录/续期或公开 callback；Gmail/Calendar 直连依旧是明确剩余范围。现有 HTTP/CLI `catalog` 增加账户信息，其他原 API、业务回执和事件游标不改。后置验收源码只保存了实际账户/过期/缺映射拒绝、已保存回执、原聊天与真实输入门禁；没有执行测试、编译、语法/类型/扫描/审查/完整性检查、浏览器/模型/账号/订阅/真实服务或重启/部署。
+
+
+## AV 独立 Composio 来源追加
+
+后续 AV 已接固定 OpenMaus 的原 Composio v3.1 账户/类型/upsert/manage 与签名消息/禁用/过期回调，来源配置为显式 appEventComposio，与原 appEventBroker 互斥。现有浏览器、API、CLI、本地主聊天和原维护/事件回执继续使用同一 native 入口；direct 不创建 broker cursor 或额外队列。配置地址/真实账户与未知配额在原管理页说明，未知创建/未接管同配置实例须原 inventory/hash/adopt。详见[直连事件规格](2026-11-30-direct-app-events.md)。本篇早先“没有公开 callback”是当时批次边界；其他 provider 原生 watch/续期、项目/公网设置、跨主机所有权和统一验收仍待做。全部未测试、编译、检查、来源核验或真实服务运行。

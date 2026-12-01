@@ -1,12 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { appEventBrokerConfig, eventWebhookPath, type AppEventBrokerConfig } from './config.js';
+import { appEventBrokerConfig,appEventComposioConfig, eventWebhookPath, type AppEventBrokerConfig,type AppEventComposioConfig } from './config.js';
 import type { LocalRoutines, Routine } from './routines.js';
 import { selectedWebhookField } from './event-webhook.js';
 import { unmatchedPayloadField } from './webhook-payload-filter.js';
 import { atomicJson, readJson, redactCredentials, SerialQueue } from './util.js';
-import { brokerClient, BrokerError, type AppTriggerBroker, type BrokerInventory, type BrokerEvent } from './ports/app-trigger-broker.js';
+import { brokerClient, BrokerError, type AppTriggerBroker, type BrokerInventory,type AppTriggerEvent } from './ports/app-trigger-broker.js';
+import { ComposioTriggers } from './ports/composio-triggers.js';
 import { triggerConfig } from './ports/app-trigger-config.js';
 
 const id = z.string().uuid(), digest = z.string().regex(/^[a-f0-9]{64}$/), revision = z.number().int().positive();
@@ -54,24 +55,30 @@ export class AppEventSubscriptions {
   private readonly changes = new SerialQueue();
   private readonly file: string;
   private readonly config?: AppEventBrokerConfig;
+  private readonly direct?:AppEventComposioConfig;
   private readonly broker: AppTriggerBroker;
   private readonly abort = new AbortController();
   private running?: Promise<void>;
   private nextPollAt = 0;
   private closed = false;
   private lastProblem?: string;
-  constructor(dataDir: string, private routines: Pick<LocalRoutines, 'list' | 'receiveEvent'>, config?: AppEventBrokerConfig, client?: AppTriggerBroker) {
+  constructor(dataDir: string, private routines: Pick<LocalRoutines, 'list' | 'receiveEvent'>, config?: AppEventBrokerConfig, client?: AppTriggerBroker,direct?:AppEventComposioConfig) {
     this.file = join(dataDir, 'app-event-subscriptions.json'); this.config = config === undefined ? undefined : appEventBrokerConfig(config);
-    this.broker = client ?? brokerClient(() => {
+    this.direct=direct===undefined?undefined:appEventComposioConfig(direct);
+    if(this.config&&this.direct)throw new SubscriptionError(400,'Choose one original app-event source for this host.');
+    this.broker = client ?? (this.direct?new ComposioTriggers(this.direct,()=>this.token(),this.abort.signal):brokerClient(() => {
       if (!this.config) return null;
       const token = process.env[this.config.tokenEnv];
       if (!token || !/^[\x21-\x7e]{1,8192}$/.test(token)) throw new SubscriptionError(503, 'The configured app-event service credentials are unavailable.');
       return { url: this.config.url, token };
-    }, (url, init) => fetch(url, { ...init, signal: AbortSignal.any([this.abort.signal, ...(init?.signal ? [init.signal] : [])]) }));
+    }, (url, init) => fetch(url, { ...init, signal: AbortSignal.any([this.abort.signal, ...(init?.signal ? [init.signal] : [])]) })));
   }
+  private token(){const value=process.env[(this.config??this.direct)!.tokenEnv];if(!value||!/^[\x21-\x7e]{1,8192}$/.test(value))throw new SubscriptionError(503,'The configured app-event credentials are unavailable.');return value;}
+  private secrets(){return [process.env[(this.config??this.direct)?.tokenEnv??''],...(this.direct?[process.env[this.direct.webhookSecretEnv]]:[])].filter((value):value is string=>!!value);}
+  private credentialScope(){const token=this.token();if(!this.direct)return hash(token);const secret=process.env[this.direct.webhookSecretEnv];if(!secret||Buffer.byteLength(secret)>8192)throw new SubscriptionError(503,'The configured Composio callback secret is unavailable.');return hash([token,secret]);}
   private key() {
-    if (!this.config) throw new SubscriptionError(503, 'Configure the existing appEventBroker service before registering subscriptions.');
-    return hash(this.config);
+    if (!this.config&&!this.direct) throw new SubscriptionError(503, 'Configure appEventBroker or explicit appEventComposio before registering subscriptions.');
+    return this.direct?hash(['composio-direct',this.direct]):hash(this.config);
   }
   private async load(): Promise<Store> {
     const value = await readJson<unknown>(this.file).catch(error => { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; });
@@ -88,27 +95,28 @@ export class AppEventSubscriptions {
     return new SubscriptionError(502, 'The connected-apps service returned unsupported data or settings.');
   }
   private publicData<T>(value: T): T {
-    const token = this.config ? process.env[this.config.tokenEnv] : undefined;
+    const secrets=this.secrets();
     return JSON.parse(JSON.stringify(value, (key, item) => {
       if (typeof item !== 'string') return item;
       const field = JSON.stringify({ [key]: item });
-      return redactCredentials(field) !== field ? '[credential]' : redactCredentials(token ? item.replaceAll(token, '[credential]') : item);
+      return redactCredentials(field) !== field ? '[credential]' : redactCredentials(secrets.reduce((text,secret)=>text.replaceAll(secret,'[credential]'),item));
     })) as T;
   }
   private noSecrets(config: unknown) {
-    const text = JSON.stringify(config), token = this.config ? process.env[this.config.tokenEnv] : undefined;
-    if (redactCredentials(text) !== text || token && text.includes(token)) throw new SubscriptionError(400, 'Keep credentials in the configured service connection; event settings must not store secrets.');
+    const text = JSON.stringify(config);
+    if (redactCredentials(text) !== text || this.secrets().some(secret=>text.includes(secret)||text.includes(JSON.stringify(secret).slice(1,-1)))) throw new SubscriptionError(400, 'Keep credentials in the configured service connection; event settings must not store secrets.');
   }
   private row(store: Store, value: string) {
     const row = store.subscriptions.find(item => item.id === value); if (!row) throw new SubscriptionError(404, 'App-event subscription not found.'); return row;
   }
-  private scope(row: Subscription) { if (row.brokerKey !== this.key()) throw new SubscriptionError(409, 'Restore the original broker origin and credential reference to manage this remote subscription.'); }
+  private scope(row: Subscription) { if (row.brokerKey !== this.key()) throw new SubscriptionError(409, 'Restore the original app-event source/account configuration and credential references to manage this subscription.'); }
+  private bindingMatches(row:Subscription,binding:InventoryRow){return binding.slug===row.spec.slug&&binding.connectedAccountId===row.spec.connectedAccountId&&binding.toolkit===row.spec.toolkit&&(!this.direct||!!binding.remote?.config&&Object.entries(row.spec.config).every(([key,value])=>Object.hasOwn(binding.remote!.config!,key)&&hash(binding.remote!.config![key])===hash(value)));}
   private replay(store: Store, id: string, fingerprint: string) {
     const previous = store.operations.find(row => row.requestId === id);
     if (previous && previous.fingerprint !== fingerprint) throw new SubscriptionError(409, 'This subscription request already has different content.'); return previous?.result;
   }
-  async list() { return { configured: !!this.config, problem: this.lastProblem ?? null,
-    subscriptions: this.publicData((await this.load()).subscriptions.map(row => ({ ...row, currentBroker: this.config ? row.brokerKey === hash(this.config) : false }))) }; }
+  async list() { return { configured: !!(this.config??this.direct),source:this.direct?'composio-direct':this.config?'broker':null,callbackUrl:this.direct?this.direct.callbackOrigin+'/hooks/composio':null, problem: this.lastProblem ?? null,
+    subscriptions: this.publicData((await this.load()).subscriptions.map(row => ({ ...row, currentBroker: this.config||this.direct ? row.brokerKey === this.key() : false }))) }; }
   async inspect(value: string) {
     const row = (await this.list()).subscriptions.find(row => row.id === value); if (!row) throw new SubscriptionError(404, 'App-event subscription not found.'); return row;
   }
@@ -213,11 +221,12 @@ export class AppEventSubscriptions {
       const eligible = !!currentRule(row, rules);
       if (!eligible) { row.state = 'outdated'; row.problem = 'native_rule_changed'; continue; }
       let remote = row.remoteId ? bindings.get(row.remoteId) : undefined;
-      if (remote && (remote.slug !== row.spec.slug || remote.connectedAccountId !== row.spec.connectedAccountId || remote.toolkit !== row.spec.toolkit)) { row.state = 'error'; row.problem = 'remote_binding_mismatch'; continue; }
+      if (remote && !this.bindingMatches(row,remote)) { row.state = 'error'; row.problem = 'remote_binding_mismatch'; continue; }
       if (row.creating) { row.state = 'unknown'; row.problem = 'registration_outcome_unknown'; continue; }
       if (!retryRejected && (row.problem === 'provider_settings_rejected' || row.problem === 'broker_authorization_required')) continue;
       if (!row.remoteId || remote?.remote?.state === 'missing' || !remote) {
         if (!row.enabled) { row.state = 'paused'; continue; }
+        if(this.direct&&inventory.triggers.some(binding=>binding.slug===row.spec.slug&&binding.toolkit===row.spec.toolkit&&binding.connectedAccountId===row.spec.connectedAccountId&&binding.remote?.config&&Object.entries(row.spec.config).every(([key,value])=>Object.hasOwn(binding.remote!.config!,key)&&hash(binding.remote!.config![key])===hash(value))&&!store.subscriptions.some(other=>other.brokerKey===key&&other.remoteId===binding.triggerId&&other.state!=='removed'))){delete row.remoteId;row.state='unknown';row.problem='review_existing_direct_trigger';continue;}
         row.creating = true; row.state = 'pending'; delete row.remoteId; await this.persist(store);
         try { const created = await this.broker.create({ slug: row.spec.slug, connectedAccountId: row.spec.connectedAccountId, config: row.spec.config }); row.remoteId = created.triggerId; row.creating = false; }
         catch (error) {
@@ -234,7 +243,7 @@ export class AppEventSubscriptions {
     for (const row of store.subscriptions.filter(row => row.brokerKey === key && row.remoteId && !(row.deleted && row.state === 'removed'))) { const rows = groups.get(row.remoteId!) ?? []; rows.push(row); groups.set(row.remoteId!, rows); }
     for (const [remoteId, rows] of groups) {
       const known = bindings.get(remoteId);
-      if (known && rows.some(row => known.slug !== row.spec.slug || known.connectedAccountId !== row.spec.connectedAccountId || known.toolkit !== row.spec.toolkit)) {
+      if (known && rows.some(row => !this.bindingMatches(row,known))) {
         for (const row of rows) { row.state = 'error'; row.problem = 'remote_binding_mismatch'; }
         continue;
       }
@@ -251,11 +260,12 @@ export class AppEventSubscriptions {
     for (const row of store.subscriptions.filter(row => row.brokerKey === key && row.deleted && !row.remoteId && !row.creating)) row.state = 'removed';
     await this.persist(store);
   }
-  private async deliver(store: Store, event: BrokerEvent, rules: readonly Routine[]) {
+  private async deliver(store: Store, event: AppTriggerEvent, rules: readonly Routine[]) {
+    let accepted=false;
     const rows = store.subscriptions.filter(row => row.brokerKey === this.key() && row.remoteId === event.triggerId);
     if (event.kind === 'account_expired' || event.kind === 'trigger_disabled') {
       for (const row of store.subscriptions.filter(row => row.brokerKey === this.key() && (rows.includes(row) || event.event.data?.connected_account_id === row.spec.connectedAccountId))) { row.state = 'reconnect'; row.problem = 'account_reconnect_required'; }
-      return;
+      return {accepted};
     }
     if (!rows.length && store.subscriptions.some(row => row.brokerKey === this.key() && row.creating)) throw new SubscriptionError(409, 'Resolve the pending subscription identity before advancing past an unbound event.');
     for (const row of rows) {
@@ -269,27 +279,36 @@ export class AppEventSubscriptions {
           const field = JSON.stringify({ [key]: value }), sourceField = JSON.stringify({ [eventWebhookPath(pointer).at(-1) ?? key]: value });
           return [key, typeof value === 'string' ? redactCredentials(field) !== field || redactCredentials(sourceField) !== sourceField ? '[credential]' : this.publicData(value) : value];
         }));
-      } catch { row.problem = 'selected_event_field_invalid'; throw new SubscriptionError(409, 'An event field is missing or exceeds its scalar bound; the original service cursor was retained.'); }
+      } catch { row.problem = 'selected_event_field_invalid'; throw new SubscriptionError(409, this.direct?'An event field is missing or exceeds its scalar bound; the original callback was not confirmed.':'An event field is missing or exceeds its scalar bound; the original service cursor was retained.'); }
       const deliveryId = hash([row.brokerKey, row.id, event.id]), webhookId = 'app-' + row.id;
       const admitted = await this.routines.receiveEvent(row.spec.routineId, { source: 'webhook', type: row.eventType,
         eventId: 'webhook-' + hash([webhookId, deliveryId]), data }, row.spec.routineRevision, { id: webhookId, deliveryId });
-      if (admitted.outcome === 'accepted') row.received++; else row.filtered++; row.lastEventAt = event.receivedAt;
+      if (admitted.outcome === 'accepted') {row.received++;accepted=true;} else row.filtered++; row.lastEventAt = event.receivedAt;
     }
+    return {accepted};
   }
+  receiveDirect(event:AppTriggerEvent){return this.changes.run(async()=>{
+    if(!this.direct||this.closed)throw new SubscriptionError(503,'The original direct Composio source is unavailable.');
+    const store=await this.load(),key=this.key(),own=store.subscriptions.filter(row=>row.brokerKey===key);
+    if(!own.length)return {accepted:false};if(store.credentialScopes[key]!==this.credentialScope())throw new SubscriptionError(409,'Review and synchronize the original direct credentials before receiving callbacks.');
+    const rows=own.filter(row=>row.remoteId===event.triggerId);if(event.triggerId&&!rows.length&&own.some(row=>row.creating))throw new SubscriptionError(409,'Resolve the original pending registration before confirming this callback.');
+    const account=event.event.metadata?.connected_account_id,rawSlug=event.event.metadata?.trigger_slug,slug=typeof rawSlug==='string'?rawSlug.toUpperCase():rawSlug;
+    if(rows.some(row=>account!==undefined&&account!==row.spec.connectedAccountId||slug!==undefined&&slug!==row.spec.slug))throw new SubscriptionError(409,'The original callback app/account binding does not match.');
+    try{return await this.deliver(store,event,await this.routines.list());}finally{await this.persist(store);}
+  });}
   private async run(retryRejected: boolean) {
     const store = await this.load(), key = this.key(), own = store.subscriptions.filter(row => row.brokerKey === key);
     if (!own.length || own.every(row => row.deleted && row.state === 'removed')) return;
-    const token = process.env[this.config!.tokenEnv];
-    if (!token || !/^[\x21-\x7e]{1,8192}$/.test(token)) throw new SubscriptionError(503, 'The configured app-event service credentials are unavailable.');
-    const credentialScope = hash(token), previousScope = store.credentialScopes[key];
+    const credentialScope = this.credentialScope(), previousScope = store.credentialScopes[key];
     if (previousScope && previousScope !== credentialScope) {
-      if (!retryRejected) throw new SubscriptionError(409, 'The broker credential changed. Explicitly synchronize after reviewing the original service/account scope.');
+      if (!retryRejected) throw new SubscriptionError(409, 'The app-event credential changed. Explicitly synchronize after reviewing the original service/account scope.');
       delete store.cursors[key];
     }
     store.credentialScopes[key] = credentialScope; await this.persist(store);
     const rules = await this.routines.list();
     let inventory: BrokerInventory; try { inventory = await this.broker.inventory(); } catch (error) { throw this.error(error); }
     await this.reconcile(store, rules, inventory, retryRejected);
+    if(this.direct){delete this.lastProblem;await this.persist(store);return;}
     const cursor = store.cursors[key] ??= { after: 0, poller: randomUUID() };
     if (!own.some(row => row.enabled && !row.deleted || row.creating)) { await this.persist(store); return; }
     let batch; try { batch = await this.broker.poll({ after: cursor.after, waitS: 0, poller: cursor.poller, signal: this.abort.signal }); } catch (error) { throw this.error(error); }
@@ -301,7 +320,7 @@ export class AppEventSubscriptions {
   }
   synchronize(retryRejected = true) { return this.changes.run(() => this.run(retryRejected)); }
   tick() {
-    if (!this.config || this.closed || this.running || Date.now() < this.nextPollAt) return;
+    if ((!this.config&&!this.direct) || this.closed || this.running || Date.now() < this.nextPollAt) return;
     this.nextPollAt = Date.now() + 30_000;
     this.running = this.synchronize(false).catch(error => { this.lastProblem = this.error(error).message; }).finally(() => { this.running = undefined; });
   }

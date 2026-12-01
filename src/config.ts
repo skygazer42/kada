@@ -26,6 +26,15 @@ export function nativeMobileConfig(input:unknown):NativeMobileConfig{
 }
 export type GithubWebhookConfig = { routineId: string; secretEnv: string };
 export type AppEventBrokerConfig = { url: string; tokenEnv: string };
+export type AppEventComposioConfig={tokenEnv:string;webhookSecretEnv:string;userId:string;accountIds:string[];callbackOrigin:string};
+export function appEventComposioConfig(input:unknown):AppEventComposioConfig{
+  if(!input||typeof input!=='object'||Array.isArray(input))throw new Error('appEventComposio requires explicit credential references, Composio user/account IDs and callbackOrigin.');
+  const value=input as Record<string,unknown>,env=/^[A-Za-z_][A-Za-z0-9_]*$/;
+  if(Object.keys(value).some(key=>!['tokenEnv','webhookSecretEnv','userId','accountIds','callbackOrigin'].includes(key))||typeof value.tokenEnv!=='string'||!env.test(value.tokenEnv)||typeof value.webhookSecretEnv!=='string'||!env.test(value.webhookSecretEnv)||typeof value.userId!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_@.:-]{0,199}$/.test(value.userId)||!Array.isArray(value.accountIds)||!value.accountIds.length||value.accountIds.length>64||value.accountIds.some(id=>typeof id!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(id))||new Set(value.accountIds).size!==value.accountIds.length)throw new Error('Use credential environment names, one original Composio userId and 1–64 distinct original connected account IDs.');
+  const callback=typeof value.callbackOrigin==='string'?URL.parse(value.callbackOrigin):null;
+  if(!callback||callback.protocol!=='https:'||callback.username||callback.password||callback.pathname!=='/'||callback.search||callback.hash)throw new Error('appEventComposio.callbackOrigin requires the configured public HTTPS origin.');
+  return {tokenEnv:value.tokenEnv,webhookSecretEnv:value.webhookSecretEnv,userId:value.userId,accountIds:([...value.accountIds] as string[]).sort(),callbackOrigin:callback.origin};
+}
 export type RealtimeVoiceConfig={provider:'openai'|'gemini';tokenEnv:string;model:string;voice:string;transcribeModel:string;maxDurationMinutes:number};
 export function realtimeVoiceConfig(value:unknown):RealtimeVoiceConfig{
   if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!['provider','tokenEnv','model','voice','transcribeModel','maxDurationMinutes'].includes(key)))throw new Error('realtimeVoice requires tokenEnv, model, voice and transcribeModel.');
@@ -124,6 +133,7 @@ export interface Config {
   githubWebhooks?: GithubWebhookConfig[];
   eventWebhooks?:EventWebhookConfig[];
   appEventBroker?: AppEventBrokerConfig;
+  appEventComposio?:AppEventComposioConfig;
   realtimeVoice?:RealtimeVoiceConfig;
   nativeMobile?:NativeMobileConfig;
 }
@@ -305,6 +315,8 @@ export async function loadConfig(filename = "harness.config.json"): Promise<Conf
   }
   const maxEstimatedCostUsd = raw.maxEstimatedCostUsd ?? 1;
   const appEventBroker = raw.appEventBroker === undefined ? undefined : appEventBrokerConfig(raw.appEventBroker);
+  const appEventComposio=raw.appEventComposio===undefined?undefined:appEventComposioConfig(raw.appEventComposio);
+  if(appEventBroker&&appEventComposio)throw new Error('Choose appEventBroker or appEventComposio for this host; keep previous subscription history under its original source scope.');
   const realtimeVoice=raw.realtimeVoice===undefined?undefined:realtimeVoiceConfig(raw.realtimeVoice);
   const nativeMobile=raw.nativeMobile===undefined?undefined:nativeMobileConfig(raw.nativeMobile);
   const domestic: Partial<Record<'feishu' | 'dingtalk' | 'wecom', DomesticChannelConfig>> = {};
@@ -350,6 +362,7 @@ export async function loadConfig(filename = "harness.config.json"): Promise<Conf
   return {
     dataDir: resolve(process.env.HARNESS_DATA_DIR ?? raw.dataDir as string ?? ".harness"),
     ...(appEventBroker ? { appEventBroker } : {}),
+    ...(appEventComposio?{appEventComposio}:{}),
     ...(realtimeVoice?{realtimeVoice}:{}),
     ...(nativeMobile?{nativeMobile}:{}),
     ...domestic,
