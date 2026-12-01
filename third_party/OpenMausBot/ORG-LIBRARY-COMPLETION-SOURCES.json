@@ -1,0 +1,67 @@
+{
+  "repository": "https://github.com/milind-soni/OpenMausBot",
+  "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+  "license": "Apache-2.0",
+  "attribution": "Copyright 2026 Milind Soni and OpenMausBot contributors; original LICENSE and NOTICE retained",
+  "spec": "docs/specs/2026-12-01-org-library-source-port.md",
+  "files": [
+    {
+      "path": "server/org-library.ts",
+      "saved": "remote-catalog-source/server/org-library.ts",
+      "symbolsPortedThisBatch": ["parseOrgLibraryCatalog"],
+      "target": "src/remote-template-catalog.ts#parseCatalog",
+      "modifications": [
+        "Retain the existing native paired-computer catalogue array and catalogItem schema instead of the donor organization envelope",
+        "Port per-entry safeParse, omission of invalid entries and first-valid identity deduplication",
+        "Use the existing computer-scoped slug as the catalogue identity; preserve the existing 500-entry and 6 MiB response bounds",
+        "Consume directly from RemoteTemplateCatalog.catalog; selected document and import authorization remain strict"
+      ],
+      "sourceMethod": "Read the retained fixed-commit source only; no hash/blob/source-integrity checks executed"
+    },
+    {
+      "path": "server/org-library-releases.ts",
+      "saved": "share-source/server/org-library-releases.ts",
+      "readForBoundary": ["takesRelease", "applyUpdates", "InstallUpdate", "handleWithdrawn", "switchOff"],
+      "existingTargets": ["src/ports/openmaus-share/release-merge.ts", "src/template-versions.ts"],
+      "modificationsThisBatch": [],
+      "boundary": "The existing explicit native version path already represents the merge rule. No automatic release reconciliation or withdrawal is synthesized without authoritative publisher withdrawal and installation ownership data.",
+      "sourceMethod": "Read the retained fixed-commit source only; no hash/blob/source-integrity checks executed"
+    }
+  ],
+  "normalCallers": [
+    "src/server.ts: GET /v1/template-sources/:computerId/catalog",
+    "src/cli.ts: templates source-catalog COMPUTER_ID",
+    "src/template-install-access.ts: existing owner template catalogue route",
+    "src/remote-template-catalog.ts: RemoteTemplateCatalog.catalog -> parseCatalog"
+  ],
+  "unchangedExistingFlow": [
+    "Configured original paired computer and session selection",
+    "Exact selected document digest and current files grant",
+    "TemplateLibrary canonical document import with local digest compare-and-swap",
+    "Original prepared/complete import receipts and explicit component installation/version operations"
+  ],
+  "excludedExtensions": [
+    "No second publisher or enterprise organization admin service",
+    "No public marketplace publication or enterprise IdP implementation without retained execution source",
+    "No cross-host organization ownership migration inferred from shared template access",
+    "No automatic catalogue polling, package installation, release upgrade or runtime",
+    "No publisher withdrawal or required/off policy inferred from absent native wire fields"
+  ],
+  "testsRun": false,
+  "testSourceCreated": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "automaticReviewRun": false,
+  "sourceIntegrityChecksRun": false,
+  "browserRun": false,
+  "realModelsInvoked": false,
+  "realAccountsUsed": false,
+  "realServicesInvoked": false,
+  "dependencyInstallRun": false,
+  "serverStarted": false,
+  "serverRestarted": false,
+  "gitStatusOrDiffRun": false,
+  "committed": false,
+  "pushed": false,
+  "runningVersionIntegrated": false
+}

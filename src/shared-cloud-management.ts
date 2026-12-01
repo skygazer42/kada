@@ -7,6 +7,7 @@ import { CloudComputerError,type CloudComputers } from './cloud-computers.js';
 import type { CloudDesktopActor } from './shared-cloud-desktops.js';
 import type { RemoteDevices } from './remote-devices.js';
 import type { RemoteDevice } from './remote.js';
+import { cloudMachineId } from './ports/cloud-provider.js';
 
 // Boat lifecycle/background/file ports from OpenMausBot@3aec210054cdbafec0701100796335f0de1a5b8e (Apache-2.0), retained under third_party/OpenMausBot.
 const hash=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -30,10 +31,10 @@ export type CloudManagementInput=z.output<typeof cloudManagementInputSchema>;
 export const cloudManagementApplySchema=z.object({requestId:z.string().regex(/^[A-Za-z0-9_-]{1,100}$/),revision:z.number().int().positive(),previewDigest:digest,input:cloudManagementInputSchema}).strict();
 export type CloudManagementApply=z.output<typeof cloudManagementApplySchema>;
 export const cloudRecoveryInputSchema=z.discriminatedUnion('kind',[
-  z.object({kind:z.literal('rebind'),machineId:z.string().regex(/^bx_[23456789abcdefghjkmnpqrstuvwxyz]{8}$/)}).strict(),
-  z.object({kind:z.literal('adopt-create'),operationId:digest,machineId:z.string().regex(/^bx_[23456789abcdefghjkmnpqrstuvwxyz]{8}$/),confirmUnproven:z.literal(true).optional()}).strict(),
+  z.object({kind:z.literal('rebind'),machineId:cloudMachineId}).strict(),
+  z.object({kind:z.literal('adopt-create'),operationId:digest,machineId:cloudMachineId,confirmUnproven:z.literal(true).optional()}).strict(),
   z.object({kind:z.literal('reconcile'),operationId:digest}).strict(),
-  z.object({kind:z.literal('release-local'),operationId:digest.optional(),machineId:z.string().regex(/^bx_[23456789abcdefghjkmnpqrstuvwxyz]{8}$/).optional(),acknowledgeUnconfirmed:z.literal(true),reason:z.string().min(1).max(1000)}).strict().refine(value=>!!value.operationId||!!value.machineId,'Choose the original operation or bound machine.'),
+  z.object({kind:z.literal('release-local'),operationId:digest.optional(),machineId:cloudMachineId.optional(),acknowledgeUnconfirmed:z.literal(true),reason:z.string().min(1).max(1000)}).strict().refine(value=>!!value.operationId||!!value.machineId,'Choose the original operation or bound machine.'),
 ]);
 export const cloudRecoveryApplySchema=z.object({requestId:z.string().regex(/^[A-Za-z0-9_-]{1,100}$/),revision:z.number().int().positive(),previewDigest:digest,input:cloudRecoveryInputSchema}).strict();
 export type CloudRecoveryInput=z.output<typeof cloudRecoveryInputSchema>;

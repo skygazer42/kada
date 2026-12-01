@@ -5,11 +5,12 @@ import type { CloudDesktopViewer,CloudViewerAccess } from './cloud-desktop-viewe
 import type { RemoteDevices } from './remote-devices.js';
 import type { RemoteDevice } from './remote.js';
 import { Workspace } from './workspace.js';
+import { cloudMachineId } from './ports/cloud-provider.js';
 
 // Original OpenMaus target/lease viewer on Kada's exact paired device and cloud resource grants.
 // Fixed sources/license: third_party/OpenMausBot/NATIVE-CLOUD-DESKTOP-SOURCES.json.
 const hash=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
-const machine=z.string().regex(/^bx_[23456789abcdefghjkmnpqrstuvwxyz]{8}$/),revision=z.number().int().positive(),requestId=z.string().regex(/^[A-Za-z0-9_-]{1,100}$/);
+const machine=cloudMachineId,revision=z.number().int().positive(),requestId=z.string().regex(/^[A-Za-z0-9_-]{1,100}$/);
 export const cloudDesktopGrantSchema=z.object({grantId:z.string().uuid(),workspace:z.string().min(1),provider:z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/),machineId:machine,revision}).strict();
 export type SharedCloudDesktop=z.output<typeof cloudDesktopGrantSchema>;
 export type CloudDesktopActor={accountId:string;deviceId:string;pairingId:string;tokenHash:string};

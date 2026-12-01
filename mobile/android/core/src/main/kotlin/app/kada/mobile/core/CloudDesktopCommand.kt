@@ -9,7 +9,7 @@ import kotlinx.serialization.json.*
 @Serializable data class CloudDesktopCommand(val computerId:String,val accountId:String,val deviceId:String,val pairingId:String,val scopeId:String,val kind:String,val requestId:String,val body:JsonObject,val viewId:String?=null,val version:Int=1){
     init{
         require(version==1&&Regex("[a-f0-9]{64}").matches(pairingId)&&Regex("[a-f0-9]{64}").matches(scopeId)&&Regex("[A-Za-z0-9_-]{1,100}").matches(requestId)&&body["requestId"]?.jsonPrimitive?.contentOrNull==requestId&&body.toString().toByteArray().size<=16384)
-        if(kind=="open"){require(viewId==null&&body.keys==setOf("requestId","machineId","revision"));require(Regex("bx_[23456789abcdefghjkmnpqrstuvwxyz]{8}").matches(body["machineId"]?.jsonPrimitive?.contentOrNull.orEmpty()));val revision=body["revision"]?.jsonPrimitive;require(revision?.isString==false&&revision.longOrNull?.let{it>0&&it<=9007199254740991}==true)}
+        if(kind=="open"){require(viewId==null&&body.keys==setOf("requestId","machineId","revision"));require(Regex("(?:bx_[23456789abcdefghjkmnpqrstuvwxyz]{8}|[a-z0-9][a-z0-9-]{0,62})").matches(body["machineId"]?.jsonPrimitive?.contentOrNull.orEmpty()));val revision=body["revision"]?.jsonPrimitive;require(revision?.isString==false&&revision.longOrNull?.let{it>0&&it<=9007199254740991}==true)}
         else require(kind=="close"&&viewId!=null&&Regex("[A-Za-z0-9_-]{43}").matches(viewId)&&body.keys==setOf("requestId"))
     }
     val path get()="/remote/api/cloud-desktops/$scopeId/viewers"+(viewId?.let{"/$it/close"}?:"")

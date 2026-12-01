@@ -1,0 +1,27 @@
+E2B SDK / Desktop source port for Kada G02
+
+Actual source repository: https://github.com/e2b-dev/E2B
+Fixed commit: 409068c865cdbc38c968088f6a274d1421b712c2
+Copyright (c) 2025 FOUNDRYLABS, INC.
+packages/desktop-js and packages/js-sdk are distributed under their own MIT licenses.
+Both package licenses are retained under source/packages/. LICENSE is the original desktop-js MIT license.
+The repository root Apache-2.0 license is separately retained at source/LICENSE.
+
+Connect envelope source:
+https://github.com/connectrpc/connect-es
+Fixed commit: b1df1ff6ba45f1d18be7e65ba35376920f265eb7
+Copyright 2021-2026 The Connect Authors
+Apache-2.0; original license retained at source/connectrpc/LICENSE.
+
+Modified for Kada: fetch-only native E2B sandbox lifecycle, native envd JSON process protocol,
+bounded file transport and command output, separate ID-before-desktop startup, explicit original
+operation claims, private managed VNC endpoints, credential boundaries and no automatic retries.
+No E2B SDK/Agent/daemon, scheduler, account-login flow, template builder or system driver was installed.
+No upstream runtime was adopted. Original source files are retained as references, not executed.
+
+Related desktop template repository:
+https://github.com/e2b-dev/desktop/tree/91f23acaab7312e847596acc44e6f7763f56917f
+Its README points to these SDK packages in the E2B monorepo. No template code was copied.
+
+No tests, builds, type/syntax/lint/scans/reviews/verification or source-integrity checks were run.
+No account, API key, sandbox, real model or service was exercised.

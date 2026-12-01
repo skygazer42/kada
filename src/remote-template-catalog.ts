@@ -11,7 +11,7 @@ import { TEAM_TEMPLATE_SLUG } from './ports/openmaus-share/team-templates.js';
 import type { TemplateScope } from './ports/openmaus-share/share-card.js';
 
 // Fixed OpenMaus org-library release/digest and portable template folder imports on original Kada computer routes.
-// Source/license: third_party/OpenMausBot/REMOTE-CATALOG-SOURCES.json. No catalogue server, polling or install runtime.
+// Source/license: third_party/OpenMausBot/REMOTE-CATALOG-SOURCES.json and ORG-LIBRARY-COMPLETION-SOURCES.json.
 const digest=(value:unknown)=>createHash('sha256').update(stableJson(value)).digest('hex');
 const hash=z.string().regex(/^[a-f0-9]{64}$/),slug=z.string().regex(TEAM_TEMPLATE_SLUG),requestId=z.string().regex(/^[A-Za-z0-9_-]{1,100}$/);
 const sourceInput=z.object({computerId:hash,bindingHash:hash,selectionHash:hash,slug,digest:hash,targetSlug:slug,expectedDigest:hash.optional()}).strict();
@@ -22,6 +22,17 @@ const importSchema=z.object({version:z.literal(1),id:hash,workspace:z.string(),f
 type ImportRecord=z.output<typeof importSchema>;
 export class RemoteTemplateError extends Error{constructor(readonly status:number,message:string){super(message);}}
 function parse<T>(schema:z.ZodType<T>,value:unknown):T{const result=schema.safeParse(value);if(!result.success)throw new RemoteTemplateError(400,'Use the reviewed original computer, template digest, local slug and request fields.');return result.data;}
+
+// Adapted from OpenMausBot@3aec210054cdbafec0701100796335f0de1a5b8e server/org-library.ts parseOrgLibraryCatalog (Apache-2.0).
+function parseCatalog(value:unknown){
+  const rows=parse(z.array(z.unknown()).max(500),value),seen=new Set<string>();
+  return rows.flatMap(raw=>{
+    const entry=catalogItem.safeParse(raw);
+    if(!entry.success||seen.has(entry.data.slug))return [];
+    seen.add(entry.data.slug);
+    return [entry.data];
+  });
+}
 
 export class RemoteTemplateCatalog{
   private readonly changes=new SerialQueue();private readonly abort=new AbortController();
@@ -54,7 +65,7 @@ export class RemoteTemplateCatalog{
     return {peer,session,bindingHash,credentialHash,identity,selectionHash:digest(['template-source',bindingHash,credentialHash,identity,native?.pairingId??null,session.accountId,session.deviceId,session.pairingId])};
   }
   private async selected(input:z.output<typeof sourceInput>){const current=await this.source(input.computerId);if(current.bindingHash!==input.bindingHash||current.selectionHash!==input.selectionHash)throw new RemoteTemplateError(409,'The originally reviewed computer, pairing or source scope changed.');return current;}
-  async catalog(computerId:string){parse(hash,computerId);const source=await this.source(computerId),rows=parse(z.array(catalogItem).max(500),await this.json(source.peer,'/remote/api/shared-templates'));
+  async catalog(computerId:string){parse(hash,computerId);const source=await this.source(computerId),rows=parseCatalog(await this.json(source.peer,'/remote/api/shared-templates'));
     return {computerId,name:source.peer.name,origin:source.peer.origin,bindingHash:source.bindingHash,selectionHash:source.selectionHash,templates:rows};}
   private async document(input:z.output<typeof sourceInput>){
     const source=await this.selected(input),raw=await this.json(source.peer,'/remote/api/shared-templates/'+input.slug+'?digest='+input.digest),meta=parse(catalogItem,raw);

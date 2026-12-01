@@ -1,0 +1,24 @@
+{
+  "repository": "https://github.com/HKUDS/nanobot",
+  "commit": "7379c99f71413bdf13bc6644d5a478fda6be990b",
+  "license": "MIT",
+  "copyright": "Copyright (c) 2025-present Xubin Ren and the nanobot contributors",
+  "licenseFile": "third_party/nanobot/LICENSE",
+  "capabilities": [
+    {
+      "id": "G12-dingtalk-html-upload",
+      "sourcePath": "nanobot/channels/dingtalk/runtime.py",
+      "savedSource": "third_party/nanobot/channels/dingtalk/runtime.py",
+      "functions": ["DingTalkChannel._zip_bytes", "DingTalkChannel._normalize_upload_payload", "DingTalkChannel._send_media_ref"],
+      "constants": ["DingTalkChannel._ZIP_BEFORE_UPLOAD_EXTS"],
+      "commit": "7379c99f71413bdf13bc6644d5a478fda6be990b",
+      "license": "MIT",
+      "targets": ["src/ports/nanobot-dingtalk-upload.ts", "src/domestic-channels.ts"],
+      "adaptation": "Port .htm/.html or text/html normalization to one DEFLATE ZIP entry with Node standard-library zlib. Original entry filename and bytes are retained; upload filename, MIME and sampleFile fileType use the normalized payload. Existing ArrayBuffer adapter, exact route, sendId and paired outbox are reused.",
+      "limits": "Current file entry has filename/bytes but no content-type argument, so the connected upload path selects HTML by extension. The helper retains the donor text/html condition. Single bounded file, no ZIP64, donor runtime or dependencies. No send fallback or resend after an unknown result."
+    }
+  ],
+  "validationRun": false,
+  "sourceIntegrityChecksRun": false,
+  "realServiceCallsRun": false
+}

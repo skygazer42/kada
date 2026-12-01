@@ -9,6 +9,7 @@ import { domesticRoutes,routedDomesticMessage,feishuMediaType,dingTalkMediaType,
 import { feishuOutgoing } from './ports/nanobot-feishu-outbound.js';
 import { larkActionCard,larkCardMessage } from './ports/lark-card-actions.js';
 import { feishuSemanticParts } from './ports/feishu-semantic-parts.js';
+import { dingTalkUploadPayload } from './ports/nanobot-dingtalk-upload.js';
 
 export type DomesticChannel = 'feishu' | 'dingtalk' | 'wecom';
 const names = { feishu: 'Feishu', dingtalk: 'DingTalk', wecom: 'WeCom' } as const;
@@ -152,13 +153,13 @@ async function openDomesticAdapter(channel: DomesticChannel, settings: DomesticC
       stop() { client.disconnect(); },
       text(text, sendId,routeId) { return send('sampleMarkdown', { text, title: 'Kada' }, sendId,routeId); },
       async file(path, bytes, sendId,routeId) {
-        const type=dingTalkMediaType(path);
-        const form = new FormData(); form.append('media', new Blob([bytes]), basename(path));
+        const type=dingTalkMediaType(path),payload=dingTalkUploadPayload(path,bytes);
+        const form = new FormData(); form.append('media', new Blob([payload.data], {type:payload.contentType??'application/octet-stream'}), payload.filename);
         const url = new URL('https://oapi.dingtalk.com/media/upload'); url.searchParams.set('access_token', await token()); url.searchParams.set('type', type);
         const uploaded = await (await request(url, { method: 'POST', body: form })).json() as { errcode?: number; media_id?: string };
         if (uploaded.errcode !== 0 || !uploaded.media_id) throw new TransportError(name, 400);
         if(type==='image')return send('sampleImageMsg',{photoURL:uploaded.media_id},sendId,routeId);
-        return send('sampleFile', { mediaId: uploaded.media_id, fileName: basename(path), fileType: extname(path).slice(1) || 'bin' }, sendId,routeId);
+        return send('sampleFile', { mediaId: uploaded.media_id, fileName: payload.filename, fileType: extname(payload.filename).slice(1).toLowerCase() || 'bin' }, sendId,routeId);
       },
       async document(_messageId, media) {
         if (media.channel !== 'dingtalk') throw new TransportError(name, 400);

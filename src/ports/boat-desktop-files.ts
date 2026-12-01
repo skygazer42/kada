@@ -6,7 +6,8 @@ import { createHash,randomUUID } from 'node:crypto';
 import { dirname,isAbsolute,join,posix,relative,resolve,sep,win32 } from 'node:path';
 import { Readable } from 'node:stream';
 import { z } from 'zod';
-import { BoatProvider,BoatError } from './boat-provider.js';
+import { BoatError } from './boat-provider.js';
+import type { CloudProvider } from './cloud-provider.js';
 import { type BoatCopy,type SaveBoatWork } from './boat-desktop-work.js';
 import { Workspace } from '../workspace.js';
 
@@ -19,9 +20,9 @@ const inside=(root:string,path:string)=>{const part=relative(root,path);return p
 function remotePath(value:string){if(!value.startsWith('/home/user/')&&!value.startsWith('/tmp/')||value.length>4096||/[\x00-\x1f\x7f\\]/.test(value)||value.split('/').some(part=>part==='..'||part==='.')||privatePath(value)||posix.normalize(value)!==value||value.endsWith('/'))throw new BoatError(400,'Choose one ordinary file under /home/user or /tmp, outside private credential/state paths.');return value;}
 async function localPath(workspace:Workspace,dataDir:string,value:string){if(!value||isAbsolute(value)||win32.isAbsolute(value)||/[\x00-\x1f\x7f:]/.test(value)||value.split(/[\\/]/).some(part=>part==='..')||privatePath(value))throw new BoatError(400,'Choose a relative original workspace file outside private credential/state paths.');const path=await workspace.path(value);if(path===workspace.root||inside(resolve(dataDir),path))throw new BoatError(400,'Cloud transfers cannot read or replace original Kada state or credentials.');return path;}
 export function boatCopyPaths(kind:BoatCopy['kind'],input:Record<string,unknown>){const remote=remotePath(String(input.path));return kind==='copy_from_computer'?{source:remote,destination:typeof input.to==='string'?input.to:posix.basename(remote)}:{source:String(input.from),destination:remote};}
-async function transferLink(client:BoatProvider,id:string,kind:'download-url'|'upload-url',path:string,signal:AbortSignal){const raw=await client.request('/sandboxes/'+id+'/files/'+kind,{method:'POST',body:JSON.stringify({path,ttlSeconds:300})},signal),parsed=z.object({url:z.string().min(1).max(16384),method:z.literal(kind==='download-url'?'GET':'PUT'),path:z.string().optional()}).safeParse(raw);if(!parsed.success||parsed.data.path!==undefined&&parsed.data.path!==path)throw new BoatError(502,'The provider did not return a transfer link for the original file.');return parsed.data.url;}
+async function transferLink(client:CloudProvider,id:string,kind:'download-url'|'upload-url',path:string,signal:AbortSignal){const raw=await client.request('/sandboxes/'+id+'/files/'+kind,{method:'POST',body:JSON.stringify({path,ttlSeconds:300})},signal),parsed=z.object({url:z.string().min(1).max(16384),method:z.literal(kind==='download-url'?'GET':'PUT'),path:z.string().optional()}).safeParse(raw);if(!parsed.success||parsed.data.path!==undefined&&parsed.data.path!==path)throw new BoatError(502,'The provider did not return a transfer link for the original file.');return parsed.data.url;}
 function refused(response:Response,write=false){if(!response.ok)throw new BoatError(response.status,'The original cloud computer refused its file transfer link.',write&&response.status>=500);}
-async function copyFrom(client:BoatProvider,id:string,workspace:Workspace,dataDir:string,row:BoatCopy,signal:AbortSignal){
+async function copyFrom(client:CloudProvider,id:string,workspace:Workspace,dataDir:string,row:BoatCopy,signal:AbortSignal){
   remotePath(row.source);const target=await localPath(workspace,dataDir,row.destination);await mkdir(dirname(target),{recursive:true,mode:0o700});await workspace.path(target);
   const temporary=await workspace.path(target+'.'+row.id+'.part'),disk=await statfs(dirname(target)),free=Number(disk.bavail)*Number(disk.bsize),url=await transferLink(client,id,'download-url',row.source,signal),response=await client.transfer(url,{},signal);
   const declared=response.headers.get('content-length'),length=declared===null?undefined:Number(declared);let created=false,bytes=0;const hash=createHash('sha256');
@@ -39,7 +40,7 @@ async function copyFrom(client:BoatProvider,id:string,workspace:Workspace,dataDi
     const file=await workspace.inspect(target);if(file.bytes!==bytes||file.sha256!==sha256)throw new BoatError(409,'The original local file changed during publication.',true);return {path:relative(workspace.root,target),bytes,sha256};
   }finally{await response.body?.cancel().catch(()=>{});await handle?.close();if(created){await workspace.path(temporary);await unlink(temporary).catch(error=>{if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;});}}
 }
-async function copyTo(client:BoatProvider,id:string,workspace:Workspace,dataDir:string,row:BoatCopy,signal:AbortSignal){
+async function copyTo(client:CloudProvider,id:string,workspace:Workspace,dataDir:string,row:BoatCopy,signal:AbortSignal){
   remotePath(row.destination);const source=await localPath(workspace,dataDir,row.source),handle=await open(source,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);let bytes=0;const hash=createHash('sha256');
   try{const before=await handle.stat();if(!before.isFile()||before.size>maxBytes)throw new BoatError(413,'Cloud uploads require one regular workspace file of at most 2 GiB.');
     const url=await transferLink(client,id,'upload-url',row.destination,signal),read=before.size?handle.createReadStream({start:0,end:before.size-1,autoClose:false,signal}):Readable.from([]);
@@ -51,7 +52,7 @@ async function copyTo(client:BoatProvider,id:string,workspace:Workspace,dataDir:
     return {path:row.destination,bytes,sha256:hash.digest('hex')};
   }finally{await handle.close();}
 }
-export async function runBoatCopy(client:BoatProvider,id:string,workspace:Workspace,dataDir:string,row:BoatCopy,signal:AbortSignal,save:SaveBoatWork){
+export async function runBoatCopy(client:CloudProvider,id:string,workspace:Workspace,dataDir:string,row:BoatCopy,signal:AbortSignal,save:SaveBoatWork){
   try{row.file=row.kind==='copy_from_computer'?await copyFrom(client,id,workspace,dataDir,row,signal):await copyTo(client,id,workspace,dataDir,row,signal);row.state='complete';row.updatedAt=Date.now();delete row.error;await save();}
   catch(error){row.state=row.file?'unknown':error instanceof BoatError&&!error.uncertain&&error.status<500?'refused':'unknown';row.updatedAt=Date.now();row.error=error instanceof BoatError?error.message:'The original file transfer is unconfirmed. Local partial files were not published; a remote upload may have completed. Do not repeat it blindly.';await save();}
 }
@@ -60,13 +61,13 @@ export async function runBoatCopy(client:BoatProvider,id:string,workspace:Worksp
 // Chunk offsets and cache receipts are Kada adaptations; the donor supplies the provider GET/PUT transport above.
 const phoneCache=(dataDir:string,id:string)=>{if(!/^[a-f0-9]{64}$/.test(id))throw new BoatError(400,'Choose the original phone file receipt.');return join(dataDir,'cloud-phone-files',id+'.bin');};
 async function phoneCacheDirectory(dataDir:string,id:string){const file=phoneCache(dataDir,id),directory=dirname(file);await mkdir(directory,{recursive:true,mode:0o700});const info=await lstat(directory);if(!info.isDirectory()||info.isSymbolicLink())throw new BoatError(409,'The original private phone file cache changed.');return file;}
-export async function uploadBoatPhoneFile(client:BoatProvider,id:string,path:string,content:Buffer,signal:AbortSignal){
+export async function uploadBoatPhoneFile(client:CloudProvider,id:string,path:string,content:Buffer,signal:AbortSignal){
   remotePath(path);if(content.length>boatPhoneContentMaxBytes)throw new BoatError(413,'Single-body phone uploads accept at most 5 MiB; use the original upload parts and commit for larger files.');
   const url=await transferLink(client,id,'upload-url',path,signal),response=await client.transfer(url,{method:'PUT',body:content as unknown as BodyInit,headers:{'Content-Type':'application/octet-stream','Content-Length':String(content.length)}},signal);
   try{refused(response,true);}finally{await response.body?.cancel().catch(()=>{});}signal.throwIfAborted();
   return {path,bytes:content.length,sha256:createHash('sha256').update(content).digest('hex')};
 }
-export async function downloadBoatPhoneFile(client:BoatProvider,id:string,dataDir:string,row:BoatCopy,signal:AbortSignal){
+export async function downloadBoatPhoneFile(client:CloudProvider,id:string,dataDir:string,row:BoatCopy,signal:AbortSignal){
   remotePath(row.source);boatPhoneFileName.parse(row.destination);const target=await phoneCacheDirectory(dataDir,row.id),temporary=target+'.'+randomUUID()+'.part',disk=await statfs(dirname(target)),free=Number(disk.bavail)*Number(disk.bsize);
   const url=await transferLink(client,id,'download-url',row.source,signal),response=await client.transfer(url,{},signal),declared=response.headers.get('content-length'),length=declared===null?undefined:Number(declared),hash=createHash('sha256');
   let handle:Awaited<ReturnType<typeof open>>|undefined,created=false,bytes=0,partBytes=0,partHash=createHash('sha256');const parts:string[]=[];
@@ -111,7 +112,7 @@ export async function writeBoatPhonePart(dataDir:string,id:string,totalBytes:num
   }finally{await handle.close();}
 }
 export async function removeBoatPhoneUpload(dataDir:string,id:string){const target=(await phoneCacheDirectory(dataDir,id))+'.upload';await unlink(target).catch(error=>{if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;});}
-export async function uploadCachedBoatPhoneFile(client:BoatProvider,id:string,path:string,dataDir:string,workId:string,expected:{bytes:number;sha256:string},signal:AbortSignal,beforeSend:()=>Promise<void>){
+export async function uploadCachedBoatPhoneFile(client:CloudProvider,id:string,path:string,dataDir:string,workId:string,expected:{bytes:number;sha256:string},signal:AbortSignal,beforeSend:()=>Promise<void>){
   remotePath(path);if(!Number.isSafeInteger(expected.bytes)||expected.bytes<0||expected.bytes>boatPhoneFileMaxBytes)throw new BoatError(413,'A phone file can contain at most 2 GiB.');const {target,handle}=await phoneUploadHandle(dataDir,workId,expected.bytes===0);
   try{const before=await handle.stat();if(!before.isFile()||before.size!==expected.bytes)throw new BoatError(409,'The original phone upload does not yet contain its complete reviewed file.');const hash=createHash('sha256');
     for(let offset=0;offset<expected.bytes;offset+=boatPhoneChunkBytes){signal.throwIfAborted();hash.update(await phoneBytes(handle,offset,Math.min(boatPhoneChunkBytes,expected.bytes-offset)));}

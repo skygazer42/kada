@@ -1,0 +1,108 @@
+{
+  "repository": "https://github.com/e2b-dev/E2B",
+  "commit": "409068c865cdbc38c968088f6a274d1421b712c2",
+  "starsReportedByGithubApiAtRetrieval": 15092,
+  "sourceMethod": "Raw GitHub fixed-commit HTTP retrieval only; no hash, blob or source-integrity verification",
+  "parentIntegration": {
+    "src/shared-cloud-desktops.ts":"Existing paired exact provider/machine/revision grants accept real Boat and E2B raw IDs through cloudMachineId; no provider retargeting",
+    "src/shared-cloud-management.ts":"Existing recovery/management original-ID contract supports raw E2B IDs; actual provider and original body remain authority",
+    "src/cloud-computers-access.ts":"Original owner recovery form accepts exact raw native ID length/shape, no invented account proof",
+    "mobile/android/core/src/main/kotlin/app/kada/mobile/core/CloudDesktopCommand.kt":"Original secure paired open/close protocol accepts raw E2B original ID",
+    "mobile/ios/KadaKit/Sources/KadaKit/CloudDesktopCommand.swift":"Original Codable command accepts same actual native ID",
+    "mobile/android/core/src/main/kotlin/app/kada/mobile/core/CloudManagementCommand.kt":"Original recovery input IDs retain raw E2B ID rather than Boat prefix",
+    "mobile/ios/KadaKit/Sources/KadaKit/CloudManagementCommand.swift":"Original secure recovery ID field includes raw E2B machine IDs"
+  },
+  "license": "SDK packages have individual MIT licenses, Copyright (c) 2025 FOUNDRYLABS, INC.; repository-root Apache-2.0 license also retained",
+  "files": [
+    "LICENSE",
+    "packages/desktop-js/LICENSE",
+    "packages/desktop-js/package.json",
+    "packages/desktop-js/src/client.ts",
+    "packages/desktop-js/src/index.ts",
+    "packages/desktop-js/src/sandbox.ts",
+    "packages/desktop-js/src/utils.ts",
+    "packages/js-sdk/LICENSE",
+    "packages/js-sdk/src/api/index.ts",
+    "packages/js-sdk/src/api/schema.gen.ts",
+    "packages/js-sdk/src/connectionConfig.ts",
+    "packages/js-sdk/src/envd/api.ts",
+    "packages/js-sdk/src/envd/rpc.ts",
+    "packages/js-sdk/src/envd/schema.gen.ts",
+    "packages/js-sdk/src/envd/streamingTransport.ts",
+    "packages/js-sdk/src/envd/versions.ts",
+    "packages/js-sdk/src/envd/process/process_connect.ts",
+    "packages/js-sdk/src/envd/process/process_pb.ts",
+    "packages/js-sdk/src/paginator.ts",
+    "packages/js-sdk/src/retry.ts",
+    "packages/js-sdk/src/sandbox/index.ts",
+    "packages/js-sdk/src/sandbox/sandboxApi.ts",
+    "packages/js-sdk/src/sandbox/commands/index.ts",
+    "packages/js-sdk/src/sandbox/commands/commandHandle.ts",
+    "packages/js-sdk/src/sandbox/filesystem/index.ts"
+  ],
+  "savedPrefix": "source/",
+  "protocolSource": {
+    "repository": "https://github.com/connectrpc/connect-es",
+    "commit": "b1df1ff6ba45f1d18be7e65ba35376920f265eb7",
+    "license": "Apache-2.0; Copyright 2021-2026 The Connect Authors",
+    "savedPrefix": "source/connectrpc/",
+    "files": [
+      "LICENSE",
+      "packages/connect/src/protocol/envelope.ts",
+      "packages/connect/src/protocol-connect/transport.ts",
+      "packages/connect/src/protocol-connect/end-stream.ts"
+    ]
+  },
+  "relatedDesktopTemplate": {
+    "repository": "https://github.com/e2b-dev/desktop",
+    "commit": "91f23acaab7312e847596acc44e6f7763f56917f",
+    "starsReportedByGithubApiAtRetrieval": 1579,
+    "license": "Apache-2.0",
+    "role": "README identifies SDK relocation into E2B monorepo; no template code copied or executed"
+  },
+  "adaptations": [
+    {
+      "source": "packages/js-sdk/src/sandbox/sandboxApi.ts createSandbox/connectSandbox/getInfo/kill/pause/SandboxPaginator",
+      "target": "src/ports/e2b-provider.ts E2BProvider.create/resume/get/remove/stop/list",
+      "change": "Exact native E2B v2 create/connect and original sandbox IDs, original metadata at create time, scoped env references, no fabricated account or rename API; no retries, automatic reconnect or reboot"
+    },
+    {
+      "source": "packages/js-sdk/src/sandbox/index.ts constructor; commands/index.ts start/connect; commandHandle.ts iterateEvents; envd/process/process_pb.ts",
+      "target": "src/ports/e2b-provider.ts process/runCommand/readCommand",
+      "change": "Native envd Connect JSON process service, command PID and end events, bounded Unicode output tails, closed stdin, sandbox-scoped X-Access-Token and user authentication; no account key in sandbox headers or environment"
+    },
+    {
+      "source": "Connect protocol envelope.ts/end-stream.ts/transport.ts",
+      "target": "src/ports/e2b-connect.ts",
+      "change": "Five-byte JSON framing, partial frame handling, bounded frame length, explicit end-stream trailer, no compression or external RPC dependency"
+    },
+    {
+      "source": "packages/js-sdk/src/sandbox/filesystem/index.ts read/write; envd/versions.ts",
+      "target": "src/ports/e2b-provider.ts readFile/request/transfer",
+      "change": "Actual envd GET/POST files contract, envd 0.5.7 octet-stream version gate, bounded single-use host-only transfer handles preserving Kada native workspace/phone stream and publication rules; no fabricated provider signed links"
+    },
+    {
+      "source": "packages/desktop-js/src/sandbox.ts _start/startXfce4/VNCServer",
+      "target": "src/ports/e2b-provider.ts prepareDesktop/viewer",
+      "change": "Original Xvfb/XFCE and authenticated x11vnc/noVNC commands and exact provider host/port/path derivation; ID-first durable action boundary, existing original once claim, managed stream marker and host-only RFB target. No donor startup kill fallback, system driver or template installation"
+    },
+    {
+      "source": "Existing Kada cloud-computers/config/Boat desktop and phone work receipts; retained E2B native SDK methods above",
+      "target": "src/ports/cloud-provider.ts; src/config.ts; src/cloud-computers.ts; src/ports/boat-desktop-work.ts; src/ports/boat-desktop-files.ts; src/ports/boat-desktop-processes.ts; src/ports/boat-desktop-commands.ts; src/ports/boat-viewer.ts",
+      "change": "One shared provider surface and original store, raw native IDs/states, nullable actual account, original create metadata, sent-before-E2B-create fence, ID saved before desktop setup, original desktop PID and fixed startup intent, existing command/file/phone-chunks/viewer/nativeRecovery ownership preserved. No account/rename/idempotency attestation or compensation API fabricated; no separate runtime or database. Code only, unverified."
+    }
+  ],
+  "verification": "Not run: user explicitly forbids all tests/builds/compilation/type/syntax/lint/scans/reviews/verification and real platforms until authorized",
+  "deferredTests": "test/e2b-provider.test.ts was written in the earlier port batch but not run; latest backend integration added or modified no tests",
+  "dependencyInstallRun": false,
+  "runtimeProviderModelAccountCallsRun": false,
+  "integrationBoundary": "This subtask owns the E2B ports, shared provider/config/cloud-computers and original Boat helpers named above. Parent owns shared-cloud desktop/management/native IDs, owner HTML and global progress. Original store and source licenses retained; no runtime validation.",
+  "knownLimits": [
+    "Public SDK has no stable account identity attestation; deprecated clientID is not an account ID; account() returns null",
+    "No sandbox rename endpoint; rename() only observes existing original kada_name creation metadata",
+    "Commands require scoped envd token and envd >= 0.3.0; streaming uploads require envd >= 0.5.7",
+    "Sandbox domain must match explicit configuration; no unauthenticated or cross-domain fallback",
+    "Only native template ports 5900 and 6080; external unmarked x11vnc is refused; no automatic VNC replacement",
+    "No real account, quota, sandbox, files, desktop or browser acceptance was performed"
+  ]
+}

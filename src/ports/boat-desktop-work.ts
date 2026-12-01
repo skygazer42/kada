@@ -1,8 +1,8 @@
 // Boat command/status and copy receipts adapted from OpenMausBot@3aec210054cdbafec0701100796335f0de1a5b8e (Apache-2.0).
 import { z } from 'zod';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { boatId } from './boat-provider.js';
-const digest=z.string().regex(/^[a-f0-9]{64}$/),base={id:digest,resourceKey:digest,workspace:z.string(),provider:z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/),machineId:boatId,driverKey:digest,ownerHash:digest,fingerprint:digest,revision:z.number().int().positive(),createdAt:z.number().int(),updatedAt:z.number().int()};
+import { cloudMachineId } from './cloud-provider.js';
+const digest=z.string().regex(/^[a-f0-9]{64}$/),base={id:digest,resourceKey:digest,workspace:z.string(),provider:z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/),machineId:cloudMachineId,driverKey:digest,ownerHash:digest,fingerprint:digest,revision:z.number().int().positive(),createdAt:z.number().int(),updatedAt:z.number().int()};
 export const boatCommandResultSchema=z.object({running:z.boolean(),status:z.enum(['running','exited','lost']).optional(),exitCode:z.number().int().nullable().optional(),stdout:z.string().max(262144).default(''),stderr:z.string().max(262144).default(''),stdoutTruncated:z.boolean().optional(),stderrTruncated:z.boolean().optional(),signal:z.string().max(100).optional(),oomKilled:z.boolean().optional()});
 const commandSchema=z.object({...base,kind:z.literal('exec'),state:z.enum(['unknown','running','finished','lost','refused']),processId:z.number().int().positive().safe().optional(),
   result:z.object({exitCode:z.number().int().nullable(),stdout:z.string().max(4000),stderr:z.string().max(2000),outputCut:z.boolean(),signal:z.string().max(100).optional(),outOfMemory:z.boolean().optional(),observedAt:z.number().int()}).strict().optional(),error:z.string().max(300).optional()}).strict();

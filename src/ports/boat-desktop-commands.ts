@@ -2,7 +2,8 @@
 // server/cloud-computer-tools.ts, boat.ts isolatedRemoteCommand/panelShotCommand, cloud-computer-once.ts onceCommand.
 import type { Tool,CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
-import { BoatProvider,BoatError } from './boat-provider.js';
+import { BoatError } from './boat-provider.js';
+import type { CloudProvider } from './cloud-provider.js';
 
 const coordinate=z.number().int().min(0).max(32767),empty=z.object({}).strict();
 const schemas={
@@ -55,8 +56,8 @@ export function boatDesktopCommand(name:string,input:unknown):{name:Name;args:Re
   return {name:name as Name,args:a,...(command?{command}:{})};
 }
 const outcome=z.object({exitCode:z.number().int().nullable(),stdout:z.string().max(262144),stderr:z.string().max(262144),timedOut:z.boolean().optional()});
-async function run(client:BoatProvider,id:string,command:string,signal:AbortSignal){const raw=await client.request('/sandboxes/'+id+'/commands',{method:'POST',body:JSON.stringify({command:isolatedRemoteCommand(command)})},signal),result=outcome.safeParse(raw);if(!result.success)throw new BoatError(502,'The original cloud command answer is unknown. Observe the same desktop before any new action.',true);return result.data;}
-export async function runBoatDesktopTool(client:BoatProvider,id:string,name:string,input:unknown,actionId:string,signal:AbortSignal):Promise<CallToolResult>{
+async function run(client:CloudProvider,id:string,command:string,signal:AbortSignal){const raw=await client.request('/sandboxes/'+id+'/commands',{method:'POST',body:JSON.stringify({command:isolatedRemoteCommand(command)})},signal),result=outcome.safeParse(raw);if(!result.success)throw new BoatError(502,'The original cloud command answer is unknown. Observe the same desktop before any new action.',true);return result.data;}
+export async function runBoatDesktopTool(client:CloudProvider,id:string,name:string,input:unknown,actionId:string,signal:AbortSignal):Promise<CallToolResult>{
   if(!/^[a-f0-9]{64}$/.test(actionId))throw new BoatError(400,'The original Pi desktop action identity is required.');
   const plan=boatDesktopCommand(name,input);signal.throwIfAborted();
   if(plan.name==='screenshot'){

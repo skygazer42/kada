@@ -2,7 +2,8 @@
 // server/boat.ts mintDesktopUrl and src/lib/desktop-connection.ts (Apache-2.0).
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
-import { BoatProvider,BoatError } from './boat-provider.js';
+import { BoatError } from './boat-provider.js';
+import type { CloudProvider } from './cloud-provider.js';
 
 export function boatViewerEndpoint(value:string,api:string){
   const page=URL.parse(value),provider=new URL(api),local=provider.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(provider.hostname);
@@ -16,7 +17,8 @@ export function boatViewerEndpoint(value:string,api:string){
   for(const name of ['_token','token']){const token=setting(name);if(token&&!socket.searchParams.has(name))socket.searchParams.set(name,token);}
   socket.protocol=page.protocol==='https:'?'wss:':'ws:';return {socket,password,origin:page.origin};
 }
-export async function mintBoatViewer(client:BoatProvider,id:string,signal:AbortSignal){
+export async function mintBoatViewer(client:CloudProvider,id:string,signal:AbortSignal,actionId?:string){
+  if(client.viewer){if(!actionId||!/^[a-f0-9]{64}$/.test(actionId))throw new BoatError(400,'The original persisted cloud viewer startup identity is required.');return client.viewer(id,actionId,signal);}
   const until=Date.now()+60000,active=AbortSignal.any([signal,AbortSignal.timeout(60000)]);
   for(;;){active.throwIfAborted();const raw=await client.request('/sandboxes/'+id+'/desktop?vnc=1',{method:'POST',body:'{}'},active),body=z.object({desktopUrl:z.string().max(16384).optional(),provisioning:z.boolean().optional()}).safeParse(raw);
     if(!body.success)throw new BoatError(502,'The original cloud computer returned an invalid desktop response.');
