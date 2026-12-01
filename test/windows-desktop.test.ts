@@ -40,7 +40,7 @@ test('original manual Windows hold restores user mode and refuses changed driver
 
 test('original scoped Windows task observes after input, releases real driver control and preserves human takeover',async t=>{
   const directory=await mkdtemp(join(tmpdir(),'kada-windows-contract-'));t.after(()=>rm(directory,{recursive:true,force:true}));
-  const effects=join(directory,'effects.jsonl'),bridge=new ComputerBridge(true);t.after(()=>bridge.close());
+  const effects=join(directory,'effects.jsonl'),bridge=new ComputerBridge(true,join(directory,'synthetic-ownership'));t.after(()=>bridge.close());
   await bridge.connect({command:process.execPath,args:['--import','tsx',fileURLToPath(new URL('./fixtures/windows-desktop-server.ts',import.meta.url))],env:{WINDOWS_EFFECT_FILE:effects},desktop:descriptor,tools:['Screenshot','Snapshot','Click','Type','App','WaitFor'],observationTools:['Screenshot','Snapshot']});
   const key=bridge.browserKey()!,extension=bridge.forTask('original-task',true,key);
   const invoke=(name:string,input={})=>extension.tools!.find(tool=>tool.name===name)!.execute(input,{taskId:1,conversationId:1} as ToolExecutionApi,context);

@@ -23,10 +23,14 @@ export function validateWindowsConnection(config:WindowsConnection){
   if(config.transport!=='http'&&(!config.command||!isAbsolute(config.command)))throw new Error('Use the absolute path of an existing Windows-MCP launcher; this connection does not install a driver.');
   if(config.transport==='http'){const url=new URL(config.url!);if(!['127.0.0.1','localhost','[::1]'].includes(url.hostname)&&!config.tokenEnv)throw new Error('A remote Windows-MCP endpoint requires its original token environment reference.');}
 }
+export function windowsDesktopLocalSession(config:Pick<WindowsConnection,'desktop'|'transport'|'url'>){
+  if(!config.desktop||config.transport==='http'&&!['127.0.0.1','localhost','[::1]'].includes(new URL(config.url!).hostname))return;
+  return 'win-'+digest(['local-windows-desktop',hostname().toLowerCase(),userInfo().username,process.env.SESSIONNAME??null]);
+}
 export function windowsDesktopIdentity(config:WindowsConnection,server:{name:string;version:string},tools:Tool[],token?:string){
   if(!config.desktop||server.name!==windowsDesktopServer)throw new Error('Reconnect the explicitly selected original Windows-MCP server.');
   if(config.tokenEnv&&(!token||!/^[\x21-\x7e]{1,8192}$/.test(token)))throw new Error('The original Windows desktop transport credential is unavailable.');
-  const local=config.transport!=='http',localSession=local||['127.0.0.1','localhost','[::1]'].includes(new URL(config.url!).hostname),session='win-'+digest(localSession?['local-windows-desktop',hostname().toLowerCase(),userInfo().username,process.env.SESSIONNAME??null]:['configured-remote-windows-desktop',config.desktop.deviceId,config.desktop.sessionId]);
+  const local=config.transport!=='http',session=windowsDesktopLocalSession(config)??'win-'+digest(['configured-remote-windows-desktop',config.desktop.deviceId,config.desktop.sessionId]);
   const source=local?{command:config.command,args:config.args??[],env:config.env??{}}:{url:config.url,tokenEnv:config.tokenEnv??null,credential:token?digest(token):null};
   return {session,key:digest(['kada/windows-desktop/v1',config.desktop,session,source,server,tools.map(tool=>({name:tool.name,inputSchema:tool.inputSchema})),config.observationTools??null,config.leaseMs??120000])};
 }

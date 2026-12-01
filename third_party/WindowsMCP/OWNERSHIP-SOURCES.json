@@ -1,0 +1,79 @@
+{
+  "purpose": "G02 local Windows desktop cross-process ownership; source adaptation only, not verified",
+  "runtimeSources": [
+    {
+      "repository": "https://github.com/CursorTouch/Windows-MCP",
+      "commit": "10c2564cc8c3f27e0f753050839c165c036f1667",
+      "license": "MIT; original Windows-MCP LICENSE.md attribution retained by the existing G02 source package and SOURCES.json",
+      "executedBy": "The explicitly selected existing Windows-MCP server; no driver was installed or invoked",
+      "files": [
+        "src/windows_mcp/tools/control_status.py: control_status_tool(release=true)",
+        "src/windows_mcp/desktop/control.py: ControlCoordinator.release/status"
+      ]
+    },
+    {
+      "repository": "https://github.com/moxystudio/node-proper-lockfile",
+      "version": "4.1.2",
+      "fixedDistribution": "https://registry.npmjs.org/proper-lockfile/-/proper-lockfile-4.1.2.tgz",
+      "existingPackageLockIntegrity": "sha512-TjNPblN4BwAWMXU8s9AEz4JmQxnD1NNL7bNOY/AKUzyamc379FWASUhc/K1pL2noVb+XmZKLL68cjzLsiOAMaA==",
+      "license": "MIT; Copyright (c) 2018 Made With MOXY Lda <hello@moxy.studio>",
+      "executedBy": "The already-installed proper-lockfile dependency imported by src/windows-desktop-ownership.ts; no copied lock engine or dependency installation",
+      "files": [
+        "node_modules/proper-lockfile/index.js: promise lock/release API",
+        "node_modules/proper-lockfile/lib/lockfile.js: atomic mkdir, lock mtime ownership, onCompromised and process-exit rmdirSync",
+        "node_modules/proper-lockfile/LICENSE"
+      ],
+      "sourceMethod": "Read the already-installed 4.1.2 source and existing package-lock metadata only; no upstream fetch, git/blob/hash or source-integrity check"
+    }
+  ],
+  "adapters": {
+    "src/ports/windows-desktop.ts": [
+      "Extract the original hostname/user/Windows SESSIONNAME local session identity without changing its digest or the configured remote identity",
+      "Use that same identity before stdio launch or loopback HTTP connection; profile names and desktop descriptor aliases cannot produce another local desktop lock"
+    ],
+    "src/windows-desktop-ownership.ts": [
+      "Existing proper-lockfile 4.1.2 owns atomic cross-process acquisition, health observation and release",
+      "A fixed OS-user home directory is independent of project dataDir; a schema-checked random connection instance and actual driver digest are retained separately from the lock directory mtime",
+      "Use no automatic stale timeout reclamation; disable the dependency exit-hook removal through its documented fs adapter because process exit is not evidence that Windows input released",
+      "Only the original holder after confirmed driver release and transport close removes its own record and lock; missing/corrupt/mismatched records and lock compromise fail explicitly; no PID liveness guess"
+    ],
+    "src/computer.ts": [
+      "Acquire process ownership before starting the selected local MCP transport and bind the original full driver identity after handshake",
+      "Validate local ownership before each original ControlStatus; lock loss/disconnect invalidates Pi observation/lease generations and remains uncertain",
+      "Serialize close with the existing takeover/return queue; require actual release for disconnected handoffs and remove the local lock only after successful original release and transport close",
+      "Human takeover/return and computer_end release actual Windows input while retaining the one original process connection; existing task/role/budget/browser pins stay authoritative",
+      "An optional constructor dependency directory isolates deferred synthetic MCP fixtures; no new user configuration or automatic recovery endpoint"
+    ],
+    "src/windows-desktop-hold.ts": [
+      "Existing per-dataDir mode/owner/driver persistence is reused unchanged under the connection ownership; no second manual-hold store is created"
+    ]
+  },
+  "remaining": [
+    "All code, fixture behavior and lock lifecycle remain unverified until the user explicitly starts validation",
+    "An unexpected exit/disconnect/unknown release deliberately retains ownership; no automated abandoned-lock recovery or PID/mtime-based unlock exists",
+    "The owner must restore the original controller and independently establish real input release before any out-of-band retained-lock repair; no first-class repair command is added",
+    "Local session identity still uses the original Windows SESSIONNAME contract; it does not claim native Windows session attestation",
+    "Remote hardware identity remains owner-supplied and unverified; remote profiles do not acquire this local OS-user lock",
+    "Existing manual hold records remain in their original dataDir; this change does not migrate or merge separate historical data directories"
+  ],
+  "deferredSource": [
+    "test/windows-desktop-ownership.test.ts",
+    "test/windows-desktop.test.ts"
+  ],
+  "testsRun": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "automaticReviewRun": false,
+  "sourceIntegrityChecksRun": false,
+  "realWindowsDriverInvoked": false,
+  "realModelsInvoked": false,
+  "realAccountsUsed": false,
+  "realDevicesUsed": false,
+  "realServicesInvoked": false,
+  "systemPermissionsRequested": false,
+  "dependencyInstallRun": false,
+  "serverStarted": false,
+  "serverRestarted": false,
+  "deploymentRun": false,
+  "gitCommitCreated": false
+}

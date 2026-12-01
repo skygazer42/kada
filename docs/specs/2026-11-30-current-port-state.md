@@ -32,7 +32,7 @@
 | 项 | 未完成内容 |
 | --- | --- |
 | G01 | 主要刷新流程源码已接，当前没有新增已确认内核缺口；旧会话、角色改版／撤权和恢复实际验收尚未运行 |
-| G02 | 超过 5 MiB 的手机直传／断点续传／文件夹和批量；重配对／其他设备／宿主发起的未知请求迁移、跨宿主归属恢复和手机凭据设置；Windows 本机手机画面；macOS／Linux 驱动及更多云厂商；跨进程／远程硬件归属；宿主重启后 viewer 自动找回。中继实时画面源码已接，吞吐／弱网／释放、Windows 安装／依赖／OS 同意、云账号／HTTPS 设置和真机效果另列待接入验收 |
+| G02 | 手机超过 5 MiB 的两端分段续传接线／文件夹／批量；重配对／其他设备／宿主未知请求迁移、跨宿主归属恢复和手机凭据设置；Windows 本机手机画面；更多云厂商；远端硬件身份；宿主重启后 viewer 自动找回。Windows／macOS／Linux驱动与本机跨进程归属、加密中继画面源码已接；实际驱动／依赖／OS同意、中继弱网／释放、账号配置和真机效果待验收 |
 | G03 | 跨账号完整宿主登记／目录、跨宿主组织归属和工作迁移 |
 | G04 | 各聊天平台完整配置入口、企业组织路由和平台限制处理的实际接入 |
 | G05 | 企业 IdP／外部身份注册、跨组织／宿主迁移和完整项目配置委派 |
@@ -59,3 +59,5 @@ BH（2026-12-01）：增加手机系统文件选择、5 MiB 手机↔云电脑�
 BI（2026-12-01）：手机独立 recovery grant 与两端恢复页接原账号／库存／原创建认领／启停删除只读对账／重绑／明确本地解除。复用同一 recoveryPlan/applyRecovery/performRecovery 与 recoveries 记录，原 actor／scope／完整预览命令先入安全存储；apply 重放只读，明确 resume 才继续同一恢复，stop 不假称撤销外部效果。允许准确项目／provider 下同一配对的原生命周期请求跨旧 grant 选择，其他 actor／重配对／宿主未知请求与活跃 Pi／人工持有拒绝。原管理回执用明确 recoveryId/disposition 结算等待，原 unknown 不改成 complete。当前会话实现，未派发审查或运行验证。规格 `docs/specs/2026-12-01-native-cloud-recovery.md`；跨身份迁移／凭据设置等剩余和所有平台验收继续单列。
 
 BJ（2026-12-01）：G02 完整目标保持 active，先补较大的纯加密中继实时画面缺口。原 WebSocket 与新 relay Peer 共用同一 RFB filter／current grant／真实 upstream／按键释放，使用原 PortalRelay 加密，不新建中继服务。两端固定原页／noVNC 静态资源和限域随机 secret 消息桥，输出游标确认与8MiB上限、输入序号／摘要和未知不自动重放；原10秒read在配对锁外等待，回交／撤权不被轮询阻塞。用户原选择relayFirst直接决定画面路径。humanHold不改变原资源授权修订，确认回交后才结算native原open缓存。规格 `docs/specs/2026-12-01-native-desktop-relay.md`，固定源码／许可与最小延后断言保留；全部检查／真实中继／云设备体验仍暂停，未标记G02目标完成。
+
+BK（2026-12-01）：固定高Star trycua/cua `ae482616f98007fe9d895b9bdd8a47e580bce7a2` MIT Cua Driver0.70.6原MCP／实际macOS/Linux UI代码保留，接原配置descriptor union／ComputerBridge／原Pi lease、原截图capture_id/元素token和target、start/get/end_session、prompt:false权限读取；非默认不安装不启用。独立子任务接本机Windows跨进程ownership，父接线复用同一proper-lockfile4.1.2给Cua图形session；原ControlStatus/end_session及transport关闭确认后才释放，断线/异常退出保留未知fence，无自动PID猜测解锁。远端硬件身份仍未做；原会话active不证明物理用户空闲。规格 `docs/specs/2026-12-01-platform-desktop.md` 和 `docs/specs/2026-12-01-windows-desktop-process-ownership.md`；源码和真实系统效果分列，全部验证仍暂停。

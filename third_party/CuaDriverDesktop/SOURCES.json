@@ -1,0 +1,210 @@
+{
+  "project": "Cua Driver",
+  "repository": "https://github.com/trycua/cua",
+  "revision": "ae482616f98007fe9d895b9bdd8a47e580bce7a2",
+  "driverVersion": "0.70.6",
+  "kadaIntegration": {
+    "src/config.ts":"Explicit desktop union and strict original Cua local stdio descriptor; no default activation",
+    "src/computer.ts":"Original Pi tool/lease/observation/control flow branches by the exact driver; internal no-prompt permissions and original start/get/end_session; current target/capture/token invalidated after input",
+    "src/windows-desktop-ownership.ts":"Existing proper-lockfile ownership used also for exact Cua graph-session key, only confirmed native release and transport closure clear ownership",
+    "src/windows-desktop-hold.ts":"Existing minimal original manual-hold persistence reused without a second hold store"
+  },
+  "selection": {
+    "githubStars": 33586,
+    "metadataRetrievedOn": "2026-12-01",
+    "reason": "One high-star MIT driver implements native macOS/Linux screenshots, exact-window and primary-desktop input, OS permission observation and transport-owned session cleanup."
+  },
+  "license": "MIT",
+  "copyright": [
+    "Copyright (c) 2025 Cua AI, Inc.",
+    "Copyright (c) 2026 Cua AI, Inc."
+  ],
+  "licenseFile": "LICENSE",
+  "noticeFile": "NOTICE.md",
+  "upstreamFiles": [
+    {
+      "path": "LICENSE.md",
+      "retainedAt": "source/LICENSE.md",
+      "url": "https://raw.githubusercontent.com/trycua/cua/ae482616f98007fe9d895b9bdd8a47e580bce7a2/LICENSE.md",
+      "modifications": "none; retrieved source only; no integrity verification command run"
+    },
+    {
+      "path": "libs/cua-driver/README.md",
+      "retainedAt": "source/libs/cua-driver/README.md",
+      "url": "https://raw.githubusercontent.com/trycua/cua/ae482616f98007fe9d895b9bdd8a47e580bce7a2/libs/cua-driver/README.md",
+      "modifications": "none; retrieved source only; no integrity verification command run"
+    },
+    {
+      "path": "libs/cua-driver/docs/mcp-protocol-and-skills.md",
+      "retainedAt": "source/libs/cua-driver/docs/mcp-protocol-and-skills.md",
+      "url": "https://raw.githubusercontent.com/trycua/cua/ae482616f98007fe9d895b9bdd8a47e580bce7a2/libs/cua-driver/docs/mcp-protocol-and-skills.md",
+      "modifications": "none; retrieved source only; no integrity verification command run"
+    },
+    {
+      "path": "libs/cua-driver/rust/Cargo.toml",
+      "retainedAt": "source/libs/cua-driver/rust/Cargo.toml",
+      "url": "https://raw.githubusercontent.com/trycua/cua/ae482616f98007fe9d895b9bdd8a47e580bce7a2/libs/cua-driver/rust/Cargo.toml",
+      "modifications": "none; retrieved source only; no integrity verification command run"
+    },
+    {
+      "path": "libs/cua-driver/rust/crates/cua-driver/Cargo.toml",
+      "retainedAt": "source/libs/cua-driver/rust/crates/cua-driver/Cargo.toml",
+      "url": "https://raw.githubusercontent.com/trycua/cua/ae482616f98007fe9d895b9bdd8a47e580bce7a2/libs/cua-driver/rust/crates/cua-driver/Cargo.toml",
+      "modifications": "none; retrieved source only; no integrity verification command run"
+    },
+    {
+      "path": "libs/cua-driver/rust/crates/cua-driver-contract/src/inputs.rs",
+      "retainedAt": "source/libs/cua-driver/rust/crates/cua-driver-contract/src/inputs.rs",
+      "url": "https://raw.githubusercontent.com/trycua/cua/ae482616f98007fe9d895b9bdd8a47e580bce7a2/libs/cua-driver/rust/crates/cua-driver-contract/src/inputs.rs",
+      "modifications": "none; retrieved source only; no integrity verification command run"
+    },
+    {
+      "path": "libs/cua-driver/rust/crates/cua-driver-contract/src/outputs.rs",
+      "retainedAt": "source/libs/cua-driver/rust/crates/cua-driver-contract/src/outputs.rs",
+      "url": "https://raw.githubusercontent.com/trycua/cua/ae482616f98007fe9d895b9bdd8a47e580bce7a2/libs/cua-driver/rust/crates/cua-driver-contract/src/outputs.rs",
+      "modifications": "none; retrieved source only; no integrity verification command run"
+    },
+    {
+      "path": "libs/cua-driver/rust/crates/cua-driver-contract/src/windows.rs",
+      "retainedAt": "source/libs/cua-driver/rust/crates/cua-driver-contract/src/windows.rs",
+      "url": "https://raw.githubusercontent.com/trycua/cua/ae482616f98007fe9d895b9bdd8a47e580bce7a2/libs/cua-driver/rust/crates/cua-driver-contract/src/windows.rs",
+      "modifications": "none; retrieved source only; no integrity verification command run"
+    },
+    {
+      "path": "libs/cua-driver/rust/crates/cua-driver-core/src/action_target.rs",
+      "retainedAt": "source/libs/cua-driver/rust/crates/cua-driver-core/src/action_target.rs",
+      "url": "https://raw.githubusercontent.com/trycua/cua/ae482616f98007fe9d895b9bdd8a47e580bce7a2/libs/cua-driver/rust/crates/cua-driver-core/src/action_target.rs",
+      "modifications": "none; retrieved source only; no integrity verification command run"
+    },
+    {
+      "path": "libs/cua-driver/rust/crates/cua-driver-core/src/session_tools.rs",
+      "retainedAt": "source/libs/cua-driver/rust/crates/cua-driver-core/src/session_tools.rs",
+      "url": "https://raw.githubusercontent.com/trycua/cua/ae482616f98007fe9d895b9bdd8a47e580bce7a2/libs/cua-driver/rust/crates/cua-driver-core/src/session_tools.rs",
+      "modifications": "none; retrieved source only; no integrity verification command run"
+    },
+    {
+      "path": "libs/cua-driver/rust/crates/cua-driver-core/src/mcp_result.rs",
+      "retainedAt": "source/libs/cua-driver/rust/crates/cua-driver-core/src/mcp_result.rs",
+      "url": "https://raw.githubusercontent.com/trycua/cua/ae482616f98007fe9d895b9bdd8a47e580bce7a2/libs/cua-driver/rust/crates/cua-driver-core/src/mcp_result.rs",
+      "modifications": "none; retrieved source only; no integrity verification command run"
+    },
+    {
+      "path": "libs/cua-driver/rust/crates/cua-driver-core/src/mcp_wire.rs",
+      "retainedAt": "source/libs/cua-driver/rust/crates/cua-driver-core/src/mcp_wire.rs",
+      "url": "https://raw.githubusercontent.com/trycua/cua/ae482616f98007fe9d895b9bdd8a47e580bce7a2/libs/cua-driver/rust/crates/cua-driver-core/src/mcp_wire.rs",
+      "modifications": "none; retrieved source only; no integrity verification command run"
+    },
+    {
+      "path": "libs/cua-driver/rust/crates/cua-driver-core/src/protocol.rs",
+      "retainedAt": "source/libs/cua-driver/rust/crates/cua-driver-core/src/protocol.rs",
+      "url": "https://raw.githubusercontent.com/trycua/cua/ae482616f98007fe9d895b9bdd8a47e580bce7a2/libs/cua-driver/rust/crates/cua-driver-core/src/protocol.rs",
+      "modifications": "none; retrieved source only; no integrity verification command run"
+    },
+    {
+      "path": "libs/cua-driver/rust/crates/platform-macos/src/tools/get_desktop_state.rs",
+      "retainedAt": "source/libs/cua-driver/rust/crates/platform-macos/src/tools/get_desktop_state.rs",
+      "url": "https://raw.githubusercontent.com/trycua/cua/ae482616f98007fe9d895b9bdd8a47e580bce7a2/libs/cua-driver/rust/crates/platform-macos/src/tools/get_desktop_state.rs",
+      "modifications": "none; retrieved source only; no integrity verification command run"
+    },
+    {
+      "path": "libs/cua-driver/rust/crates/platform-macos/src/tools/get_window_state.rs",
+      "retainedAt": "source/libs/cua-driver/rust/crates/platform-macos/src/tools/get_window_state.rs",
+      "url": "https://raw.githubusercontent.com/trycua/cua/ae482616f98007fe9d895b9bdd8a47e580bce7a2/libs/cua-driver/rust/crates/platform-macos/src/tools/get_window_state.rs",
+      "modifications": "none; retrieved source only; no integrity verification command run"
+    },
+    {
+      "path": "libs/cua-driver/rust/crates/platform-macos/src/tools/check_permissions.rs",
+      "retainedAt": "source/libs/cua-driver/rust/crates/platform-macos/src/tools/check_permissions.rs",
+      "url": "https://raw.githubusercontent.com/trycua/cua/ae482616f98007fe9d895b9bdd8a47e580bce7a2/libs/cua-driver/rust/crates/platform-macos/src/tools/check_permissions.rs",
+      "modifications": "none; retrieved source only; no integrity verification command run"
+    },
+    {
+      "path": "libs/cua-driver/rust/crates/platform-macos/src/tools/click.rs",
+      "retainedAt": "source/libs/cua-driver/rust/crates/platform-macos/src/tools/click.rs",
+      "url": "https://raw.githubusercontent.com/trycua/cua/ae482616f98007fe9d895b9bdd8a47e580bce7a2/libs/cua-driver/rust/crates/platform-macos/src/tools/click.rs",
+      "modifications": "none; retrieved source only; no integrity verification command run"
+    },
+    {
+      "path": "libs/cua-driver/rust/crates/platform-macos/src/tools/type_text.rs",
+      "retainedAt": "source/libs/cua-driver/rust/crates/platform-macos/src/tools/type_text.rs",
+      "url": "https://raw.githubusercontent.com/trycua/cua/ae482616f98007fe9d895b9bdd8a47e580bce7a2/libs/cua-driver/rust/crates/platform-macos/src/tools/type_text.rs",
+      "modifications": "none; retrieved source only; no integrity verification command run"
+    },
+    {
+      "path": "libs/cua-driver/rust/crates/platform-macos/src/tools/drag.rs",
+      "retainedAt": "source/libs/cua-driver/rust/crates/platform-macos/src/tools/drag.rs",
+      "url": "https://raw.githubusercontent.com/trycua/cua/ae482616f98007fe9d895b9bdd8a47e580bce7a2/libs/cua-driver/rust/crates/platform-macos/src/tools/drag.rs",
+      "modifications": "none; retrieved source only; no integrity verification command run"
+    },
+    {
+      "path": "libs/cua-driver/rust/crates/platform-linux/src/tools/get_desktop_state.rs",
+      "retainedAt": "source/libs/cua-driver/rust/crates/platform-linux/src/tools/get_desktop_state.rs",
+      "url": "https://raw.githubusercontent.com/trycua/cua/ae482616f98007fe9d895b9bdd8a47e580bce7a2/libs/cua-driver/rust/crates/platform-linux/src/tools/get_desktop_state.rs",
+      "modifications": "none; retrieved source only; no integrity verification command run"
+    },
+    {
+      "path": "libs/cua-driver/rust/crates/platform-linux/src/tools/get_window_state.rs",
+      "retainedAt": "source/libs/cua-driver/rust/crates/platform-linux/src/tools/get_window_state.rs",
+      "url": "https://raw.githubusercontent.com/trycua/cua/ae482616f98007fe9d895b9bdd8a47e580bce7a2/libs/cua-driver/rust/crates/platform-linux/src/tools/get_window_state.rs",
+      "modifications": "none; retrieved source only; no integrity verification command run"
+    },
+    {
+      "path": "libs/cua-driver/rust/crates/platform-linux/src/tools/check_permissions.rs",
+      "retainedAt": "source/libs/cua-driver/rust/crates/platform-linux/src/tools/check_permissions.rs",
+      "url": "https://raw.githubusercontent.com/trycua/cua/ae482616f98007fe9d895b9bdd8a47e580bce7a2/libs/cua-driver/rust/crates/platform-linux/src/tools/check_permissions.rs",
+      "modifications": "none; retrieved source only; no integrity verification command run"
+    },
+    {
+      "path": "libs/cua-driver/rust/crates/platform-linux/src/tools/click.rs",
+      "retainedAt": "source/libs/cua-driver/rust/crates/platform-linux/src/tools/click.rs",
+      "url": "https://raw.githubusercontent.com/trycua/cua/ae482616f98007fe9d895b9bdd8a47e580bce7a2/libs/cua-driver/rust/crates/platform-linux/src/tools/click.rs",
+      "modifications": "none; retrieved source only; no integrity verification command run"
+    },
+    {
+      "path": "libs/cua-driver/rust/crates/platform-linux/src/tools/type_text.rs",
+      "retainedAt": "source/libs/cua-driver/rust/crates/platform-linux/src/tools/type_text.rs",
+      "url": "https://raw.githubusercontent.com/trycua/cua/ae482616f98007fe9d895b9bdd8a47e580bce7a2/libs/cua-driver/rust/crates/platform-linux/src/tools/type_text.rs",
+      "modifications": "none; retrieved source only; no integrity verification command run"
+    },
+    {
+      "path": "libs/cua-driver/rust/crates/platform-linux/src/tools/scroll.rs",
+      "retainedAt": "source/libs/cua-driver/rust/crates/platform-linux/src/tools/scroll.rs",
+      "url": "https://raw.githubusercontent.com/trycua/cua/ae482616f98007fe9d895b9bdd8a47e580bce7a2/libs/cua-driver/rust/crates/platform-linux/src/tools/scroll.rs",
+      "modifications": "none; retrieved source only; no integrity verification command run"
+    }
+  ],
+  "adaptations": [
+    {
+      "path": "src/ports/platform-desktop.ts",
+      "kind": "TypeScript adaptation of the original input/output and target/session contracts; original installed executable owns native UI execution",
+      "changes": [
+        "Local explicitly selected stdio mcp profile only; original server name/version pin",
+        "Narrow tool/schema allowlist; no shell/file/process/clipboard/browser-script/permission-grant APIs",
+        "Configured original session injected by host",
+        "Current PNG dimensions/target/capture_id and snapshot token binding",
+        "Read-only original OS permission observation and exact original start/get/end session states",
+        "Preserve original uncertain action effect values; no automatic replay"
+      ]
+    },
+    {
+      "path": "test/platform-desktop.test.ts",
+      "kind": "Deferred source-only protocol assertions; not run"
+    },
+    {
+      "path": "docs/specs/2026-12-01-platform-desktop.md",
+      "kind": "Implementation boundaries and ComputerBridge integration contract"
+    }
+  ],
+  "excluded": [
+    "perception/OmniParser models and AGPL extension",
+    "Agent runtime, scheduler, database, installers and deployment",
+    "Original CLI permission grant, policy mutation, direct runtime mode and approval bypass"
+  ],
+  "status": {
+    "implementation": "written; integration required in owning ComputerBridge/config change",
+    "validation": "not run at user request",
+    "runtime": "no driver/app/provider/account/device/service operations; no installation",
+    "git": "no commit or push"
+  }
+}
+
