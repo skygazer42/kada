@@ -1,0 +1,26 @@
+{
+  "repository": "https://github.com/elie222/rakazo",
+  "commit": "e64d73292179c16b29e4282b4ce6255e6e05d8be",
+  "license": "Apache-2.0; existing LICENSE and NOTICE retained",
+  "files": [
+    {"path": "apps/web/src/pages/space/Board.tsx", "saved": "shared-work-source/apps/web/src/pages/space/Board.tsx", "implementation": "BoardPage new ticket/detail form saving.run/rpc.tickets.create, description, priority and owner-bot selection", "ports": ["mobile/android/app/src/main/kotlin/app/kada/mobile/NativeSharedWork.kt", "mobile/ios/Kada/NativeSharedWork.swift"]},
+    {"path": "packages/contracts/src/artifacts/board.ts", "saved": "shared-work-source/packages/contracts/src/artifacts/board.ts", "implementation": "Ticket planning and assignee contract mapped to existing Kada WorkItems"}
+  ],
+  "existingContracts": ["WorkItems.create/update original operations, role selection and planning validation", "RemoteDevices original explicit project-grant pattern", "Codync MOBILE-SOURCES original native transport and protected command journal"],
+  "adaptations": [
+    "Same original WorkItems persistence and scoped operations, no donor database/runtime/scheduler or another ledger",
+    "Owner explicit exact canonical project planning; no permission inferred from existing view/chat/settings",
+    "Organization-bound items keep exact organization resource permissions and are excluded from additional project planning",
+    "Android/iOS exact pairing/project/body/request and unknown receipt, no replacement create or automatic model execution",
+    "Only granted project assistant metadata, exact version assignment, unchanged prior pins retained, explicit unassignment and archive",
+    "No new execution, control, approval, file or cross-project access"
+  ],
+  "testsRun": false,
+  "newTestsWritten": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "sourceIntegrityChecksRun": false,
+  "nativeAppRun": false,
+  "realModelsInvoked": false,
+  "realAccountsUsed": false
+}

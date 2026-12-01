@@ -654,7 +654,7 @@ try {
       else if(['share-cloud-desktop','unshare-cloud-desktop'].includes(action??'')&&rest.length===3)result=await request('/v1/remote/'+action,'POST',{...await json(rest[2]),accountId:rest[0],deviceId:rest[1]});
       else if(['share-cloud-management','unshare-cloud-management'].includes(action??'')&&rest.length===3)result=await request('/v1/remote/'+action,'POST',{...await json(rest[2]),accountId:rest[0],deviceId:rest[1]});
       else if(['share-system-desktop','unshare-system-desktop'].includes(action??'')&&rest.length===3)result=await request('/v1/remote/'+action,'POST',{...await json(rest[2]),accountId:rest[0],deviceId:rest[1]});
-      else if(['share-assistant-settings','unshare-assistant-settings','share-team-settings','unshare-team-settings','share-project-settings','unshare-project-settings'].includes(action??'')){
+      else if(['share-assistant-settings','unshare-assistant-settings','share-team-settings','unshare-team-settings','share-project-settings','unshare-project-settings','share-work-planning','unshare-work-planning'].includes(action??'')){
         const [workspace,accountId,deviceId]=rest;
         if(rest.length!==3)throw new Error('Use remote '+action+' <project-workspace> <account-id> <device-id>.');
         result=await request('/v1/remote/'+action,'POST',{workspace:resolve(workspace!),accountId,deviceId});
@@ -670,7 +670,7 @@ try {
         const route = action === 'share-approval' ? '/share' : '/unshare';
         result = await request('/v1/tasks/'+segment(taskId)+'/approvals/'+segment(approvalId)+route,'POST',{accountId,deviceId,digest});
       }
-      else throw new Error('Use remote list, pair, revoke, bind-assistant-chat, unbind-assistant-chat, share-approval, unshare-approval, share-assistant-settings, unshare-assistant-settings, share-team-settings, unshare-team-settings, share-project-settings, unshare-project-settings, cloud-desktop-grants, share-cloud-desktop, unshare-cloud-desktop, cloud-management-grants, share-cloud-management, unshare-cloud-management, or a share-thread command.');
+      else throw new Error('Use remote list, pair, revoke, bind-assistant-chat, unbind-assistant-chat, share-approval, unshare-approval, share-assistant-settings, unshare-assistant-settings, share-team-settings, unshare-team-settings, share-project-settings, unshare-project-settings, share-work-planning, unshare-work-planning, cloud-desktop-grants, share-cloud-desktop, unshare-cloud-desktop, cloud-management-grants, share-cloud-management, unshare-cloud-management, or a share-thread command.');
     } else if (command === 'computer') {
       if ((browserProfile || action === 'profiles') && !await client.healthy('browser-profiles')) throw new Error('请重启到支持浏览器配置的后台版本。');
       if (action === 'profiles') result = await request('/v1/computer/profiles');

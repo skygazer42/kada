@@ -18,6 +18,7 @@ import { LocalRuntime, type RuntimeOptions,type ComputerRuntime } from "./runtim
 import { AssistantError,assistantProject,assistantDirectoryScope, type AssistantRef, type AssistantCollaboratorRef } from './assistants.js';
 import { AssistantPeerError } from './assistant-peer-state.js';
 import { RoomError } from './assistant-rooms.js';
+import { WorkItemError } from './work-items.js';
 import { cloudModels } from "./models.js";
 import { errorText } from "./util.js";
 import { taskView } from "./task-view.js";
@@ -691,6 +692,13 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         return send(200,await devices.setSharedTeamProject(input.accountId,input.deviceId,project,shared));
       }
       const projectSettingsShare=/^\/v1\/remote\/((?:un)?share)-project-settings$/.exec(url.pathname);
+      const workPlanningShare=/^\/v1\/remote\/((?:un)?share)-work-planning$/.exec(url.pathname);
+      if(workPlanningShare&&req.method==='POST'){
+        const input=await body(req);
+        if(Object.keys(input).some(key=>!['workspace','accountId','deviceId'].includes(key))||typeof input.workspace!=='string'||!isAbsolute(input.workspace)||typeof input.accountId!=='string'||typeof input.deviceId!=='string')throw new WorkItemError(400,'Provide the original project and paired account/device for work planning.');
+        const shared=workPlanningShare[1]==='share',project=shared?await assistantProject(input.workspace):resolve(input.workspace);
+        return send(200,await devices.setSharedWorkProject(input.accountId,input.deviceId,project,shared));
+      }
       if(projectSettingsShare&&req.method==='POST'){
         const input=await body(req);
         if(Object.keys(input).some(key=>!['workspace','accountId','deviceId'].includes(key))||typeof input.workspace!=='string'||!isAbsolute(input.workspace)||typeof input.accountId!=='string'||typeof input.deviceId!=='string')throw new AssistantError(400,'Provide the original project and paired account/device for configuration access.');

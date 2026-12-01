@@ -5,7 +5,17 @@
   "activeGoal": "G01-G13 necessary complete product flows and useful adopted reference implementations, including Android/iOS and workflow canvas; no exhaustive provider expansion and no tests/builds/checks during current source phase",
   "scopeRule": "Latest clarification supersedes entry-exists stop: necessary Android/iOS/canvas flows and actual reference strengths still need implementation. Existing sandbox stops more vendor ports, not necessary same-capability user flows. Latest user reply says source only for now, no tests",
   "scopeConvergence": {"date": "2026-12-01", "additionalPortsDispatched": false, "threeImplementationTasksEnded": true, "productionEditsAfterCorrection": false, "recordedCoreSourceEntries": "G01-G13", "runtimeAcceptance": "Not performed; user explicitly prohibits all validation", "pendingWrittenBatch": "BR G07 code was already written before scope correction; preserve as optional source without expanding passwords/providers"},
-  "latestSourceBatch": "BS_G08_G11_native_workboard_and_node_copy",
+  "latestSourceBatch": "BT_G11_native_work_item_planning",
+  "batchBT_G11_native_work_item_planning": {
+    "date": "2026-12-01",
+    "previousCheckpoint": "365c8d8",
+    "state": "Both native clients create, assign and edit/archive original project work items through an explicit owner planning project grant and original operations; source only unverified",
+    "implementationBy": "Root implemented this increment; current parallel dispatch interface was unavailable, no new three-agent dispatch or parallel completion claimed",
+    "source": "Rakazo e64d73292179c16b29e4282b4ce6255e6e05d8be Board.tsx new ticket/detail form and rpc.tickets.create, owner-bot selection and planning contracts, Apache-2.0 retained",
+    "implementation": ["Owner-only share/unshare-work-planning and same optional device project grant; no defaults or inherited execution permission", "Original WorkItems.create/update, exact role pins/planning validation and original scoped operations/creationReceipt; no new store/runtime", "Organization-owned items excluded from project planning, original resource policy retained", "Android/iOS project selection, creation, exact assignment/unassignment, deadline/priority, archive and original secure unknown command/receipt"],
+    "remainingNecessaryFlows": ["Native workflow/canvas editing, saving and running with original result delivery", "All G01-G13 actual user-flow completeness remains separate from source-entry navigation and pending verification"],
+    "testsRun": false, "newTestsWritten": false, "compilationRun": false, "checksRun": false, "automaticReviewRun": false, "sourceIntegrityChecksRun": false, "gitStatusRun": false, "gitDiffRun": false, "nativeAppRun": false, "realModelsInvoked": false, "realAccountsUsed": false, "realServicesInvoked": false, "dependencyInstallRun": false, "deploymentRun": false
+  },
   "batchBS_G08_G11_native_workboard_and_node_copy": {
     "date": "2026-12-01",
     "previousCheckpoint": "b4bd004",

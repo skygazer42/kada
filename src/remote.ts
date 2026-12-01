@@ -51,6 +51,14 @@ function sharedWorkItem(item: WorkItem) {
   return { id, title, revision, updatedAt, status, archived, completedAt, priority, dueDate, dueAt, timeZone, overdue: workItemOverdue(item),
     ...(item.assignee ? { assignee: { id: item.assignee.id, revision: item.assignee.revision, name: redactCredentials(item.assignee.name) } } : {}) };
 }
+async function workPlanningItems(runtime:LocalRuntime,device:RemoteDevice){
+  const owned=new Set(device.organizationWorkItemIds??[]),items:WorkItem[]=[];
+  for(const project of device.sharedWorkProjects??[]){
+    if((await Workspace.open(project,{create:false})).root!==project||await assistantProject(project)!==project)throw new HttpError(409,'The original shared work planning project changed.');
+    items.push(...(await runtime.workItems.list(project,project)).filter(item=>!owned.has(item.id)));
+  }
+  return items;
+}
 
 export interface RemoteDevice {
   accountId: string;
@@ -61,6 +69,9 @@ export interface RemoteDevice {
   sharedWorkItemReplies?: string[];
   sharedWorkItemControls?: string[];
   sharedWorkItemEdits?: string[];
+  sharedWorkProjects?: string[];
+  /** Computed by organizationDevice; project planning never overrides resource-level organization policy. */
+  organizationWorkItemIds?: string[];
   sharedThreads?: { taskId: string; replies?: true; controls?: true; files?: true; queue?:true }[];
   sharedAssistantProjects?:string[];
   sharedTeamProjects?:string[];
@@ -865,6 +876,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       const currentTeamVoice = /^\/remote\/api\/shared-rooms\/([a-f0-9-]{36})\/voice-calls\/(current|target)$/.exec(route);
       const assistantSettings=/^\/remote\/api\/assistant-projects(?:\/([a-f0-9]{64})\/(state|roles|receipts)(?:\/([a-f0-9-]{36}))?)?$/.exec(route);
       const teamSettings=/^\/remote\/api\/team-projects(?:\/([a-f0-9]{64})\/(state|teams|receipts)(?:\/([a-f0-9-]{36}))?)?$/.exec(route);
+      const workPlanning=/^\/remote\/api\/work-projects(?:\/([a-f0-9]{64})\/(items))?$/.exec(route);
       const projectSettings=/^\/remote\/api\/settings-projects(?:\/([a-f0-9]{64})\/(state|model|mcp-tools|receipts))?$/.exec(route);
       const cloudDesktop=/^\/remote\/api\/cloud-desktops(?:\/([a-f0-9]{64})\/(viewers|receipts)(?:\/([A-Za-z0-9_-]{43})\/(close))?)?$/.exec(route);
       const cloudDesktopRelay=/^\/remote\/api\/cloud-desktops\/([a-f0-9]{64})\/viewers\/([A-Za-z0-9_-]{43})\/relay\/(page|state|open|read|write|close|assets\/([A-Za-z0-9_.\/-]+))$/.exec(route);
@@ -892,7 +904,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
           ...(runtime.config.realtimeVoice ? { realtimeVoice: true } : {}),
           ...(options.computers?.length ? { computers: options.computers.map(({name,origin})=>({name,origin})) } : {}),
           ...(options.organizations ? { organizations: true } : {}), ...(options.templates ? { sharedTemplates: true } : {}),...(options.templateRequests?{templateInstalls:true}:{}),...(options.pages?{sharedPages:true}:{}),computerDispatch:true,computerDispatchQueue:true,...(options.cloudDesktops?{cloudDesktops:true}:{}),...(options.cloudManagement?{cloudManagement:true}:{}),...(options.systemDesktops?{systemDesktops:true}:{}),
-          ...(options.sharedDevices ? { actionApprovals: true, workItems: true, sharedThreads: true, sharedRooms: true,teamSettings:true,projectSettings:true,...(options.assistantSettings?{assistantSettings:true}:{}) } : {}) });
+          ...(options.sharedDevices ? { actionApprovals: true, workItems: true, workPlanning:true,sharedThreads: true, sharedRooms: true,teamSettings:true,projectSettings:true,...(options.assistantSettings?{assistantSettings:true}:{}) } : {}) });
       } else if(options.systemDesktops&&systemDesktop){
         const [,scopeId,action,viewId,operation]=systemDesktop,actor={...scope,pairingId,tokenHash};
         if(!scopeId){if(method!=='GET')throw new HttpError(405,'The original system desktop directory is read-only.');send(response,200,await options.systemDesktops.list(actor));}
@@ -1174,6 +1186,22 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
           return {projectId,kind,requestId:input!.requestId,version:saved.version};
         });
         if(result===undefined)throw new HttpError(401,'The original paired device is no longer available.');send(response,200,result);
+      } else if(options.sharedDevices&&workPlanning){
+        const [,projectId,action]=workPlanning,create=method==='POST'&&!!projectId&&action==='items';
+        if(!create&&!(method==='GET'&&!projectId))throw new HttpError(405,'Use the original work planning project directory or item creation action.');
+        const input=create?await json(request,128*1024):undefined;
+        const result=await options.sharedDevices.withPairedDevice(tokenHash,async device=>{
+          const projects=device.sharedWorkProjects??[];
+          if(!projectId)return Promise.all(projects.map(async project=>({id:digest(project),project:redactCredentials(project),roles:(await runtime.assistants.list(project)).filter(role=>!role.archived).map(({id,name,revision})=>({id,name:redactCredentials(name),revision}))})));
+          const project=projects.find(value=>digest(value)===projectId);if(!project)throw new HttpError(404,'Shared work planning project not found.');
+          if((await Workspace.open(project,{create:false})).root!==project||await assistantProject(project)!==project)throw new HttpError(409,'The original work planning project changed.');
+          const {requestId,...fields}=input!;
+          if(typeof requestId!=='string'||!idPattern.test(requestId)||Object.keys(fields).some(key=>!['title','objective','status','priority','dueDate','dueAt','timeZone','assignee'].includes(key)))throw new HttpError(400,'Provide the original request ID and work item planning fields.');
+          if(redactCredentials(JSON.stringify(fields))!==JSON.stringify(fields))throw new HttpError(400,'Keep protected credentials in the original host controls.');
+          const item=await runtime.workItems.create({...fields,workspace:project},{project,requestId:digest(JSON.stringify(['shared-work-item-create',pairingId,projectId,requestId]))});
+          return {...sharedWorkItem(item),objective:item.objective,projectId,requestId};
+        });
+        if(!result)throw new HttpError(401,'This original device is no longer paired.');send(response,create?201:200,result);
       } else if(options.sharedDevices&&teamSettings){
         const [,projectId,action,teamId]=teamSettings,create=method==='POST'&&action==='teams'&&!teamId,update=method==='PATCH'&&action==='teams'&&!!teamId,receipt=method==='POST'&&action==='receipts'&&!teamId;
         if(method!=='GET'&&!create&&!update&&!receipt)throw new HttpError(405,'This team settings method is unavailable.');
@@ -1234,7 +1262,8 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
         if(method!=='POST')throw new HttpError(405,'Use the original native receipt query.');const parsed=sharedWorkReceiptSchema.safeParse(await json(request));if(!parsed.success)throw new HttpError(400,'Choose the original shared work and request identifiers.');const query=parsed.data;
         const receipt=await options.sharedDevices.withPairedDevice(tokenHash,async device=>{
           let result:unknown;
-          if(query.kind==='room-message')result=await runtime.sharedRoomMessageReceipt(query.resourceId,digest(JSON.stringify(['shared-room',pairingId,query.requestId])));
+          if(query.kind==='item-create')result=await runtime.workItems.creationReceipt(query.resourceId,digest(JSON.stringify(['shared-work-item-create',pairingId,query.resourceId,query.requestId])));
+          else if(query.kind==='room-message')result=await runtime.sharedRoomMessageReceipt(query.resourceId,digest(JSON.stringify(['shared-room',pairingId,query.requestId])));
           else if(query.kind==='item-edit')result=await runtime.workItems.operation(query.resourceId,digest(JSON.stringify(['shared-work-item-edit',pairingId,query.requestId])));
           else if(query.kind==='run-answer')result=await runtime.sharedWorkAnswerReceipt(query.resourceId,query.runId,'shared:'+pairingId+':'+query.requestId);
           else if(query.kind==='child-answer')result=await runtime.sharedWorkAnswerReceipt(query.resourceId,query.runId,digest(JSON.stringify(['shared-child',pairingId,query.requestId])),{id:query.childId,questionId:query.questionId});
@@ -1393,16 +1422,17 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
         if (!editing && method !== (action ? "POST" : "GET")) throw new HttpError(405, "This method is unavailable for shared work items.");
         const input = action || editing ? await json(request) : undefined;
         const result = await options.sharedDevices.withPairedDevice(tokenHash, async device => {
-          const grants = device.sharedWorkItems ?? [];
+          const planned=await workPlanningItems(runtime,device),planningIds=new Set(planned.map(item=>item.id));
+          const grants = [...new Set([...(device.sharedWorkItems ?? []),...planningIds])];
           if (id === undefined) {
-            return (await runtime.workItems.shared(grants)).map(item => ({ ...sharedWorkItem(item), canEdit: !!device.sharedWorkItemEdits?.includes(item.id) }));
+            return (await runtime.workItems.shared(grants)).map(item => ({ ...sharedWorkItem(item), canEdit: planningIds.has(item.id)||!!device.sharedWorkItemEdits?.includes(item.id) }));
           }
           if (!grants.includes(id)) throw new HttpError(404, "Shared work item not found.");
-          const canEdit = device.sharedWorkItemEdits?.includes(id);
+          const canEdit = planningIds.has(id)||device.sharedWorkItemEdits?.includes(id);
           if (editing && input) {
             if (!canEdit) throw new HttpError(403, 'The host has not shared editing access to this work item.');
             const { requestId, ...fields } = input;
-            const allowed = ['revision', 'title', 'objective', 'status', 'priority', 'dueDate', 'dueAt', 'timeZone'];
+            const allowed = ['revision', 'title', 'objective', 'status', 'priority', 'dueDate', 'dueAt', 'timeZone',...(planningIds.has(id)?['assignee','archived']:[])];
             if (typeof requestId !== 'string' || !idPattern.test(requestId) || Object.keys(fields).some(key => !allowed.includes(key))) {
               throw new HttpError(400, 'Provide a request ID and valid planning fields for this work item.');
             }
@@ -1474,6 +1504,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
           }));
           runs.sort((a, b) => Number(b.pending) - Number(a.pending) || b.createdAt - a.createdAt || a.id.localeCompare(b.id));
           return { ...sharedWorkItem(item), objective: item.objective, ...(canEdit ? { canEdit: true } : {}),
+            ...(planningIds.has(id)?{canPlan:true,projectId:digest(item.project)}:{}),
             runs: runs.map(({ pending, createdAt, ...run }) => run) };
         }, 'shared-work-items');
         if (!result) throw new HttpError(401, "Enter this device’s pairing token.");

@@ -22,6 +22,6 @@ Status: implemented-source-only
 
 ## Consequences
 
-本批是必要产品交互源码增量。手势采用两端原生菜单明确移动，尚未移植触屏拖放；原源码没有提供的日历视图未另造。完整工作项创建、原生画布／流程编辑仍需接入，不因本批视图已存在就标记G08／G11全部完成。
+本批是必要产品交互源码增量。手势采用两端原生菜单明确移动，尚未移植触屏拖放；原源码没有提供的日历视图未另造。后续 `2026-12-01-native-work-item-planning.md` 已接工作项创建／助手分派／规划修改／归档；原生画布／流程编辑仍继续，不因本批视图已存在就标记G08／G11全部完成。
 
 本批未写入或运行测试，未编译／检查／运行App或平台账号，无法声称可构建或真机可用。来源映射见 `third_party/Rakazo/NATIVE-WORKBOARD-SOURCES.json` 与 `third_party/Suparagent/WORKFLOW-EDITING-SOURCES.json`。

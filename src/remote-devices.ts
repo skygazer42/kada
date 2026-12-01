@@ -28,6 +28,7 @@ function organizationDevice(device: RemoteDevice, bindings: readonly Organizatio
   const workItems = bindings.filter(row => row.scope === 'shared-work-items'), ownedWorkItems = new Set(workItems.map(row => row.id));
   const allowedWork = workItems.filter(row => row.access);
   const next: RemoteDevice = { ...device,
+    organizationWorkItemIds: [...ownedWorkItems],
     sharedThreads: [...(device.sharedThreads ?? []).filter(row => !ownedThreads.has(row.taskId)),
       ...threads.filter(row => row.access && (scope !== 'shared-rooms' && scope !== 'shared-threads' || row.scope === scope)).map(row => ({
         taskId: row.id, ...(row.access!.role === 'participant' ? { replies: true as const } : {}),
@@ -155,6 +156,21 @@ export class RemoteDevices {
       if(matches.length>1)throw Object.assign(new Error('Choose the exact saved project path to withdraw team management.'),{status:409});
       const target=matches[0]??project;
       if(projects.includes(target)!==shared){device.sharedTeamProjects=shared?[...projects,target]:projects.filter(item=>item!==target);await atomicJson(this.path,devices);}
+      return {shared,project:target};
+    });
+  }
+
+  async setSharedWorkProject(accountId:string,deviceId:string,project:string,shared:boolean){
+    this.validate(accountId,deviceId);
+    if(typeof project!=='string'||!isAbsolute(project)||project.includes('\0')||typeof shared!=='boolean')throw Object.assign(new Error('Provide the original work project and explicit planning share decision.'),{status:400});
+    if(shared&&(await Workspace.open(project,{create:false})).root!==project)throw Object.assign(new Error('Choose the original canonical work project.'),{status:409});
+    return this.changes.run(async()=>{
+      const devices=await this.credentials(),device=devices.find(row=>row.accountId===accountId&&row.deviceId===deviceId);
+      if(!device)throw Object.assign(new Error('Original paired device not found.'),{status:404});
+      const projects=device.sharedWorkProjects??[],matches=projects.includes(project)?[project]:projects.filter(row=>!shared&&process.platform==='win32'&&row.toLowerCase()===project.toLowerCase());
+      if(matches.length>1)throw Object.assign(new Error('Choose the exact original work project to withdraw planning access.'),{status:409});
+      const target=matches[0]??project;
+      if(projects.includes(target)!==shared){device.sharedWorkProjects=shared?[...projects,target]:projects.filter(row=>row!==target);await atomicJson(this.path,devices);}
       return {shared,project:target};
     });
   }

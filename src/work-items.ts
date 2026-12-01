@@ -233,6 +233,10 @@ export class WorkItems<T extends WorkItemRun> {
     return view(this.find(await this.load(), id));
   }
   async operation(id:string,requestId:string){if(!/^[a-f0-9]{64}$/.test(requestId))throw new WorkItemError(400,'Use the original scoped work-item request.');return this.changes.run(async()=>{const original=(await this.load()).find(item=>item.id===id)?.operations?.find(row=>row.requestId===requestId);return original?{id:original.result.id,revision:original.result.revision}:undefined;});}
+  async creationReceipt(projectId:string,requestId:string){
+    if(!/^[a-f0-9]{64}$/.test(projectId)||!/^[a-f0-9]{64}$/.test(requestId))throw new WorkItemError(400,'Use the original scoped project and creation request.');
+    return this.changes.run(async()=>{for(const item of await this.load())if(createHash('sha256').update(item.project).digest('hex')===projectId){const receipt=item.operations?.find(row=>row.requestId===requestId);if(receipt)return {id:receipt.result.id,revision:receipt.result.revision,recorded:true};}return undefined;});
+  }
 
   async shared(ids: readonly string[]): Promise<WorkItem[]> {
     if (!ids.length) return [];
