@@ -873,6 +873,24 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
         send(response,200,await options.nativeClients.bindClient(tokenHash,await json(request)));
       } else if(options.nativeClients&&route==='/remote/api/native-clients/replace'&&method==='POST'){
         send(response,200,await options.nativeClients.replaceClient(tokenHash,await json(request)));
+      } else if(options.sharedDevices&&route==='/remote/api/voice-targets'){
+        if(method!=='GET')throw new HttpError(405,'The original voice target directory is read-only.');
+        if(!runtime.config.realtimeVoice)throw new HttpError(503,'The original host has not configured realtime voice.');
+        const targets=async(team:boolean)=>options.sharedDevices!.withPairedDevice(tokenHash,async device=>{
+          const rows=[];
+          for(const grant of device.sharedThreads??[]){
+            if(!grant.replies)continue;
+            const meta=await runtime.metadata(grant.taskId).catch(error=>{if(!isMissing(error))throw error;});
+            if(!meta||!!meta.room!==team||meta.entrypoint!=='chat'||meta.remotePolicy||meta.consultation||meta.thread?.archivedAt||meta.control!=='active')continue;
+            const target=await runtime.realtimeVoiceTarget(grant.taskId),title=redactCredentials(target.title).slice(0,200);
+            if(target.kind==='room')rows.push({id:target.id,title,roomRevision:target.roomRevision,members:target.members.map(({id,name,revision})=>({id,name:redactCredentials(name).slice(0,80),revision}))});
+            else rows.push({id:target.id,title});
+          }
+          return rows;
+        },team?'shared-rooms':'shared-threads');
+        const chats=await targets(false),rooms=await targets(true);
+        if(chats===undefined||rooms===undefined)throw new HttpError(401,'This device is no longer paired.');
+        send(response,200,{chats,rooms});
       } else if(options.sharedDevices&&(currentVoice||currentTeamVoice)){
         if(method!=='GET')throw new HttpError(405,'This voice-call method is unavailable.');
         const selection=currentTeamVoice??currentVoice!,team=!!currentTeamVoice,taskId=selection[1]!,result=await options.sharedDevices.withPairedDevice(tokenHash,async device=>{

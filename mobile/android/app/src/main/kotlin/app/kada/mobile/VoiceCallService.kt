@@ -15,7 +15,7 @@ import okhttp3.OkHttpClient
 
 /** Codync VoiceBinding/HostCallLink lifecycle over the original paired Kada conversation. */
 class NativeVoiceCall(context: Context, source: PortalClient, val taskId: String, private val scope: CoroutineScope,
-    changed: (VoiceState) -> Unit, finished: () -> Unit) {
+    changed: (VoiceState) -> Unit, finished: () -> Unit,val target:VoiceCallTarget?=null,private val pairingId:String?=null) {
     private val application = context.applicationContext
     private var changed: ((VoiceState) -> Unit)? = changed
     private var finished: (() -> Unit)? = finished
@@ -24,8 +24,8 @@ class NativeVoiceCall(context: Context, source: PortalClient, val taskId: String
     val host = source.host
     private val client = source.fork()
     private val store = DeviceStore(context.applicationContext)
-    private val journalKey = "voice:" + host.computer.id + ":" + taskId + ":"
-    private val link = KadaCallLink(scope, client, taskId, { id -> store.draft(journalKey + id).takeIf { it.isNotEmpty() } }, { id, body -> store.draft(journalKey + id, body) })
+    private val journalKey = if(target==null)"voice:" + host.computer.id + ":" + taskId + ":" else target.journalPrefix(host,requireNotNull(pairingId))
+    private val link = KadaCallLink(scope, client, taskId, { id -> store.draft(journalKey + id).takeIf { it.isNotEmpty() } }, { id, body -> store.draft(journalKey + id, body) },target,pairingId)
     val lines = link.lines
     val problem = link.problem
     private val mutable = MutableStateFlow(VoiceState())
@@ -131,7 +131,7 @@ class VoiceCallService : Service() {
             try {
                 val current = NativeVoiceCall(this, request.client, request.task, scope, { value ->
                     if (!ending) getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(value))
-                }, { cleanup(); scope.cancel(); stopSelf() })
+                }, { cleanup(); scope.cancel(); stopSelf() },request.target,request.pairingId)
                 call = current; mutableCurrent.value = current
                 if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION, notification(current.state.value), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
                 else startForeground(NOTIFICATION, notification(current.state.value))
@@ -171,8 +171,10 @@ class VoiceCallService : Service() {
     }
     private fun notification(state: VoiceState): Notification {
         val current = call
-        val content = PendingIntent.getActivity(this, NOTIFICATION, Intent(this, MainActivity::class.java).putExtra("computer", current?.host?.computer?.id)
-            .putExtra("conversation", current?.taskId?.let { "assistant:$it" }), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val intent=Intent(this,MainActivity::class.java).putExtra("computer",current?.host?.computer?.id)
+        val selected=current?.target
+        if(selected==null)intent.putExtra("conversation",current?.taskId?.let{"assistant:$it"})else intent.putExtra("voiceTarget",selected.id).putExtra("voiceKind",selected.kind)
+        val content = PendingIntent.getActivity(this, NOTIFICATION,intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         fun action(kind: String) = PendingIntent.getService(this, kind.hashCode(), Intent(this, VoiceCallService::class.java).setAction(kind)
             .setData(android.net.Uri.Builder().scheme("kada-call").authority(current?.controlId ?: "retired").appendPath(kind).build()).putExtra(CONTROL, current?.controlId), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("与 " + (current?.host?.computer?.name ?: "原助手") + " 通话")
@@ -195,7 +197,7 @@ class VoiceCallService : Service() {
     override fun onTaskRemoved(rootIntent: Intent?) { end(); super.onTaskRemoved(rootIntent) }
     override fun onDestroy() { instance = null; if (call?.live == true) call?.end(); else { cleanup(); scope.cancel() }; stopForeground(STOP_FOREGROUND_REMOVE); super.onDestroy() }
     companion object {
-        private data class Request(val client: PortalClient, val task: String)
+        private data class Request(val client: PortalClient, val task: String,val target:VoiceCallTarget?=null,val pairingId:String?=null)
         private var pending: Request? = null
         private var instance: VoiceCallService? = null
         private val mutableCurrent = MutableStateFlow<NativeVoiceCall?>(null)
@@ -207,9 +209,9 @@ class VoiceCallService : Service() {
         private const val MUTE = "app.kada.voice.MUTE"
         private const val INTERRUPT = "app.kada.voice.INTERRUPT"
         private const val CONTROL = "app.kada.voice.CONTROL"
-        fun start(context: Context, client: PortalClient, task: String) {
+        fun start(context: Context, client: PortalClient, task: String,target:VoiceCallTarget?=null,pairingId:String?=null) {
             check(pending == null && mutableCurrent.value?.live != true) { "请先结束原通话。" }
-            pending = Request(client, task)
+            pending = Request(client, task,target,pairingId)
             try { context.startForegroundService(Intent(context, VoiceCallService::class.java).setAction(START)) }
             catch (error: Exception) { pending = null; throw error }
         }

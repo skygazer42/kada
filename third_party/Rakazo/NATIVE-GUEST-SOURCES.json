@@ -1,0 +1,61 @@
+{
+  "repository": "https://github.com/elie222/rakazo",
+  "commit": "e64d73292179c16b29e4282b4ce6255e6e05d8be",
+  "license": "Apache-2.0; original retained LICENSE/NOTICE",
+  "retainedManifest": "ORGANIZATION-GUEST-SOURCES.json",
+  "sourceFiles": [
+    "organization-guest-source/packages/db/src/spaces/space-members.ts",
+    "organization-guest-source/packages/db/src/spaces/organization-members.ts",
+    "organization-guest-source/apps/web/src/components/spaces/SpaceMembersSettings.tsx",
+    "organization-guest-source/apps/web/src/components/spaces/InviteDialog.tsx"
+  ],
+  "adapters": {
+    "mobile/android/app/src/main/kotlin/app/kada/mobile/NativeOrganizationGuests.kt": [
+      "Compose original guest invite selected resource/maxima/scope/expiry and exact original project fields"
+    ],
+    "mobile/ios/Kada/NativeOrganizationGuests.swift": [
+      "SwiftUI same selected original scope/DatePicker expiry and minimal scope acceptance summary"
+    ],
+    "mobile/android/app/src/main/kotlin/app/kada/mobile/NativeOrganizations.kt": [
+      "Existing organization manager guest separation/revoke/accept scope plus original encrypted journal request ID cache"
+    ],
+    "mobile/ios/Kada/NativeOrganizations.swift": [
+      "Same native manager and original Keychain command/replay/operation lookup"
+    ],
+    "mobile/android/core/src/main/kotlin/app/kada/mobile/core/OrganizationCommand.kt": [
+      "Guest action strict DTO/duplicate scope/access contract and exact invitation/revoke acknowledgement"
+    ],
+    "mobile/ios/KadaKit/Sources/KadaKit/OrganizationCommand.swift": [
+      "Same native guest action contract and frozen original paired command"
+    ],
+    "src/organizations.ts": [
+      "AZ final native candidate metadata: same original devicesPath read validates native paired account/device/tokenHash shape; only current host/organization owner/admin view gets sorted distinct public accountIds",
+      "Guests and ordinary members get no pairedAccounts field. Missing devices file yields empty candidates; malformed file fails explicitly rather than silently succeeding with fabricated/partial candidates",
+      "Guest invite/accept pairedAccount guard shares original raw read helper; no RemoteDevices lock call, new roster store/auth/runtime or route"
+    ]
+  },
+  "nativeTransport": {
+    "repository": "https://github.com/leepokai/Codync",
+    "commit": "9dae3e2bec9b91a4a42f85a943eb3983f95d0503",
+    "license": "Apache-2.0; original retained",
+    "manifest": "../Codync/MOBILE-SOURCES.json",
+    "uses": [
+      "Existing native organization manager and original paired PortalClient fork",
+      "Existing Keystore/Keychain encrypted drafts and stable request IDs",
+      "No new runtime/DB/Auth/queue or root/native voice target changes"
+    ]
+  },
+  "spec": "docs/specs/2026-11-30-native-organization-guests.md",
+  "testsRun": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "sourceIntegrityChecksRun": false,
+  "realPlatformOperations": false,
+  "nativeAccountDirectory": {
+    "field": "Organizations.view(...).pairedAccounts?: string[]",
+    "audience": "Local host or current organization owner/admin only",
+    "source": "Existing native remote/devices.json read, same identity shape as original guest pairing guard",
+    "data": "Sorted distinct current accountId only; no token/hash/device/key/path returned",
+    "unverified": true
+  }
+}

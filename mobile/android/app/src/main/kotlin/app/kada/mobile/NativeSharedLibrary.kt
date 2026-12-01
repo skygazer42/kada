@@ -39,16 +39,19 @@ private fun LibraryEdit.body():JsonObject=when(kind){
     "page-data"->buildJsonObject{for(key in listOf("revision","version","generation"))put(key,snapshot.getValue(key));put("value",Json.parseToJsonElement(fields.libraryText("dataText")))}
     else->buildJsonObject{put("version",snapshot.getValue("currentVersion"));put("section",fields.libraryText("section").trim());put("body",fields.libraryText("body").trim());val occurrence=fields.libraryText("occurrence");if(occurrence.isNotBlank())put("sectionOccurrence",occurrence.toInt())}
 }
+private fun LibraryEdit.matches(command:SharedLibraryCommand):Boolean{if(kind!=command.kind||resourceId!=command.resourceId)return false;return if(kind=="page-data"&&command.body["mode"]==JsonPrimitive("merge"))PageDataMerge.matchesDraft(command.body,snapshot,Json.parseToJsonElement(fields.libraryText("dataText")),(fields["mergeChoices"] as? JsonArray)?:JsonArray(emptyList()))else body()==JsonObject(command.body.filterKeys{it!="requestId"})}
 
 private class SharedLibraryState(val client:PortalClient,val pairingId:String,private val store:DeviceStore,private val scope:CoroutineScope){
     var category by mutableStateOf("");var capabilities by mutableStateOf<JsonObject>(buildJsonObject{});var directory by mutableStateOf<List<JsonObject>>(emptyList())
     var selected by mutableStateOf<String?>(null);var value by mutableStateOf<JsonObject?>(null);var comments by mutableStateOf<List<JsonObject>>(emptyList());var data by mutableStateOf<JsonObject?>(null);var pageVersion by mutableStateOf<Long?>(null)
     var busy by mutableStateOf(false);var problem by mutableStateOf("");var notice by mutableStateOf("");var pending by mutableStateOf<SharedLibraryCommand?>(null);var journalReady by mutableStateOf(true)
     var editor by mutableStateOf<LibraryEdit?>(null);var source by mutableStateOf<String?>(null);var preview by mutableStateOf<JsonObject?>(null)
+    var mergePlan by mutableStateOf<JsonObject?>(null);private var mergeInput:JsonObject?=null;private var mergeText=""
     private var active=true;private var job:Job?=null
     private val key="shared-library:${client.host.computer.id}:${client.host.accountId}:${client.host.deviceId}:$pairingId"
     init{try{val raw=store.draft(key);if(raw.isNotEmpty())pending=Json.decodeFromString<SharedLibraryCommand>(raw)}catch(error:Throwable){journalReady=false;problem="原模板/页面待续记录不可读，保留记录并停止新写入。"}}
     val editable get()=active&&!busy&&journalReady&&pending==null
+    val mergeReady get()=mergePlan!=null&&mergeInput!=null&&editor?.fields?.libraryText("dataText")==mergeText
     fun launch(work:suspend()->Unit){if(!active||busy)return;busy=true;problem=if(journalReady)"" else "原待续记录不可用，停止新写入。";job=scope.launch{try{work()}catch(error:CancellationException){throw error}catch(error:Throwable){if(active){problem=error.message?:"原模板/页面请求未完成";if(error is PortalHttpError&&error.status in listOf(401,403,404)){value=null;comments=emptyList();data=null;source=null;preview=null}}}finally{if(active)busy=false}}}
     fun attempt(work:()->Unit){try{work()}catch(error:Throwable){problem=error.message?:"核对原请求字段。"}}
     private suspend fun session():JsonObject{val reply=client.session();require(reply.libraryText("pairingId")==pairingId&&reply.libraryText("accountId")==client.host.accountId&&reply.libraryText("deviceId")==client.host.deviceId){"原配对已变化，不向新身份续办。"};return reply}
@@ -69,20 +72,24 @@ private class SharedLibraryState(val client:PortalClient,val pairingId:String,pr
     fun edit(kind:String,snapshot:JsonObject){attempt{
         require(editable);val id=requireNotNull(selected);val raw=store.draft(draftKey(kind,id));val saved=if(raw.isEmpty())null else Json.decodeFromString<LibraryEdit>(raw)
         require(saved==null||saved.kind==kind&&saved.resourceId==id){"原草稿身份不匹配，保留原记录。"}
-        if(saved!=null){editor=saved;return@attempt}
+        mergePlan=null;mergeInput=null;mergeText="";if(saved!=null){editor=saved;return@attempt}
         val fields=when(kind){"template-install"->buildJsonObject{put("selection",buildJsonObject{SharedLibraryCommand.components.keys.forEach{put(it,JsonArray(emptyList()))}})};"page-data"->buildJsonObject{put("dataText",snapshot.getValue("value").toString())};else->buildJsonObject{put("section","");put("body","");put("occurrence","")}}
-        val frozen=buildJsonObject{when(kind){"template-install"->{for(field in listOf("digest","release"))put(field,snapshot.getValue(field));for(component in SharedLibraryCommand.components.keys)put(component,JsonArray(snapshot.libraryRows(component).map{row->JsonObject(row.filterKeys{it in setOf("key","name","label")} )}))};"page-data"->for(field in listOf("revision","version","generation"))put(field,snapshot.getValue(field));else->put("currentVersion",snapshot.getValue("currentVersion"))}}
+        val frozen=buildJsonObject{when(kind){"template-install"->{for(field in listOf("digest","release"))put(field,snapshot.getValue(field));for(component in SharedLibraryCommand.components.keys)put(component,JsonArray(snapshot.libraryRows(component).map{row->JsonObject(row.filterKeys{it in setOf("key","name","label")} )}))};"page-data"->{for(field in listOf("revision","version","generation","value"))put(field,snapshot.getValue(field));snapshot["baseToken"]?.let{put("baseToken",it)}};else->put("currentVersion",snapshot.getValue("currentVersion"))}}
         editor=LibraryEdit(kind,id,frozen,fields)
     }}
-    fun saveEdit(edit:LibraryEdit){attempt{require(active&&editable&&editor?.kind==edit.kind&&editor?.resourceId==edit.resourceId);store.draft(draftKey(edit.kind,edit.resourceId),Json.encodeToString(edit));editor=edit}}
+    fun saveEdit(edit:LibraryEdit){attempt{require(active&&editable&&editor?.kind==edit.kind&&editor?.resourceId==edit.resourceId);store.draft(draftKey(edit.kind,edit.resourceId),Json.encodeToString(edit));editor=edit;mergePlan=null;mergeInput=null}}
+    fun previewMerge(){attempt{val edit=requireNotNull(editor);require(editable&&edit.kind=="page-data"&&selected==edit.resourceId);val text=edit.fields.libraryText("dataText");val choices=(edit.fields["mergeChoices"] as? JsonArray)?:JsonArray(emptyList());val input=PageDataMerge.previewInput(edit.snapshot,Json.parseToJsonElement(text),choices);launch{session();currentCoroutineContext().ensureActive();val plan=client.request("/remote/api/shared-pages/${edit.resourceId}/data","POST",input).jsonObject;PageDataMerge.validatePreview(input,plan);if(active&&editor==edit&&selected==edit.resourceId){mergeText=text;mergeInput=input;mergePlan=plan;notice="合并预览只读；核对完整结果后明确保存。"}}}}
+    fun chooseMerge(path:String,choice:String){attempt{val edit=requireNotNull(editor);val oldPlan=mergePlan;require(editable&&edit.kind=="page-data"&&choice in setOf("local","remote")&&oldPlan?.libraryRows("conflicts")?.any{it.libraryText("path")==path}==true);val rows=(edit.fields["mergeChoices"] as? JsonArray)?.filter{it.jsonObject.libraryText("path")!=path}?:emptyList();val next=edit.copy(fields=buildJsonObject{edit.fields.forEach{(key,value)->put(key,value)};put("mergeChoices",JsonArray(rows+buildJsonObject{put("path",path);put("choose",choice)}))});saveEdit(next);mergePlan=oldPlan;notice="已更改冲突选择，请再次预览完整合并。"}}
+    fun resetMergeChoices(){attempt{val edit=requireNotNull(editor);require(editable&&edit.kind=="page-data");saveEdit(edit.copy(fields=buildJsonObject{edit.fields.forEach{(key,value)->if(key!="mergeChoices")put(key,value)}}));notice="已清除本次冲突选择，原草稿和基准保留；请重新预览。"}}
+    fun commitMerge(){attempt{val edit=requireNotNull(editor);val input=requireNotNull(mergeInput);val plan=requireNotNull(mergePlan);require(editable&&edit.kind=="page-data"&&edit.fields.libraryText("dataText")==mergeText){"草稿已变化，重新预览后再保存。"};val fields=PageDataMerge.commitFields(input,plan);submit(command("page-data",edit.resourceId,fields))}}
     fun command(kind:String,id:String,fields:JsonObject,commentId:String?=null):SharedLibraryCommand{require(editable&&selected==id){"原资源已变化，重新选择后再提交。"};val fingerprint=JsonObject(fields.toSortedMap()).toString();val request=store.sendId("$key:intent:$kind:$id:${commentId.orEmpty()}",fingerprint);return SharedLibraryCommand(client.host.computer.id,client.host.accountId,client.host.deviceId,pairingId,kind,id,request,buildJsonObject{fields.forEach{(key,value)->put(key,value)};put("requestId",request)},commentId)}
     private fun record(command:SharedLibraryCommand){require(journalReady);store.draft(key,Json.encodeToString(command));pending=command}
     private fun clear(command:SharedLibraryCommand){store.draft("$key:last",Json.encodeToString(command));store.draft(key,"");pending=null}
     private fun finish(command:SharedLibraryCommand){
         store.finishSendId("$key:intent:${command.kind}:${command.resourceId}:${command.commentId.orEmpty()}",command.requestId)
         val draft=draftKey(command.kind,command.resourceId);val raw=store.draft(draft)
-        if(raw.isNotEmpty()){val saved=Json.decodeFromString<LibraryEdit>(raw);if(saved.body()==JsonObject(command.body.filterKeys{it!="requestId"})){store.draft(draft,"");if(editor==saved)editor=null}}
-        editor?.let{edit->if(edit.kind==command.kind&&edit.resourceId==command.resourceId&&edit.body()==JsonObject(command.body.filterKeys{it!="requestId"}))editor=null}
+        if(raw.isNotEmpty()){val saved=Json.decodeFromString<LibraryEdit>(raw);if(saved.matches(command)){store.draft(draft,"");if(editor==saved)editor=null}}
+        editor?.let{edit->if(edit.matches(command))editor=null};mergePlan=null;mergeInput=null
         clear(command);notice=if(command.kind=="template-install")"原安装请求已记录，依赖组件以主人看到的完整计划为准。" else "已确认原请求记录。"
     }
     private suspend fun receipt(command:SharedLibraryCommand):JsonObject?{
@@ -143,7 +150,27 @@ private class SharedLibraryState(val client:PortalClient,val pairingId:String,pr
             Text("所需依赖会由宿主展开，主人审批完整安装计划；例行任务暂停、应用连接关闭。",style=MaterialTheme.typography.bodySmall)
             val selection=edit.fields.getValue("selection").jsonObject
             libraryNames.forEach{(kind,label)->val rows=edit.snapshot.libraryRows(kind);if(rows.isNotEmpty())Text(label,style=MaterialTheme.typography.titleMedium);rows.forEach{row->val key=row.libraryText(if(kind=="skills")"name" else "key");val names=selection.getValue(kind).jsonArray.map{it.jsonPrimitive.content};Row{Checkbox(key in names,{checked->val next=if(checked)names+key else names-key;update("selection",buildJsonObject{selection.forEach{(name,items)->put(name,if(name==kind)JsonArray(next.sorted().map(::JsonPrimitive))else items)})},enabled=model.editable);Text(row.libraryText("name").ifEmpty{row.libraryText("label")}+" · "+key)}}}
-        }else if(edit.kind=="page-data"){Text("保存原版本、数据代次与修订；冲突后保留草稿，不自动覆盖。",style=MaterialTheme.typography.bodySmall);OutlinedTextField(edit.fields.libraryText("dataText"),{update("dataText",JsonPrimitive(it))},label={Text("JSON 数据")},enabled=model.editable,minLines=8,maxLines=15)}
+        }else if(edit.kind=="page-data"){Text("保存原版本、数据代次与修订；冲突后保留草稿，不自动覆盖。",style=MaterialTheme.typography.bodySmall);OutlinedTextField(edit.fields.libraryText("dataText"),{update("dataText",JsonPrimitive(it))},label={Text("JSON 数据")},enabled=model.editable,minLines=8,maxLines=15);LibraryMergeControls(edit,model)}
         else{OutlinedTextField(edit.fields.libraryText("section"),{update("section",JsonPrimitive(it))},label={Text("段落名称")},enabled=model.editable);OutlinedTextField(edit.fields.libraryText("occurrence"),{update("occurrence",JsonPrimitive(it))},label={Text("同名段落位置（0–79，可留空）")},enabled=model.editable);OutlinedTextField(edit.fields.libraryText("body"),{update("body",JsonPrimitive(it))},label={Text("评论")},enabled=model.editable,minLines=3)}
     }},confirmButton={TextButton(onClick={model.attempt{model.submit(model.command(edit.kind,edit.resourceId,edit.body()))}},enabled=model.editable){Text(if(edit.kind=="template-install")"提交安装申请" else "保存这个原请求")}},dismissButton={TextButton(onClick={model.editor=null},enabled=!model.busy){Text("返回，保留草稿")}})
+}
+
+@Composable private fun LibraryMergeControls(edit:LibraryEdit,model:SharedLibraryState){
+    if(edit.snapshot["baseToken"]==null||edit.snapshot["value"]==null){Text("此旧草稿没有原基准凭证，保留 JSON；不能自动采用当前版本进行合并。",style=MaterialTheme.typography.bodySmall);return}
+    Text("三方合并只组合原基准、此草稿与当前已保存数据。数组作为整体冲突，不猜测元素身份。",style=MaterialTheme.typography.bodySmall)
+    if(model.notice.isNotEmpty())Text(model.notice,style=MaterialTheme.typography.bodySmall)
+    Button(onClick={model.previewMerge()},enabled=model.editable){Text("预览三方合并")}
+    if((edit.fields["mergeChoices"] as? JsonArray)?.isNotEmpty()==true)TextButton(onClick={model.resetMergeChoices()},enabled=model.editable){Text("清除冲突选择后重新预览")}
+    model.mergePlan?.let{plan->
+        Text("当前修订 ${plan.libraryText("revision")} · 未选择 ${plan.getValue("unresolved").jsonArray.size} 项",style=MaterialTheme.typography.titleSmall)
+        val choices=(edit.fields["mergeChoices"] as? JsonArray)?.map{it.jsonObject}?:emptyList()
+        plan.libraryRows("conflicts").forEach{conflict->Card{Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+            val path=conflict.libraryText("path");Text(path.ifEmpty{"根节点"},style=MaterialTheme.typography.labelLarge)
+            for((key,label)in listOf("base" to "原基准","local" to "本地草稿","remote" to "当前已保存")){val side=conflict.getValue(key).jsonObject;Text(label,style=MaterialTheme.typography.labelMedium);SelectionContainer{Text(if(side.libraryYes("exists"))side.getValue("value").toString()else "（此属性不存在）",style=MaterialTheme.typography.bodySmall)}}
+            Row{for((choice,label)in listOf("local" to "保留草稿","remote" to "采用当前值"))TextButton(onClick={model.chooseMerge(path,choice)},enabled=model.editable){Text((if(choices.any{it.libraryText("path")==path&&it.libraryText("choose")==choice})"✓ "else "")+label)}}
+        }}}
+        if(plan.containsKey("value")){Text("完整合并结果",style=MaterialTheme.typography.labelLarge);SelectionContainer{Text(plan.getValue("value").toString(),style=MaterialTheme.typography.bodySmall)}}
+        Button(onClick={model.commitMerge()},enabled=model.editable&&model.mergeReady&&plan.getValue("unresolved").jsonArray.isEmpty()){Text("确认保存这个合并")}
+    }
+    model.pending?.takeIf{it.kind=="page-data"&&it.resourceId==edit.resourceId}?.let{pending->Text("原请求结果待确认，返回后可读取原记录或续办；草稿保留。",style=MaterialTheme.typography.bodySmall);TextButton(onClick={model.readReceipt()},enabled=!model.busy){Text("读取原合并记录")}}
 }

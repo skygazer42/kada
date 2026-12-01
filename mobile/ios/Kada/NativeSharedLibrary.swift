@@ -21,6 +21,11 @@ struct NativeLibraryEdit:Identifiable{
         if kind=="page-data"{guard let raw=fields["dataText"] as? String,let revision=snapshot["revision"],let version=snapshot["version"],let generation=snapshot["generation"] else{throw PortalError("原页面数据草稿不可用。")};return ["revision":revision,"version":version,"generation":generation,"value":try JSONSerialization.jsonObject(with:Data(raw.utf8),options:[.fragmentsAllowed])]}
         guard let version=snapshot["currentVersion"] else{throw PortalError("原评论版本不可用。")};var result:NativeLibraryRecord=["version":version,"section":libraryText(fields,"section").trimmingCharacters(in:.whitespacesAndNewlines),"body":libraryText(fields,"body").trimmingCharacters(in:.whitespacesAndNewlines)];let occurrence=libraryText(fields,"occurrence");if !occurrence.isEmpty{guard let number=Int(occurrence) else{throw PortalError("填写 0–79 的同名段落位置，或留空。")};result["sectionOccurrence"]=number};return result
     }
+    func matches(_ command:SharedLibraryCommand)throws->Bool{
+        guard kind==command.kind,resourceId==command.resourceId else{return false};let input=try command.body()
+        if kind=="page-data",input["mode"] as? String=="merge"{let local=try JSONSerialization.jsonObject(with:Data(libraryText(fields,"dataText").utf8),options:[.fragmentsAllowed]);return try PageDataMerge.matchesDraft(body:input,snapshot:snapshot,local:local,choices:fields["mergeChoices"] as? [[String:String]] ?? [])}
+        return try libraryJSON(body())==libraryJSON(input.filter{$0.key != "requestId"})
+    }
 }
 
 @MainActor final class NativeSharedLibraryModel:ObservableObject{
@@ -42,11 +47,14 @@ struct NativeLibraryEdit:Identifiable{
     @Published var pageSource:String?
     @Published private(set) var preview:NativeLibraryRecord?
     @Published var browserURL:URL?
+    @Published private(set) var mergePlan:NativeLibraryRecord?
+    private var mergeInput:NativeLibraryRecord?;private var mergeText=""
     var foreground=true;var deciding=false
     private var active=true;private var client:PortalClient?;private var work:Task<Void,Never>?;private var poll:Task<Void,Never>?
     private let store=DeviceStore();private let key:String
     init(source:PortalClient,pairingId:String){self.source=source;self.pairingId=pairingId;key="shared-library:\(source.host.id):\(source.host.accountId):\(source.host.deviceId):\(pairingId)";do{let raw=try store.draft(key);if !raw.isEmpty{let original=try JSONDecoder().decode(SharedLibraryCommand.self,from:Data(raw.utf8));try original.validate();pending=original}}catch{journalReady=false;problem="原模板/页面待续记录不可读，保留记录并停止新写入。"}}
     var editable:Bool{active && !busy && journalReady && pending==nil}
+    var mergeReady:Bool{mergePlan != nil&&mergeInput != nil&&editor.map{libraryText($0.fields,"dataText")==mergeText}==true}
     private func original()throws->PortalClient{guard let client else{throw PortalError("原电脑连接不可用。")};return client}
     func launch(_ action:@escaping @MainActor ()async throws->Void){guard active,!busy else{return};busy=true;problem=journalReady ? "":"原待续记录不可用，停止新写入。";work=Task{do{try await action()}catch is CancellationError{}catch{if active{problem=error.localizedDescription;if let status=(error as? PortalError)?.status,[401,403,404].contains(status){value=nil;comments=[];data=nil;pageSource=nil;preview=nil;browserURL=nil}}};if active{busy=false}}}
     func attempt(_ action:()throws->Void){do{try action()}catch{problem=error.localizedDescription}}
@@ -67,21 +75,25 @@ struct NativeLibraryEdit:Identifiable{
     func directoryView(){guard !busy else{return};selected=nil;value=nil;comments=[];data=nil;pageVersion=nil;preview=nil}
     func open(_ id:String){guard !busy else{return};let pattern=category=="templates" ? "[a-z0-9][a-z0-9-]{0,47}":category=="requests" ? "[a-f0-9]{64}":"[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}";guard id.range(of:"^(?:"+pattern+")$",options:.regularExpression) != nil else{problem="原资源身份不可用。";return};directoryView();selected=id;refresh()}
     private func draftKey(_ kind:String,_ id:String)->String{key+":editor:"+kind+":"+id}
-    func edit(_ kind:String,snapshot:NativeLibraryRecord){attempt{guard editable,let id=selected else{throw PortalError("先处理原请求。")};let raw=try store.draft(draftKey(kind,id));if !raw.isEmpty{guard let draft=try JSONSerialization.jsonObject(with:Data(raw.utf8)) as? NativeLibraryRecord,draft["kind"] as? String==kind,draft["resourceId"] as? String==id,let source=draft["snapshot"] as? NativeLibraryRecord,let fields=draft["fields"] as? NativeLibraryRecord else{throw PortalError("原草稿不可读，保留原记录。")};editor=NativeLibraryEdit(kind:kind,resourceId:id,snapshot:source,fields:fields);return}
+    func edit(_ kind:String,snapshot:NativeLibraryRecord){attempt{guard editable,let id=selected else{throw PortalError("先处理原请求。")};mergePlan=nil;mergeInput=nil;mergeText="";let raw=try store.draft(draftKey(kind,id));if !raw.isEmpty{guard let draft=try JSONSerialization.jsonObject(with:Data(raw.utf8)) as? NativeLibraryRecord,draft["kind"] as? String==kind,draft["resourceId"] as? String==id,let source=draft["snapshot"] as? NativeLibraryRecord,let fields=draft["fields"] as? NativeLibraryRecord else{throw PortalError("原草稿不可读，保留原记录。")};editor=NativeLibraryEdit(kind:kind,resourceId:id,snapshot:source,fields:fields);return}
         let fields:NativeLibraryRecord;var frozen:NativeLibraryRecord=[:]
         if kind=="template-install"{fields=["selection":Dictionary(uniqueKeysWithValues:SharedLibraryCommand.components.map{($0,[String]())})];for field in ["digest","release"]{frozen[field]=snapshot[field]};for component in SharedLibraryCommand.components{frozen[component]=libraryRows(snapshot,component).map{$0.filter{["key","name","label"].contains($0.key)}}}}
-        else if kind=="page-data"{guard let value=snapshot["value"] else{throw PortalError("原数据不可用。")};fields=["dataText":try libraryJSON(value)];for field in ["revision","version","generation"]{frozen[field]=snapshot[field]}}
+        else if kind=="page-data"{guard let value=snapshot["value"] else{throw PortalError("原数据不可用。")};fields=["dataText":try libraryJSON(value)];for field in ["revision","version","generation","value","baseToken"]{frozen[field]=snapshot[field]}}
         else{fields=["section":"","body":"","occurrence":""];frozen["currentVersion"]=snapshot["currentVersion"]}
         editor=NativeLibraryEdit(kind:kind,resourceId:id,snapshot:frozen,fields:fields)}}
-    func updateField(_ name:String,value:Any){attempt{guard editable,var edit=editor else{return};edit.fields[name]=value;try store.draft(draftKey(edit.kind,edit.resourceId),text:libraryJSON(["kind":edit.kind,"resourceId":edit.resourceId,"snapshot":edit.snapshot,"fields":edit.fields]));editor=edit}}
+    func updateField(_ name:String,value:Any){attempt{guard editable,var edit=editor else{return};edit.fields[name]=value;try store.draft(draftKey(edit.kind,edit.resourceId),text:libraryJSON(["kind":edit.kind,"resourceId":edit.resourceId,"snapshot":edit.snapshot,"fields":edit.fields]));editor=edit;mergePlan=nil;mergeInput=nil}}
+    func previewMerge(){attempt{guard editable,let edit=editor,edit.kind=="page-data",selected==edit.resourceId else{throw PortalError("原数据草稿目标已变化。")};let text=libraryText(edit.fields,"dataText"),local=try JSONSerialization.jsonObject(with:Data(text.utf8),options:[.fragmentsAllowed]),input=try PageDataMerge.previewInput(snapshot:edit.snapshot,local:local,choices:edit.fields["mergeChoices"] as? [[String:String]] ?? []),fingerprint=try libraryJSON(["snapshot":edit.snapshot,"fields":edit.fields]);launch{_=try await self.session();try Task.checkCancellation();guard let plan=try await self.original().request("/remote/api/shared-pages/\(edit.resourceId)/data",method:"POST",value:input) as? NativeLibraryRecord else{throw PortalError("原合并预览格式不可用。")};try PageDataMerge.validatePreview(input:input,plan:plan);guard self.active,self.selected==edit.resourceId,let current=self.editor,try libraryJSON(["snapshot":current.snapshot,"fields":current.fields])==fingerprint else{return};self.mergeText=text;self.mergeInput=input;self.mergePlan=plan;self.notice="合并预览只读；核对完整结果后明确保存。"}}}
+    func chooseMerge(path:String,choice:String){attempt{guard editable,let edit=editor,edit.kind=="page-data",["local","remote"].contains(choice),let plan=mergePlan,libraryRows(plan,"conflicts").contains(where:{libraryText($0,"path")==path}) else{throw PortalError("原冲突路径不可用。")};var rows=edit.fields["mergeChoices"] as? [[String:String]] ?? [];rows.removeAll{$0["path"]==path};rows.append(["path":path,"choose":choice]);updateField("mergeChoices",value:rows);mergePlan=plan;notice="已更改冲突选择，请再次预览完整合并。"}}
+    func resetMergeChoices(){guard editable else{return};updateField("mergeChoices",value:[[String:String]]());notice="已清除本次冲突选择，原草稿和基准保留；请重新预览。"}
+    func commitMerge(){attempt{guard editable,mergeReady,let edit=editor,edit.kind=="page-data",let input=mergeInput,let plan=mergePlan else{throw PortalError("草稿或选择已变化，重新预览后再保存。")};submit(try command("page-data",id:edit.resourceId,fields:PageDataMerge.commitFields(input:input,plan:plan)))}}
     func command(_ kind:String,id:String,fields:NativeLibraryRecord,commentId:String?=nil)throws->SharedLibraryCommand{guard editable,selected==id else{throw PortalError("原资源已变化，重新选择后再提交。")};let request=try store.requestID(key+":intent:\(kind):\(id):\(commentId ?? "")",text:libraryJSON(fields));var body=fields;body["requestId"]=request;return try SharedLibraryCommand(host:source.host,pairingId:pairingId,kind:kind,resourceId:id,requestId:request,body:body,commentId:commentId)}
     private func record(_ command:SharedLibraryCommand)throws{guard journalReady else{throw PortalError("原待续记录不可用。")};try store.draft(key,text:String(decoding:JSONEncoder().encode(command),as:UTF8.self));pending=command}
     private func clear(_ command:SharedLibraryCommand)throws{try store.draft(key+":last",text:String(decoding:JSONEncoder().encode(command),as:UTF8.self));try store.draft(key,text:"");pending=nil}
     private func finish(_ command:SharedLibraryCommand)throws{
         try store.finishRequestID(key+":intent:\(command.kind):\(command.resourceId):\(command.commentId ?? "")",requestId:command.requestId)
-        let draft=draftKey(command.kind,command.resourceId),raw=try store.draft(draft);let fields=try command.body().filter{$0.key != "requestId"},fingerprint=try libraryJSON(fields)
-        if !raw.isEmpty{guard let saved=try JSONSerialization.jsonObject(with:Data(raw.utf8)) as? NativeLibraryRecord,let snapshot=saved["snapshot"] as? NativeLibraryRecord,let input=saved["fields"] as? NativeLibraryRecord,saved["kind"] as? String==command.kind,saved["resourceId"] as? String==command.resourceId else{throw PortalError("原草稿不可读，保留已受理请求。")};let old=NativeLibraryEdit(kind:command.kind,resourceId:command.resourceId,snapshot:snapshot,fields:input);if try libraryJSON(old.body())==fingerprint{try store.draft(draft,text:"")}}
-        if let edit=editor,edit.kind==command.kind,edit.resourceId==command.resourceId,try libraryJSON(edit.body())==fingerprint{editor=nil}
+        let draft=draftKey(command.kind,command.resourceId),raw=try store.draft(draft)
+        if !raw.isEmpty{guard let saved=try JSONSerialization.jsonObject(with:Data(raw.utf8)) as? NativeLibraryRecord,let snapshot=saved["snapshot"] as? NativeLibraryRecord,let input=saved["fields"] as? NativeLibraryRecord,saved["kind"] as? String==command.kind,saved["resourceId"] as? String==command.resourceId else{throw PortalError("原草稿不可读，保留已受理请求。")};let old=NativeLibraryEdit(kind:command.kind,resourceId:command.resourceId,snapshot:snapshot,fields:input);if try old.matches(command){try store.draft(draft,text:"")}}
+        if let edit=editor,try edit.matches(command){editor=nil};mergePlan=nil;mergeInput=nil
         try clear(command);notice=command.kind=="template-install" ? "原安装请求已记录，依赖组件以主人看到的完整计划为准。":"已确认原请求记录。"
     }
     private func receipt(_ command:SharedLibraryCommand)async throws->NativeLibraryRecord?{
@@ -154,8 +166,27 @@ private struct NativeLibraryEditor:View{
     var body:some View{NavigationStack{Form{if !model.problem.isEmpty{Text(model.problem).foregroundStyle(.red)};if let edit=model.editor{
         Section{Text("原版本："+libraryText(edit.snapshot,edit.kind=="template-install" ? "release":edit.kind=="page-data" ? "version":"currentVersion")+(edit.kind=="page-data" ? " · 数据修订 "+libraryText(edit.snapshot,"revision"):"")).font(.caption)}
         if edit.kind=="template-install"{Section{Text("所需依赖会由宿主展开，主人审批完整安装计划；例行任务暂停、应用连接关闭。").font(.caption)};ForEach(SharedLibraryCommand.components,id:\.self){kind in let rows=libraryRows(edit.snapshot,kind);if !rows.isEmpty{Section(libraryNames[kind]!){ForEach(Array(rows.enumerated()),id:\.offset){_,row in let key=libraryText(row,kind=="skills" ? "name":"key");Toggle((libraryText(row,"name").isEmpty ? libraryText(row,"label"):libraryText(row,"name"))+" · "+key,isOn:Binding(get:{((model.editor?.fields["selection"] as? [String:[String]])?[kind] ?? []).contains(key)},set:{selected in var selection=model.editor?.fields["selection"] as? [String:[String]] ?? [:];var keys=selection[kind] ?? [];if selected{if !keys.contains(key){keys.append(key)}}else{keys.removeAll{$0==key}};selection[kind]=keys.sorted();model.updateField("selection",value:selection)})).disabled(!model.editable)}}}}}
-        else if edit.kind=="page-data"{Section{Text("保存原版本、数据代次与修订；冲突后保留草稿，不自动覆盖。").font(.caption);TextEditor(text:field("dataText")).frame(minHeight:240).font(.system(.body,design:.monospaced)).accessibilityLabel("JSON 页面数据").disabled(!model.editable)}}
+        else if edit.kind=="page-data"{Section{Text("保存原版本、数据代次与修订；冲突后保留草稿，不自动覆盖。").font(.caption);TextEditor(text:field("dataText")).frame(minHeight:240).font(.system(.body,design:.monospaced)).accessibilityLabel("JSON 页面数据").disabled(!model.editable)};NativeLibraryMergeControls(model:model,edit:edit)}
         else{Section{TextField("段落名称",text:field("section"));TextField("同名段落位置（0–79，可留空）",text:field("occurrence")).keyboardType(.numberPad);TextField("评论",text:field("body"),axis:.vertical).lineLimit(3...12)}.disabled(!model.editable)}
     }}.navigationTitle("编辑原模板或页面").toolbar{ToolbarItem(placement:.cancellationAction){Button("返回，保留草稿"){dismiss()}.disabled(model.busy)};ToolbarItem(placement:.confirmationAction){Button("提交原请求"){model.saveEditor()}.disabled(!model.editable)}}}}
 }
 private struct NativeLibraryPreview:UIViewControllerRepresentable{let url:URL;func makeUIViewController(context:Context)->SFSafariViewController{SFSafariViewController(url:url)};func updateUIViewController(_ controller:SFSafariViewController,context:Context){}}
+
+private struct NativeLibraryMergeControls:View{
+    @ObservedObject var model:NativeSharedLibraryModel;let edit:NativeLibraryEdit
+    var body:some View{
+        if edit.snapshot["baseToken"]==nil||edit.snapshot["value"]==nil{Section{Text("此旧草稿没有原基准凭证，保留 JSON；不能自动采用当前版本进行合并。").font(.caption)}}else{
+            Section("三方合并"){Text("只组合原基准、此草稿与当前已保存数据。数组作为整体冲突，不猜测元素身份。").font(.caption);if !model.notice.isEmpty{Text(model.notice).font(.caption)};Button("预览三方合并"){model.previewMerge()}.disabled(!model.editable);if !(edit.fields["mergeChoices"] as? [[String:String]] ?? []).isEmpty{Button("清除冲突选择后重新预览"){model.resetMergeChoices()}.disabled(!model.editable)}}
+            if let plan=model.mergePlan{
+                Section("当前修订 "+libraryText(plan,"revision")){Text("未选择 \(libraryRows(plan,"unresolved").count) 项冲突").font(.caption)}
+                ForEach(Array(libraryRows(plan,"conflicts").enumerated()),id:\.offset){_,conflict in let path=libraryText(conflict,"path");Section(path.isEmpty ? "根节点":path){
+                    ForEach(["base","local","remote"],id:\.self){key in if let side=conflict[key] as? NativeLibraryRecord{DisclosureGroup(["base":"原基准","local":"本地草稿","remote":"当前已保存"][key]!){Text(libraryYes(side,"exists") ? ((try? libraryJSON(side["value"] ?? NSNull())) ?? "原值不可读"):"（此属性不存在）").font(.system(.caption,design:.monospaced)).textSelection(.enabled)}}}
+                    let choices=edit.fields["mergeChoices"] as? [[String:String]] ?? [];ForEach(["local","remote"],id:\.self){choice in Button((choices.contains(where:{$0["path"]==path&&$0["choose"]==choice}) ? "✓ ":"")+(choice=="local" ? "保留本地草稿":"采用当前已保存值")){model.chooseMerge(path:path,choice:choice)}.disabled(!model.editable)}
+                }}
+                if let value=plan["value"]{Section("完整合并结果"){Text((try? libraryJSON(value)) ?? "合并值不可读").font(.system(.caption,design:.monospaced)).textSelection(.enabled)}}
+                Section{Button("确认保存这个合并"){model.commitMerge()}.disabled(!model.editable||!model.mergeReady||!libraryRows(plan,"unresolved").isEmpty)}
+            }
+        }
+        if let pending=model.pending,pending.kind=="page-data",pending.resourceId==edit.resourceId{Section("原请求待确认"){Text("返回后可读取原记录或续办；草稿保留。").font(.caption);Button("读取原合并记录"){model.readReceipt()}.disabled(model.busy)}}
+    }
+}

@@ -70,6 +70,8 @@ guest 只从原 `guest.resources` 选择当前原 scope/resourceId/projectId，�
 
 无需增加 backend URL：现有 owner `/organization-manager/organizations/:id/changes`、`GET .../:id`、operation，以及 paired `/remote/api/organizations/:id/changes`、`accept`、organization-invitations/view 已通到同一 Organizations。CLI 的原 change JSON 也可使用这两种新 action。
 
+AZ 的原生账户候选接线由同一 Organizations.view 为本机主人及当前组织 owner/admin 增加 `pairedAccounts: string[]`，只包含去重排序的当前公开 accountId；普通成员和 guest 没有该字段。读取沿原 devicesPath，不在 Organizations 锁内调用 RemoteDevices 或建立第二名册。缺文件表示当前没有候选，返回空数组；非数组、账户/设备 ID 或 tokenHash 原身份形状损坏时明确报错，不能忽略坏行后冒充完整账户目录。邀请/接受的原 pairedAccount 也共用这个读时校验，仍不复制或返回任何 token、key、deviceId 或路径。
+
 ## 兼容边界和后置验收
 
 旧存储和请求没有 guest 字段仍照原解析；旧 ordinary actions 的 fingerprint 不变。owner 永不可改/删。新 guest 对原生手机旧角色表可能显示 raw guest，manageable=false 会避免出现普通管理员提升控件；原生手机专门的访客范围/到期/撤销界面仍需后续接线，不假称完整 native UI 已移植。

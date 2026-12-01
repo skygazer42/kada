@@ -2252,5 +2252,50 @@
     "deploymentRun": false,
     "signingRun": false,
     "systemPermissionsRequested": false
+  },
+  "batchAZ_parallel_native_voice_guests_page_merge_ios_appearance": {
+    "date": "2026-11-30",
+    "previousCheckpoint": "a7daea4",
+    "state": "Three native implementation streams plus parent source/root directory/notification/iOS appearance integration written; entirely unverified",
+    "sources": [
+      "Codync@9dae3e2bec9b91a4a42f85a943eb3983f95d0503 original native per-call owner/bot/CallLink ordered transcript/identity/reconnect implementation (Apache-2.0)",
+      "Rakazo@e64d73292179c16b29e4282b4ce6255e6e05d8be actual member/invite/scope and page collaboration/CAS/version/follow implementations (Apache-2.0); reused retained AY originals",
+      "OpenMausBot@3aec210054cdbafec0701100796335f0de1a5b8e original appearanceSchema/avatarSchema/pictureMatchesMime/appearance import (Apache-2.0)"
+    ],
+    "implementation": [
+      "G11/G10 Android/iOS explicit current paired private/team-member voice selection, immutable actor/pairing/call/target/start body in original Keystore/Keychain before start, unknown same-call continuation/cleanup and original provider/service/LiveActivity reused",
+      "Parent actual directory uses separate original reply/organization room/thread gates and active local original targets, no workspace/budget/history; iOS root source/capability and both notification host/call-card return wired, never automatic mic",
+      "G11/G05 Android/iOS guest exact paired account/resource scope/invitation/access expiry/revoke and pre-accept summary in original organization managers, guest excluded from ordinary member/project/department promotion candidates",
+      "Original organization commands stable identical unresolved request ID, exact actor/body/invitation/resource/joinId receipt, original encrypted pending journal; only current host/owner/admin sees sorted public paired account IDs via same original raw device reader",
+      "G11/G09 Android/iOS page merge retains authenticated original base/value/version/generation in secure editor draft, explicit conflict preview/choices/re-preview/commit via same original backend and data receipts",
+      "Native merge command bounded 820000 bytes with per-value 256 KiB and exact raw request/token/revision/source/choices; read preview never a write ack, unknown same original body retained and completed response clears only exact draft",
+      "G11 iOS original assistant editor local PNG/JPEG/WebP up to64 KiB, source colors/crop/shape descriptions/remove/default, same full encrypted command and original operations receipts; legacy missing appearance preserves original, file callback fixed to original draft ID",
+      "All features retain actual fixed source/license/spec mappings and deferred Node/Kotlin/Swift scenario sources only"
+    ],
+    "remaining": [
+      "Complete system/background/CallKit/telecom/native host/provider/MCP settings, full Ticket/team editing and all native hardware/runtime acceptance",
+      "Enterprise IdP/external identities/cross-host org ownership/migration, public/automatic template distribution and offline source/CRDT/array identity collaboration",
+      "Media audio/editing/other providers/cross-work old-job adoption, full domestic platform setup and other channel actions",
+      "All other original G01-G13 documented scope and complete unified functional/security/recovery/platform acceptance"
+    ],
+    "testsRun": false,
+    "compilationRun": false,
+    "checksRun": false,
+    "automaticReviewRun": false,
+    "sourceIntegrityChecksRun": false,
+    "browserRun": false,
+    "nativeAppStarted": false,
+    "realDevicesUsed": false,
+    "realModelsInvoked": false,
+    "realAccountsUsed": false,
+    "realServicesInvoked": false,
+    "dependencyInstallRun": false,
+    "projectGenerationRun": false,
+    "dependencyResolutionRun": false,
+    "serverStarted": false,
+    "serverRestarted": false,
+    "deploymentRun": false,
+    "signingRun": false,
+    "systemPermissionsRequested": false
   }
 }

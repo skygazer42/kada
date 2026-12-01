@@ -1,0 +1,79 @@
+{
+  "repository": "https://github.com/leepokai/Codync",
+  "commit": "9dae3e2bec9b91a4a42f85a943eb3983f95d0503",
+  "license": "Apache-2.0; existing original root LICENSE and NOTICE retained",
+  "originalManifests": [
+    "VOICE-SOURCES.json",
+    "VOICE-SCOPE-SOURCES.json"
+  ],
+  "originalFiles": [
+    "voice-source/apps/android/app/src/main/kotlin/com/codync/android/HostCallLink.kt",
+    "voice-source/apps/ios/Kit/Sources/CodyncUI/Call/CallLink.swift",
+    "voice-scope-source/host/src/chat/calls/session.rs",
+    "voice-scope-source/host/src/chat/calls/tools.rs"
+  ],
+  "adapters": {
+    "mobile/android/core/src/main/kotlin/app/kada/mobile/core/VoiceCallTarget.kt": [
+      "Original per-call bot/owner pin adapted to exact native chat/team member/roster revisions and static routes; immutable start command excludes bearer/private key/budget/scope"
+    ],
+    "mobile/android/core/src/main/kotlin/app/kada/mobile/core/KadaCallLink.kt": [
+      "Existing source-transplanted transcript serial queue and pending tool bodies reused; original start marker/full command persisted before effects; unknown starts retain the original call UUID and body"
+    ],
+    "mobile/android/app/src/main/kotlin/app/kada/mobile/NativeVoiceControls.kt": [
+      "Explicit real current paired target/member selection before microphone; original encrypted pending command continuation/cleanup, no implicit account/member grants"
+    ],
+    "mobile/android/app/src/main/kotlin/app/kada/mobile/VoiceCallService.kt": [
+      "Native original service/audio/context retained with optional pinned target/pairing and notification target kind"
+    ],
+    "mobile/ios/Kada/Voice/VoiceCallTarget.swift": [
+      "Same original native paired target/strict start body/Codable Sendable actor pin adapted to current Kada API"
+    ],
+    "mobile/ios/Kada/Voice/CallLink.swift": [
+      "Original CallLink ordered transcript/provider rejoin retained; existing Keychain stores exact target/actor/call body before effects; unknown starts and replays keep original identity"
+    ],
+    "mobile/ios/Kada/Voice/NativeVoiceControls.swift": [
+      "SwiftUI real original directory choice with current session and explicit target/member, no new network service or permission beyond paired paths"
+    ],
+    "mobile/ios/Kada/Voice/NativeVoiceCall.swift": [
+      "Existing original voice controller/provider/mic/LiveActivity reused, optional target kept fixed and notifications do not treat a team as a private assistant"
+    ],
+    "src/remote.ts": [
+      "Actual original reply-authorized chat/team directory under separate existing organization gates, active local targets only, no host path/budget/history",
+      "Original AY current/start/lines/tool/state/end routes retained, full strict original target response, separate team binding and exact empty-lines cleanup"
+    ],
+    "mobile/ios/Kada/KadaApp.swift": [
+      "Explicit selector receives original client and configured realtime capability without requiring a named default",
+      "voiceTarget/voiceKind notices only choose original host/current call card, never start mic or fabricate assistant conversation"
+    ],
+    "mobile/android/app/src/main/kotlin/app/kada/mobile/MainActivity.kt": [
+      "New voice target notification metadata opens original host/call card, legacy original conversation notifications remain; no auto mic or team-as-assistant history"
+    ],
+    "test/paired-voice-targets.test.ts": [
+      "Deferred original gate/directory/nonleak/revoked reply source scenario, never executed"
+    ]
+  },
+  "spec": "docs/specs/2026-11-30-native-voice-targets.md",
+  "integration": ".harness/native-voice-targets-integration.md",
+  "remaining": [
+    "All actual native/framework/microphone/paired/provider/permission/unknown/restart/notification acceptance and full system call experience",
+    "Other original G01-G13 remaining implementation and unified acceptance"
+  ],
+  "testsRun": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "automaticReviewRun": false,
+  "sourceIntegrityChecksRun": false,
+  "browserRun": false,
+  "projectGenerationRun": false,
+  "dependencyResolutionRun": false,
+  "realModelsInvoked": false,
+  "realAccountsUsed": false,
+  "realServicesInvoked": false,
+  "realDevicesUsed": false,
+  "nativeAppStarted": false,
+  "dependencyInstallRun": false,
+  "serverStarted": false,
+  "serverRestarted": false,
+  "signingRun": false,
+  "deploymentRun": false
+}

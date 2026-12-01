@@ -14,8 +14,8 @@ public struct AssistantSettingsCommand:Codable,Sendable,Equatable{
     private func matches(_ value:String,_ pattern:String)->Bool{value.range(of:"^(?:"+pattern+")$",options:.regularExpression) != nil}
     private func integer(_ raw:Any?)->Int?{guard let value=raw as? NSNumber,CFGetTypeID(value) != CFBooleanGetTypeID(),value.doubleValue.isFinite,value.doubleValue.rounded()==value.doubleValue,value.doubleValue>=1,value.doubleValue<=9_007_199_254_740_991 else{return nil};return value.intValue}
     public func validate()throws{
-        let value=try body(),allowed:Set<String>=["requestId","revision","name","description","instructions","model","tools","memoryScope","skills","browserProfile","thinkingLevel"]
-        guard version==1,matches(pairingId,"[a-f0-9]{64}"),matches(projectId,"[a-f0-9]{64}"),matches(requestId,"[A-Za-z0-9_-]{1,100}"),payload.count<=128*1024,value["requestId"] as? String==requestId,Set(value.keys).isSubset(of:allowed),["create","update"].contains(kind) else{throw PortalError("原助手请求身份或字段不可用。")}
+        let value=try body(),allowed:Set<String>=["requestId","revision","name","description","instructions","model","tools","memoryScope","skills","browserProfile","thinkingLevel","appearance"]
+        guard version==1,matches(pairingId,"[a-f0-9]{64}"),matches(projectId,"[a-f0-9]{64}"),matches(requestId,"[A-Za-z0-9_-]{1,100}"),payload.count<=256*1024,value["requestId"] as? String==requestId,Set(value.keys).isSubset(of:allowed),["create","update"].contains(kind) else{throw PortalError("原助手请求身份或字段不可用。")}
         if kind=="create"{guard roleId==nil,value["revision"]==nil,["name","instructions","tools"].allSatisfy({value[$0] != nil}) else{throw PortalError("新助手需名称、完整指令和明确工具范围。")}}
         else{guard let roleId,matches(roleId,"[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}"),integer(value["revision"]) != nil,value.count>2 else{throw PortalError("原助手 ID、修订或改动字段不可用。")}}
         for (key,maximum,blank) in [("name",80,false),("description",1000,true),("instructions",16000,false)]{if let raw=value[key]{guard let text=raw as? String,text.utf16.count<=maximum,!text.contains("\0"),blank || !text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else{throw PortalError("助手名称、说明或完整指令超出范围。")}}}
@@ -25,6 +25,7 @@ public struct AssistantSettingsCommand:Codable,Sendable,Equatable{
         if let raw=value["browserProfile"],!(raw is NSNull){guard let profile=raw as? String,matches(profile,"[a-z][a-z0-9_-]{0,39}") else{throw PortalError("选择原浏览器配置。")}}
         if let raw=value["thinkingLevel"],!(raw is NSNull){guard let level=raw as? String,["off","minimal","low","medium","high","xhigh","max"].contains(level) else{throw PortalError("选择原 Pi 支持的推理级别。")}}
         if let raw=value["skills"],!(raw is NSNull){guard let skills=raw as? [[String:String]],skills.count<=16,Set(skills.compactMap{$0["name"]}).count==skills.count,skills.allSatisfy({Set($0.keys)==["name","version"]&&matches($0["name"] ?? "","[a-z0-9]+(?:-[a-z0-9]+)*")&&($0["name"]?.utf16.count ?? 65)<=64&&matches($0["version"] ?? "","[a-f0-9]{64}")}) else{throw PortalError("选择最多 16 个原 Skill 名称和完整版本。")}}
+        if let appearance=value["appearance"]{try AssistantAppearance.validate(appearance)}
     }
     public var method:String{kind=="create" ? "POST":"PATCH"}
     public func path()throws->String{try validate();return "/remote/api/assistant-projects/\(projectId)/roles"+(roleId.map{"/"+$0} ?? "")}

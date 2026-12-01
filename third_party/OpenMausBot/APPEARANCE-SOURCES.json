@@ -121,5 +121,15 @@
     "serverStarted": false,
     "serverRestarted": false,
     "deploymentRun": false
+  },
+  "nativeIosEditing": {
+    "spec": "docs/specs/2026-11-30-ios-assistant-appearance.md",
+    "adapters": [
+      "mobile/ios/Kada/NativeAssistantSettings.swift",
+      "mobile/ios/KadaKit/Sources/KadaKit/AssistantAppearance.swift",
+      "mobile/ios/KadaKit/Sources/KadaKit/AssistantSettingsCommand.swift"
+    ],
+    "implementation": "Explicit bounded local raster/color/crop/remove/default on same original frozen native assistant save/draft/receipt, fixed original appearanceSchema/avatarSchema/pictureMatchesMime; no remote image or new store",
+    "validationRun": false
   }
 }

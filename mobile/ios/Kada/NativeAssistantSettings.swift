@@ -1,5 +1,6 @@
 import SwiftUI
 import KadaKit
+import UniformTypeIdentifiers
 
 // OpenMaus fixed settings sections adapted to current native paired assistant definitions.
 // Fixed source/license: third_party/OpenMausBot/NATIVE-ASSISTANT-IOS-SOURCES.json.
@@ -10,7 +11,7 @@ private func assistantJSON(_ value:Any)throws->String{String(decoding:try JSONSe
 private func assistantObject(_ bytes:Data)throws->AssistantSettingsRecord{guard let value=try JSONSerialization.jsonObject(with:bytes) as? AssistantSettingsRecord else{throw PortalError("原助手编辑记录不可读。")};return value}
 private func assistantEncoding(_ value:AssistantSettingsRecord)throws->Data{try JSONSerialization.data(withJSONObject:value,options:[.sortedKeys,.withoutEscapingSlashes])}
 private func assistantValueText(_ raw:Any?,_ fallback:String)->String{guard let raw,!(raw is NSNull) else{return fallback};return (try? assistantJSON(raw)) ?? "原设置暂不可显示"}
-private let assistantSettingFields=["name","description","instructions","tools","model","memoryScope","skills","browserProfile","thinkingLevel"]
+private let assistantSettingFields=["name","description","instructions","tools","model","memoryScope","skills","browserProfile","thinkingLevel","appearance"]
 
 struct NativeAssistantEdit:Codable,Identifiable{
     let id:String;let projectId:String;let roleId:String?;let original:Data;var values:Data
@@ -19,7 +20,7 @@ struct NativeAssistantEdit:Codable,Identifiable{
     func snapshot()throws->AssistantSettingsRecord{try assistantObject(original)}
     func body()throws->AssistantSettingsRecord{
         let fields=try self.fields(),snapshot=try self.snapshot();var body:AssistantSettingsRecord=[:]
-        for key in assistantSettingFields{guard let value=fields[key] else{throw PortalError("原助手草稿缺少字段。")};let before:Any;if let original=snapshot[key]{before=original}else if key=="memoryScope"{before="shared"}else if key=="description"{before=""}else{before=NSNull()};let changed=(try assistantJSON(value)) != (try assistantJSON(before));if roleId==nil||changed{body[key]=value}}
+        for key in assistantSettingFields{guard let value=fields[key] else{if key=="appearance"{continue};throw PortalError("原助手草稿缺少字段。")};let before:Any;if let original=snapshot[key]{before=original}else if key=="memoryScope"{before="shared"}else if key=="description"{before=""}else{before=NSNull()};let changed=(try assistantJSON(value)) != (try assistantJSON(before));if roleId==nil||changed{body[key]=value}}
         if roleId != nil{guard let revision=snapshot["revision"] as? Int,revision>0,snapshot["id"] as? String==roleId,snapshot["archived"] as? Bool==false,snapshot["editingBlocked"] as? Bool != true else{throw PortalError("原助手修订已归档或包含本机保护资料。")};body["revision"]=revision;guard body.count>1 else{throw PortalError("没有需要保存的设置改动。")}}
         return body
     }
@@ -62,7 +63,7 @@ struct NativeAssistantEdit:Codable,Identifiable{
     func roleDirectory(){guard !busy else{return};selectedRole=nil;role=nil}
     func openRole(_ id:String){guard !busy else{return};guard id.range(of:"^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$",options:.regularExpression) != nil else{problem="原助手身份不可用。";return};selectedRole=id;role=nil;refresh()}
     private func draftKey(_ project:String,_ role:String?)->String{key+":editor:"+project+":"+(role ?? "new")}
-    private func defaults(_ role:AssistantSettingsRecord?)->AssistantSettingsRecord{let source=role ?? [:];return ["name":source["name"] ?? "","description":source["description"] ?? "","instructions":source["instructions"] ?? "","tools":source["tools"] ?? [String](),"model":source["model"] ?? NSNull(),"memoryScope":source["memoryScope"] ?? "shared","skills":source["skills"] ?? NSNull(),"browserProfile":source["browserProfile"] ?? NSNull(),"thinkingLevel":source["thinkingLevel"] ?? NSNull()]}
+    private func defaults(_ role:AssistantSettingsRecord?)->AssistantSettingsRecord{let source=role ?? [:];return ["name":source["name"] ?? "","description":source["description"] ?? "","instructions":source["instructions"] ?? "","tools":source["tools"] ?? [String](),"model":source["model"] ?? NSNull(),"memoryScope":source["memoryScope"] ?? "shared","skills":source["skills"] ?? NSNull(),"browserProfile":source["browserProfile"] ?? NSNull(),"thinkingLevel":source["thinkingLevel"] ?? NSNull(),"appearance":source["appearance"] ?? NSNull()]}
     func edit(create:Bool){attempt{
         guard editable,let project=selectedProject else{throw PortalError("先处理原待续请求。")};let originalRole=create ? nil:role
         if !create{guard let value=originalRole,value["id"] as? String==selectedRole,value["archived"] as? Bool==false,value["editingBlocked"] as? Bool != true else{throw PortalError("此原助手已归档或包含保护资料，请在原本机处理。")}}
@@ -114,7 +115,7 @@ struct NativeAssistantSettingsView:View{
                 Section{Button("返回此项目助手"){model.roleDirectory()}.disabled(model.busy);Text(assistantText(role,"name")).font(.headline);Text("原修订 \(role["revision"] as? Int ?? 0)");if role["archived"] as? Bool==true{Text("已归档；此入口只读。")}else if role["editingBlocked"] as? Bool==true{Text("此配置包含本机保护资料，请在原电脑编辑。")}else{Button("编辑当前原修订"){model.edit(create:false)}.disabled(!model.editable)}}
                 Section("原说明与完整指令"){Text(assistantText(role,"description")).textSelection(.enabled);Text(assistantText(role,"instructions")).textSelection(.enabled)}
                 Section("原执行范围"){Text("模型："+assistantValueText(role["model"],"项目默认"));Text("推理级别："+(role["thinkingLevel"] as? String ?? "Pi 默认"));Text("工具："+((role["tools"] as? [String] ?? []).joined(separator:", ")));Text("记忆："+(role["memoryScope"] as? String=="isolated" ? "此助手私有":"共享项目"));Text("浏览器："+(role["browserProfile"] as? String ?? "项目默认"));Text("Skills："+assistantValueText(role["skills"],"项目默认"))}
-                if let appearance=role["appearance"] as? AssistantSettingsRecord{Section("当前外观（只读）"){NativeAssistantReadOnlyAppearance(appearance:appearance,name:assistantText(role,"name"));Text("本页保留原头像和外观，修改请使用原电脑的助手设置。").font(.caption)}}
+                if let appearance=role["appearance"] as? AssistantSettingsRecord{Section("当前外观"){NativeAssistantReadOnlyAppearance(appearance:appearance,name:assistantText(role,"name"))}}
             }else{
                 Section{Button("项目目录"){model.projectDirectory()}.disabled(model.busy);Text(assistantText(model.state,"project")).font(.caption).textSelection(.enabled);Button("新建此项目助手"){model.edit(create:true)}.disabled(!model.editable||model.state.isEmpty)}
                 Section("项目助手"){ForEach(Array(assistantRows(model.state,"roles").enumerated()),id:\.offset){_,role in Button{model.openRole(assistantText(role,"id"))}label:{VStack(alignment:.leading){Text(assistantText(role,"name"));Text("修订 \(role["revision"] as? Int ?? 0)"+(role["archived"] as? Bool==true ? " · 已归档":"")).font(.caption)}}.disabled(model.busy)};if assistantRows(model.state,"roles").isEmpty{Text(model.busy ? "正在读取原助手…":"此原项目暂无保存的助手。")}}
@@ -131,6 +132,8 @@ private struct NativeAssistantEditor:View{
     @ObservedObject var model:NativeAssistantSettingsModel
     @Environment(\.dismiss) private var dismiss
     @State private var toolsText=""
+    @State private var choosingAvatar=false
+    @State private var avatarDraftId:String?
     private var fields:AssistantSettingsRecord{model.editorFields()}
     private func text(_ name:String)->Binding<String>{Binding(get:{assistantText(fields,name)},set:{model.set(name,$0)})}
     private func json(_ value:Any?)->String{(try? assistantJSON(value ?? NSNull())) ?? "null"}
@@ -150,6 +153,14 @@ private struct NativeAssistantEditor:View{
         for skill in fields["skills"] as? [[String:String]] ?? []{let key=(skill["name"] ?? "")+"@"+(skill["version"] ?? "");if !choices.contains(where:{$0.0==key}){choices.append((key,key+"（当前不可用）"))}};return choices
     }
     private func chooseSkill(_ key:String,_ selected:Bool){var skills=fields["skills"] as? [[String:String]] ?? [];let parts=key.split(separator:"@",maxSplits:1).map(String.init);guard parts.count==2 else{return};if selected{skills.removeAll{$0["name"]==parts[0]};skills.append(["name":parts[0],"version":parts[1]])}else{skills.removeAll{$0["name"]==parts[0]&&$0["version"]==parts[1]}};model.set("skills",skills.sorted{($0["name"] ?? "")<($1["name"] ?? "")})}
+    private var appearance:AssistantSettingsRecord{if let value=fields["appearance"]{return value as? AssistantSettingsRecord ?? [:]};guard let draft=model.editor,let source=try? draft.snapshot() else{return [:]};return source["appearance"] as? AssistantSettingsRecord ?? [:]}
+    private func setAppearance(_ name:String,_ value:Any){var look=appearance;if look["color"]==nil{look["color"]="green"};look[name]=value;model.set("appearance",look)}
+    private func appearanceText(_ name:String)->Binding<String>{Binding(get:{assistantText(appearance,name)},set:{setAppearance(name,$0)})}
+    private func importAvatar(_ result:Result<URL,Error>){model.attempt{
+        defer{avatarDraftId=nil};let url=try result.get(),access=url.startAccessingSecurityScopedResource();defer{if access{url.stopAccessingSecurityScopedResource()}}
+        let handle=try FileHandle(forReadingFrom:url);defer{try? handle.close()};let bytes=try handle.read(upToCount:65537) ?? Data(),avatar=try AssistantAppearance.avatar(bytes:bytes,crop:(appearance["avatar"] as? AssistantSettingsRecord)?["crop"] as? String ?? "circle")
+        guard model.editable,let editId=avatarDraftId,model.editor?.id==editId else{throw PortalError("原助手草稿已改变，请重新选择图片。")};setAppearance("avatar",avatar)
+    }}
     var body:some View{NavigationStack{Form{
         if !model.problem.isEmpty{Text(model.problem).foregroundStyle(.red)}
         if let draft=model.editor{Section{Text(draft.kind=="create" ? "新建当前项目助手":"编辑原助手修订；保存冲突会保留输入。");Text(draft.projectId).font(.caption).textSelection(.enabled)}}
@@ -169,8 +180,20 @@ private struct NativeAssistantEditor:View{
             Picker("选择方式",selection:Binding(get:{fields["skills"] is NSNull ? "project":"assigned"},set:{model.set("skills",$0=="project" ? NSNull():[[String:String]]() as Any)})){Text("使用项目默认").tag("project");Text("选择固定版本").tag("assigned")}
             if !(fields["skills"] is NSNull){ForEach(skillChoices,id:\.0){key,label in Toggle(label,isOn:Binding(get:{(fields["skills"] as? [[String:String]] ?? []).contains{($0["name"] ?? "")+"@"+($0["version"] ?? "")==key}},set:{chooseSkill(key,$0)}))};Text("未选任何项表示不分配 Skills；固定版本不可用时保留显示，不静默替换。").font(.caption)}
         }.disabled(!model.editable)
-        Text("原外观保留；本表单不上传或清除头像。归档及本机保护设置请在原电脑处理。").font(.caption)
-    }.navigationTitle("编辑原助手设置").toolbar{ToolbarItem(placement:.cancellationAction){Button("返回，保留草稿"){dismiss()}.disabled(model.busy)};ToolbarItem(placement:.confirmationAction){Button("保存原请求"){model.saveEditor()}.disabled(!model.editable)}}.onAppear{toolsText=(fields["tools"] as? [String] ?? []).joined(separator:"\n")}}
+        Section("助手外观"){
+            if !appearance.isEmpty{NativeAssistantReadOnlyAppearance(appearance:appearance,name:assistantText(fields,"name"))}
+            Picker("颜色",selection:Binding(get:{assistantText(appearance,"color")},set:{color in if color.isEmpty{model.set("appearance",NSNull())}else{setAppearance("color",color)}})){Text("默认外观").tag("");ForEach(AssistantAppearance.colors,id:\.self){Text($0).tag($0)}}
+            if !appearance.isEmpty{TextField("形象表情说明",text:appearanceText("mascotExpression"));TextField("形象身体说明",text:appearanceText("mascotBody"))}
+            Button("选择本地头像"){avatarDraftId=model.editor?.id;choosingAvatar=true}
+            if let avatar=appearance["avatar"] as? AssistantSettingsRecord{
+                Picker("头像裁剪",selection:Binding(get:{assistantText(avatar,"crop")},set:{crop in var value=avatar;value["crop"]=crop;setAppearance("avatar",value)})){Text("圆形").tag("circle");Text("圆角").tag("rounded");Text("方形").tag("square")}
+                Button("移除头像",role:.destructive){var look=appearance;look.removeValue(forKey:"avatar");model.set("appearance",look)}
+            }
+            if !appearance.isEmpty{Button("恢复默认外观",role:.destructive){model.set("appearance",NSNull())}}
+            Text("本地 PNG、JPEG 或 WebP，最多 64 KiB；与本次助手设置一起保存。").font(.caption)
+        }.disabled(!model.editable)
+        Text("归档及本机保护设置请在原电脑处理。").font(.caption)
+    }.navigationTitle("编辑原助手设置").toolbar{ToolbarItem(placement:.cancellationAction){Button("返回，保留草稿"){dismiss()}.disabled(model.busy)};ToolbarItem(placement:.confirmationAction){Button("保存原请求"){model.saveEditor()}.disabled(!model.editable)}}.onAppear{toolsText=(fields["tools"] as? [String] ?? []).joined(separator:"\n")}.fileImporter(isPresented:$choosingAvatar,allowedContentTypes:[.png,.jpeg,UTType(filenameExtension:"webp") ?? .image]){importAvatar($0)}}
 }
 
 private struct NativeAssistantReadOnlyAppearance:View{

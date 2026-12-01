@@ -190,9 +190,14 @@ export class Organizations {
   private path: string;
   private devicesPath:string;
   constructor(dataDir: string, private validateResource: (scope: OrganizationScope, id: string) => Promise<void|{version?:number;workspace?:string}>) { this.path = join(dataDir, 'organizations.json');this.devicesPath=join(dataDir,'remote','devices.json'); }
+  private async pairedAccounts():Promise<string[]>{
+    let devices:unknown;try{devices=await readJson<unknown>(this.devicesPath);}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return [];throw new OrganizationError(409,'The original paired-account directory could not be read.');}
+    const rows=z.array(z.object({accountId:account,deviceId:account,tokenHash:z.string().regex(/^[a-f0-9]{64}$/)})).safeParse(devices);
+    if(!rows.success)throw new OrganizationError(409,'The original paired-account directory is invalid.');
+    return [...new Set(rows.data.map(row=>row.accountId))].sort();
+  }
   private async pairedAccount(accountId:string){
-    const devices=await readJson<unknown>(this.devicesPath).catch(error=>{if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;});
-    if(!Array.isArray(devices)||!devices.some(row=>row&&typeof row==='object'&&row.accountId===accountId&&typeof row.deviceId==='string'&&typeof row.tokenHash==='string'&&/^[a-f0-9]{64}$/.test(row.tokenHash)))throw new OrganizationError(404,'Select an existing paired account before creating or accepting a guest invitation.');
+    if(!(await this.pairedAccounts()).includes(accountId))throw new OrganizationError(404,'Select an existing paired account before creating or accepting a guest invitation.');
   }
   private async guestResources(org:Organization,selected:z.output<typeof guestResourceSchema>[]){
     if(new Set(selected.map(row=>resourceKey(row.scope,row.resourceId))).size!==selected.length)throw new OrganizationError(400,'Choose each original guest resource once.');
@@ -275,7 +280,7 @@ export class Organizations {
     return this.changes.run(async () => {
       const org = this.find(await this.load(), id), member = actor === undefined ? undefined : requireMember(org, actor), canManage = actor === undefined || ['owner','admin'].includes(member!.role);
       if(member?.role==='guest')return {id:org.id,name:org.name,revision:org.revision,archived:org.archived,createdAt:org.createdAt,members:[{accountId:member.accountId,role:member.role,active:true,joinId:member.joinId,manageable:false}],departments:[],projects:[],grants:[],invitations:[],canManage:false,guestAccess:{expiresAt:member.guest!.expiresAt},resources:org.resources.filter(row=>effectiveAccess(org,row,actor!)).map(row=>({scope:row.scope,id:row.id,label:row.label,archived:row.archived,departmentId:null,projectId:row.projectId,allowedFlags:resourcePermissions[row.scope],canManage:false,access:effectiveAccess(org,row,actor!)}))};
-      return { ...org, members: org.members.filter(row => row.active&&(row.role!=='guest'||canManage)).map(row => ({ ...row, manageable: canManage && row.role !== 'owner' && row.role!=='guest' && row.accountId !== actor })),
+      return { ...org,...(canManage?{pairedAccounts:await this.pairedAccounts()}:{}), members: org.members.filter(row => row.active&&(row.role!=='guest'||canManage)).map(row => ({ ...row, manageable: canManage && row.role !== 'owner' && row.role!=='guest' && row.accountId !== actor })),
         projects:org.projects.filter(row=>canManage||projectMember(org,row,actor!)).map(row=>({...row,...(actor===undefined?{}:{workspace:undefined,projectRoot:undefined}),canManage:actor===undefined||projectOwner(org,row,actor)})),
         resources: (canManage ? org.resources : org.resources.filter(row => effectiveAccess(org, row, actor!)||managesResource(org,row,actor))).map(row => ({ ...row,allowedFlags:resourcePermissions[row.scope],canManage:managesResource(org,row,actor), ...(actor === undefined ? {} : { access: effectiveAccess(org, row, actor) }) })), grants: org.grants.filter(grant=>canManage||org.resources.some(row=>row.scope===grant.scope&&row.id===grant.resourceId&&managesResource(org,row,actor))),
         invitations: canManage ? org.invitations.filter(row => row.status === 'pending' && row.expiresAt > Date.now()) : [], canManage };

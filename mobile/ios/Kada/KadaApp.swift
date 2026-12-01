@@ -59,6 +59,7 @@ import UIKit
         pairing = url.absoluteString
     }
     func openNotice(_ target: [String: String]) {
+        if let id=target["computer"],let host=hosts.first(where:{$0.id==id}),let task=target["voiceTarget"],["chat","room"].contains(target["voiceKind"] ?? ""),task.range(of:"^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$",options:.regularExpression) != nil {choose(host);return}
         guard let id = target["computer"], let host = hosts.first(where: { $0.id == id }), let conversation = target["conversation"] else { return }
         perform { await self.client?.close(); self.selected = host; self.session = [:]; self.client = PortalClient(host: host, identity: try self.requireIdentity(), relayFirst: self.relay); self.conversation = conversation; self.text = try self.store.draft(self.draftKey); try await self.refresh(); self.refreshTask?.cancel(); self.refreshTask = Task { [weak self] in while !Task.isCancelled { try? await Task.sleep(for: .seconds(2.5)); guard let self else { return }; if !self.busy && !self.organizationOpen && !self.sharedWorkOpen && !self.sharedLibraryOpen && !self.assistantSettingsOpen { try? await self.refresh() } } } }
     }
@@ -71,7 +72,7 @@ import UIKit
     } }
     func disconnect() { refreshTask?.cancel(); refreshTask = nil; Task { await client?.close() }; client = nil; selected = nil; session = [:]; conversation = nil; view = [:] }
     func remove(_ host: PortalHost) { voice.stop(hostId: host.id); do { try store.remove(host.id); hosts = try store.hosts() } catch { problem = error.localizedDescription } }
-    var canStartVoice: Bool { !busy && client != nil && session["realtimeVoice"] as? Bool == true && session["assistantChatTaskId"] is String }
+    var canStartVoice: Bool { !busy && client != nil && session["realtimeVoice"] as? Bool == true }
     func startVoice() {
         guard let client, let task = session["assistantChatTaskId"] as? String, session["realtimeVoice"] as? Bool == true else { problem = "请先选择已授权的原具名助手。"; return }
         voice.start(client: client, taskId: task)
@@ -122,7 +123,7 @@ struct ContentView: View {
         NavigationStack {
             VStack(spacing: 12) {
                 if !model.problem.isEmpty { Text(model.problem).foregroundStyle(.red).padding(.horizontal).accessibilityLabel("操作失败：" + model.problem) }
-                NativeVoiceControls(controller: model.voice, available: model.canStartVoice) { model.startVoice() }
+                NativeVoiceControls(controller: model.voice, available: model.canStartVoice, source: model.organizationClient) { model.startVoice() }
                 if model.selected == nil { computers }
                 else if model.conversation == nil { conversations }
                 else { chat }

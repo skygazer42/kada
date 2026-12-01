@@ -66,12 +66,15 @@ private func audienceName(_ grant: NativeOrgRecord, _ org: NativeOrgRecord) -> S
     func open(_ id: String) { run { _ = try orgPath(id); self.selected = id; self.organization = nil; try await self.load() } }
     func back() { guard !busy else { return }; selected = nil; organization = nil }
     func command(_ org: NativeOrgRecord, fields: NativeOrgRecord, title: String, accept: Bool = false) throws -> OrganizationCommand {
-        guard journalReady else { throw PortalError("先恢复原组织请求记录。") }; var body = fields
-        if !accept { body["revision"] = try number(org,"revision") }; body["requestId"] = UUID().uuidString
+        guard active,!busy,pending==nil,journalReady else { throw PortalError("先处理原组织请求记录。") }; var body = fields
+        if !accept { body["revision"] = try number(org,"revision") }
+        let fingerprint=String(decoding:try JSONSerialization.data(withJSONObject:body,options:[.sortedKeys,.withoutEscapingSlashes]),as:UTF8.self)
+        body["requestId"]=try store.requestID(journal+":intent:"+text(org,"id")+":"+(accept ? "accept":text(fields,"action")),text:fingerprint)
         return try OrganizationCommand(host: source.host, pairingId: pairingId, organizationId: text(org,"id"), title: title, body: body, accept: accept)
     }
     private func record(_ command: OrganizationCommand) throws { guard journalReady else { throw PortalError("原请求记录尚未恢复。") }; try store.draft(journal,text: String(decoding: JSONEncoder().encode(command),as: UTF8.self)); pending = command }
     private func clear(_ command: OrganizationCommand) throws { try store.draft(journal + ":last", text: String(decoding: JSONEncoder().encode(command),as: UTF8.self)); try store.draft(journal,text: ""); pending = nil }
+    private func finish(_ command:OrganizationCommand)throws{let fields=try command.body();try store.finishRequestID(journal+":intent:"+command.organizationId+":"+(command.accept ? "accept":text(fields,"action")),requestId:command.requestId());try clear(command)}
     private func receipt(_ command: OrganizationCommand) async throws -> NativeOrgRecord? {
         guard let reply = try await selectedClient().request(try command.receiptPath()) as? NativeOrgRecord else { throw PortalError("原回执格式不可用。") }
         if reply["result"] is NSNull { return nil }
@@ -84,10 +87,10 @@ private func audienceName(_ grant: NativeOrgRecord, _ org: NativeOrgRecord) -> S
             try Task.checkCancellation(); try self.record(command); try Task.checkCancellation()
             do { let result = try await self.selectedClient().request(try command.path(), method: "POST", value: try command.body()); guard try command.accepts(result) else { throw PortalError("原响应没有对应的组织/项目回执，结果待确认。") } }
             catch let error as PortalError { if let status = error.status, (400..<500).contains(status), ![408,429].contains(status) { if try await self.receipt(command) == nil { try self.clear(command); throw error } } else { throw error } }
-            guard self.active else { return }; try self.clear(command); self.notice = "已记录：" + command.title; completed(); try await self.load()
+            guard self.active else { return }; try self.finish(command); self.notice = "已记录：" + command.title; completed(); try await self.load()
         }
     }
-    func readReceipt() { guard let command = pending else { return }; run { guard command.belongs(host: self.source.host,session: try await self.session()) else { throw PortalError("只能读取原配对的请求。") }; if try await self.receipt(command) == nil { self.notice = "尚无原回执，请保留原请求并明确续办。" } else { try self.clear(command); self.notice = "已找到原回执：" + command.title; try await self.load() } } }
+    func readReceipt() { guard let command = pending else { return }; run { guard command.belongs(host: self.source.host,session: try await self.session()) else { throw PortalError("只能读取原配对的请求。") }; if try await self.receipt(command) == nil { self.notice = "尚无原回执，请保留原请求并明确续办。" } else { try self.finish(command); self.notice = "已找到原回执：" + command.title; try await self.load() } } }
     func stopWaiting() { guard !busy, let command = pending else { return }; do { try clear(command); notice = "仅结束本机等待；原请求/结果仍在原宿主，没有取消或重做。" } catch { problem = error.localizedDescription } }
     func stop() { active = false; work?.cancel(); let original = client; client = nil; Task { await original?.close() } }
 }
@@ -110,32 +113,39 @@ struct NativeOrganizationsView: View {
                 if let pending = model.pending { Section("原结果待确认") { Text(pending.title); Text((try? pending.requestId()) ?? "原请求编号不可用").font(.caption).textSelection(.enabled); Button("读取原回执") { model.readReceipt() }; Button("续办原内容") { model.submit(pending) }; Button("仅结束本机等待，原回执保留") { model.stopWaiting() } }.disabled(model.busy) }
                 if let org = model.organization {
                     Section { Button("组织目录") { model.back() }.disabled(model.busy); Text(text(org,"name")).font(.headline); Text("上次读取修订 " + String((org["revision"] as? Int) ?? 0)).font(.caption) }
+                    if let guest=org["guestAccess"] as? NativeOrgRecord{Section("限定访客"){Text("访问到期："+nativeGuestTime(guest["expiresAt"]));Text("只有当前列出的原资源，无组织、部门、项目管理或本机目录权限。").font(.caption)}}
                     if rows(org,"members").contains(where: { text($0,"accountId") == model.accountId && text($0,"role") == "owner" }) { Section { Button("修改组织名称") { editor = .init(kind:"rename",org:org) }; Button("归档组织",role:.destructive) { ask(org,["action":"archive","archived":true],"归档组织","停止后续资源访问，保留原任务与历史。") } }.disabled(!model.editable) }
-                    members(org); departments(org); projects(org); resources(org)
+                    members(org);guests(org); departments(org); projects(org); resources(org)
                 } else { directory }
             }
             .navigationTitle("组织与项目")
             .toolbar { ToolbarItem(placement:.cancellationAction) { Button("原电脑") { dismiss() } }; ToolbarItem(placement:.primaryAction) { Button("刷新") { model.refresh() }.disabled(model.busy) } }
             .overlay { if model.busy { ProgressView().accessibilityLabel("正在处理原组织请求") } }
             .onAppear { model.start() }
-            .sheet(item:$editor) { value in NativeOrganizationEditor(model:model,edit:value) }
+            .sheet(item:$editor) { value in if value.kind=="invite-guest"{NativeOrganizationGuestEditor(model:model,org:value.org)}else{NativeOrganizationEditor(model:model,edit:value)} }
             .alert(item:$confirmation) { value in Alert(title:Text(value.command.title),message:Text(value.detail),primaryButton:.destructive(Text("确认本次变更")){model.submit(value.command)},secondaryButton:.cancel()) }
         }
     }
     private var directory: some View {
         Group {
-            if !model.invitations.isEmpty { Section("我的组织邀请") { ForEach(Array(model.invitations.enumerated()),id:\.offset) { _, invitation in VStack(alignment:.leading) { Text(text(invitation,"organizationName")); Button("接受这个原邀请") { do { confirmation = .init(command:try model.command(["id":text(invitation,"organizationId")],fields:["invitationId":text(invitation,"invitationId")],title:"接受组织邀请",accept:true),detail:"以原配对账户加入此组织。") } catch { model.problem = error.localizedDescription } }.disabled(!model.editable) } } } }
+            if !model.invitations.isEmpty { Section("我的组织邀请") { ForEach(Array(model.invitations.enumerated()),id:\.offset) { _, invitation in VStack(alignment:.leading) { Text(text(invitation,"organizationName"));Text("邀请到期："+nativeGuestTime(invitation["expiresAt"])).font(.caption);if text(invitation,"kind")=="guest"{Text("限定访客 · 访问到期："+nativeGuestTime(invitation["accessExpiresAt"]));NativeGuestScopeSummary(resources:rows(invitation,"resources"));Text("仅这些明确原资源，没有组织/部门/项目管理资格。").font(.caption)}; Button("接受这个原邀请") { do { let guest=text(invitation,"kind")=="guest";confirmation = .init(command:try model.command(["id":text(invitation,"organizationId")],fields:["invitationId":text(invitation,"invitationId")],title:guest ? "接受限定访客邀请":"接受组织邀请",accept:true),detail:guest ? "以原配对账户接受以上准确范围和到期时间，不取得组织、部门或项目管理资格。":"以原配对账户加入此组织。") } catch { model.problem = error.localizedDescription } }.disabled(!model.editable) } } } }
             Section("当前配对账户的组织") { ForEach(Array(model.directory.enumerated()),id:\.offset) { _, org in Button { model.open(text(org,"id")) } label: { VStack(alignment:.leading) { Text(text(org,"name")); Text(text(org,"role")).font(.caption) } }.disabled(model.busy) }; if model.directory.isEmpty { Text("尚无组织，可由原宿主主人创建并邀请。") } }
         }
     }
     private func ask(_ org:NativeOrgRecord,_ fields:NativeOrgRecord,_ title:String,_ detail:String) { guard model.editable else { return }; do { confirmation = .init(command:try model.command(org,fields:fields,title:title),detail:detail) } catch { model.problem = error.localizedDescription } }
     @ViewBuilder private func members(_ org:NativeOrgRecord) -> some View {
         Section("组织成员") {
-            ForEach(Array(rows(org,"members").enumerated()),id:\.offset) { _, member in VStack(alignment:.leading) {
+            ForEach(Array(rows(org,"members").filter{text($0,"role") != "guest"}.enumerated()),id:\.offset) { _, member in VStack(alignment:.leading) {
                 Text(text(member,"accountId") + " · " + text(member,"role"))
                 if yes(member,"manageable") { HStack { Button(text(member,"role") == "admin" ? "设为成员" : "设为管理员") { ask(org,["action":"set-member-role","accountId":text(member,"accountId"),"role":text(member,"role") == "admin" ? "member":"admin"],"更改原成员角色","旧邀请按当前角色规则处理。") }; Button("移除",role:.destructive) { ask(org,["action":"remove-member","accountId":text(member,"accountId")],"移除组织成员","撤回其项目/部门资格，所拥有项目按原规则承接；原工作与凭据不搬移。") } }.disabled(!model.editable) }
             } }
-            if yes(org,"canManage") { Button("邀请指定账户") { editor = .init(kind:"invite",org:org) }.disabled(!model.editable); ForEach(Array(rows(org,"invitations").enumerated()),id:\.offset) { _, invitation in HStack { Text(text(invitation,"accountId")); Button("撤回原邀请",role:.destructive) { ask(org,["action":"cancel-invitation","invitationId":text(invitation,"id")],"撤回原邀请","撤回这个指定账户的待接受邀请。") }.disabled(!model.editable) } } }
+            if yes(org,"canManage") { Button("邀请指定账户") { editor = .init(kind:"invite",org:org) }.disabled(!model.editable);Button("邀请限定范围访客"){editor = .init(kind:"invite-guest",org:org)}.disabled(!model.editable); ForEach(Array(rows(org,"invitations").filter{text($0,"kind") != "guest"}.enumerated()),id:\.offset) { _, invitation in HStack { Text(text(invitation,"accountId")); Button("撤回原邀请",role:.destructive) { ask(org,["action":"cancel-invitation","invitationId":text(invitation,"id")],"撤回原邀请","撤回这个指定账户的待接受邀请。") }.disabled(!model.editable) } } }
+        }
+    }
+    @ViewBuilder private func guests(_ org:NativeOrgRecord)->some View{
+        Section("限定资源访客"){
+            ForEach(Array(rows(org,"members").filter{text($0,"role")=="guest"&&$0["guest"] is NativeOrgRecord}.enumerated()),id:\.offset){_,member in let guest=member["guest"] as? NativeOrgRecord ?? [:];VStack(alignment:.leading,spacing:7){Text(text(member,"accountId")+" · 访客");Text("访问到期："+nativeGuestTime(guest["expiresAt"])).font(.caption);NativeGuestScopeSummary(resources:rows(guest,"resources"),organization:org);if yes(org,"canManage"){Button("撤销此原访客",role:.destructive){ask(org,["action":"revoke-guest","accountId":text(member,"accountId"),"joinId":text(member,"joinId")],"撤销此原访客","撤回这个原成员代次的未来访问；原历史和请求保留，不取消或重做工作。")}.disabled(!model.editable)}}}
+            ForEach(Array(rows(org,"invitations").filter{text($0,"kind")=="guest"}.enumerated()),id:\.offset){_,invitation in let guest=invitation["guest"] as? NativeOrgRecord ?? [:];VStack(alignment:.leading,spacing:7){Text(text(invitation,"accountId")+" · 访客邀请待接受");Text("邀请到期："+nativeGuestTime(invitation["expiresAt"])).font(.caption);Text("访问到期："+nativeGuestTime(guest["expiresAt"])).font(.caption);NativeGuestScopeSummary(resources:rows(guest,"resources"),organization:org);if yes(org,"canManage"){Button("撤回访客邀请",role:.destructive){ask(org,["action":"cancel-invitation","invitationId":text(invitation,"id")],"撤回原访客邀请","只撤回这个尚未接受的原邀请。")}.disabled(!model.editable)}}}
         }
     }
     @ViewBuilder private func departments(_ org:NativeOrgRecord) -> some View {
@@ -197,9 +207,9 @@ private struct NativeOrganizationEditor: View {
             Section {
                 if ["rename","department","project-name"].contains(edit.kind) { TextField("显示名称",text:$name) }
                 if edit.kind=="invite" { TextField("指定配对账户 ID",text:$account).textInputAutocapitalization(.never).autocorrectionDisabled() }
-                if ["project-add","project-transfer"].contains(edit.kind) { let project=edit.project!,choices=edit.kind=="project-add" ? rows(edit.org,"members").filter{candidate in !rows(project,"members").contains{text($0,"accountId")==text(candidate,"accountId")}}:rows(project,"members").filter{text($0,"accountId") != text(project,"ownerAccountId")};choice("选择原成员",$account,choices.map{(text($0,"accountId"),text($0,"accountId"))});if edit.kind=="project-transfer" { Text("原 owner 保留成员身份；项目管理权交给所选当前成员，原任务与凭据不搬移。").font(.caption) } }
+                if ["project-add","project-transfer"].contains(edit.kind) { let project=edit.project!,choices=edit.kind=="project-add" ? rows(edit.org,"members").filter{candidate in text(candidate,"role") != "guest" && !rows(project,"members").contains{text($0,"accountId")==text(candidate,"accountId")}}:rows(project,"members").filter{text($0,"accountId") != text(project,"ownerAccountId")};choice("选择原成员",$account,choices.map{(text($0,"accountId"),text($0,"accountId"))});if edit.kind=="project-transfer" { Text("原 owner 保留成员身份；项目管理权交给所选当前成员，原任务与凭据不搬移。").font(.caption) } }
                 if edit.kind=="department" { choice("上级部门",$department,[("","无上级部门")]+rows(edit.org,"departments").filter{text($0,"id") != text(edit.subject ?? [:],"id")}.map{(text($0,"id"),text($0,"name"))}) }
-                if ["invite","department"].contains(edit.kind) { let members=rows(edit.org,edit.kind=="invite" ? "departments":"members");ForEach(Array(members.enumerated()),id:\.offset) { _, row in let id=text(row,edit.kind=="invite" ? "id":"accountId");Toggle(edit.kind=="invite" ? text(row,"name"):id,isOn:Binding(get:{picked.contains(id)},set:{if $0 {picked.insert(id)} else {picked.remove(id)}})) } }
+                if ["invite","department"].contains(edit.kind) { let members=rows(edit.org,edit.kind=="invite" ? "departments":"members").filter{edit.kind=="invite"||text($0,"role") != "guest"};ForEach(Array(members.enumerated()),id:\.offset) { _, row in let id=text(row,edit.kind=="invite" ? "id":"accountId");Toggle(edit.kind=="invite" ? text(row,"name"):id,isOn:Binding(get:{picked.contains(id)},set:{if $0 {picked.insert(id)} else {picked.remove(id)}})) } }
                 if edit.kind=="grant" { grantFields }
             }.disabled(!model.editable)
         }.navigationTitle(title).toolbar { ToolbarItem(placement:.cancellationAction) { Button("返回") { dismiss() }.disabled(model.busy) };ToolbarItem(placement:.confirmationAction) { Button("保存本次变更") { do { problem="";let command=try model.command(edit.org,fields:fields(),title:title);model.submit(command){dismiss()} } catch { problem=error.localizedDescription } }.disabled(!model.editable) } }
@@ -208,7 +218,7 @@ private struct NativeOrganizationEditor: View {
     private func choice(_ label:String,_ selection:Binding<String>,_ options:[(String,String)]) -> some View { Picker(label,selection:selection) { Text("明确选择").tag("");ForEach(Array(options.enumerated()),id:\.offset) { _, value in Text(value.1).tag(value.0) } } }
     @ViewBuilder private var grantFields:some View {
         choice("受众",$audienceKind,[("organization","整个组织"),("department","部门"),("account","指定成员")]).disabled(edit.subject != nil)
-        if audienceKind=="account" { choice("原成员",$account,rows(edit.org,"members").map{(text($0,"accountId"),text($0,"accountId"))}).disabled(edit.subject != nil) }
+        if audienceKind=="account" { choice("原成员",$account,rows(edit.org,"members").filter{text($0,"role") != "guest"||decision=="deny"}.map{(text($0,"accountId"),text($0,"accountId"))}).disabled(edit.subject != nil) }
         if audienceKind=="department" { choice("原部门",$department,rows(edit.org,"departments").map{(text($0,"id"),text($0,"name"))}).disabled(edit.subject != nil);Toggle("包含下级部门",isOn:$descendants) }
         choice("规则决定",$decision,[("allow","允许"),("deny","拒绝")])
         if decision=="allow",let resource=edit.resource,let maximum=resource["maximum"] as? NativeOrgRecord { choice("访问角色",$role,[("viewer","查看")]+(text(maximum,"role")=="participant"&&text(resource,"scope") != "shared-templates" ? [("participant","参与")]:[]));ForEach(Array(nativeOrgFlags.filter{strings(resource,"allowedFlags").contains($0.0)&&yes(maximum,$0.0)}.enumerated()),id:\.offset) { _, item in Toggle(item.1,isOn:Binding(get:{flags.contains(item.0)},set:{if $0 {flags.insert(item.0)} else {flags.remove(item.0)}})).disabled(item.0 != "files"&&role != "participant") } }
@@ -220,7 +230,7 @@ private struct NativeOrganizationEditor: View {
         case "invite":guard account.range(of:"^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$",options:.regularExpression) != nil else {throw PortalError("填写指定账户 ID。")};return ["action":"invite","accountId":account,"departmentIds":Array(picked)]
         case "department":guard !name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else {throw PortalError("填写部门名称。")};var result:NativeOrgRecord=["action":"save-department","name":name,"parentId":department.isEmpty ? NSNull():department as Any,"members":Array(picked)];if let item=edit.subject {result["id"]=text(item,"id")};return result
         case "project-name":guard !name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else {throw PortalError("填写项目名称。")};return try projectFields(edit.project!,["action":"rename-project","name":name])
-        case "project-add":guard let member=rows(edit.org,"members").first(where:{text($0,"accountId")==account}) else {throw PortalError("选择原组织成员。")};return try projectFields(edit.project!,["action":"add-project-member","accountId":account,"organizationJoinId":text(member,"joinId")])
+        case "project-add":guard let member=rows(edit.org,"members").first(where:{text($0,"accountId")==account&&text($0,"role") != "guest"}) else {throw PortalError("选择原组织成员。")};return try projectFields(edit.project!,["action":"add-project-member","accountId":account,"organizationJoinId":text(member,"joinId")])
         case "project-transfer":guard let project=edit.project,account != text(project,"ownerAccountId"),let member=rows(project,"members").first(where:{text($0,"accountId")==account}) else {throw PortalError("选择另一当前项目成员。")};return try projectFields(project,["action":"transfer-project","accountId":account,"joinId":text(member,"joinId")])
         default:
             guard let resource=edit.resource else {throw PortalError("原资源不可用。")};var audience:NativeOrgRecord=["kind":audienceKind]

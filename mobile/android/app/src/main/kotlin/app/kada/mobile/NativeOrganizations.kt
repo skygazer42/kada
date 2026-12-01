@@ -10,7 +10,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.kada.mobile.core.*
-import java.util.UUID
 import kotlinx.coroutines.*
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
@@ -26,6 +25,7 @@ private fun JsonObject.number(key: String): Long = requireNotNull((this[key] as?
 private fun orgPath(id: String): String { require(Regex("[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}").matches(id)); return "/remote/api/organizations/$id" }
 private val scopeNames=mapOf("shared-threads" to "会话","shared-rooms" to "团队","shared-work-items" to "工作项","shared-templates" to "模板","shared-pages" to "页面与小应用")
 private val flagNames = linkedMapOf("files" to "文件与源码", "controls" to "任务控制", "edits" to "数据编辑", "queue" to "工作排队", "assistantInput" to "具名助手输入", "approvals" to "参与逐次审批")
+private fun JsonElement.organizationCanonical():JsonElement=when(this){is JsonObject->JsonObject(toSortedMap().mapValues{it.value.organizationCanonical()});is JsonArray->JsonArray(map{it.organizationCanonical()});else->this}
 
 private class OrganizationState(val client: PortalClient, val pairing: String, private val store: DeviceStore, private val scope: CoroutineScope) {
     var directory by mutableStateOf<List<JsonObject>>(emptyList()); var invitations by mutableStateOf<List<JsonObject>>(emptyList())
@@ -46,12 +46,15 @@ private class OrganizationState(val client: PortalClient, val pairing: String, p
     }
     fun open(id: String) { run { orgPath(id); selected = id; organization = null; refresh() } }
     fun command(org: JsonObject, fields: JsonObject, title: String, accept: Boolean = false): OrganizationCommand {
-        require(journalReady) { "先恢复原组织请求记录。" }
-        val body = buildJsonObject { if(!accept) put("revision", org.number("revision")); fields.forEach { (name,value) -> put(name,value) }; put("requestId",UUID.randomUUID().toString()) }
+        require(active&&!busy&&pending==null&&journalReady) { "先处理原组织请求记录。" }
+        val values=buildJsonObject{if(!accept)put("revision",org.number("revision"));fields.forEach{(name,value)->put(name,value)}}
+        val request=store.sendId("$key:intent:${org.words("id")}:${if(accept)"accept"else fields.words("action")}",values.organizationCanonical().toString())
+        val body = buildJsonObject { values.forEach { (name,value) -> put(name,value) }; put("requestId",request) }
         return OrganizationCommand(client.host.computer.id,client.host.accountId,client.host.deviceId,pairing,org.words("id"),title,body,accept)
     }
     private fun record(command: OrganizationCommand) { require(journalReady);store.draft(key,Json.encodeToString(command)); pending = command }
     private fun clear(command: OrganizationCommand) { store.draft("$key:last",Json.encodeToString(command)); store.draft(key,""); pending = null }
+    private fun finish(command:OrganizationCommand){store.finishSendId("$key:intent:${command.organizationId}:${if(command.accept)"accept"else command.body.words("action")}",command.requestId);clear(command)}
     private suspend fun receipt(command: OrganizationCommand): JsonObject? { val result=client.request(command.receiptPath).jsonObject["result"]?.takeUnless { it is JsonNull }?.jsonObject;check(result==null||command.accepts(result)){"原回执与组织或项目不匹配，保留待续请求。"};return result }
     fun submit(command: OrganizationCommand, completed: () -> Unit = {}) { run {
         require(pending == null || pending == command) { "先处理原组织请求，不替换其字段。" }; require(command.belongs(client.host,session())) { "原电脑或配对已变化。" }
@@ -61,9 +64,9 @@ private class OrganizationState(val client: PortalClient, val pairing: String, p
             if(error.status !in listOf(408,429) && error.status in 400..499) { val result = receipt(command); if(result == null) { clear(command); throw error } }
             else throw error
         }
-        if(!active) return@run; clear(command); notice = "已记录：${command.title}"; completed(); refresh()
+        if(!active) return@run; finish(command); notice = "已记录：${command.title}"; completed(); refresh()
     } }
-    fun readReceipt() { val command = pending ?: return; run { require(command.belongs(client.host,session())) { "只能读取原配对的请求。" }; val result = receipt(command); if(result == null) notice = "尚无原回执，请保留原请求并明确续办。" else { clear(command); notice = "已找到原回执：${command.title}"; refresh() } } }
+    fun readReceipt() { val command = pending ?: return; run { require(command.belongs(client.host,session())) { "只能读取原配对的请求。" }; val result = receipt(command); if(result == null) notice = "尚无原回执，请保留原请求并明确续办。" else { finish(command); notice = "已找到原回执：${command.title}"; refresh() } } }
     fun stopWaiting() { val command = pending ?: return; if(busy) return; clear(command); notice = "仅结束此设备等待；原请求/结果仍在原宿主，没有取消或重做。" }
     fun close() { active = false; job?.cancel(); client.close() }
 }
@@ -84,19 +87,22 @@ private data class OrganizationConfirm(val command: OrganizationCommand, val det
         val org = model.organization; val editable = !model.busy && model.pending == null && model.journalReady
         LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             if(org == null) {
-                items(model.invitations,key={it.words("invitationId")}) { invitation -> Card { Column(Modifier.padding(12.dp)) { Text("邀请加入 ${invitation.words("organizationName")}"); TextButton(onClick={
-                    val value=buildJsonObject{put("id",invitation.getValue("organizationId"))}; confirm=OrganizationConfirm(model.command(value,buildJsonObject{put("invitationId",invitation.getValue("invitationId"))},"接受组织邀请",true),"以原配对账户加入此组织。")
+                items(model.invitations,key={it.words("invitationId")}) { invitation -> Card { Column(Modifier.padding(12.dp)) { Text("邀请加入 ${invitation.words("organizationName")}");Text("邀请到期："+nativeGuestDate(invitation["expiresAt"]),style=MaterialTheme.typography.bodySmall);if(invitation.words("kind")=="guest"){Text("限定访客 · 访问到期："+nativeGuestDate(invitation["accessExpiresAt"]));NativeGuestScopeSummary(invitation.rows("resources"));Text("仅这些原资源；没有组织、部门和项目管理资格。",style=MaterialTheme.typography.bodySmall)}; TextButton(onClick={
+                    val value=buildJsonObject{put("id",invitation.getValue("organizationId"))}; confirm=OrganizationConfirm(model.command(value,buildJsonObject{put("invitationId",invitation.getValue("invitationId"))},if(invitation.words("kind")=="guest")"接受限定访客邀请" else "接受组织邀请",true),if(invitation.words("kind")=="guest")"以原配对账户接受上面明确的资源范围和到期时间，不取得组织、部门或项目管理资格。" else "以原配对账户加入此组织。")
                 },enabled=editable){Text("接受这个原邀请")} } } }
                 items(model.directory,key={it.words("id")}) { row -> OutlinedButton(onClick={model.open(row.words("id"))},enabled=!model.busy,modifier=Modifier.fillMaxWidth()) { Column { Text(row.words("name")); Text("${row.words("role")} · ${row.words("memberCount")} 位成员",style=MaterialTheme.typography.bodySmall) } } }
                 if(model.directory.isEmpty()) item { Text("当前账户尚无组织；可在原宿主由主人创建并邀请。") }
             } else {
                 item { TextButton(onClick={model.selected=null;model.organization=null},enabled=!model.busy){Text("组织目录")}; Text(org.words("name"),style=MaterialTheme.typography.headlineSmall); Text("上次读取修订 ${org.words("revision")}",style=MaterialTheme.typography.bodySmall) }
+                (org["guestAccess"] as? JsonObject)?.let{guest->item{Text("限定访客访问到期："+nativeGuestDate(guest["expiresAt"]));Text("只有当前列出的资源，无组织管理或本机目录权限。",style=MaterialTheme.typography.bodySmall)}}
                 if(org.rows("members").any{it.words("accountId")==client.host.accountId&&it.words("role")=="owner"}) item { TextButton(onClick={editor=OrganizationEdit("rename",org)},enabled=editable){Text("修改组织名称")}; TextButton(onClick={ask(org,buildJsonObject{put("action","archive");put("archived",!org.yes("archived"))},"归档组织","停止后续访问，保留原任务和历史。")},enabled=editable){Text("归档组织")} }
                 item { Text("组织成员",style=MaterialTheme.typography.titleMedium) }
-                items(org.rows("members"),key={it.words("accountId")}) { member -> Card { Column(Modifier.padding(12.dp)) { Text("${member.words("accountId")} · ${member.words("role")}")
+                items(org.rows("members").filter{it.words("role")!="guest"},key={it.words("accountId")}) { member -> Card { Column(Modifier.padding(12.dp)) { Text("${member.words("accountId")} · ${member.words("role")}")
                     if(member.yes("manageable")) Row { TextButton(onClick={ask(org,buildJsonObject{put("action","set-member-role");put("accountId",member.getValue("accountId"));put("role",if(member.words("role")=="admin")"member" else "admin")},"更改原成员角色","按当前组织角色更改，旧邀请按原规则撤回。")},enabled=editable){Text("设为${if(member.words("role")=="admin")"成员" else "管理员"}")}; TextButton(onClick={ask(org,buildJsonObject{put("action","remove-member");put("accountId",member.getValue("accountId"))},"移除组织成员","撤回其项目/部门资格；所拥有项目按原规则承接，原工作与凭据不搬移。")},enabled=editable){Text("移除成员")} }
                 } } }
-                if(org.yes("canManage")) item { TextButton(onClick={editor=OrganizationEdit("invite",org)},enabled=editable){Text("邀请指定账户")}; org.rows("invitations").forEach { invitation -> Row { Text(invitation.words("accountId")); TextButton(onClick={ask(org,buildJsonObject{put("action","cancel-invitation");put("invitationId",invitation.getValue("id"))},"撤回原邀请","撤回这个指定账户的原邀请。")},enabled=editable){Text("撤回")} } } }
+                if(org.yes("canManage")) item { TextButton(onClick={editor=OrganizationEdit("invite",org)},enabled=editable){Text("邀请指定账户")};TextButton(onClick={editor=OrganizationEdit("invite-guest",org)},enabled=editable){Text("邀请限定范围访客")}; org.rows("invitations").filter{it.words("kind")!="guest"}.forEach { invitation -> Row { Text(invitation.words("accountId")); TextButton(onClick={ask(org,buildJsonObject{put("action","cancel-invitation");put("invitationId",invitation.getValue("id"))},"撤回原邀请","撤回这个指定账户的原邀请。")},enabled=editable){Text("撤回")} } } }
+                items(org.rows("members").filter{it.words("role")=="guest"&&it["guest"] is JsonObject},key={"guest:"+it.words("accountId")}){member->val guest=member.getValue("guest").jsonObject;Card{Column(Modifier.padding(12.dp)){Text(member.words("accountId")+" · 访客");Text("访问到期："+nativeGuestDate(guest["expiresAt"]));NativeGuestScopeSummary(guest.rows("resources"),org);if(org.yes("canManage"))TextButton(onClick={ask(org,buildJsonObject{put("action","revoke-guest");put("accountId",member.getValue("accountId"));put("joinId",member.getValue("joinId"))},"撤销此原访客","撤回这个原成员代次的未来访问；保留历史和原请求，不取消或重做已受理工作。")},enabled=editable){Text("撤销此原访客")}}}}
+                items(org.rows("invitations").filter{it.words("kind")=="guest"},key={"guest-invite:"+it.words("id")}){invitation->val guest=invitation["guest"] as? JsonObject;Card{Column(Modifier.padding(12.dp)){Text(invitation.words("accountId")+" · 访客邀请待接受");Text("邀请到期："+nativeGuestDate(invitation["expiresAt"]));Text("访问到期："+nativeGuestDate(guest?.get("expiresAt")));NativeGuestScopeSummary(guest?.rows("resources")?:emptyList(),org);TextButton(onClick={ask(org,buildJsonObject{put("action","cancel-invitation");put("invitationId",invitation.getValue("id"))},"撤回原访客邀请","只撤回这个尚未接受的原邀请。")},enabled=editable&&org.yes("canManage")){Text("撤回访客邀请")}}}}
                 item { Text("部门",style=MaterialTheme.typography.titleMedium) }
                 items(org.rows("departments"),key={it.words("id")}) { department -> Card { Column(Modifier.padding(12.dp)) { Text(department.words("name")); val parent=org.rows("departments").find{it.words("id")==department.words("parentId")}; if(parent!=null) Text("上级：${parent.words("name")}"); Text(department.strings("members").joinToString("、")); if(org.yes("canManage")) Row { TextButton(onClick={editor=OrganizationEdit("department",org,department)},enabled=editable){Text("修改部门")}; TextButton(onClick={ask(org,buildJsonObject{put("action","remove-department");put("id",department.getValue("id"))},"移除部门","先移走子部门与登记资源；相关规则与待接受邀请将撤回。")},enabled=editable){Text("移除")} } } } }
                 if(org.yes("canManage")) item { TextButton(onClick={editor=OrganizationEdit("department",org)},enabled=editable){Text("新增部门")} }
@@ -116,7 +122,7 @@ private data class OrganizationConfirm(val command: OrganizationCommand, val det
         if(model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
     confirm?.let { value -> AlertDialog(onDismissRequest={if(!model.busy)confirm=null},title={Text(value.command.title)},text={Text(value.detail)},confirmButton={TextButton(onClick={model.submit(value.command){confirm=null}},enabled=!model.busy&&model.pending==null){Text("确认本次变更")}},dismissButton={TextButton(onClick={confirm=null},enabled=!model.busy){Text("返回")}}) }
-    editor?.let { edit -> OrganizationEditor(edit,model.busy,model.pending!=null||!model.journalReady,model.problem,{editor=null}) { fields,title -> model.submit(model.command(edit.org,fields,title)){editor=null} } }
+    editor?.let { edit -> if(edit.kind=="invite-guest")NativeOrganizationGuestEditor(edit.org,model.busy,model.pending!=null||!model.journalReady,model.problem,{editor=null}){fields,title->model.submit(model.command(edit.org,fields,title)){editor=null}}else OrganizationEditor(edit,model.busy,model.pending!=null||!model.journalReady,model.problem,{editor=null}) { fields,title -> model.submit(model.command(edit.org,fields,title)){editor=null} } }
 }
 
 private fun projectFields(project: JsonObject, fields: JsonObject) = buildJsonObject { put("projectId",project.getValue("id"));put("projectRevision",project.number("revision"));fields.forEach{(key,value)->put(key,value)} }
@@ -138,7 +144,7 @@ private fun audienceText(audience: JsonObject, org: JsonObject) = when(audience.
         "invite"->buildJsonObject{require(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,79}").matches(account)){"填写指定账户 ID。"};put("action","invite");put("accountId",account);put("departmentIds",JsonArray(picked.map(::JsonPrimitive)))}
         "department"->buildJsonObject{require(name.isNotBlank());put("action","save-department");item?.let{put("id",it.getValue("id"))};put("name",name);put("parentId",if(department.isEmpty())JsonNull else JsonPrimitive(department));put("members",JsonArray(picked.map(::JsonPrimitive)))}
         "project-name"->projectFields(project!!,buildJsonObject{require(name.isNotBlank());put("action","rename-project");put("name",name)})
-        "project-add"->projectFields(project!!,buildJsonObject{val member=org.rows("members").first{it.words("accountId")==account};put("action","add-project-member");put("accountId",account);put("organizationJoinId",member.getValue("joinId"))})
+        "project-add"->projectFields(project!!,buildJsonObject{val member=org.rows("members").first{it.words("accountId")==account&&it.words("role")!="guest"};put("action","add-project-member");put("accountId",account);put("organizationJoinId",member.getValue("joinId"))})
         "project-transfer"->projectFields(project!!,buildJsonObject{val member=project.rows("members").first{it.words("accountId")==account};require(account!=project.words("ownerAccountId"));put("action","transfer-project");put("accountId",account);put("joinId",member.getValue("joinId"))})
         else->buildJsonObject{requireNotNull(resource);put("action","save-grant");put("scope",resource.getValue("scope"));put("resourceId",resource.getValue("id"));put("audience",buildJsonObject{put("kind",audienceKind);if(audienceKind=="account"){require(account.isNotEmpty());put("accountId",account)};if(audienceKind=="department"){require(department.isNotEmpty());put("departmentId",department);put("descendants",descendants)}});put("decision",decision);if(decision=="allow")put("access",buildJsonObject{put("role",role);flagNames.keys.forEach{put(it,it in flags&&resource["maximum"]!!.jsonObject.yes(it)&&(it=="files"||role=="participant"))}})}
     }
@@ -146,12 +152,12 @@ private fun audienceText(audience: JsonObject, org: JsonObject) = when(audience.
         if(problem.isNotEmpty())Text(problem,color=MaterialTheme.colorScheme.error);if(localError.isNotEmpty())Text(localError,color=MaterialTheme.colorScheme.error)
         if(edit.kind in listOf("rename","department","project-name"))OutlinedTextField(name,{name=it},enabled=enabled,label={Text("显示名称")})
         if(edit.kind=="invite")OutlinedTextField(account,{account=it},enabled=enabled,label={Text("指定配对账户 ID")})
-        if(edit.kind in listOf("project-add","project-transfer")){val choices=if(edit.kind=="project-add")org.rows("members").filter{candidate->project!!.rows("members").none{it.words("accountId")==candidate.words("accountId")}}else project!!.rows("members").filter{it.words("accountId")!=project.words("ownerAccountId")};OrgChoice("选择原成员",choices.map{it.words("accountId") to it.words("accountId")},account,enabled){account=it};if(edit.kind=="project-transfer")Text("原 owner 保留成员身份，项目管理权交给所选当前成员。原任务和凭据不搬移。")}
+        if(edit.kind in listOf("project-add","project-transfer")){val choices=if(edit.kind=="project-add")org.rows("members").filter{candidate->candidate.words("role")!="guest"&&project!!.rows("members").none{it.words("accountId")==candidate.words("accountId")}}else project!!.rows("members").filter{it.words("accountId")!=project.words("ownerAccountId")};OrgChoice("选择原成员",choices.map{it.words("accountId") to it.words("accountId")},account,enabled){account=it};if(edit.kind=="project-transfer")Text("原 owner 保留成员身份，项目管理权交给所选当前成员。原任务和凭据不搬移。")}
         if(edit.kind=="department")OrgChoice("上级部门",listOf("" to "无上级部门")+org.rows("departments").filter{it.words("id")!=item?.words("id")}.map{it.words("id") to it.words("name")},department,enabled){department=it}
-        if(edit.kind in listOf("invite","department")){val rows=if(edit.kind=="invite")org.rows("departments")else org.rows("members");rows.forEach{row->val id=row.words(if(edit.kind=="invite")"id" else "accountId");Row{Checkbox(id in picked,{checked->picked=if(checked)picked+id else picked-id},enabled=enabled);Text(if(edit.kind=="invite")row.words("name")else id)}}}
+        if(edit.kind in listOf("invite","department")){val rows=if(edit.kind=="invite")org.rows("departments")else org.rows("members").filter{it.words("role")!="guest"};rows.forEach{row->val id=row.words(if(edit.kind=="invite")"id" else "accountId");Row{Checkbox(id in picked,{checked->picked=if(checked)picked+id else picked-id},enabled=enabled);Text(if(edit.kind=="invite")row.words("name")else id)}}}
         if(edit.kind=="grant"){
             OrgChoice("受众",listOf("organization" to "组织","department" to "部门","account" to "指定成员"),audienceKind,enabled&&item==null){audienceKind=it}
-            if(audienceKind=="account")OrgChoice("原成员",org.rows("members").map{it.words("accountId") to it.words("accountId")},account,enabled&&item==null){account=it}
+            if(audienceKind=="account")OrgChoice("原成员",org.rows("members").filter{it.words("role")!="guest"||decision=="deny"}.map{it.words("accountId") to it.words("accountId")},account,enabled&&item==null){account=it}
             if(audienceKind=="department"){OrgChoice("原部门",org.rows("departments").map{it.words("id") to it.words("name")},department,enabled&&item==null){department=it};Row{Checkbox(descendants,{descendants=it},enabled=enabled);Text("包含下级部门")}}
             OrgChoice("规则决定",listOf("allow" to "允许","deny" to "拒绝"),decision,enabled){decision=it}
             if(decision=="allow"){val maximum=resource!!.getValue("maximum").jsonObject;OrgChoice("访问角色",listOf("viewer" to "查看")+if(maximum.words("role")=="participant"&&resource.words("scope")!="shared-templates")listOf("participant" to "参与")else emptyList(),role,enabled){role=it};resource.strings("allowedFlags").filter{it in flagNames&&maximum.yes(it)}.forEach{flag->Row{Checkbox(flag in flags,{checked->flags=if(checked)flags+flag else flags-flag},enabled=enabled&&(flag=="files"||role=="participant"));Text(flagNames.getValue(flag))}}}

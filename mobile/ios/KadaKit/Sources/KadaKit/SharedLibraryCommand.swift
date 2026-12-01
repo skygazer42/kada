@@ -17,7 +17,8 @@ public struct SharedLibraryCommand:Codable,Sendable,Equatable {
     private func number(_ value:Any?)->Int?{guard let value=value as? NSNumber,CFGetTypeID(value) != CFBooleanGetTypeID(),value.doubleValue.isFinite,value.doubleValue.rounded()==value.doubleValue,value.doubleValue>=0,value.doubleValue<=9_007_199_254_740_991 else{return nil};return value.intValue}
     public func validate()throws{
         let value=try body(),uuid="[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}",hash="[a-f0-9]{64}"
-        guard version==1,matches(pairingId,hash),matches(requestId,"[A-Za-z0-9_-]{1,100}"),payload.count<=280000,value["requestId"] as? String==requestId else{throw PortalError("原电脑或请求身份不可用。")}
+        let merging=kind=="page-data"&&value["mode"] as? String=="merge"
+        guard version==1,matches(pairingId,hash),matches(requestId,"[A-Za-z0-9_-]{1,100}"),payload.count<=(merging ? 820000:280000),value["requestId"] as? String==requestId else{throw PortalError("原电脑或请求身份不可用。")}
         func keys(_ expected:Set<String>)throws{guard Set(value.keys)==expected else{throw PortalError("原请求字段不匹配。")}}
         func revision(_ name:String,_ minimum:Int=1)throws{guard let found=number(value[name]),found>=minimum else{throw PortalError("原页面版本不可用。")}}
         switch kind{
@@ -30,7 +31,7 @@ public struct SharedLibraryCommand:Codable,Sendable,Equatable {
             for (key,limit) in [("section",200),("body",4000)]{guard let text=value[key] as? String,!text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,text.utf16.count<=limit else{throw PortalError("填写原段落和评论。")}}
             if value["sectionOccurrence"] != nil{guard let occurrence=number(value["sectionOccurrence"]),(0...79).contains(occurrence) else{throw PortalError("原同名段落位置不可用。")}}
         case "page-resolve":try keys(["requestId","revision","resolved"]);try revision("revision");guard matches(resourceId,uuid),let commentId,matches(commentId,hash),let resolved=value["resolved"] as? NSNumber,CFGetTypeID(resolved)==CFBooleanGetTypeID() else{throw PortalError("原评论决定不可用。")}
-        case "page-data":try keys(["requestId","revision","version","generation","value"]);try revision("revision",0);try revision("version");guard matches(resourceId,uuid),commentId==nil,let generation=value["generation"] as? String,matches(generation,uuid),let json=value["value"],try JSONSerialization.data(withJSONObject:json,options:[.fragmentsAllowed,.withoutEscapingSlashes]).count<=256*1024 else{throw PortalError("原页面数据或代次不可用。")}
+        case "page-data":guard matches(resourceId,uuid),commentId==nil else{throw PortalError("原页面身份不可用。")};if merging{try PageDataMerge.validateCommit(value)}else{try keys(["requestId","revision","version","generation","value"]);try revision("revision",0);try revision("version");guard let generation=value["generation"] as? String,matches(generation,uuid),let json=value["value"],try JSONSerialization.data(withJSONObject:json,options:[.fragmentsAllowed,.withoutEscapingSlashes]).count<=256*1024 else{throw PortalError("原页面数据或代次不可用。")}}
         default:throw PortalError("原目录请求种类不可用。")
         }
     }

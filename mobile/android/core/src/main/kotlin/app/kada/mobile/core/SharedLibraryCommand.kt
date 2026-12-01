@@ -12,7 +12,7 @@ import kotlinx.serialization.json.*
     val kind:String,val resourceId:String,val requestId:String,val body:JsonObject,val commentId:String?=null,val version:Int=1,
 ) {
     init {
-        require(version==1&&hash.matches(pairingId)&&request.matches(requestId)&&body.toString().toByteArray().size<=280000)
+        require(version==1&&hash.matches(pairingId)&&request.matches(requestId)&&body.toString().toByteArray().size<=(if(kind=="page-data"&&body["mode"]==JsonPrimitive("merge"))820000 else 280000))
         require(body["requestId"]?.jsonPrimitive?.contentOrNull==requestId)
         fun keys(fields:Set<String>){require(body.keys==fields)}
         fun number(name:String,minimum:Long=1){require((body[name] as? JsonPrimitive)?.longOrNull?.let{it>=minimum}==true)}
@@ -21,7 +21,7 @@ import kotlinx.serialization.json.*
             "template-cancel"->{require(hash.matches(resourceId)&&commentId==null);keys(setOf("requestId","revision"));number("revision")}
             "page-comment"->{require(uuid.matches(resourceId)&&commentId==null);require(body.keys==setOf("requestId","version","section","body")||body.keys==setOf("requestId","version","section","sectionOccurrence","body"));number("version");for((key,limit)in listOf("section" to 200,"body" to 4000)){val value=body.getValue(key).jsonPrimitive;require(value.isString&&value.content.isNotBlank()&&value.content.length<=limit)};body["sectionOccurrence"]?.let{val number=it.jsonPrimitive.intOrNull;require(number!=null&&number in 0..79)}}
             "page-resolve"->{require(uuid.matches(resourceId)&&commentId!=null&&hash.matches(commentId));keys(setOf("requestId","revision","resolved"));number("revision");require(body["resolved"]?.jsonPrimitive?.booleanOrNull!=null)}
-            "page-data"->{require(uuid.matches(resourceId)&&commentId==null);keys(setOf("requestId","revision","version","generation","value"));number("revision",0);number("version");require(uuid.matches(body.getValue("generation").jsonPrimitive.content)&&body.getValue("value").toString().toByteArray().size<=256*1024)}
+            "page-data"->{require(uuid.matches(resourceId)&&commentId==null);if(body["mode"]==JsonPrimitive("merge"))PageDataMerge.validateCommit(body)else{keys(setOf("requestId","revision","version","generation","value"));number("revision",0);number("version");require(uuid.matches(body.getValue("generation").jsonPrimitive.content)&&body.getValue("value").toString().toByteArray().size<=256*1024)}}
             else->error("原目录请求种类不可用。")
         }
     }

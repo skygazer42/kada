@@ -9,6 +9,7 @@ import UIKit
 @MainActor @Observable final class NativeVoiceCall {
     let host: PortalHost
     let taskId: String
+    let target: VoiceCallTarget?
     let link: CallLink
     let startedAt = Date.now
     let controlId = UUID().uuidString.lowercased()
@@ -41,9 +42,9 @@ import UIKit
         case .failed(let message, _): return message
         }
     }
-    init(client: PortalClient, taskId: String) {
-        host = client.host; self.taskId = taskId
-        link = CallLink(client: client, taskId: taskId, hostId: client.host.id)
+    init(client: PortalClient, taskId: String, target: VoiceCallTarget? = nil, pairingId: String? = nil) {
+        host = client.host; self.taskId = taskId; self.target = target
+        link = CallLink(client: client, taskId: taskId, hostId: client.host.id, target: target, pairingId: pairingId)
     }
     func start() {
         do { try lockScreen.start(controlId: controlId, name: host.computer.name, since: startedAt) }
@@ -152,7 +153,7 @@ import UIKit
             MainActor.assumeIsolated { self?.call?.end() }
         }
     }
-    func start(client: PortalClient, taskId: String) {
+    func start(client: PortalClient, taskId: String, target: VoiceCallTarget? = nil, pairingId: String? = nil) {
         guard !starting, call?.live != true else { problem = "请先结束原通话。"; return }
         starting = true; problem = nil; requestedHost = client.host.id
         request = Task { [self] in
@@ -162,7 +163,7 @@ import UIKit
                 try Task.checkCancellation()
                 let transport = await client.fork()
                 try Task.checkCancellation()
-                let current = NativeVoiceCall(client: transport, taskId: taskId)
+                let current = NativeVoiceCall(client: transport, taskId: taskId, target: target, pairingId: pairingId)
                 call = current; current.start()
             } catch is CancellationError { return }
             catch { problem = error.localizedDescription }
@@ -176,6 +177,7 @@ import UIKit
     func dismiss() { if call?.live != true { call = nil } }
     func context(for controlId: String) -> [String: String]? {
         guard let call, call.controlId == controlId, call.live else { return nil }
+        if let target = call.target { return ["computer": call.host.id, "voiceTarget": call.taskId, "voiceKind": target.kind] }
         return ["computer": call.host.id, "conversation": "assistant:" + call.taskId]
     }
 }
