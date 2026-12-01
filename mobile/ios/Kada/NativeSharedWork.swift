@@ -22,6 +22,7 @@ private let sharedPriorityNames=["low":"低","normal":"普通","high":"高","urg
     @Published private(set) var category:NativeWorkCategory = .rooms
     @Published private(set) var directory:[SharedWorkRecord]=[]
     @Published private(set) var planningProjects:[SharedWorkRecord]=[]
+    @Published private(set) var workflowAvailable=false
     @Published private(set) var selected:String?
     @Published private(set) var value:SharedWorkRecord?
     @Published private(set) var runId:String?
@@ -54,7 +55,7 @@ private let sharedPriorityNames=["low":"低","normal":"普通","high":"高","urg
     func load()async throws{
         let current=try await session();var projects:[SharedWorkRecord]=[]
         if category == .items,current["workPlanning"] as? Bool==true{guard let rows=try await original().request("/remote/api/work-projects") as? [SharedWorkRecord] else{throw PortalError("原工作项项目目录不可用。")};projects=rows}
-        let path=prefix;guard let list=try await original().request(path) as? [SharedWorkRecord] else{throw PortalError("原共享目录格式不可用。")};guard active else{return};directory=list;planningProjects=projects
+        let path=prefix;guard let list=try await original().request(path) as? [SharedWorkRecord] else{throw PortalError("原共享目录格式不可用。")};guard active else{return};directory=list;planningProjects=projects;workflowAvailable=current["workflowEditors"] as? Bool==true
         if let id=selected{let route=path+"/"+(try workUUID(id))+(category == .rooms && before != nil ? "?before=\(before!)":"");guard let detail=try await original().request(route) as? SharedWorkRecord else{throw PortalError("原共享内容不可用。")};guard active,selected==id else{return};value=detail;if category == .items,let run=runId{guard let result=try await original().request(path+"/"+id+"/runs/"+(try workUUID(run))) as? SharedWorkRecord else{throw PortalError("原执行结果不可用。")};if active && runId==run{execution=result}}}
     }
     func refresh(){launch{try await self.load()}}
@@ -103,6 +104,7 @@ struct NativeSharedWorkView:View{
     @State private var editor:NativeWorkEdit?
     @State private var control:NativeWorkControl?
     @State private var presentation:NativeWorkPresentation = .list
+    @State private var workflows=false
     var body:some View{NavigationStack{
         VStack(spacing:8){
             Picker("共享资源",selection:Binding(get:{model.category},set:{model.selectCategory($0)})){Text("共享团队").tag(NativeWorkCategory.rooms);Text("工作项").tag(NativeWorkCategory.items)}.pickerStyle(.segmented).padding(.horizontal).disabled(model.busy)
@@ -112,9 +114,10 @@ struct NativeSharedWorkView:View{
             }
             if model.category == .rooms,let room=model.value,workYes(room,"canSend"),model.selected != nil{composer(room)}
             if model.busy{ProgressView().accessibilityLabel("正在处理原共享请求")}
-        }.navigationTitle("团队与工作项").toolbar{ToolbarItem(placement:.cancellationAction){Button("原电脑"){dismiss()}};ToolbarItem(placement:.primaryAction){Button("刷新"){model.refresh()}.disabled(model.busy)}}
+        }.navigationTitle("团队与工作项").toolbar{ToolbarItem(placement:.cancellationAction){Button("原电脑"){dismiss()}};ToolbarItemGroup(placement:.primaryAction){if model.workflowAvailable{Button("流程画布"){workflows=true}.disabled(model.busy)};Button("刷新"){model.refresh()}.disabled(model.busy)}}
         .onAppear{model.foreground=phase == .active;model.start()}.onChange(of:phase){_,value in model.foreground=value == .active}
         .sheet(item:$editor){edit in NativeWorkEditor(model:model,edit:edit).onAppear{model.editing=true}.onDisappear{model.editing=false}}
+        .fullScreenCover(isPresented:$workflows){NativeWorkflowEditorsView(source:model.source,pairingId:model.pairingId).onAppear{model.editing=true}.onDisappear{model.editing=false}}
         .sheet(item:Binding(get:{model.sharedFile.map(NativeWorkFile.init)},set:{if $0==nil{model.sharedFile=nil}})){file in NativeWorkShare(file:file.url)}
         .alert(item:$control){value in Alert(title:Text("控制这个原执行"),message:Text("仅按原控制版本操作，不启动替代执行。取消可能停止尚未交付的工作。"),primaryButton:.destructive(Text("确认本次控制")){model.submit(value.command)},secondaryButton:.cancel())}
     }}

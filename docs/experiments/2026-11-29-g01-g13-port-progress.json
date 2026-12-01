@@ -5,7 +5,17 @@
   "activeGoal": "G01-G13 necessary complete product flows and useful adopted reference implementations, including Android/iOS and workflow canvas; no exhaustive provider expansion and no tests/builds/checks during current source phase",
   "scopeRule": "Latest clarification supersedes entry-exists stop: necessary Android/iOS/canvas flows and actual reference strengths still need implementation. Existing sandbox stops more vendor ports, not necessary same-capability user flows. Latest user reply says source only for now, no tests",
   "scopeConvergence": {"date": "2026-12-01", "additionalPortsDispatched": false, "threeImplementationTasksEnded": true, "productionEditsAfterCorrection": false, "recordedCoreSourceEntries": "G01-G13", "runtimeAcceptance": "Not performed; user explicitly prohibits all validation", "pendingWrittenBatch": "BR G07 code was already written before scope correction; preserve as optional source without expanding passwords/providers"},
-  "latestSourceBatch": "BT_G11_native_work_item_planning",
+  "latestSourceBatch": "BU_G08_G11_native_workflow_editors",
+  "batchBU_G08_G11_native_workflow_editors": {
+    "date": "2026-12-01",
+    "previousCheckpoint": "670606a",
+    "state": "Android/iOS workflow editor entry reuses the same source SVG/node/form editor and original Pi save, with exact owner room grant and protected native unknown-save intent; source only",
+    "implementationBy": "Root implementation; no parallel agent dispatch claimed while current direct dispatcher unavailable",
+    "source": "Suparagent f2ae9d0f5cc40e9acca9133be1b7abe9cb9af4fc WorkflowCanvas/workflow schema/service already retained under Apache-2.0; existing Codync native transport/store adapters",
+    "implementation": ["Owner per-room/project/revision/grant editor scope plus current organization participant gate", "Same SVG drag/zoom/wire/node/model/drawing/copy editor inside both apps, isolated static page and finite paired actions", "Same Pi TeamWorkflows receipts and protected original mobile intent before write, unknown replay reads original, minimal identity-only receipt after scope withdrawal", "Original protected values never silently redacted and overwritten; edit on original host", "Normal SharedWork entry and existing same-client lifecycle used, no bearer or broad host access in page"],
+    "remainingNecessaryFlows": ["Native workflow execution with original budget/scope", "Human workflow decisions/questions and original result/file delivery", "Whole G01-G13 main-flow scope and later validation remain open"],
+    "testsRun": false, "newTestsWritten": false, "compilationRun": false, "checksRun": false, "automaticReviewRun": false, "sourceIntegrityChecksRun": false, "gitStatusRun": false, "gitDiffRun": false, "nativeAppRun": false, "realModelsInvoked": false, "realAccountsUsed": false, "realServicesInvoked": false, "dependencyInstallRun": false, "deploymentRun": false
+  },
   "batchBT_G11_native_work_item_planning": {
     "date": "2026-12-01",
     "previousCheckpoint": "365c8d8",

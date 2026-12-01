@@ -30,6 +30,8 @@ import {sharedProjectAssistantsPage} from './project-assistants-page.js';
 import { OrganizationError, type Organizations } from './organizations.js';
 import { VoiceCallError } from './voice-calls.js';
 import { nativeProjectSettingsState,pairedProjectInput,projectSettingsReceipt } from './native-project-settings.js';
+import { workflowEditorActionSchema,workflowEditorScope,workflowEditorDirectory,originalWorkflowDefinition,type WorkflowEditorGrant } from './native-workflow-editors.js';
+import { nativeWorkflowEditorPage } from './native-workflow-editor-page.js';
 import type { SharedCloudDesktop,SharedCloudDesktops } from './shared-cloud-desktops.js';
 import type { SharedCloudManagementGrant,SharedCloudManagement } from './shared-cloud-management.js';
 import type { SystemDesktopGrant,SharedSystemDesktops } from './shared-system-desktops.js';
@@ -72,6 +74,8 @@ export interface RemoteDevice {
   sharedWorkProjects?: string[];
   /** Computed by organizationDevice; project planning never overrides resource-level organization policy. */
   organizationWorkItemIds?: string[];
+  organizationThreadIds?:string[];
+  sharedWorkflowEditors?:WorkflowEditorGrant[];
   sharedThreads?: { taskId: string; replies?: true; controls?: true; files?: true; queue?:true }[];
   sharedAssistantProjects?:string[];
   sharedTeamProjects?:string[];
@@ -877,6 +881,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       const assistantSettings=/^\/remote\/api\/assistant-projects(?:\/([a-f0-9]{64})\/(state|roles|receipts)(?:\/([a-f0-9-]{36}))?)?$/.exec(route);
       const teamSettings=/^\/remote\/api\/team-projects(?:\/([a-f0-9]{64})\/(state|teams|receipts)(?:\/([a-f0-9-]{36}))?)?$/.exec(route);
       const workPlanning=/^\/remote\/api\/work-projects(?:\/([a-f0-9]{64})\/(items))?$/.exec(route);
+      const workflowEditor=/^\/remote\/api\/workflow-editors(?:\/([a-f0-9-]{36})\/([a-f0-9-]{36}))?$/.exec(route);
       const projectSettings=/^\/remote\/api\/settings-projects(?:\/([a-f0-9]{64})\/(state|model|mcp-tools|receipts))?$/.exec(route);
       const cloudDesktop=/^\/remote\/api\/cloud-desktops(?:\/([a-f0-9]{64})\/(viewers|receipts)(?:\/([A-Za-z0-9_-]{43})\/(close))?)?$/.exec(route);
       const cloudDesktopRelay=/^\/remote\/api\/cloud-desktops\/([a-f0-9]{64})\/viewers\/([A-Za-z0-9_-]{43})\/relay\/(page|state|open|read|write|close|assets\/([A-Za-z0-9_.\/-]+))$/.exec(route);
@@ -904,7 +909,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
           ...(runtime.config.realtimeVoice ? { realtimeVoice: true } : {}),
           ...(options.computers?.length ? { computers: options.computers.map(({name,origin})=>({name,origin})) } : {}),
           ...(options.organizations ? { organizations: true } : {}), ...(options.templates ? { sharedTemplates: true } : {}),...(options.templateRequests?{templateInstalls:true}:{}),...(options.pages?{sharedPages:true}:{}),computerDispatch:true,computerDispatchQueue:true,...(options.cloudDesktops?{cloudDesktops:true}:{}),...(options.cloudManagement?{cloudManagement:true}:{}),...(options.systemDesktops?{systemDesktops:true}:{}),
-          ...(options.sharedDevices ? { actionApprovals: true, workItems: true, workPlanning:true,sharedThreads: true, sharedRooms: true,teamSettings:true,projectSettings:true,...(options.assistantSettings?{assistantSettings:true}:{}) } : {}) });
+          ...(options.sharedDevices ? { actionApprovals: true, workItems: true, workPlanning:true,workflowEditors:true,sharedThreads: true, sharedRooms: true,teamSettings:true,projectSettings:true,...(options.assistantSettings?{assistantSettings:true}:{}) } : {}) });
       } else if(options.systemDesktops&&systemDesktop){
         const [,scopeId,action,viewId,operation]=systemDesktop,actor={...scope,pairingId,tokenHash};
         if(!scopeId){if(method!=='GET')throw new HttpError(405,'The original system desktop directory is read-only.');send(response,200,await options.systemDesktops.list(actor));}
@@ -1186,6 +1191,31 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
           return {projectId,kind,requestId:input!.requestId,version:saved.version};
         });
         if(result===undefined)throw new HttpError(401,'The original paired device is no longer available.');send(response,200,result);
+      } else if(options.sharedDevices&&route==='/remote/api/workflow-editor-page'&&method==='GET'){
+        const paired=await options.sharedDevices.withPairedDevice(tokenHash,async()=>true,'identity');if(!paired)throw new HttpError(401,'The original native device is no longer paired.');
+        const nonce=randomBytes(18).toString('base64url');response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});response.end(nativeWorkflowEditorPage(nonce));
+      } else if(options.sharedDevices&&workflowEditor){
+        const [,roomId,grantId]=workflowEditor;
+        if(!roomId){if(method!=='GET')throw new HttpError(405,'Read the original workflow editor directory.');const rows=await options.sharedDevices.withPairedDevice(tokenHash,device=>workflowEditorDirectory(runtime,device),'shared-rooms');if(!rows)throw new HttpError(401,'This original device is no longer paired.');send(response,200,rows);}
+        else{
+          if(method!=='POST'||!grantId)throw new HttpError(405,'Use the original workflow editor action.');
+          const parsed=workflowEditorActionSchema.safeParse(await json(request,1024*1024));if(!parsed.success)throw new HttpError(400,'Use an exact original workflow editor action and input.');const query=parsed.data;
+          const scopeRequest=(id:string)=>'phone-canvas-'+digest(JSON.stringify([pairingId,roomId,grantId,id]));
+          const result=await options.sharedDevices.withPairedDevice(tokenHash,async device=>{
+            if(query.action==='receipt')return {roomId,grantId,requestId:query.body.requestId,result:await runtime.browserRoomWorkflowReceipt(roomId,scopeRequest(query.body.requestId))};
+            const {grant}=await workflowEditorScope(runtime,device,roomId,grantId);
+            if(query.action==='models')return runtime.workflowModels();
+            if(query.action==='media')return runtime.workflowMedia();
+            if(query.action==='state'){const room=await runtime.roomDetails(roomId);return {id:room.id,workspace:grant.workspace,title:redactCredentials(room.title),revision:room.revision,control:room.control,members:room.members.map(({id,name,revision,workspace})=>({id,name:redactCredentials(name),revision,...(workspace?{workspace}:{})})),workflows:(await runtime.roomWorkflows(roomId)).map(flow=>({...flow,title:redactCredentials(flow.title),steps:flow.steps.map(step=>({...step,title:redactCredentials(step.title)}))}))};}
+            if(query.action==='definition')return originalWorkflowDefinition(await runtime.browserRoomWorkflow(grant.workspace,roomId,query.body.id));
+            const input=originalWorkflowDefinition(query.body);
+            if(typeof input.id!=='string'||!Number.isSafeInteger(input.revision)||Number(input.revision)<0||input.room_revision!==grant.revision)throw new HttpError(400,'Keep the original workflow identity and granted team revision.');
+            if(Number(input.revision)>0)originalWorkflowDefinition(await runtime.browserRoomWorkflow(grant.workspace,roomId,input.id));
+            const requestId=String(input.requestId),saved=await runtime.saveBrowserRoomWorkflow(grant.workspace,roomId,{...input,requestId:scopeRequest(requestId)});
+            return {roomId,grantId,requestId,id:saved.id,revision:saved.revision,roomRevision:saved.roomRevision};
+          },query.action==='receipt'?'identity':'shared-rooms');
+          if(!result)throw new HttpError(401,'This original device is no longer paired.');send(response,200,result);
+        }
       } else if(options.sharedDevices&&workPlanning){
         const [,projectId,action]=workPlanning,create=method==='POST'&&!!projectId&&action==='items';
         if(!create&&!(method==='GET'&&!projectId))throw new HttpError(405,'Use the original work planning project directory or item creation action.');

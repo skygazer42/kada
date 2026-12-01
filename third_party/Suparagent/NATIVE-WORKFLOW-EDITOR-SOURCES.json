@@ -1,0 +1,29 @@
+{
+  "repository": "https://github.com/Anil-matcha/suparagent",
+  "commit": "f2ae9d0f5cc40e9acca9133be1b7abe9cb9af4fc",
+  "license": "Apache-2.0; existing LICENSE and NOTICES retained",
+  "files": [
+    {"path": "frontend/components/workflows/WorkflowCanvas.tsx", "saved": "workflow-source/frontend/components/workflows/WorkflowCanvas.tsx", "symbols": ["WorkflowCanvas", "handleDuplicateStep", "validateConnection"], "reuse": "src/team-workflow-editor.ts plus ports/workflow-canvas.ts and workflow-connections.ts, shared without a second editor implementation"},
+    {"path": "backend/app/schemas/workflow.py", "saved": "workflow-source/backend/app/schemas/workflow.py", "reuse": "Existing native Pi workflow contracts, same original member/model/branch/approval/trigger/media nodes"},
+    {"path": "backend/app/services/workflow_service.py", "saved": "workflow-source/backend/app/services/workflow_service.py", "reuse": "Existing native Pi control and saved-definition execution semantics; no donor service/database runtime copied"}
+  ],
+  "nativePorts": ["src/native-workflow-editor-page.ts", "src/native-workflow-editors.ts", "mobile/android/app/src/main/kotlin/app/kada/mobile/NativeWorkflowEditors.kt", "mobile/ios/Kada/NativeWorkflowEditors.swift"],
+  "existingAdaptersReused": ["Codync MOBILE-SOURCES.json original paired native transport and protected store", "Existing NativeCloudRelayView isolated static-page/secret bridge and NativeSharedWork immutable intent/receipt pattern", "Original Pi TeamWorkflows definitions and receipts; owner saveBrowserRoomWorkflow"],
+  "adaptations": [
+    "Same original SVG editor, tokens and canvas scripts inside both native apps; drag/zoom/wire/node/model/text/drawing/duplicate edits use one implementation",
+    "Owner explicitly grants exact original room/project/revision and a fresh grant generation; existing chat/team/project permissions never imply workflow edit",
+    "Organization-bound rooms additionally need original current participant access; stale room/grant revisions cannot edit",
+    "Finite definition/state/model/media/save/receipt actions through original native paired client; static page has no pairing/provider bearer, external network, storage, files or arbitrary host routing",
+    "Original encrypted mobile store persists exact pairing/room/grant/request/body before save; immutable unknown retry/receipt and identity-only minimal original save receipt survive UI close",
+    "Protected definitions are edited on the host, never silently redacted and overwritten; same original Pi compare-and-save/operation receipt remains authority",
+    "This increment connects editing and saving only. Native workflow running, human approval/question handling and result delivery remain a separate necessary source increment"
+  ],
+  "testsRun": false,
+  "newTestsWritten": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "sourceIntegrityChecksRun": false,
+  "nativeAppRun": false,
+  "realModelsInvoked": false,
+  "realAccountsUsed": false
+}

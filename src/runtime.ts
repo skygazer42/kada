@@ -60,7 +60,7 @@ import { reminderExtension } from './reminders.js';
 import { chatRoutinesExtension } from './chat-routines.js';
 import { chatAppSubscriptionsExtension } from './chat-app-subscriptions.js';
 import { chatTeamsExtension, type TeamInvocation } from './chat-teams.js';
-import { isWorkflowApproval,workflowUsesNodes,workflowUsesNodeConfig,validateWorkflowNodeModels,workflowUsesTriggers,workflowUsesImages,workflowUsesVideo,validateWorkflowTriggerBinding,workflowUsesPatterns,workflowEntryMember,parseWorkflowSave,readTeamWorkflows,saveTeamWorkflow,rebaseTeamWorkflow,type RebaseWorkflow,teamWorkflowExtension,type TeamWorkflow,type WorkflowDecision } from './team-workflows.js';
+import { TeamWorkflows,isWorkflowApproval,workflowUsesNodes,workflowUsesNodeConfig,validateWorkflowNodeModels,workflowUsesTriggers,workflowUsesImages,workflowUsesVideo,validateWorkflowTriggerBinding,workflowUsesPatterns,workflowEntryMember,parseWorkflowSave,readTeamWorkflows,saveTeamWorkflow,rebaseTeamWorkflow,type RebaseWorkflow,teamWorkflowExtension,type TeamWorkflow,type WorkflowDecision } from './team-workflows.js';
 import { workflowImageQuote,generateWorkflowImage,workflowFalQuote,submitWorkflowFal,pollWorkflowFal,type WorkflowImageQuote } from './workflow-images.js';
 import { GmailWatches } from './gmail-watches.js';
 import { CalendarWatches } from './calendar-watches.js';
@@ -1265,6 +1265,14 @@ export class LocalRuntime {
       if(!isRoom(meta)||meta.remotePolicy||meta.workspace!==workspace||(await Workspace.open(workspace,{create:false})).root!==workspace)throw new RoomError(404,'Workflow team not found in the original project.');
       const active=await this.open(meta,false),key='browser-workflow-'+createHash('sha256').update(JSON.stringify([workspace,requestId])).digest('hex');
       return saveTeamWorkflow(active.harness,input,meta.roomRevision??1,meta.room,key,ctx,this.options.models);
+    });
+  }
+  async browserRoomWorkflowReceipt(id:string,requestId:string){
+    if(!/^[A-Za-z0-9_-]{1,100}$/.test(requestId))throw new RoomError(400,'Provide the original workflow save request.');
+    return this.changes.run(async()=>{
+      const meta=await this.metadata(id);if(!isRoom(meta)||meta.remotePolicy)throw new RoomError(404,'Original local workflow room not found.');
+      const active=await this.open(meta,false),key='browser-workflow-'+createHash('sha256').update(JSON.stringify([meta.workspace,requestId])).digest('hex');
+      return active.harness.commit(async tx=>{const receipt=(await tx.doc(TeamWorkflows)).receipts[key];return receipt?{id:receipt.result.id,revision:receipt.result.revision,roomRevision:receipt.result.roomRevision,recorded:true}:null;},ctx);
     });
   }
   async rebaseBrowserRoomWorkflow(workspace:string,id:string,input:RebaseWorkflow,requestId:string){

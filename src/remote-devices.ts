@@ -7,6 +7,7 @@ import { Workspace } from './workspace.js';
 import { cloudDesktopGrantSchema,type SharedCloudDesktop } from './shared-cloud-desktops.js';
 import { cloudManagementGrantSchema,type SharedCloudManagementGrant } from './shared-cloud-management.js';
 import { systemDesktopGrantSchema,type SystemDesktopGrant } from './shared-system-desktops.js';
+import { workflowEditorGrantSchema } from './native-workflow-editors.js';
 
 export type SharedApproval = { taskId: string; approvalId: string; digest: string };
 const accountScopes = {
@@ -28,6 +29,7 @@ function organizationDevice(device: RemoteDevice, bindings: readonly Organizatio
   const workItems = bindings.filter(row => row.scope === 'shared-work-items'), ownedWorkItems = new Set(workItems.map(row => row.id));
   const allowedWork = workItems.filter(row => row.access);
   const next: RemoteDevice = { ...device,
+    organizationThreadIds: [...ownedThreads],
     organizationWorkItemIds: [...ownedWorkItems],
     sharedThreads: [...(device.sharedThreads ?? []).filter(row => !ownedThreads.has(row.taskId)),
       ...threads.filter(row => row.access && (scope !== 'shared-rooms' && scope !== 'shared-threads' || row.scope === scope)).map(row => ({
@@ -172,6 +174,21 @@ export class RemoteDevices {
       const target=matches[0]??project;
       if(projects.includes(target)!==shared){device.sharedWorkProjects=shared?[...projects,target]:projects.filter(row=>row!==target);await atomicJson(this.path,devices);}
       return {shared,project:target};
+    });
+  }
+
+  async workflowEditorGrants(accountId:string,deviceId:string){this.validate(accountId,deviceId);return this.changes.run(async()=>{const device=(await this.credentials()).find(row=>row.accountId===accountId&&row.deviceId===deviceId);if(!device)throw Object.assign(new Error('Original paired device not found.'),{status:404});return (device.sharedWorkflowEditors??[]).map(row=>workflowEditorGrantSchema.parse(row));});}
+  async setSharedWorkflowEditor(accountId:string,deviceId:string,raw:unknown,shared:boolean){
+    this.validate(accountId,deviceId);
+    const input=workflowEditorGrantSchema.omit({grantId:true}).extend({grantId:workflowEditorGrantSchema.shape.grantId.optional()}).strict().parse(raw);
+    if(shared&&(await Workspace.open(input.workspace,{create:false})).root!==input.workspace)throw Object.assign(new Error('Choose the original canonical workflow project.'),{status:409});
+    return this.changes.run(async()=>{
+      const devices=await this.credentials(),device=devices.find(row=>row.accountId===accountId&&row.deviceId===deviceId);if(!device)throw Object.assign(new Error('Original paired device not found.'),{status:404});
+      const rows=device.sharedWorkflowEditors??[],prior=rows.find(row=>row.roomId===input.roomId);
+      if(shared&&prior?.workspace===input.workspace&&prior.revision===input.revision)return {shared:true,grant:prior};
+      if(prior&&input.grantId!==prior.grantId)throw Object.assign(new Error('Read the original editor grant before replacing or withdrawing it.'),{status:409});
+      if(!shared){if(prior){device.sharedWorkflowEditors=rows.filter(row=>row!==prior);await atomicJson(this.path,devices);}return {shared:false};}
+      const grant={roomId:input.roomId,workspace:input.workspace,revision:input.revision,grantId:randomUUID()};device.sharedWorkflowEditors=[...rows.filter(row=>row.roomId!==input.roomId),grant];await atomicJson(this.path,devices);return {shared:true,grant};
     });
   }
 
