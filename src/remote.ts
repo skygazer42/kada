@@ -32,6 +32,7 @@ import { VoiceCallError } from './voice-calls.js';
 import { nativeProjectSettingsState,pairedProjectInput,projectSettingsReceipt } from './native-project-settings.js';
 import type { SharedCloudDesktop,SharedCloudDesktops } from './shared-cloud-desktops.js';
 import type { SharedCloudManagementGrant,SharedCloudManagement } from './shared-cloud-management.js';
+import type { SystemDesktopGrant,SharedSystemDesktops } from './shared-system-desktops.js';
 import { CloudComputerError } from './cloud-computers.js';
 import type { TemplateLibrary } from './template-library.js';
 import type { TemplateInstallRequests } from './template-install-requests.js';
@@ -65,6 +66,7 @@ export interface RemoteDevice {
   sharedProjectSettings?:string[];
   sharedCloudDesktops?:SharedCloudDesktop[];
   sharedCloudManagement?:SharedCloudManagementGrant[];
+  sharedSystemDesktops?:SystemDesktopGrant[];
   assistantChatTaskId?:string;
   sharedTemplates?: { slug: string; files?: true }[];
   sharedPages?:{id:string;comment:boolean;editData:boolean;files:boolean;firstVersion?:number}[];
@@ -88,6 +90,7 @@ export interface RemoteOptions {
   pages?:SavedPages;
   cloudDesktops?:SharedCloudDesktops;
   cloudManagement?:SharedCloudManagement;
+  systemDesktops?:SharedSystemDesktops;
 }
 
 const digest = (value: string | Buffer) => createHash("sha256").update(value).digest("hex");
@@ -868,6 +871,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       const cloudPhoneFile=/^\/remote\/api\/cloud-management\/([a-f0-9]{64})\/(phone-uploads|phone-files)\/([a-f0-9]{64})(?:\/(content|cancel))?$/.exec(route);
       const cloudPhonePart=/^\/remote\/api\/cloud-management\/([a-f0-9]{64})\/(phone-uploads|phone-files)\/([a-f0-9]{64})\/(commit|parts\/(0|[1-9][0-9]{0,10}))$/.exec(route);
       const cloudRecovery=/^\/remote\/api\/cloud-management\/([a-f0-9]{64})\/recovery\/(state|inventory|preview|apply|receipts|resume|stop)$/.exec(route);
+      const systemDesktop=/^\/remote\/api\/system-desktops(?:\/([a-f0-9]{64})\/(open|receipts|views)(?:\/([A-Za-z0-9_-]{43})\/(frame|input|close))?)?$/.exec(route);
       const organization = /^\/remote\/api\/organizations(?:\/([a-f0-9-]{36})(?:\/(changes|accept))?)?$/.exec(route);
       const organizationInvitations = route === '/remote/api/organization-invitations';
       const organizationOperation = /^\/remote\/api\/organizations\/([a-f0-9-]{36})\/operations\/([A-Za-z0-9_-]{1,100})$/.exec(route);
@@ -886,8 +890,17 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
           ...(runtime.voiceOutputAvailable ? { voiceOutput: true } : {}),
           ...(runtime.config.realtimeVoice ? { realtimeVoice: true } : {}),
           ...(options.computers?.length ? { computers: options.computers.map(({name,origin})=>({name,origin})) } : {}),
-          ...(options.organizations ? { organizations: true } : {}), ...(options.templates ? { sharedTemplates: true } : {}),...(options.templateRequests?{templateInstalls:true}:{}),...(options.pages?{sharedPages:true}:{}),computerDispatch:true,computerDispatchQueue:true,...(options.cloudDesktops?{cloudDesktops:true}:{}),...(options.cloudManagement?{cloudManagement:true}:{}),
+          ...(options.organizations ? { organizations: true } : {}), ...(options.templates ? { sharedTemplates: true } : {}),...(options.templateRequests?{templateInstalls:true}:{}),...(options.pages?{sharedPages:true}:{}),computerDispatch:true,computerDispatchQueue:true,...(options.cloudDesktops?{cloudDesktops:true}:{}),...(options.cloudManagement?{cloudManagement:true}:{}),...(options.systemDesktops?{systemDesktops:true}:{}),
           ...(options.sharedDevices ? { actionApprovals: true, workItems: true, sharedThreads: true, sharedRooms: true,teamSettings:true,projectSettings:true,...(options.assistantSettings?{assistantSettings:true}:{}) } : {}) });
+      } else if(options.systemDesktops&&systemDesktop){
+        const [,scopeId,action,viewId,operation]=systemDesktop,actor={...scope,pairingId,tokenHash};
+        if(!scopeId){if(method!=='GET')throw new HttpError(405,'The original system desktop directory is read-only.');send(response,200,await options.systemDesktops.list(actor));}
+        else{if(method!=='POST')throw new HttpError(405,'Use the exact original system desktop request.');const input=await json(request,16384);
+          if(action==='open'&&!viewId)send(response,200,await options.systemDesktops.open(actor,scopeId,input));
+          else if(action==='receipts'&&!viewId)send(response,200,await options.systemDesktops.receipt(actor,scopeId,input));
+          else if(action==='views'&&viewId){if(operation==='frame'){if(Object.keys(input).length)throw new HttpError(400,'Capture only the current original system desktop.');send(response,200,await options.systemDesktops.frame(actor,scopeId,viewId));}else send(response,200,operation==='input'?await options.systemDesktops.input(actor,scopeId,viewId,input):await options.systemDesktops.closeView(actor,scopeId,viewId,input));}
+          else throw new HttpError(404,'The original system desktop action was not found.');
+        }
       } else if(options.cloudDesktops&&cloudDesktopRelay){
         const [,scopeId,viewId,action,assetPath]=cloudDesktopRelay,actor={...scope,pairingId,tokenHash};
         if(action==='page'||assetPath){if(method!=='GET')throw new HttpError(405,'Read only original viewer assets.');const result=assetPath?await options.cloudDesktops.relayAsset(actor,scopeId!,viewId!,assetPath):await options.cloudDesktops.relayDocument(actor,scopeId!,viewId!);response.writeHead(200,{'Content-Type':result.type,'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'});response.end(result.content);}

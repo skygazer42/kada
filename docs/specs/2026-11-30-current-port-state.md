@@ -7,7 +7,7 @@
 | 项 | 当前已写入的主流程 | 仍需开发或接入的主要范围 |
 | --- | --- | --- |
 | G01 会话助手名单 | 原旧会话目录刷新、版本 pin、原确认／预算／恢复 | 主流程代码已有；旧会话目录／角色变更、撤权与恢复待统一验收，不另虚构新内核缺口 |
-| G02 桌面与云电脑 | 现成 HTTP MCP、Boat 生命周期／桌面／终端／文件、noVNC/RFB 直连与原生加密中继实时画面、原接管回交和账号／未知请求找回；Windows-MCP 与可选macOS/Linux Cua接原Pi租约及本机跨进程归属；Android／iOS 独立看屏／管理／恢复授权、建机启停删除、后台命令、项目↔云电脑及2GiB手机文件分段续传／保存、原创建认领／对账／重绑／本地解除 | 文件夹／批量，重配对或其他设备／宿主原请求迁移及凭据设置，Windows本机手机画面，更多云厂商，远端硬件身份，跨重启viewer自动找回与保留锁明确恢复；实际驱动／依赖／OS同意、中继弱网／大文件与账号／真机验收待执行 |
+| G02 桌面与云电脑 | 现成 HTTP MCP、Boat 生命周期／桌面／终端／文件、noVNC/RFB 直连与加密中继画面及原接管找回；Windows-MCP 与可选macOS/Linux Cua接原Pi租约／本机跨进程归属，Windows截图型手机UI接管；两端独立看屏／管理／恢复授权、建机启停删除、后台命令、2GiB手机文件分段／项目传输、原创建认领／对账／重绑／本地解除 | 文件夹／批量，重配对／其他设备／宿主原请求迁移及手机凭据设置，更多云厂商，远端硬件身份，保留锁明确恢复；原生图形／物理控制、驱动依赖／OS同意、中继弱网／大文件／重启与账号／真机验收待执行 |
 | G03 跨电脑派工 | 原设备发现／加密直连与中继、离线原请求、结果／文件回收、key 轮换和身份恢复、跨电脑模板选择导入 | 完整跨账号宿主目录／登记／归属迁移和组织跨宿主衔接 |
 | G04 跨渠道同一助手 | 同一具名助手绑定、原历史／问题／附件／原交付，多个显式私聊／群路由 | 各平台完整设置、真实组织和平台限额／离线接入 |
 | G05 组织权限 | 成员／部门／资源分层权限、项目 owner／成员／交接、精确资源 guest 双期限邀请／接受／撤销、两端管理 | 企业 IdP／外部身份注册、跨组织／宿主迁移与完整配置委派 |
@@ -32,7 +32,7 @@
 | 项 | 未完成内容 |
 | --- | --- |
 | G01 | 主要刷新流程源码已接，当前没有新增已确认内核缺口；旧会话、角色改版／撤权和恢复实际验收尚未运行 |
-| G02 | 手机文件夹／批量；重配对／其他设备／宿主未知请求迁移、跨宿主归属恢复和手机凭据设置；Windows本机手机画面；更多云厂商；远端硬件身份；宿主重启后viewer找回与保留锁明确恢复。Windows／macOS／Linux驱动、本机跨进程归属、加密中继画面和2GiB手机分段源码已接；实际驱动／依赖／OS同意、中继弱网／释放／大文件、账号配置和真机效果待验收 |
+| G02 | 手机文件夹／批量；重配对／其他设备／宿主未知请求迁移、跨宿主归属恢复和手机凭据设置；更多云厂商；远端硬件身份；保留锁明确恢复。Windows截图型手机接管与原云viewer重启找回源码已接；Windows／macOS／Linux驱动、物理控制／图形／依赖／OS同意、中继弱网／释放／大文件／重启、账号配置和真机效果待验收 |
 | G03 | 跨账号完整宿主登记／目录、跨宿主组织归属和工作迁移 |
 | G04 | 各聊天平台完整配置入口、企业组织路由和平台限制处理的实际接入 |
 | G05 | 企业 IdP／外部身份注册、跨组织／宿主迁移和完整项目配置委派 |
@@ -63,3 +63,7 @@ BJ（2026-12-01）：G02 完整目标保持 active，先补较大的纯加密中
 BK（2026-12-01）：固定高Star trycua/cua `ae482616f98007fe9d895b9bdd8a47e580bce7a2` MIT Cua Driver0.70.6原MCP／实际macOS/Linux UI代码保留，接原配置descriptor union／ComputerBridge／原Pi lease、原截图capture_id/元素token和target、start/get/end_session、prompt:false权限读取；非默认不安装不启用。独立子任务接本机Windows跨进程ownership，父接线复用同一proper-lockfile4.1.2给Cua图形session；原ControlStatus/end_session及transport关闭确认后才释放，断线/异常退出保留未知fence，无自动PID猜测解锁。远端硬件身份仍未做；原会话active不证明物理用户空闲。规格 `docs/specs/2026-12-01-platform-desktop.md` 和 `docs/specs/2026-12-01-windows-desktop-process-ownership.md`；源码和真实系统效果分列，全部验证仍暂停。
 
 BL（2026-12-01）：手机文件沿原work/phone metadata接2GiB流式暂存、1MiB分段和原receivedBytes续传，保持原RPC5MiB envelope；相同旧段仅比较确认，不同段／跳段拒绝，完整摘要核对后sent-before-PUT，未知云PUT不自动重发。下载沿原私有快照段摘要/整文件摘要/总长/offset/nextOffset核对，两端流式手机缓存后交系统保存；重启可重选原摘要文件续上传或重取同一下载快照，不重新取变化的云文件。后端及Android子任务接线，父实现iOS/原路由/限定响应头与文档。规格 `docs/specs/2026-12-01-native-cloud-phone-chunks.md`；文件夹/批量和上表其余G02缺口保留。用户已明确再次选择“继续暂停，先补齐源码”，全部测试/编译/检查和真实平台未执行，目标保持active。
+
+BM（2026-12-01）：两端“本机应用接管”接原Windows-MCP真实PNG／缩放／原点与Click/Type/Scroll/Move/Shortcut。主人独立sharedSystemDesktops授准确profile/driver digest/device/session，不推导云／聊天／文件权限。原ComputerBridge精确human holder／Pi队列／物理generation前置受理，当前frame一次性输入后消耗；原输入先unknown持久化，重放只读，未知可明确保留后仅读新图。Android/iOS安全命令／截图选点／点击拖拽／输入滚动组合键／回交已接原入口；截图只在内存，回交未知不成功。规格 `docs/specs/2026-12-01-native-system-desktop.md`；此为截图型明确人机控制，不声称VNC/视频。源码有出处，所有验证和实际平台仍暂停。
+
+BN（2026-12-01）：原cloud-computers.json新增可选有界viewers，原actor/scope/request/resource/driver/viewId先保存再takeover。宿主重启仅读同一原记录，精确humanHold.owner/资源修订/账号/driver与当前grant全部匹配才续连接，不新takeover、不恢复旧输入；关闭先终态再尝试准确原holder回交，缺记录拒绝成功。原配对receipt/撤权后close可按原身份找回，旧ticket/session/WebSocket/relay/cursor不迁移，客户端明确重连。规格 `docs/specs/2026-12-01-cloud-viewer-host-restart.md`；全部真实崩溃边界／恢复及编译等验收未执行，G02目标仍active。

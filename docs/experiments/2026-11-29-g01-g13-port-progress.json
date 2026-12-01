@@ -3,7 +3,15 @@
   "baseline": "2c86b29",
   "scope": "All G01-G13 approved by user; prioritize actual source ports, then one integrated functional/regression/platform acceptance phase",
   "activeGoal": "g02做完; keep original full desktop/cloud/mobile/identity/recovery scope and pending actual acceptance; source increments do not complete the goal",
-  "latestSourceBatch": "BL_native_phone_chunk_transfer",
+  "latestSourceBatch": "BM_native_windows_phone_control",
+  "batchBM_G02_native_system_desktop": {
+    "date":"2026-12-01","previousCheckpoint":"215e608",
+    "state":"Original Windows-MCP screenshot and UI input connected to independent paired exact-profile grant and Android/iOS native selection/command/receipt/close flow; source only unverified",
+    "sources":["CursorTouch/Windows-MCP@10c2564cc8c3f27e0f753050839c165c036f1667 MIT actual snapshot PNG/coordinate metadata,input.py and physical ControlStatus","OpenMausBot@3aec210054cdbafec0701100796335f0de1a5b8e Apache-2.0 original exact target/control holder and unknown action semantics","Codync@9dae3e2bec9b91a4a42f85a943eb3983f95d0503 Apache-2.0 original native paired client/fork/secure command patterns"],
+    "implementation":["Independent owner sharedSystemDesktops exact profile/driver/device/session/grant generation with CLI/API, no derived chat/cloud/file/Pi authority","Original ComputerBridge holder/driver/physical generation/process ownership/queue before real screenshot/input MCP tool and callback authorization immediately before driver dispatch","Real bounded PNG and original coordinate scale/origin mapped from normalized current image points, one-shot frame invalidation on every input including unknown","Bounded persisted original actor/scope/request/view/body receipts before effects, replay reads prior record instead of duplicate UI input, same original identity-only receipt/close after withdrawal","Android/iOS normal computer-management entry, secure command before effect, still-frame selection/click/drag/type/scroll/shortcut, unknown observation and exact holder cleanup on leave","Actual driver return is not claimed business completion; screenshots remain in memory, no VNC/video driver or installation added"],
+    "unfinishedG02Development":["Phone folders/batch, cross-device/re-pairing/host-origin request migration and native provider settings","Additional cloud provider, remote hardware identity and explicit retained desktop lock recovery"],
+    "testsRun":false,"compilationRun":false,"checksRun":false,"automaticReviewRun":false,"sourceIntegrityChecksRun":false,"browserRun":false,"nativeAppStarted":false,"realWindowsDriverInvoked":false,"realModelsInvoked":false,"realAccountsUsed":false,"realDevicesUsed":false,"realServicesInvoked":false,"systemPermissionsRequested":false,"dependencyInstallRun":false,"serverStarted":false,"serverRestarted":false,"deploymentRun":false
+  },
   "batchBL_G02_native_phone_chunks": {
     "date":"2026-12-01","previousCheckpoint":"5bd15a3",
     "state":"Original2GiB Boat file streaming and work metadata extended to1MiB phone chunk/resume plus Android/iOS streamed pick/hash/upload/save; source only unverified",

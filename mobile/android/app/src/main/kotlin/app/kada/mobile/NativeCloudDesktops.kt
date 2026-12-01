@@ -65,15 +65,18 @@ private class CloudDesktopState(val client:PortalClient,val pairingId:String,pri
 }
 @Composable fun NativeCloudDesktops(source:PortalClient,pairingId:String,store:DeviceStore,onClose:()->Unit,modifier:Modifier=Modifier){
     var management by remember(source,pairingId){mutableStateOf(false)}
-    if(management)NativeCloudManagement(source,pairingId,store,onClose={management=false},modifier=modifier)
-    else NativeCloudDesktopViewer(source,pairingId,store,onClose,onManage={management=true},modifier=modifier)
+    var system by remember(source,pairingId){mutableStateOf(false)}
+    if(system)NativeSystemDesktops(source,pairingId,store,onClose={system=false},modifier=modifier)
+    else if(management)NativeCloudManagement(source,pairingId,store,onClose={management=false},modifier=modifier)
+    else NativeCloudDesktopViewer(source,pairingId,store,onClose,onManage={management=true},onSystem={system=true},modifier=modifier)
 }
-@Composable private fun NativeCloudDesktopViewer(source:PortalClient,pairingId:String,store:DeviceStore,onClose:()->Unit,onManage:()->Unit,modifier:Modifier){
+@Composable private fun NativeCloudDesktopViewer(source:PortalClient,pairingId:String,store:DeviceStore,onClose:()->Unit,onManage:()->Unit,onSystem:()->Unit,modifier:Modifier){
     val scope=rememberCoroutineScope();val model=remember(source,pairingId){CloudDesktopState(source.fork(),pairingId,store,scope)};var selected by remember{mutableStateOf<JsonObject?>(null)}
     LaunchedEffect(model){model.launch{model.refresh()}};DisposableEffect(model){onDispose{model.close()}}
     Column(modifier,verticalArrangement=Arrangement.spacedBy(8.dp)){
         Row{TextButton(onClick=onClose){Text("原电脑")};Text("云桌面接管",style=MaterialTheme.typography.titleMedium);TextButton(onClick={model.launch{model.refresh()}},enabled=!model.busy){Text("刷新")}}
         TextButton(onClick=onManage,enabled=model.ready&&!model.busy&&model.pending==null&&model.original==null&&model.url==null){Text("云电脑管理")}
+        TextButton(onClick=onSystem,enabled=model.ready&&!model.busy&&model.pending==null&&model.original==null&&model.url==null&&!model.showingRelay){Text("本机应用接管")}
         if(model.problem.isNotEmpty())Text(model.problem,color=MaterialTheme.colorScheme.error);if(model.notice.isNotEmpty())Text(model.notice,style=MaterialTheme.typography.bodySmall)
         model.pending?.let{command->Card{Column(Modifier.padding(10.dp)){Text("原接管结果待确认 · "+command.kind);Text(command.requestId,style=MaterialTheme.typography.bodySmall);Row{TextButton(onClick={model.readReceipt()},enabled=!model.busy){Text(if(command.kind=="close")"继续原回交" else "读取原记录")};TextButton(onClick={model.submit(command)},enabled=!model.busy){Text("续办原请求")}};TextButton(onClick={model.hideWait()},enabled=!model.busy){Text("仅结束本机等待")}}}}
         model.original?.let{view->Row{Text(view.command.body.desktopText("machineId"),Modifier.weight(1f));TextButton(onClick={model.submit(view.command)},enabled=!model.busy&&model.pending==null&&model.url==null&&!model.showingRelay){Text("重开原画面")};Button(onClick={model.handBack()},enabled=!model.busy){Text("关闭并交回")}}}

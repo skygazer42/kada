@@ -15,6 +15,7 @@ import { boatDesktopBudgetMs } from './ports/boat-desktop-commands.js';
 import { windowsDesktopServer,windowsDesktopIdentity,windowsDesktopLocalSession,windowsDesktopTool,windowsDesktopReadOnly,windowsDesktopArguments,windowsDesktopObservation,windowsDesktopControl } from './ports/windows-desktop.js';
 import { acquireWindowsDesktopOwnership,type WindowsDesktopOwnership } from './windows-desktop-ownership.js';
 import { platformDesktopServer,platformDesktopControlTools,platformDesktopLocalSession,platformDesktopIdentity,platformDesktopTool,platformDesktopReadOnly,platformDesktopArguments,platformDesktopObservation,platformDesktopAction,platformDesktopPermissionRequest,platformDesktopPermissions,platformDesktopControlRequest,platformDesktopControl,type PlatformDesktopObservation } from './ports/platform-desktop.js';
+import { windowsHumanFrame,windowsHumanCommand,type WindowsHumanFrame } from './ports/windows-human-frame.js';
 
 const browserAdapter = "kada-agent-browser-cli";
 export const cloudComputerAdapter='kada-boat-desktop';
@@ -92,6 +93,7 @@ export class ComputerBridge {
   private uncertain = false;
   private cloudCallAbort?:AbortController;
   private controlOwner?:string;
+  private humanFrame?:{owner:string;driver:string;generation:number;controlGeneration:number;frame:WindowsHumanFrame};
   private readonly controlViewers=new Map<symbol,()=>Promise<void>>();
   private controlPersistence?:{take:(owner?:string)=>Promise<void>;returned:(owner?:string)=>Promise<void>};
   constructor(private readonly namedProfile = false,private readonly desktopOwnershipDirectory?:string) {}
@@ -250,6 +252,27 @@ export class ComputerBridge {
   }
 
   ownsControl(owner:string){return this.ready&&this.mode==='user'&&!this.takingOver&&this.controlOwner===owner;}
+  humanDesktop(owner:string,driver:string,operation:{kind:'frame'}|{kind:'input';frameId:string;input:unknown},authorize?:()=>Promise<void>){return this.queue.run(async()=>{
+    const client=this.client,config=this.config,generation=this.generation;
+    if(!client||config?.desktop?.driver!==windowsDesktopServer||!this.ownsControl(owner)||this.browserKey()!==driver)throw new Error('Only the same original Windows desktop holder can view or control this frame.');
+    const status=await this.windowsControl(client,false,operation.kind==='input');
+    await authorize?.();if(!('generation' in status)||!this.ownsControl(owner)||generation!==this.generation||this.browserKey()!==driver)throw new Error('The original Windows holder or driver control changed.');
+    this.activeTool=operation.kind==='frame'?'native_windows_frame':'native_windows_input';
+    try{
+      if(operation.kind==='frame'){
+        if(!this.tools.some(tool=>tool.name==='Screenshot'))throw new Error('The original Windows profile does not grant Screenshot.');this.humanFrame=undefined;
+        const result=await client.callTool({name:'Screenshot',arguments:{use_annotation:false}},undefined,{timeout:60000}) as CallToolResult,frame=windowsHumanFrame(result),after=await this.windowsControl(client);
+        if(!('generation' in after)||after.generation!==status.generation||!this.ownsControl(owner)||generation!==this.generation||this.browserKey()!==driver)throw new Error('The original Windows control changed during capture. Take a fresh frame.');
+        this.humanFrame={owner,driver,generation,controlGeneration:after.generation,frame};return {kind:'frame' as const,frame:{id:frame.id,mimeType:frame.mimeType,data:frame.data,width:frame.width,height:frame.height,description:frame.description}};
+      }
+      const captured=this.humanFrame;this.humanFrame=undefined;
+      if(!captured||captured.owner!==owner||captured.driver!==driver||captured.generation!==generation||captured.controlGeneration!==status.generation||captured.frame.id!==operation.frameId)throw new Error('Read a new original Windows frame before this input; stale input was not sent.');
+      const command=windowsHumanCommand(captured.frame,operation.input);if(!this.tools.some(tool=>tool.name===command.name))throw new Error('The original Windows profile does not grant this input tool.');
+      const result=await client.callTool(command,undefined,{timeout:60000}) as CallToolResult;
+      if(result.isError||!this.ownsControl(owner)||generation!==this.generation||this.browserKey()!==driver){this.uncertain=true;throw new Error('The original Windows input result is unconfirmed. Observe instead of repeating it.');}
+      return {kind:'input' as const,returned:true};
+    }catch(error){this.humanFrame=undefined;if(operation.kind==='input')this.uncertain=true;throw error;}finally{this.activeTool=undefined;}
+  });}
   persistControl(persistence:{take:(owner?:string)=>Promise<void>;returned:(owner?:string)=>Promise<void>}){this.controlPersistence=persistence;}
   restoreUserControl(owner?:string){this.mode='user';this.controlOwner=owner;this.cloudCallAbort?.abort();this.generation++;this.lease=undefined;}
   registerControlViewer(owner:string,close:()=>Promise<void>){if(!this.ownsControl(owner))throw new Error('The original viewer no longer owns computer control.');const id=Symbol();this.controlViewers.set(id,close);return ()=>{this.controlViewers.delete(id);};}

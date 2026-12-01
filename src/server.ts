@@ -11,6 +11,7 @@ import { createCloudComputerAccess } from './cloud-computers-access.js';
 import { createCloudDesktopViewer } from './cloud-desktop-viewer.js';
 import { SharedCloudDesktops,cloudDesktopGrantSchema } from './shared-cloud-desktops.js';
 import { SharedCloudManagement,cloudManagementGrantSchema } from './shared-cloud-management.js';
+import { SharedSystemDesktops,systemDesktopGrantSchema } from './shared-system-desktops.js';
 import { VERSION } from "./version.js";
 import { LocalRuntime, type RuntimeOptions,type ComputerRuntime } from "./runtime.js";
 import { AssistantError,assistantProject,assistantDirectoryScope, type AssistantRef, type AssistantCollaboratorRef } from './assistants.js';
@@ -112,6 +113,8 @@ export async function serve(config: Config, options?: RuntimeOptions) {
   const pairedCloudViewer=config.remoteOrigin?.startsWith('https://')?createCloudDesktopViewer(cloudComputers,config.remoteOrigin,body,cloudViewerControl,'/remote/cloud-desktop/viewer'):undefined;
   const sharedCloudDesktops=pairedCloudViewer?new SharedCloudDesktops(cloudComputers,pairedCloudViewer,devices,()=>ready):undefined;
   const sharedCloudManagement=new SharedCloudManagement(cloudComputers,devices,()=>ready);
+  const systemDesktopSource=(profile:string|null)=>profile===null?computer:browserProfiles.get(profile);
+  const sharedSystemDesktops=new SharedSystemDesktops(config.dataDir,devices,systemDesktopSource,async(profile,driver,action,viewId)=>{if(!runtime)throw new CloudComputerError(503,'The original runtime is not ready.');return runtime.computerControl(action,profile??undefined,driver,viewId);},()=>ready);
   const cloudComputerBrowser=createCloudComputerAccess(cloudComputers,`http://127.0.0.1:${config.port}`,body,cloudViewerControl,cloudDesktopViewer);
   let remote: ReturnType<typeof createRemoteHandler>;
   let workboard: ReturnType<typeof createWorkboardAccess>;
@@ -712,6 +715,14 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         return send(200,await devices.setSharedCloudManagement(accountId,deviceId,grant,false));
       }
       if(url.pathname==='/v1/remote/cloud-management-grants'&&req.method==='POST'){const input=await body(req);if(Object.keys(input).some(key=>!['accountId','deviceId'].includes(key))||typeof input.accountId!=='string'||typeof input.deviceId!=='string')throw new CloudComputerError(400,'Choose the original paired account and device.');return send(200,await devices.cloudManagementGrants(input.accountId,input.deviceId));}
+      const systemDesktopShare=/^\/v1\/remote\/((?:un)?share)-system-desktop$/.exec(url.pathname);
+      if(systemDesktopShare&&req.method==='POST'){
+        const {accountId,deviceId,...raw}=await body(req);if(typeof accountId!=='string'||typeof deviceId!=='string')throw new CloudComputerError(400,'Choose the original paired account and device.');
+        const input=systemDesktopGrantSchema.omit({grantId:true}).extend({grantId:systemDesktopGrantSchema.shape.grantId.optional()}).strict().safeParse(raw);if(!input.success)throw new CloudComputerError(400,'Choose the exact original system profile/driver/device/session and displayed grant ID for withdrawal.');
+        const shared=systemDesktopShare[1]==='share';if(shared){const bridge=systemDesktopSource(input.data.profile),status=bridge?.status();if(!status?.connected||status.kind!=='windows-desktop'||status.deviceId!==input.data.deviceId||status.sessionId!==input.data.sessionId||bridge?.browserKey()!==input.data.driverKey)throw new CloudComputerError(409,'The displayed original Windows desktop profile or driver changed.');}
+        return send(200,await devices.setSharedSystemDesktop(accountId,deviceId,input.data,shared));
+      }
+      if(url.pathname==='/v1/remote/system-desktop-grants'&&req.method==='POST'){const input=await body(req);if(Object.keys(input).some(key=>!['accountId','deviceId'].includes(key))||typeof input.accountId!=='string'||typeof input.deviceId!=='string')throw new CloudComputerError(400,'Choose the original paired account and device.');return send(200,await devices.systemDesktopGrants(input.accountId,input.deviceId));}
       const threadShare = /^\/v1\/tasks\/([a-f0-9-]{36})\/((?:un)?share-thread(?:-replies|-controls|-files|-queue)?)$/.exec(url.pathname);
       if (threadShare && req.method === 'POST') {
         const [, id, action] = threadShare;
@@ -1156,7 +1167,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       teams: assistantTeams.link, mcp: projectMcp.link,pages:pagesBrowser.link,templates:templateBrowser.link,computers:computerWorkBrowser.link,organizations:organizationBrowser.link,subscriptions:subscriptionBrowser.link,gmailWatches:gmailWatchBrowser.link,calendarWatches:calendarWatchBrowser.link,logins:browserLoginBrowser.link,
     }, pagePreviews.issue);
     remote = createRemoteHandler(runtime,{directory:join(config.dataDir,'remote'),origin:config.remoteOrigin ?? `http://127.0.0.1:${config.port}`,
-      computers:config.remoteComputers,devices:()=>devices.credentials(),sharedDevices:devices,nativeClients:nativeMobile,assistantSettings:projectAssistants.settings,organizations,templates,templateRequests,pages:savedPages,cloudDesktops:sharedCloudDesktops,cloudManagement:sharedCloudManagement,...(config.nativeMobile?.pushRelayOrigin?{nativePush:{relayOrigin:config.nativeMobile.pushRelayOrigin,computerId:String((await nativeMobile.status()).id)}}:{}),push:config.remotePush && Boolean(config.remoteOrigin)});
+      computers:config.remoteComputers,devices:()=>devices.credentials(),sharedDevices:devices,nativeClients:nativeMobile,assistantSettings:projectAssistants.settings,organizations,templates,templateRequests,pages:savedPages,cloudDesktops:sharedCloudDesktops,cloudManagement:sharedCloudManagement,systemDesktops:sharedSystemDesktops,...(config.nativeMobile?.pushRelayOrigin?{nativePush:{relayOrigin:config.nativeMobile.pushRelayOrigin,computerId:String((await nativeMobile.status()).id)}}:{}),push:config.remotePush && Boolean(config.remoteOrigin)});
     cloudDesktopViewer.attach(server);
     pairedCloudViewer?.attach(server);
     await nativeMobile.attach(server);
@@ -1182,7 +1193,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
     server.close();
     await nativeComputerLinks.close();
     await cloudDesktopViewer.close();
-    sharedCloudDesktops?.close();sharedCloudManagement.close();await pairedCloudViewer?.close();
+    sharedCloudDesktops?.close();sharedCloudManagement.close();sharedSystemDesktops.close();await pairedCloudViewer?.close();
     await cloudComputers.close();
     await runtime?.close();
     await nativeMobile.close();
@@ -1202,7 +1213,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       await remoteTemplateCatalog.close();
       await nativeComputerLinks.close();
       await cloudDesktopViewer.close();
-      sharedCloudDesktops?.close();sharedCloudManagement.close();await pairedCloudViewer?.close();
+      sharedCloudDesktops?.close();sharedCloudManagement.close();sharedSystemDesktops.close();await pairedCloudViewer?.close();
       await cloudComputers.close();
       await nativeMobile.close();
       server.closeAllConnections();

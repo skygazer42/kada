@@ -6,6 +6,7 @@ import type { Organizations, OrganizationBinding } from './organizations.js';
 import { Workspace } from './workspace.js';
 import { cloudDesktopGrantSchema,type SharedCloudDesktop } from './shared-cloud-desktops.js';
 import { cloudManagementGrantSchema,type SharedCloudManagementGrant } from './shared-cloud-management.js';
+import { systemDesktopGrantSchema,type SystemDesktopGrant } from './shared-system-desktops.js';
 
 export type SharedApproval = { taskId: string; approvalId: string; digest: string };
 const accountScopes = {
@@ -204,6 +205,14 @@ export class RemoteDevices {
       const grant={...input,grantId:randomUUID()};device.sharedCloudManagement=[...grants.filter(row=>row!==prior),grant];await atomicJson(this.path,devices);return {shared:true,grant};
     });
   }
+
+  async systemDesktopGrants(accountId:string,deviceId:string){this.validate(accountId,deviceId);return this.changes.run(async()=>{const device=(await this.credentials()).find(row=>row.accountId===accountId&&row.deviceId===deviceId);if(!device)throw Object.assign(new Error('Original paired device not found.'),{status:404});return (device.sharedSystemDesktops??[]).map(row=>systemDesktopGrantSchema.parse(row));});}
+  async setSharedSystemDesktop(accountId:string,deviceId:string,raw:Omit<SystemDesktopGrant,'grantId'>&{grantId?:string},shared:boolean){this.validate(accountId,deviceId);const input=systemDesktopGrantSchema.parse({...raw,grantId:raw.grantId??randomUUID()});return this.changes.run(async()=>{
+    const devices=await this.credentials(),device=devices.find(row=>row.accountId===accountId&&row.deviceId===deviceId);if(!device)throw Object.assign(new Error('Original paired device not found.'),{status:404});
+    const grants=(device.sharedSystemDesktops??[]).map(row=>systemDesktopGrantSchema.parse(row)),prior=grants.find(row=>row.profile===input.profile);
+    if(!shared){if(!prior)return {shared:false};if(!raw.grantId||prior.grantId!==raw.grantId)throw Object.assign(new Error('Select the displayed original system desktop grant before withdrawing it.'),{status:409});device.sharedSystemDesktops=grants.filter(row=>row!==prior);await atomicJson(this.path,devices);return {shared:false,grant:prior};}
+    if(prior&&prior.driverKey===input.driverKey&&prior.deviceId===input.deviceId&&prior.sessionId===input.sessionId)return {shared:true,grant:prior};if(!prior&&grants.length>=32)throw Object.assign(new Error('This paired device already has32 system desktop grants.'),{status:409});const grant={...input,grantId:randomUUID()};device.sharedSystemDesktops=[...grants.filter(row=>row!==prior),grant];await atomicJson(this.path,devices);return {shared:true,grant};
+  });}
 
   private async readAccountGrants(scope: AccountScope): Promise<AccountGrant[]> {
     const grants = await readJson<AccountGrant[]>(this.accountPaths[scope]).catch(error => {

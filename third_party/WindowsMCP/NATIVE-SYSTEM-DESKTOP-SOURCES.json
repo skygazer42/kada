@@ -1,0 +1,31 @@
+{
+  "repository":"https://github.com/CursorTouch/Windows-MCP",
+  "commit":"10c2564cc8c3f27e0f753050839c165c036f1667",
+  "license":"MIT; original retained LICENSE.md/copyright and SOURCES.json remain",
+  "executionSources":[
+    {"path":"src/windows_mcp/tools/_snapshot_helpers.py","saved":"desktop-source/src/windows_mcp/tools/_snapshot_helpers.py","purpose":"Actual PNG metadata, original coordinate scale/origin and focused-window observation"},
+    {"path":"src/windows_mcp/tools/input.py","saved":"desktop-source/src/windows_mcp/tools/input.py","purpose":"Real Click/Type/Scroll/Move/Shortcut and current UI target execution"},
+    {"path":"src/windows_mcp/tools/control_status.py","saved":"desktop-source/src/windows_mcp/tools/control_status.py","purpose":"Physical control generation and original release confirmation"}
+  ],
+  "relatedSources":[
+    {"repository":"https://github.com/milind-soni/OpenMausBot","commit":"3aec210054cdbafec0701100796335f0de1a5b8e","license":"Apache-2.0; original LICENSE/NOTICE retained","paths":["server/routes/desktop-viewer.ts","server/shared-computer-control.ts"],"purpose":"Original exact target/holder/lease, release-before-agent and unknown input semantics"},
+    {"repository":"https://github.com/leepokai/Codync","commit":"9dae3e2bec9b91a4a42f85a943eb3983f95d0503","license":"Apache-2.0; retained original licenses","manifest":"third_party/Codync/MOBILE-SOURCES.json","purpose":"Original native paired client/fork and safe immutable command patterns"}
+  ],
+  "adapters":{
+    "src/ports/windows-human-frame.ts":"Bounded real PNG/header/metadata and exact normalized-image to original driver loc conversion; only original UI fields allowed",
+    "src/computer.ts":"Original holder/queue/driver/process ownership/physical generation before capture/input, same original MCP calls and fresh-frame consumption, no Pi/model authority expansion",
+    "src/shared-system-desktops.ts":"Independent exact paired profile/driver/device/session grant, original holder and bounded native command receipts before input; same identity-only receipt/close after revoke",
+    "src/remote-devices.ts":"Owner explicit system-desktop share generations stored in original paired device file",
+    "src/remote.ts":"Minimal authenticated static native directory/open/frame/input/receipt/close interfaces; no arbitrary driver or URL",
+    "src/server.ts":"Original bridge/runtime-control reference wiring, owner grant/list/withdraw and shutdown, no new driver",
+    "src/cli.ts":"Explicit same original target management commands",
+    "mobile/android/core/src/main/kotlin/app/kada/mobile/core/SystemDesktopCommand.kt":"Frozen original actor/scope/view/frame/body and strict native input/ack contract",
+    "mobile/android/app/src/main/kotlin/app/kada/mobile/NativeSystemDesktops.kt":"Actual PNG selection/tap normalized point, click/drag/type/scroll/shortcut, original safe command and unknown-input observation/cleanup flow",
+    "mobile/ios/KadaKit/Sources/KadaKit/SystemDesktopCommand.swift":"Original Codable native identity/frame/body command with strict static routes",
+    "mobile/ios/Kada/NativeSystemDesktops.swift":"Actual PNG display/selection and native UI controls, original Keychain request/receipt/unknown cleanup"
+  },
+  "sourceMethod":"Reuse existing fixed real execution code; targeted source reads only, no source integrity validation",
+  "sourceBoundary":"Windows-MCP executes original native UI actions and actual screenshot capture. Native PNG still-frame control and paired receipts are Kada adapters, not a VNC server, video transport or replacement native execution engine.",
+  "spec":"docs/specs/2026-12-01-native-system-desktop.md",
+  "testsRun":false,"compilationRun":false,"checksRun":false,"automaticReviewRun":false,"sourceIntegrityChecksRun":false,"realDriverInvoked":false,"nativeAppStarted":false,"realAccountsUsed":false,"realDevicesUsed":false,"realServicesInvoked":false,"dependencyInstallRun":false,"serverStarted":false,"serverRestarted":false,"systemPermissionsRequested":false,"deploymentRun":false
+}
