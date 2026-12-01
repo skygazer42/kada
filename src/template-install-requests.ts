@@ -43,6 +43,7 @@ const samePeer = (a: TemplateRequester, b: TemplateRequester) => a.accountId ===
 function summary(row: Request) {
   return { id: row.id, requestId: row.requestId, slug: row.slug, digest: row.digest, name: row.name, release: row.release,
     selection: row.selection, revision: row.revision, status: row.status, createdAt: row.createdAt, updatedAt: row.updatedAt,
+    ...(row.decision?.action==='cancel'?{cancelReceipt:{requestId:row.decision.requestId,revision:row.decision.revision}}:{}),
     ...(row.result ? { result: row.result } : {}), ...(row.error ? { error: '安装尚未完成，请宿主处理并按原请求继续。' } : {}) };
 }
 function ownerSummary(row: Request) {

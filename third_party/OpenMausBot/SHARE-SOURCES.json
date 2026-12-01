@@ -224,5 +224,22 @@
       "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
       "sourceMethod": "Original fixed-commit git show bytes retained; no blob/hash/source-integrity verification run"
     }
-  ]
+  ],
+  "nativeSharedLibraryAdaptation": {
+    "date": "2026-11-30",
+    "spec": "docs/specs/2026-11-30-native-shared-library.md",
+    "sources": [
+      "OpenMausBot/SHARE-SOURCES.json: shared/package-format.ts, server/package-import.ts",
+      "Rakazo/SAVED-PAGE-SOURCES.json: PageReviewComments.tsx, packages/core/src/pages/review.ts, page-collaboration.ts, shared-pages.ts",
+      "Codync/MOBILE-SOURCES.json: native computer selection, DeviceIdentity and RelayCrypto"
+    ],
+    "adapters": [
+      "mobile/android/core/src/main/kotlin/app/kada/mobile/core/SharedLibraryCommand.kt",
+      "mobile/android/app/src/main/kotlin/app/kada/mobile/NativeSharedLibrary.kt",
+      "mobile/ios/KadaKit/Sources/KadaKit/SharedLibraryCommand.swift",
+      "mobile/ios/Kada/NativeSharedLibrary.swift"
+    ],
+    "changes": "Existing fixed-source package selection/dependencies and page review/version/data contracts adapted to native forms and original encrypted command/receipt transport. No donor UI/database/execution runtime copied; existing source files and Apache-2.0 licenses retained. Interactive preview uses existing original HTTPS isolation and needs direct reachability.",
+    "sourceIntegrityChecksRun": false
+  }
 }

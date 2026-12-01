@@ -1990,5 +1990,51 @@
     "systemPermissionsRequested": false,
     "realMessagesSent": false,
     "realFilesTransferred": false
+  },
+  "batchAT_G11_native_shared_library": {
+    "date": "2026-11-30",
+    "previousCheckpoint": "0434394",
+    "state": "Android Compose/iOS SwiftUI template catalogue, owner-install requests, shared-page versions/comments/data and frozen encrypted original commands source written; completely unverified",
+    "sources": [
+      "OpenMausBot@3aec210054cdbafec0701100796335f0de1a5b8e shared/package-format.ts, server/package-import.ts and existing native component-selection/dependency/import ports (Apache-2.0)",
+      "Rakazo@e64d73292179c16b29e4282b4ce6255e6e05d8be PageReviewComments.tsx, pages/review.ts, page-collaboration.ts and shared-pages.ts (Apache-2.0)",
+      "Codync@9dae3e2bec9b91a4a42f85a943eb3983f95d0503 native computer selection/identity/secure store and direct-relay code (Apache-2.0)",
+      "Existing Kada TemplateInstallRequests/SavedPages original requests, comments and immutable data/review receipts"
+    ],
+    "implementation": [
+      "Both native management menus now open template/request/page directories, exact package release/digest/components and explicit seven-kind selection with host dependency expansion and owner-only full install approval",
+      "Original peer install status/selection and cancellation use current exact revision plus original cancellation decision requestId, never infer an own cancellation receipt from status alone",
+      "Original shared-page granted version preview/current-version comments/optional section occurrence/mine resolve-reopen/source-only-with-files and JSON data revision-version-generation editing",
+      "Frozen host/account/device/pairing/resource/comment/body/request journals in existing secure drafts; original request caches, explicit exact continuation, original-record lookup and conditional draft release; corrupt journals stop new writes",
+      "Scoped page receipt reader only compares actual original comments/commentReceipts/data.receipts and returns minimal IDs/revision/decision through current read grant, without effect/new store/permission or runtime",
+      "Dedicated foreground-only original client forks and lifecycle close, main duplicate polling paused, original voice target unchanged; template drafts store only needed metadata and selection, not source document",
+      "Existing isolated interactive preview opens only validated original HTTPS capability in system browser/Safari; no bearer query or new WebView host bridge; relay-only interactive browser transport remains outside this increment",
+      "Fixed-source manifests/spec/architecture/plan updated, deferred Kotlin/Swift contract source only"
+    ],
+    "remaining": [
+      "Native model/MCP/host settings, full Ticket/team definition, native OS/background and all device/framework/runtime acceptance",
+      "Relay-only interactive previews, automatic source-anchor selection, full G09 collaboration/offline merge and G13 cross-host catalogue/appearance",
+      "All other original G01-G13 remaining implementation and unified acceptance remain active"
+    ],
+    "testsRun": false,
+    "compilationRun": false,
+    "checksRun": false,
+    "sourceIntegrityChecksRun": false,
+    "automaticReviewRun": false,
+    "browserRun": false,
+    "realModelsInvoked": false,
+    "realAccountsUsed": false,
+    "realServicesInvoked": false,
+    "realDevicesUsed": false,
+    "dependencyInstallRun": false,
+    "driverInstallRun": false,
+    "serverStarted": false,
+    "serverRestarted": false,
+    "deploymentRun": false,
+    "projectGenerationRun": false,
+    "dependencyResolutionRun": false,
+    "nativeAppStarted": false,
+    "signingRun": false,
+    "systemPermissionsRequested": false
   }
 }

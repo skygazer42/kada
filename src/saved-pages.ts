@@ -15,6 +15,9 @@ import { stableJson } from './routine-fingerprint.js';
 // Fixed source, original licenses and changes: third_party/Rakazo/SAVED-PAGE-SOURCES.json.
 const uuid=z.string().uuid(),digest=z.string().regex(/^[a-f0-9]{64}$/),positive=z.number().int().positive();
 const requestId=z.string().regex(/^[A-Za-z0-9_-]{1,100}$/);
+const pageDataInput=z.object({requestId,revision:z.number().int().nonnegative(),value:z.json()}).strict();
+const pageCommentInput=z.object({requestId,version:positive,section:PageSection,sectionOccurrence:PageSectionOccurrence.optional(),body:PageCommentBody}).strict();
+const pageResolveInput=z.object({requestId,revision:positive,resolved:z.boolean()}).strict();
 const sourceSchema=z.object({taskId:uuid,index:z.number().int().nonnegative(),deliveryId:z.string().min(1).max(120).optional(),sha256:digest}).strict();
 const versionSchema=z.object({version:positive,kind:z.enum(['html','jsx']),sha256:digest,bytes:z.number().int().positive().max(256*1024),source:sourceSchema,createdAt:z.number().int().nonnegative()}).strict();
 const dataPolicySchema=z.object({enabled:z.boolean(),publicRead:z.boolean(),participantWrite:z.boolean(),generation:uuid}).strict();
@@ -142,6 +145,7 @@ export class SavedPages {
     return {id:page.id,title:page.title,revision:page.revision,currentVersion:page.currentVersion,updatedAt:page.updatedAt,
       versions:page.versions.filter(item=>actor.kind==='owner'||actor.kind==='paired'&&item.version>=Math.max(page.peopleFirstVersion??page.currentVersion,actor.kind==='paired'?(actor.firstVersion??page.currentVersion):1)||actor.kind==='link'&&item.version===page.currentVersion).map(({version,createdAt})=>({version,createdAt})),visibility:page.visibility,dataEnabled:page.dataPolicy?.enabled===true,
       canComment:actor.kind==='owner'||actor.kind==='paired'&&actor.canComment,canEditData:page.dataPolicy?.enabled===true&&(actor.kind==='owner'||actor.kind==='paired'&&actor.canEditData&&page.dataPolicy.participantWrite),
+      canReadSource:actor.kind==='owner'||actor.kind==='paired'&&actor.canReadSource===true,
       dataPolicy:actor.kind==='owner'?page.dataPolicy:undefined};
   }
   async readFor(id:string,actor:PageActor,version?:number,workspace?:string){const page=this.authorized(await this.load(),id,actor,workspace),selected=version??page.currentVersion;if(actor.kind==='paired'&&selected<Math.max(page.peopleFirstVersion??page.currentVersion,actor.kind==='paired'?(actor.firstVersion??page.currentVersion):1)||actor.kind==='link'&&selected!==page.currentVersion)throw new SavedPageError(404,'This source version is outside the current sharing scope.');return this.source(page,selected);}
@@ -161,7 +165,7 @@ export class SavedPages {
     return {revision:page.data?.revision??0,value:page.data?.value??{},updatedAt:page.data?.updatedAt??page.createdAt};
   }
   writeData(id:string,version:number,generation:string,actor:PageActor,raw:unknown,workspace?:string){
-    const input=parse(z.object({requestId,revision:z.number().int().nonnegative(),value:z.json()}).strict(),raw);
+    const input=parse(pageDataInput,raw);
     if(Buffer.byteLength(JSON.stringify(input.value))>256*1024)throw new SavedPageError(400,'Page data must fit within 256 KiB.');
     return this.changes.run(async()=>{
       const store=await this.load(),page=this.dataPage(store,id,version,generation,actor,workspace,true),who=actor.kind==='owner'?'owner':actor.kind==='paired'?'account:'+actor.accountId:'link';
@@ -178,7 +182,7 @@ export class SavedPages {
     return {currentVersion:page.currentVersion,items:page.comments.filter(row=>actor.kind==='owner'||row.version>=Math.max(page.peopleFirstVersion??page.currentVersion,actor.kind==='paired'?(actor.firstVersion??page.currentVersion):1)).map(({author,...comment})=>({...comment,mine:author===who,canResolve:actor.kind==='owner'||author===who,author:author==='owner'?'Owner':'Reviewer'}))};
   }
   comment(id:string,actor:PageActor,raw:unknown,workspace?:string){
-    const input=parse(z.object({requestId,version:positive,section:PageSection,sectionOccurrence:PageSectionOccurrence.optional(),body:PageCommentBody}).strict(),raw);
+    const input=parse(pageCommentInput,raw);
     return this.changes.run(async()=>{
       const store=await this.load(),page=this.authorized(store,id,actor,workspace);
       if(actor.kind==='link'||actor.kind==='paired'&&!actor.canComment)throw new SavedPageError(403,'Commenting requires this page’s participant access.');
@@ -190,7 +194,7 @@ export class SavedPages {
     });
   }
   resolveComment(id:string,commentId:string,actor:PageActor,raw:unknown,workspace?:string){
-    const input=parse(z.object({requestId,revision:positive,resolved:z.boolean()}).strict(),raw);
+    const input=parse(pageResolveInput,raw);
     return this.changes.run(async()=>{
       const store=await this.load(),page=this.authorized(store,id,actor,workspace);if(actor.kind==='link'||actor.kind==='paired'&&!actor.canComment)throw new SavedPageError(403,'This review action is unavailable.');
       const who=actor.kind==='owner'?'owner':'account:'+actor.accountId,row=page.comments.find(comment=>comment.id===commentId);if(!row||actor.kind!=='owner'&&(row.author!==who||row.version<Math.max(page.peopleFirstVersion??page.currentVersion,actor.kind==='paired'?(actor.firstVersion??page.currentVersion):1)))throw new SavedPageError(404,'Original review comment unavailable.');
@@ -202,6 +206,26 @@ export class SavedPages {
       if(input.resolved)for(const revision of page.revisions)if(revision.commentId===row.id&&['pending','ready'].includes(revision.status)&&!revision.publish)revision.status='cancelled';
       const result={id:row.id,version:row.version,revision:row.revision,resolved:input.resolved};page.commentReceipts.push({id:key,fingerprint,result});await atomicJson(this.file,store);return result;
     });
+  }
+  async requestReceipt(id:string,actor:PageActor,raw:unknown,workspace?:string){
+    const query=parse(z.object({kind:z.enum(['page-comment','page-resolve','page-data']),requestId,body:z.record(z.string(),z.unknown()),commentId:digest.optional()}).strict(),raw);
+    if(actor.kind==='link')throw new SavedPageError(403,'Public links cannot read private request receipts.');
+    const page=this.authorized(await this.load(),id,actor,workspace),who=actor.kind==='owner'?'owner':'account:'+actor.accountId;
+    if(query.body.requestId!==query.requestId||query.kind!=='page-resolve'&&query.commentId!==undefined)throw new SavedPageError(400,'Choose the original page request fields.');
+    let result:unknown=null;
+    if(query.kind==='page-comment'){
+      const input=parse(pageCommentInput,query.body),row=page.comments.find(row=>row.id===hash(JSON.stringify([id,who,input.requestId])));
+      if(row){if(row.version!==input.version||row.section!==input.section||row.sectionOccurrence!==input.sectionOccurrence||row.body!==input.body)throw new SavedPageError(409,'This original comment has different content.');result={id:row.id,revision:1};}
+    }else if(query.kind==='page-resolve'){
+      const input=parse(pageResolveInput,query.body);if(!query.commentId)throw new SavedPageError(400,'Choose the original comment.');
+      const row=page.commentReceipts.find(row=>row.id===hash(JSON.stringify([who,input.requestId])));
+      if(row){if(row.fingerprint!==hash(stableJson([query.commentId,input])))throw new SavedPageError(409,'This original review decision has different content.');result=row.result;}
+    }else{
+      const {version,generation,...input}=parse(pageDataInput.extend({version:positive,generation:uuid}).strict(),query.body);
+      const row=page.data?.receipts.find(row=>row.id===who+':'+input.requestId);
+      if(row){if(row.fingerprint!==hash(stableJson([version,generation,input])))throw new SavedPageError(409,'This original data write has different content.');result={revision:row.revision};}
+    }
+    return {id,kind:query.kind,requestId:query.requestId,...(query.commentId?{commentId:query.commentId}:{}),result};
   }
   async revisionRequests(workspace:string,id:string){return this.page(await this.load(),id,workspace).revisions.map(row=>({...row}));}
   requestRevision(workspace:string,id:string,raw:unknown){

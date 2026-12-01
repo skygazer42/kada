@@ -853,7 +853,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       const sharedTemplate = /^\/remote\/api\/shared-templates(?:\/([a-z0-9][a-z0-9-]{0,47}))?$/.exec(route);
       const templateSubmission = /^\/remote\/api\/shared-templates\/([a-z0-9][a-z0-9-]{0,47})\/install-requests$/.exec(route);
       const templateRequest = /^\/remote\/api\/template-install-requests(?:\/([a-f0-9]{64})(?:\/(cancel))?)?$/.exec(route);
-      const sharedPage=/^\/remote\/api\/shared-pages(?:\/([a-f0-9-]{36})(?:\/(preview|comments|data|source)(?:\/([a-f0-9]{64}))?)?)?$/.exec(route);
+      const sharedPage=/^\/remote\/api\/shared-pages(?:\/([a-f0-9-]{36})(?:\/(preview|comments|data|source|receipts)(?:\/([a-f0-9]{64}))?)?)?$/.exec(route);
       if (method === "GET" && route === "/remote/api/session") {
         const binding = options.sharedDevices ? await options.sharedDevices.withPairedDevice(tokenHash, async device => ({
           assistantChatTaskId: device.assistantChatTaskId ?? null,
@@ -929,13 +929,14 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
         }else{
           const result=await access(async actor=>{
             if(!action&&method==='GET')return options.pages!.view(id,actor);
+            if(action==='receipts'&&method==='POST'&&!commentId)return options.pages!.requestReceipt(id,actor,input);
             if(action==='preview'&&method==='POST'){
               if(Object.keys(input!).some(key=>key!=='version')||input!.version!==undefined&&!Number.isSafeInteger(input!.version))throw new HttpError(400,'Choose the original saved version.');
               return savedPagePreview(options.pages!,sharedPagePreviews,id,actor,undefined,input!.version as number|undefined,access);
             }
             if(action==='comments'){
               if(method==='GET'&&!commentId)return options.pages!.comments(id,actor);
-              if(method==='POST')return commentId?options.pages!.resolveComment(id,commentId,actor,input):options.pages!.comment(id,actor,input);
+              if(method==='POST'){const result=commentId?await options.pages!.resolveComment(id,commentId,actor,input):await options.pages!.comment(id,actor,input);return {...result,pageId:id,kind:commentId?'page-resolve':'page-comment',requestId:input!.requestId};}
             }
             if(action==='source'&&method==='GET'){
               if(actor.kind!=='paired'||!actor.canReadSource)throw new HttpError(403,'Source files require a separate current page files grant.');
@@ -946,7 +947,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
             if(action==='data'){
               const page=await options.pages!.view(id,actor),binding=await options.pages!.dataBinding(id,actor,page.currentVersion);if(!binding)throw new HttpError(409,'This page data is not enabled for the current access.');
               if(method==='GET')return {...await options.pages!.readData(id,page.currentVersion,binding.generation,actor),version:page.currentVersion,generation:binding.generation};
-              if(method==='POST'){const {version,generation,...data}=input!;if(version!==page.currentVersion||generation!==binding.generation)throw new HttpError(409,'The original page version or data scope changed.');return options.pages!.writeData(id,page.currentVersion,binding.generation,actor,data);}
+              if(method==='POST'){const {version,generation,...data}=input!;if(version!==page.currentVersion||generation!==binding.generation)throw new HttpError(409,'The original page version or data scope changed.');return {...await options.pages!.writeData(id,page.currentVersion,binding.generation,actor,data),pageId:id,kind:'page-data',requestId:input!.requestId};}
             }
             throw new HttpError(405,'This shared page action is unavailable.');
           });send(response,200,result);

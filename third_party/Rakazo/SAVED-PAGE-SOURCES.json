@@ -95,5 +95,22 @@
     "Owner and paired page data editors follow actual saved revisions, retain unsaved/unknown/inflight draft and original write revision, apply later observation only after the original operation and no local edits, stop on access/source/policy withdrawal; no automatic write retry/rebase/merge",
     "One deferred following/refusal/cancellation acceptance source retained; no tests/builds/checks/reviews/source-integrity/browser/model/accounts/services/restart/deploy actions executed"
   ],
-  "latestVerification": "No tests, builds, static checks, source integrity checks or code review executed in this batch by explicit user instruction"
+  "latestVerification": "No tests, builds, static checks, source integrity checks or code review executed in this batch by explicit user instruction",
+  "nativeSharedLibraryAdaptation": {
+    "date": "2026-11-30",
+    "spec": "docs/specs/2026-11-30-native-shared-library.md",
+    "sources": [
+      "OpenMausBot/SHARE-SOURCES.json: shared/package-format.ts, server/package-import.ts",
+      "Rakazo/SAVED-PAGE-SOURCES.json: PageReviewComments.tsx, packages/core/src/pages/review.ts, page-collaboration.ts, shared-pages.ts",
+      "Codync/MOBILE-SOURCES.json: native computer selection, DeviceIdentity and RelayCrypto"
+    ],
+    "adapters": [
+      "mobile/android/core/src/main/kotlin/app/kada/mobile/core/SharedLibraryCommand.kt",
+      "mobile/android/app/src/main/kotlin/app/kada/mobile/NativeSharedLibrary.kt",
+      "mobile/ios/KadaKit/Sources/KadaKit/SharedLibraryCommand.swift",
+      "mobile/ios/Kada/NativeSharedLibrary.swift"
+    ],
+    "changes": "Existing fixed-source package selection/dependencies and page review/version/data contracts adapted to native forms and original encrypted command/receipt transport. No donor UI/database/execution runtime copied; existing source files and Apache-2.0 licenses retained. Interactive preview uses existing original HTTPS isolation and needs direct reachability.",
+    "sourceIntegrityChecksRun": false
+  }
 }
