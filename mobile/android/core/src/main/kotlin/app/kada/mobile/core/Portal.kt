@@ -16,6 +16,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 
 @Serializable data class PortalHost(val computer: Computer, val origin: String, val token: String, val accountId: String, val deviceId: String)
 data class PortalBytes(val body: ByteArray, val headers: Map<String,String>, val status: Int)
+class PortalHttpError(val status: Int, message: String) : IllegalStateException(message)
 
 /** Original Codync host selection/discovery, with the Kada paired portal as the application protocol. */
 class PortalClient(val host: PortalHost, private val identity: DeviceIdentity, private val relayFirst: Boolean = false) : AutoCloseable {
@@ -24,7 +25,7 @@ class PortalClient(val host: PortalHost, private val identity: DeviceIdentity, p
     suspend fun request(path: String, method: String = "GET", value: JsonObject? = null): JsonElement {
         val bytes = bytes(path, method, value?.toString()?.toByteArray())
         val result = Json.parseToJsonElement(bytes.body.decodeToString())
-        require(bytes.status in 200..299) { (result as? JsonObject)?.get("error")?.jsonPrimitive?.contentOrNull ?: "Request refused (${bytes.status})" }
+        if(bytes.status !in 200..299) throw PortalHttpError(bytes.status, (result as? JsonObject)?.get("error")?.jsonPrimitive?.contentOrNull ?: "Request refused (${bytes.status})")
         return result
     }
     suspend fun bytes(path: String, method: String = "GET", body: ByteArray? = null, contentType: String = "application/json", name: String? = null): PortalBytes = withContext(Dispatchers.IO) {
@@ -63,7 +64,7 @@ class PortalClient(val host: PortalHost, private val identity: DeviceIdentity, p
         require(hash == artifact.getValue("sha256").jsonPrimitive.content && reply.headers.entries.firstOrNull { it.key.equals("X-Kada-SHA256", true) }?.value == hash) { "The original file digest changed" }
         return reply.body
     }
-    override fun close() { relay?.close(); relay = null }
+    override fun close() { relay?.close(); relay = null; http.dispatcher.cancelAll(); http.connectionPool.evictAll() }
     fun fork() = PortalClient(host, identity, relayFirst)
     companion object {
         fun route(conversation: String): String { require(Regex("(?:assistant:)?[A-Za-z0-9_-]{1,100}").matches(conversation)); return if(conversation.startsWith("assistant:")) "/remote/api/assistant-threads/" + conversation.substringAfter(':') else "/remote/api/conversations/$conversation" }

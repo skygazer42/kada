@@ -10,7 +10,7 @@ public actor PortalClient {
     public func request(_ path: String, method: String = "GET", value: [String: Any]? = nil) async throws -> Any {
         let reply = try await bytes(path, method: method, body: value.map { try JSONSerialization.data(withJSONObject: $0) })
         let result = try JSONSerialization.jsonObject(with: reply.data)
-        guard (200..<300).contains(reply.status) else { throw PortalError((result as? [String: Any])?["error"] as? String ?? "原电脑拒绝请求（\(reply.status)）。") }; return result
+        guard (200..<300).contains(reply.status) else { throw PortalError((result as? [String: Any])?["error"] as? String ?? "原电脑拒绝请求（\(reply.status)）。", status: reply.status) }; return result
     }
     public func bytes(_ path: String, method: String = "GET", body: Data? = nil, type: String = "application/json", filename: String? = nil) async throws -> (data: Data, status: Int, headers: [String: String]) {
         guard path.hasPrefix("/remote/api/"), !path.hasPrefix("//"), !path.contains("#"), let url = URL(string: path, relativeTo: host.origin), url.host == host.origin.host else { throw PortalError("请求超出原配对接口。") }

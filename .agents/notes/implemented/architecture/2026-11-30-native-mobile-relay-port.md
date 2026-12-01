@@ -58,3 +58,6 @@ Codync 的主密钥损坏不静默替换、新主机重新配对原则继续有�
 主机更换明确要求不同 host 和新 pairing。原恢复队列先保存 applying 状态，释放后由 RemoteComputerWork 队列隔离全部现存 job，包括 legacy HTTPS/完成记录，再确认新 host；各旧结果/文件和原身份保留，新 link 独立存放，退役记录不能再启用。恢复未知只续办同一 key/request，不重发 Pi 工作。两个队列互不持锁等待。新派工目录和真实 API/tool/page 带 selectionHash，延迟旧选择不能沿相同 origin 或变量名投到新 host。
 
 owner API/CLI 与原项目电脑连接页接线及后置验收源码已保存。没有增加恢复服务器、独立 HTTP 主机证明、运行时或数据库；测试、编译、语法/类型/扫描/审查/源码完整性检查、浏览器/模型/账号/真实登记/设备/中继和服务启动/部署均未执行。整套流程只有源码进度；完整账户/组织 claim/跨主机 roster 与实际两端验收继续保留。
+
+
+AR 的 Android/iOS 原生组织、项目、成员及资源管理与精确加密待续命令见[原生管理记录](../feature/2026-11-30-native-organization-management.md)。它复用本篇原配对/安全存储/PortalClient，不新增移动 Agent 或账户；所有源码仍未编译、测试、检查或在设备执行，其他原生管理与硬件验收继续保留。

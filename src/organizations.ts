@@ -237,7 +237,7 @@ export class Organizations {
       const org = this.find(await this.load(), id), member = actor === undefined ? undefined : requireMember(org, actor), canManage = actor === undefined || member!.role !== 'member';
       return { ...org, members: org.members.filter(row => row.active).map(row => ({ ...row, manageable: canManage && row.role !== 'owner' && row.accountId !== actor })),
         projects:org.projects.filter(row=>canManage||projectMember(org,row,actor!)).map(row=>({...row,...(actor===undefined?{}:{workspace:undefined,projectRoot:undefined}),canManage:actor===undefined||projectOwner(org,row,actor)})),
-        resources: (canManage ? org.resources : org.resources.filter(row => effectiveAccess(org, row, actor!)||managesResource(org,row,actor))).map(row => ({ ...row,canManage:managesResource(org,row,actor), ...(actor === undefined ? {} : { access: effectiveAccess(org, row, actor) }) })), grants: org.grants.filter(grant=>canManage||org.resources.some(row=>row.scope===grant.scope&&row.id===grant.resourceId&&managesResource(org,row,actor))),
+        resources: (canManage ? org.resources : org.resources.filter(row => effectiveAccess(org, row, actor!)||managesResource(org,row,actor))).map(row => ({ ...row,allowedFlags:resourcePermissions[row.scope],canManage:managesResource(org,row,actor), ...(actor === undefined ? {} : { access: effectiveAccess(org, row, actor) }) })), grants: org.grants.filter(grant=>canManage||org.resources.some(row=>row.scope===grant.scope&&row.id===grant.resourceId&&managesResource(org,row,actor))),
         invitations: canManage ? org.invitations.filter(row => row.status === 'pending' && row.expiresAt > Date.now()) : [], canManage };
     });
   }

@@ -60,7 +60,7 @@ public enum Pairing {
         return .init(computer: offer.computer, origin: offer.origin, token: token, accountId: account, deviceId: device)
     }
 }
-public struct PortalError: LocalizedError { public var message: String; public init(_ value: String) { message = value }; public var errorDescription: String? { message } }
+public struct PortalError: LocalizedError { public var message: String; public var status: Int?; public init(_ value: String, status: Int? = nil) { message = value; self.status = status }; public var errorDescription: String? { message } }
 final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
 }

@@ -222,6 +222,33 @@
     "FCM HTTP v1 token field and generic Kada notice data adapted to platform protocol; APNs bundle/entitlements use app.kada.mobile",
     "Shared local request identity, immutable digest-bound original file return and current paired-device authorization retained; no validation commands executed",
     "G03 Node client adds the original client handshake directions to existing channel code; server default framing limits remain unchanged",
-    "Original NativeMobile/RemoteDevices pairing now registers additional exact-credential client keys, returns authenticated computer metadata and exposes current discovery hints to pinned routing; no credential rotation or new grants"
-  ]
+    "Original NativeMobile/RemoteDevices pairing now registers additional exact-credential client keys, returns authenticated computer metadata and exposes current discovery hints to pinned routing; no credential rotation or new grants",
+    "AR: Existing original native Compose/SwiftUI, PortalClient fixed host/pairing and Keystore/Keychain draft adapted to native organization manager; actual organization/Space forms and owner/member rules use fixed Rakazo sources already retained in its ORGANIZATION-SOURCES.json",
+    "OrganizationCommand freezes original computer/account/device/pairing generation/organization/body/revision/request and accept type, secure draft written before POST and retried only explicitly unchanged; no token in command, no host-only registration actions or parallel account/runtime",
+    "Native owner/admin/project/member forms cover current invitations/members/departments/projects/own-resource grants from existing paired APIs; original allowedFlags/maximum/canManage stay authoritative, raw HTML/WebView not used",
+    "Independent original client fork scoped to manager; host/pair changes or view exit cancel and close only that connection, ignore late result, main chat polling pauses while browsing and original voice target stays fixed",
+    "Acknowledgements/own operation receipts compare original organization and exact next revision, project identity/next revision and accepted invitation; status preserved for refusal classification, unknown/corrupt records retained and never silently reset/rebind",
+    "Only deferred Kotlin/Swift scope/receipt/token/host-action assertion sources retained; no tests/builds/checks/reviews/source-integrity/project generation/dependencies/App/device/permission/model/account/service/signing/install/restart/deploy run"
+  ],
+  "nativeOrganizationSources": {
+    "repository": "https://github.com/elie222/rakazo",
+    "commit": "e64d73292179c16b29e4282b4ce6255e6e05d8be",
+    "license": "Apache-2.0; original LICENSE/NOTICE retained",
+    "manifest": "../Rakazo/ORGANIZATION-SOURCES.json",
+    "originals": [
+      "apps/web/src/components/spaces/OrganizationMembersSettings.tsx",
+      "apps/web/src/pages/settings/OrganizationSettingsPanel.tsx",
+      "apps/web/src/components/spaces/SpaceMembersSettings.tsx",
+      "apps/web/src/pages/settings/SpaceSettingsPanel.tsx",
+      "packages/db/src/spaces/organization-members.ts",
+      "packages/db/src/spaces/space-members.ts"
+    ],
+    "adapters": [
+      "mobile/android/app/src/main/kotlin/app/kada/mobile/NativeOrganizations.kt",
+      "mobile/android/core/src/main/kotlin/app/kada/mobile/core/OrganizationCommand.kt",
+      "mobile/ios/Kada/NativeOrganizations.swift",
+      "mobile/ios/KadaKit/Sources/KadaKit/OrganizationCommand.swift"
+    ],
+    "sourceIntegrityChecksRun": false
+  }
 }
