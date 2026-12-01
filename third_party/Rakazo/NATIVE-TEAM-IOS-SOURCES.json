@@ -1,0 +1,54 @@
+{
+  "repository": "https://github.com/elie222/rakazo",
+  "commit": "e64d73292179c16b29e4282b4ce6255e6e05d8be",
+  "license": "Apache-2.0; existing original root LICENSE and NOTICE retained",
+  "originalManifest": "SHARED-WORK-SOURCES.json",
+  "files": [
+    {
+      "path": "apps/web/src/pages/space/GroupPanel.tsx",
+      "saved": "shared-work-source/apps/web/src/pages/space/GroupPanel.tsx",
+      "sourceMethods": ["validSelection", "MemberPicker", "CreateGroupForm", "GroupSettings"],
+      "sourceMethod": "Existing fixed original reused by source read; no integrity/blob/hash verification run"
+    }
+  ],
+  "nativeReference": "../Codync/MOBILE-SOURCES.json at 9dae3e2bec9b91a4a42f85a943eb3983f95d0503 (Apache-2.0); original ChooseComputerView.swift/SwiftUI plus existing native PortalClient.fork and Keychain DeviceStore",
+  "adapters": {
+    "mobile/ios/Kada/NativeTeamSettings.swift": [
+      "Actual upstream explicit group create/settings/member selection and preserved form/error/duplicate-admission semantics adapted to existing SwiftUI and paired project catalogue",
+      "Same-project original team/member revisions are frozen in original encrypted editor; archived new candidates excluded, existing old members retained until explicit removal",
+      "Minimal typed project/team/role presentation, existing current session and own PortalClient fork/lifetime; no donor React/store/runtime copied"
+    ],
+    "mobile/ios/KadaKit/Sources/KadaKit/TeamSettingsCommand.swift": [
+      "Original Kada team create/update/static route/current revision/operation contract adapted to frozen Codable Sendable body without bearer/private key",
+      "Strict original 2–8 member IDs/revisions, title, actor/project/pairing, accurate acknowledgement and original immutable receipt; no donor receipt implementation falsely claimed"
+    ],
+    "mobile/ios/DeferredTests/TeamSettingsContractTests.swift": [
+      "Deferred original scope/serialization/ack/receipt/member/field assertions only; not executed or attached"
+    ]
+  },
+  "spec": "docs/specs/2026-11-30-native-team-settings-ios.md",
+  "integration": ".harness/native-team-settings-ios-integration.md",
+  "remaining": [
+    "Parent root menu/flag/foreground integration and same-batch backend/runtime routes",
+    "Native cross-project definition management, deletion and workflow editor remain outside this source increment",
+    "All framework/device/Keychain/permission/unknown/lifecycle/recovery and full G01-G13 acceptance"
+  ],
+  "testsRun": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "automaticReviewRun": false,
+  "sourceIntegrityChecksRun": false,
+  "projectGenerationRun": false,
+  "dependencyResolutionRun": false,
+  "nativeAppStarted": false,
+  "realDevicesUsed": false,
+  "realModelsInvoked": false,
+  "realAccountsUsed": false,
+  "realServicesInvoked": false,
+  "browserRun": false,
+  "dependencyInstallRun": false,
+  "serverStarted": false,
+  "serverRestarted": false,
+  "signingRun": false,
+  "deploymentRun": false
+}

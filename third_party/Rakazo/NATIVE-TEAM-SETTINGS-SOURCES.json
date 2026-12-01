@@ -1,0 +1,62 @@
+{
+  "repository": "https://github.com/elie222/rakazo",
+  "commit": "e64d73292179c16b29e4282b4ce6255e6e05d8be",
+  "license": "Apache-2.0; original root LICENSE and NOTICE retained",
+  "files": [
+    {
+      "path": "apps/web/src/pages/space/GroupPanel.tsx",
+      "saved": "native-team-settings-source/apps/web/src/pages/space/GroupPanel.tsx",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity verification performed"
+    },
+    {
+      "path": "packages/db/src/spaces/groups.ts",
+      "saved": "native-team-settings-source/packages/db/src/spaces/groups.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity verification performed"
+    }
+  ],
+  "adapters": {
+    "src/native-team-settings.ts": [
+      "GroupPanel actual validSelection/MemberPicker/CreateGroupForm and groups.ts assertSpaceBots/createGroup/updateGroup same-scope member selection adapted to current native original project, 2–8 unique assistant IDs and pinned revisions",
+      "Current original Pi room metadata/operation receipts and parent createTeamSettingsRoom/updateRoom idle gate retain execution; no donor Prisma/runtime/cancellation workflow copied",
+      "Donor updateGroup may cancel removed members' running work; native management rejects busy definition changes and preserves original admitted work",
+      "Minimal role/team public mapping excludes paths/instructions/model/tools/history; existing cross-project teams read-only, original explicit operation namespace without another ledger"
+    ],
+    "src/remote.ts": [
+      "Current original paired actor/device/current project gate receives a separate explicit sharedTeamProjects management grant; state/write/receipt use existing original native room methods",
+      "Existing assistant project/thread/send/files and organization role grants do not imply team management; new teams are not automatically shared or registered"
+    ],
+    "src/remote-devices.ts": [
+      "Existing original device grant persistence adapted to separate canonical same-project team settings authority, with explicit owner grant/withdrawal and original device identity retained"
+    ],
+    "src/runtime.ts": [
+      "Original Pi session/team metadata/creationHash/roomEditReceipts reused; initial original team creation summary/fingerprint/request persisted in same original atomic metadata write",
+      "Original creation receipt reads no session or engine, same request replay keeps original initial summary across later edits; private creation/edit receipts omitted from public TaskMeta",
+      "Fifth optional updateRoom idle-only gate rejects pending/queued work and nonlocal/cross-project definitions; original retained id/revision pins preserved, changed members selected explicitly"
+    ],
+    "src/server.ts": [
+      "Owner authenticated explicit share-team-settings/unshare-team-settings route only, no automatic grants"
+    ],
+    "src/cli.ts": [
+      "Original daemon explicit project/account/device team-settings grant/withdrawal commands"
+    ]
+  },
+  "spec": "docs/specs/2026-11-30-native-team-settings-backend.md",
+  "integration": ".harness/native-team-settings-backend-integration.md",
+  "testsRun": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "automaticReviewRun": false,
+  "sourceIntegrityChecksRun": false,
+  "browserRun": false,
+  "realModelsInvoked": false,
+  "realAccountsUsed": false,
+  "realServicesInvoked": false,
+  "realDevicesUsed": false,
+  "dependencyInstallRun": false,
+  "serverStarted": false,
+  "serverRestarted": false,
+  "deploymentRun": false,
+  "nativeAndroid": "NATIVE-TEAM-ANDROID-SOURCES.json",
+  "nativeIos": "NATIVE-TEAM-IOS-SOURCES.json",
+  "parentIntegration": "Original runtime, owner grant routes/CLI and both native root management/lifecycle/polling glue written; all unverified"
+}

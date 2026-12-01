@@ -2297,5 +2297,50 @@
     "deploymentRun": false,
     "signingRun": false,
     "systemPermissionsRequested": false
+  },
+  "batchBA_parallel_native_team_settings": {
+    "date": "2026-11-30",
+    "previousCheckpoint": "1389ad9",
+    "state": "Backend/Android/iOS parallel native team definition source integrated with parent original Pi team receipts/idle gate/owner grants/root menus; all unverified",
+    "sources": [
+      "Rakazo@e64d73292179c16b29e4282b4ce6255e6e05d8be actual GroupPanel validSelection/MemberPicker/CreateGroupForm and packages/db/src/spaces/groups.ts assertSpaceBots/createGroup/updateGroup (Apache-2.0)",
+      "OpenMausBot@3aec210054cdbafec0701100796335f0de1a5b8e real server/routes/groups.ts/package-import.ts team member selection, original refs retained (Apache-2.0)",
+      "Codync@9dae3e2bec9b91a4a42f85a943eb3983f95d0503 existing native Compose/SwiftUI/PortalClient/fork/secure draft transport patterns; Kada original Pi remains engine"
+    ],
+    "implementation": [
+      "Separate explicit sharedTeamProjects management grant, existing assistant/send/files/org permissions never imply it; owner CLI/API grant or withdraw exact original project/account/device",
+      "Minimal team-projects/state directory returns public current role/team IDs/names/revisions only, no prompts/tools/models/budget/history, current pairing/canonical project gate on reads/write/receipts",
+      "Actual Android/iOS project/team directory, create/title/member version changes and readonly foreign-workspace existing teams, frozen original catalogue/snapshot with no silent new-version adoption",
+      "Full same-project 2-8 unique member refs, original Pi create/update, new/changed roles validated, exact retained previous pins preserved; idle-only mode refuses pending/queued work instead of cancelling it",
+      "Original initial creation result/request/fingerprint saved with existing metadata creationHash in same atomic write; original create/edit receipt read does not start/reopen Pi, minimal exact receipt and same original replay across later edits",
+      "Original immutable raw actor/project/kind/team/body/request command in existing Keychain/Keystore before effect; explicit original receipt/identical continuation, matching ack clears same draft/cache only",
+      "Normal Android/iOS management entry/exclusive flags/host-pairing close/main-poll suspension and independent client fork wired; original active voice context untouched",
+      "Fixed original source/license/spec manifests and deferred Node/Kotlin/Swift sources written only"
+    ],
+    "remaining": [
+      "Cross-project native team editing/deletion/workflow UI, complete Ticket experience and native host/model/MCP/provider/system/background settings",
+      "Enterprise IdP/external identities/cross-host org migration/ownership and public automatic template distribution",
+      "G06 other native provider watch leases/callback reconciliation, media audio/editing/other providers/cross-work adoption, full domestic platform setup/actions",
+      "All original remaining G01-G13 scope and complete unified functional/security/recovery/platform acceptance"
+    ],
+    "testsRun": false,
+    "compilationRun": false,
+    "checksRun": false,
+    "automaticReviewRun": false,
+    "sourceIntegrityChecksRun": false,
+    "browserRun": false,
+    "nativeAppStarted": false,
+    "realDevicesUsed": false,
+    "realModelsInvoked": false,
+    "realAccountsUsed": false,
+    "realServicesInvoked": false,
+    "dependencyInstallRun": false,
+    "projectGenerationRun": false,
+    "dependencyResolutionRun": false,
+    "serverStarted": false,
+    "serverRestarted": false,
+    "deploymentRun": false,
+    "signingRun": false,
+    "systemPermissionsRequested": false
   }
 }

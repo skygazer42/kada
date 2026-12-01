@@ -25,6 +25,7 @@ import {workQueuePage,type WorkQueueAction} from './task-threads.js';
 import {AssistantError,assistantProject} from './assistants.js';
 import type {ProjectAssistantSettings} from './project-assistants-access.js';
 import { nativeAssistantReceiptSchema,pairedAssistantSettingsInput } from './native-assistant-receipts.js';
+import { nativeTeamReceiptSchema,nativeTeamSettingsInput,nativeTeamSettingsState,publicNativeTeam,saveNativeTeamSettings } from './native-team-settings.js';
 import {sharedProjectAssistantsPage} from './project-assistants-page.js';
 import { OrganizationError, type Organizations } from './organizations.js';
 import { VoiceCallError } from './voice-calls.js';
@@ -56,6 +57,7 @@ export interface RemoteDevice {
   sharedWorkItemEdits?: string[];
   sharedThreads?: { taskId: string; replies?: true; controls?: true; files?: true; queue?:true }[];
   sharedAssistantProjects?:string[];
+  sharedTeamProjects?:string[];
   assistantChatTaskId?:string;
   sharedTemplates?: { slug: string; files?: true }[];
   sharedPages?:{id:string;comment:boolean;editData:boolean;files:boolean;firstVersion?:number}[];
@@ -849,6 +851,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       const teamVoice = /^\/remote\/api\/shared-rooms\/([a-f0-9-]{36})\/voice-calls\/([a-f0-9-]{36})\/(start|lines|tools|state|end)$/.exec(route);
       const currentTeamVoice = /^\/remote\/api\/shared-rooms\/([a-f0-9-]{36})\/voice-calls\/(current|target)$/.exec(route);
       const assistantSettings=/^\/remote\/api\/assistant-projects(?:\/([a-f0-9]{64})\/(state|roles|receipts)(?:\/([a-f0-9-]{36}))?)?$/.exec(route);
+      const teamSettings=/^\/remote\/api\/team-projects(?:\/([a-f0-9]{64})\/(state|teams|receipts)(?:\/([a-f0-9-]{36}))?)?$/.exec(route);
       const organization = /^\/remote\/api\/organizations(?:\/([a-f0-9-]{36})(?:\/(changes|accept))?)?$/.exec(route);
       const organizationInvitations = route === '/remote/api/organization-invitations';
       const organizationOperation = /^\/remote\/api\/organizations\/([a-f0-9-]{36})\/operations\/([A-Za-z0-9_-]{1,100})$/.exec(route);
@@ -868,7 +871,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
           ...(runtime.config.realtimeVoice ? { realtimeVoice: true } : {}),
           ...(options.computers?.length ? { computers: options.computers.map(({name,origin})=>({name,origin})) } : {}),
           ...(options.organizations ? { organizations: true } : {}), ...(options.templates ? { sharedTemplates: true } : {}),...(options.templateRequests?{templateInstalls:true}:{}),...(options.pages?{sharedPages:true}:{}),computerDispatch:true,computerDispatchQueue:true,
-          ...(options.sharedDevices ? { actionApprovals: true, workItems: true, sharedThreads: true, sharedRooms: true,...(options.assistantSettings?{assistantSettings:true}:{}) } : {}) });
+          ...(options.sharedDevices ? { actionApprovals: true, workItems: true, sharedThreads: true, sharedRooms: true,teamSettings:true,...(options.assistantSettings?{assistantSettings:true}:{}) } : {}) });
       } else if(options.nativeClients&&route==='/remote/api/native-clients'&&method==='POST'){
         send(response,200,await options.nativeClients.bindClient(tokenHash,await json(request)));
       } else if(options.nativeClients&&route==='/remote/api/native-clients/replace'&&method==='POST'){
@@ -1079,6 +1082,21 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
         });
         if (result === undefined) throw new HttpError(401, 'This device is no longer paired.');
         if (result !== true) send(response, code, result);
+      } else if(options.sharedDevices&&teamSettings){
+        const [,projectId,action,teamId]=teamSettings,create=method==='POST'&&action==='teams'&&!teamId,update=method==='PATCH'&&action==='teams'&&!!teamId,receipt=method==='POST'&&action==='receipts'&&!teamId;
+        if(method!=='GET'&&!create&&!update&&!receipt)throw new HttpError(405,'This team settings method is unavailable.');
+        const input=create||update||receipt?await json(request,65536):undefined;
+        const result=await options.sharedDevices.withPairedDevice(tokenHash,async device=>{
+          const projects=device.sharedTeamProjects??[];
+          if(!projectId){if(method!=='GET')throw new HttpError(405,'The team project directory is read-only.');return projects.map(project=>({id:digest(project),project:redactCredentials(project)}));}
+          const project=projects.find(value=>digest(value)===projectId);if(!project)throw new HttpError(404,'Shared team management project not found.');
+          if((await Workspace.open(project,{create:false})).root!==project||await assistantProject(project)!==project)throw new HttpError(409,'The original team project directory changed.');
+          if(method==='GET'){if(action!=='state'||teamId)throw new HttpError(404,'Shared team settings action not found.');return nativeTeamSettingsState(runtime,project,projectId);}
+          if(redactCredentials(JSON.stringify(input))!==JSON.stringify(input))throw new HttpError(400,'Keep protected credentials in their original host controls.');
+          if(receipt){const parsed=nativeTeamReceiptSchema.safeParse(input);if(!parsed.success)throw new HttpError(400,'Choose the exact original team request kind, target and full raw body.');const query=parsed.data,target=query.kind==='update'?query.teamId:undefined;const recorded=await runtime.teamSettingsReceipt(project,target,nativeTeamSettingsInput(pairingId,project,query.body,query.kind==='update'));return {projectId,kind:query.kind,requestId:query.requestId,...(target?{teamId:target}:{}),result:recorded??null};}
+          const saved=await saveNativeTeamSettings(runtime,project,pairingId,input,teamId);return {...publicNativeTeam(saved),projectId,kind:create?'create':'update',requestId:input!.requestId};
+        });
+        if(result===undefined)throw new HttpError(401,'This device is no longer paired.');send(response,create?201:200,result);
       } else if(options.sharedDevices&&options.assistantSettings&&assistantSettings){
         const [,projectId,action,id]=assistantSettings,write=method==='POST'&&action==='roles'&&!id||method==='PATCH'&&action==='roles'&&!!id,readReceipt=method==='POST'&&action==='receipts'&&!id;
         if(method!=='GET'&&!write&&!readReceipt)throw new HttpError(405,'This method is unavailable for assistant settings.');

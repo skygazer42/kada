@@ -1,0 +1,56 @@
+{
+  "repository": "https://github.com/elie222/rakazo",
+  "commit": "e64d73292179c16b29e4282b4ce6255e6e05d8be",
+  "license": "Apache-2.0; existing original LICENSE/NOTICE retained",
+  "files": [
+    {
+      "path": "apps/web/src/pages/space/GroupPanel.tsx",
+      "saved": "native-team-android-source/apps/web/src/pages/space/GroupPanel.tsx",
+      "sourceMethod": "Fixed-commit git show bytes retained; no hash/blob/source-integrity validation run"
+    }
+  ],
+  "secondarySource": {
+    "repository": "https://github.com/milind-soni/OpenMausBot",
+    "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+    "license": "Apache-2.0; original retained",
+    "files": [
+      {
+        "path": "server/routes/groups.ts",
+        "saved": "../OpenMausBot/native-team-android-source/server/routes/groups.ts",
+        "sourceMethod": "Fixed commit raw bytes retained, no validation"
+      },
+      {
+        "path": "server/package-import.ts",
+        "saved": "../OpenMausBot/native-team-android-source/server/package-import.ts",
+        "sourceMethod": "Fixed commit raw bytes retained, no validation"
+      }
+    ]
+  },
+  "adapters": {
+    "mobile/android/app/src/main/kotlin/app/kada/mobile/NativeTeamSettings.kt": [
+      "Original GroupPanel create/edit title, nonarchived selectable member identities, bounded original selection and retained previously picked versions adapted to Compose",
+      "Original source cached-refresh is not copied into a mutable live rebase: native editor deliberately freezes original team and role revisions under existing Kada CAS",
+      "OpenMaus original visible group member IDs mapped to same-project original native role pins; no tools/models/permissions/room runtime copied"
+    ],
+    "mobile/android/core/src/main/kotlin/app/kada/mobile/core/TeamSettingsCommand.kt": [
+      "Known original team-project create/update/receipt routes, raw original request and exact project/team/member revision/ack identity",
+      "Existing same Pi room definition/operation receipts authoritative; no extra execution/history/budget/message permissions"
+    ]
+  },
+  "nativeTransport": {
+    "repository": "https://github.com/leepokai/Codync",
+    "commit": "9dae3e2bec9b91a4a42f85a943eb3983f95d0503",
+    "license": "Apache-2.0; original retained",
+    "manifest": "../Codync/MOBILE-SOURCES.json",
+    "uses": [
+      "Original Compose shell/PortalClient fork/Keystore DeviceStore draft and request-ID cache"
+    ]
+  },
+  "backendSourceManifest": "NATIVE-TEAM-SETTINGS-SOURCES.json",
+  "spec": "docs/specs/2026-11-30-native-team-settings-android.md",
+  "testsRun": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "sourceIntegrityChecksRun": false,
+  "realPlatformOperations": false
+}

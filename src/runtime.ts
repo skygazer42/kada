@@ -121,6 +121,7 @@ export interface TaskMeta {
   roomQuestions?:true;
   roomRevision?: number;
   roomEditReceipts?:Record<string,{fingerprint:string;result:ReturnType<typeof roomSummary>}>;
+  roomCreationReceipt?:{requestId:string;fingerprint:string;result:ReturnType<typeof roomSummary>};
   chartDelivery?: true;
   pageDelivery?:true;
   objective: string;
@@ -247,7 +248,7 @@ function stagedOptionalTools(extensions: Extension[]) {
   return extensions.flatMap(extension => extension.tools ?? []).filter(tool => optionalHostTool(tool.name));
 }
 
-function publicTaskMeta({ threadEditReceipts: _receipts, roomEditReceipts:_roomEdits, assistantDirectoryChange:_directoryChange,assistantDirectoryReceipts:_directoryReceipts,room: _room, roomQuestions:_roomQuestionCapability, roomRevision: _roomRevision, chatGmail: _chatGmail, gmailWrite: _gmailWrite, gmailFiles: _gmailFiles,
+function publicTaskMeta({ threadEditReceipts: _receipts, roomEditReceipts:_roomEdits,roomCreationReceipt:_roomCreation, assistantDirectoryChange:_directoryChange,assistantDirectoryReceipts:_directoryReceipts,room: _room, roomQuestions:_roomQuestionCapability, roomRevision: _roomRevision, chatGmail: _chatGmail, gmailWrite: _gmailWrite, gmailFiles: _gmailFiles,
   browserDriver: _browserDriver, browserSession: _browserSession,
   routineGmail: _routineGmail,routineCalendar:_routineCalendar,routineToolWatch:_routineToolWatch,routineWebhook:_routineWebhook,routinePreviousRun:_routinePreviousRun, chatCalendar: _chatCalendar, calendarWrite: _calendarWrite, calendarAvailability: _calendarAvailability, ...meta }: TaskMeta) { return meta; }
 
@@ -269,6 +270,14 @@ function roomMemberRefs(input: unknown) {
   if (new Set(refs.map(ref => ref.id)).size !== refs.length) throw new RoomError(400, 'Choose distinct room members.');
   return refs;
 }
+function teamSettingsFields(raw:Record<string,unknown>,update=false){
+  if(Object.keys(raw).some(key=>!['requestId','title','members',...(update?['revision']:[])].includes(key))||typeof raw.requestId!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(raw.requestId))throw new RoomError(400,'Provide the original team settings request, title and exact same-project members.');
+  const members=roomMemberRefs(raw.members).map(ref=>{if(ref.workspace!==undefined)throw new RoomError(400,'Team settings members use the original same project.');return {id:ref.id,revision:ref.revision};});
+  if(update&&(typeof raw.revision!=='number'||!Number.isSafeInteger(raw.revision)||raw.revision<1))throw new RoomError(400,'Provide the original team definition revision.');
+  return {requestId:raw.requestId,title:threadTitle(raw.title),members,revision:update?raw.revision as number:undefined};
+}
+const teamCreationFingerprint=(workspace:string,title:string,members:AssistantRef[])=>createHash('sha256').update(JSON.stringify(['native-team-settings-create/v1',workspace,title,members])).digest('hex');
+const roomEditFingerprint=(id:string,revision:number,name:string|undefined,refs:AssistantCollaboratorRef[]|undefined,preserve=false)=>createHash('sha256').update(JSON.stringify([id,revision,name,refs,...(preserve?['preserve-member-access']:[])])).digest('hex');
 
 function transcriptMessages(entry: EntryRecord) {
   if (!UserEntry.is(entry) && !AssistantEntry.is(entry)) return [];
@@ -882,6 +891,7 @@ export class LocalRuntime {
     routineOccurrenceId?: string; routineIssue?: GithubIssue; routinePullRequest?: GithubPullRequest; routineGmail?: RoutineGmailMatch;routineCalendar?:RoutineCalendarMatch;routineFiles?:RoutineFilesChange;routineToolWatch?:McpWatchChange;routineWebhook?:EventIdentity['webhook'];routinePreviousRun?:RoutinePreviousRun;
     notifyOnChange?: boolean; remote?: boolean; signal?: AbortSignal; requireRoutineAdmission?: () => Promise<void>; requireAdmission?:()=>Promise<void>;
     images?: InputImage[]; workItem?: WorkItemLink; openedThread?: ThreadOrigin; sourceInput?: SubmissionId; browserProfile?: string;
+    teamSettingsCreate?:{requestId:string;fingerprint:string};
   } = {}): Promise<TaskMeta> {
     return this.changes.run(async () => {
       options.signal?.throwIfAborted();
@@ -949,11 +959,11 @@ export class LocalRuntime {
         ...(options.routinePreviousRun?{routinePreviousRun:options.routinePreviousRun}:{}),
         ...(options.workItem ? { workItem: options.workItem } : {}), ...(assistant ? { assistant } : {}),
         ...(collaboratorRefs ? { collaborators: collaboratorRefs } : {}),...(directoryScope?{assistantDirectory:directoryScope}:{}), ...(thread ? { thread } : {}),
-        ...(options.room ? { room: options.room } : {}) })).digest("hex");
+        ...(options.room ? { room: options.room } : {}),...(options.teamSettingsCreate?{teamSettingsCreate:options.teamSettingsCreate}:{}) })).digest("hex");
       if (options.id) try {
         const saved = await this.metadata(id);
         if (saved.creationHash !== creationHash) throw new TaskConflictError("This task ID was already used for a different request.");
-        await this.open(saved, saved.control === "active");
+        if(!options.teamSettingsCreate)await this.open(saved, saved.control === "active");
         return saved;
       } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
       if (thread?.openedBy === 'assistant') {
@@ -1116,6 +1126,7 @@ export class LocalRuntime {
       if (requireAdmission) await requireAdmission();
       if (options.routineOccurrenceId && assistant) await this.assistants.select(meta.workspace, assistant);
       options.signal?.throwIfAborted();
+      if(options.teamSettingsCreate&&meta.room)meta.roomCreationReceipt={...options.teamSettingsCreate,result:roomSummary({...meta,room:meta.room})};
       await atomicJson(this.metaFile(id), meta);
       try {
         if (requireAdmission) await requireAdmission();
@@ -1148,6 +1159,35 @@ export class LocalRuntime {
     const saved=await this.metadata(id).catch(error=>{if((error as NodeJS.ErrnoException).code==='ENOENT')return;throw error;});
     if(!saved)for(const ref of refs)if(ref.workspace!==workspace&&(await this.assistants.get(ref.id)).project!==ref.workspace)throw new RoomError(409,'Choose each member’s exact registered project workspace.');
     return this.createRoom({workspace,title,members:refs,id});
+  }
+
+  async createTeamSettingsRoom(workspace:string,raw:Record<string,unknown>){
+    const input=teamSettingsFields(raw);
+    if(await assistantProject(workspace)!==workspace)throw new RoomError(409,'The original team settings project changed.');
+    const id=threadTaskId(workspace,'owner','team-settings-'+input.requestId),fingerprint=teamCreationFingerprint(workspace,input.title,input.members);
+    const original=await this.teamSettingsReceipt(workspace,undefined,raw);
+    if(original){const saved=await this.metadata(id);return saved.roomCreationReceipt!.result;}
+    for(const member of input.members)await this.assistants.select(workspace,member);
+    const meta=await this.create(input.title,workspace,[],{chat:true,id,room:input.members,teamSettingsCreate:{requestId:input.requestId,fingerprint}});
+    if(!meta.roomCreationReceipt)throw new RoomError(409,'The original team creation record is unavailable.');
+    return meta.roomCreationReceipt.result;
+  }
+
+  async teamSettingsReceipt(workspace:string,teamId:string|undefined,raw:Record<string,unknown>){
+    const input=teamSettingsFields(raw,teamId!==undefined);
+    if(await assistantProject(workspace)!==workspace)throw new RoomError(409,'The original team settings project changed.');
+    const id=teamId??threadTaskId(workspace,'owner','team-settings-'+input.requestId);
+    if(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id))throw new RoomError(400,'Choose the original team identity.');
+    return this.changes.run(async()=>{
+      const meta=await this.metadata(id).catch(error=>{if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;});
+      if(!meta)return;
+      if(!isRoom(meta)||meta.workspace!==workspace||meta.remotePolicy||meta.consultation)throw new RoomError(404,'Original team not found in this settings project.');
+      const receipt=teamId===undefined?meta.roomCreationReceipt:meta.roomEditReceipts?.['browser:'+createHash('sha256').update(workspace).digest('hex')+':'+input.requestId];
+      if(!receipt)return;
+      const fingerprint=teamId===undefined?teamCreationFingerprint(workspace,input.title,input.members):roomEditFingerprint(id,input.revision!,input.title,input.members);
+      if(receipt.fingerprint!==fingerprint||teamId===undefined&&meta.roomCreationReceipt!.requestId!==input.requestId)throw new RoomError(409,'This original team settings request already has different fields.');
+      return {id:receipt.result.id,revision:receipt.result.revision,recorded:true as const};
+    });
   }
 
   async browserRoomWork(workspace:string,id:string,raw:Record<string,unknown>) {
@@ -1240,7 +1280,7 @@ export class LocalRuntime {
     });
   }
 
-  async updateRoom(id: string, { revision, title, members }: Record<string, unknown>,caller?:(TeamInvocation&{sourceTaskId:string})|{workspace:string;requestId:string},preserveMemberAccess=false) {
+  async updateRoom(id: string, { revision, title, members }: Record<string, unknown>,caller?:(TeamInvocation&{sourceTaskId:string})|{workspace:string;requestId:string},preserveMemberAccess=false,requireIdle=false) {
     if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 1) throw new RoomError(400, 'Provide the displayed room revision.');
     const name = title === undefined ? undefined : threadTitle(title);
     const requestedRefs = members === undefined ? undefined : roomMemberRefs(members);
@@ -1259,7 +1299,7 @@ export class LocalRuntime {
           source={id:caller.workspace,workspace:caller.workspace,chatTeams:'projects'};key='browser:'+createHash('sha256').update(caller.workspace).digest('hex')+':'+caller.requestId;
         }
         if(name===undefined&&refs===undefined)throw new RoomError(400,'Provide a team title or the complete desired members.');
-        fingerprint=createHash('sha256').update(JSON.stringify([id,revision,name,requestedRefs,...(preserveMemberAccess?['preserve-member-access']:[])])).digest('hex');
+        fingerprint=roomEditFingerprint(id,revision,name,requestedRefs,preserveMemberAccess);
         const receipt=meta.roomEditReceipts?.[key];
         if(receipt){if(receipt.fingerprint!==fingerprint)throw new RoomError(409,'This team edit request already has different content.');return receipt.result;}
         if(refs)refs=await Promise.all(refs.map(async ref=>{
@@ -1275,9 +1315,14 @@ export class LocalRuntime {
       }
       if (revision !== (meta.roomRevision ?? 1)) throw new RoomError(409, 'The room changed. Read its current revision before editing.');
       if(preserveMemberAccess&&refs&&(refs.length!==meta.room.length||refs.some((ref,index)=>ref.id!==meta.room[index]?.id||(ref.workspace??meta.workspace)!==(meta.room[index]?.workspace??meta.workspace))))throw new RoomError(409,'A profile revision migration must retain the original member identities, order and projects.');
+      if(requireIdle){
+        if(!caller||'sourceTaskId'in caller||meta.control!=='active'||meta.thread?.archivedAt||meta.remotePolicy||meta.consultation||meta.room.some(pin=>(pin.workspace??meta.workspace)!==meta.workspace)||refs?.some(ref=>(ref.workspace??meta.workspace)!==meta.workspace))throw new RoomError(409,'Edit only an active original same-project team from its explicitly shared settings scope.');
+        const current=await this.open(meta,false);
+        if(await roomHasPendingWork(current.harness,ctx))throw new RoomError(409,'Finish the original running or queued team work before changing its definition.');
+      }
       const fallback = refs ? await this.providers.selected(this.config.model, meta.workspace) : undefined;
       const room = refs ? await Promise.all(refs.map(async ref => {
-        const exact=meta.room.find(pin=>pin.id===ref.id&&pin.revision===ref.revision&&pin.workspace===ref.workspace);if(exact)return exact;
+        const exact=meta.room.find(pin=>pin.id===ref.id&&pin.revision===ref.revision&&(requireIdle?(pin.workspace??meta.workspace)===(ref.workspace??meta.workspace):pin.workspace===ref.workspace));if(exact)return exact;
         const previous=meta.room.find(pin=>pin.id===ref.id&&(pin.workspace??meta.workspace)===(ref.workspace??meta.workspace));
         if(preserveMemberAccess&&previous){
           const definition=await this.assistants.select(previous.workspace??meta.workspace,{id:ref.id,revision:ref.revision});

@@ -3,6 +3,7 @@ import { isAbsolute,join } from 'node:path';
 import { createRemoteCredential, type RemoteDevice } from './remote.js';
 import { atomicJson, readJson, SerialQueue } from './util.js';
 import type { Organizations, OrganizationBinding } from './organizations.js';
+import { Workspace } from './workspace.js';
 
 export type SharedApproval = { taskId: string; approvalId: string; digest: string };
 const accountScopes = {
@@ -136,6 +137,21 @@ export class RemoteDevices {
       if(matches.length>1)throw Object.assign(new Error('Choose the exact saved project path to withdraw this grant.'),{status:409});
       const target=matches[0]??project;
       if(projects.includes(target)!==shared){device.sharedAssistantProjects=shared?[...projects,target]:projects.filter(item=>item!==target);await atomicJson(this.path,devices);}
+      return {shared,project:target};
+    });
+  }
+
+  async setSharedTeamProject(accountId:string,deviceId:string,project:string,shared:boolean){
+    this.validate(accountId,deviceId);
+    if(typeof project!=='string'||!isAbsolute(project)||project.includes('\0')||typeof shared!=='boolean')throw Object.assign(new Error('Provide the original absolute team project and explicit share decision.'),{status:400});
+    if(shared&&(await Workspace.open(project,{create:false})).root!==project)throw Object.assign(new Error('Choose the original canonical team project.'),{status:409});
+    return this.changes.run(async()=>{
+      const devices=await this.credentials(),device=devices.find(item=>item.accountId===accountId&&item.deviceId===deviceId);
+      if(!device)throw Object.assign(new Error('Device pairing not found.'),{status:404});
+      const projects=device.sharedTeamProjects??[],matches=projects.includes(project)?[project]:projects.filter(item=>!shared&&process.platform==='win32'&&item.toLowerCase()===project.toLowerCase());
+      if(matches.length>1)throw Object.assign(new Error('Choose the exact saved project path to withdraw team management.'),{status:409});
+      const target=matches[0]??project;
+      if(projects.includes(target)!==shared){device.sharedTeamProjects=shared?[...projects,target]:projects.filter(item=>item!==target);await atomicJson(this.path,devices);}
       return {shared,project:target};
     });
   }

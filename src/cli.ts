@@ -88,6 +88,7 @@ try {
     console.log("\n手机共享会话（本机授权）\n  remote share-thread|unshare-thread 会话ID 账户ID 设备ID\n  remote share-thread-replies|unshare-thread-replies 会话ID 账户ID 设备ID\n  remote share-thread-controls|unshare-thread-controls 会话ID 账户ID 设备ID\n  remote share-thread-queue|unshare-thread-queue 会话ID 账户ID 设备ID（编辑预算、排序、取消/重试和停止当前；执行确认需单独 controls）");
     console.log('  remote thread-accounts 会话ID\n  remote grant-thread-account 会话ID 账户ID viewer|participant [files] [controls]\n  remote revoke-thread-account 会话ID 账户ID\n  remote bind-assistant-chat 账户ID 设备ID 原具名会话ID\n  remote unbind-assistant-chat 账户ID 设备ID\n  remote share-thread-files|unshare-thread-files 会话ID 账户ID 设备ID');
     console.log('  remote share-assistant-settings|unshare-assistant-settings 项目绝对路径 账户ID 设备ID（管理该项目的助手配置）');
+    console.log('  remote share-team-settings|unshare-team-settings 项目绝对路径 账户ID 设备ID（单独授权同项目团队定义；不授予消息、文件或派工）');
     console.log('组织与部门：organizations browser | list | create CONFIG.json | inspect 组织ID | change 组织ID CHANGE.json | access 组织ID 账户ID | operation 组织ID 请求ID | create-operation 请求ID。组织变更携带当前 revision 和稳定 requestId；登记资源及权限上限仅限本机 owner。聊天渠道用 /organizations 查看所属组织，用 /join 组织ID 邀请ID 接受绑定当前账户的邀请。');
     console.log('网页登录资料：logins browser | list | save METADATA.json [--password-stdin] | remove 名称 修订 | fill 任务ID 登录问题ID REQUEST.json | receipt 请求ID。METADATA.json 只放 name/origin/browserProfile/username/expectedRevision/requestId；密码由无回显终端或明确的私有 stdin 提供。targets TASK 列出主会话/原成员/群组登录问题；target-fill TASK TARGET.json REQUEST.json 与 target-receipt TASK TARGET.json REQUEST_ID 只传公开原目标/资料修订。HTTPS 需 adapter 明确 --login-origin，默认仍为原本地测试页。填充不自动回答登录已完成。');
     console.log('应用事件订阅：subscriptions browser | list | catalog 应用名[,应用名] | inventory | save CONFIG.json | inspect ID | sync | enable/disable ID 修订 请求ID | remove ID 修订 请求ID | adopt ID REVIEW.json | operation 请求ID。catalog 返回原服务事件目录及实际连接账户 ID/别名/状态，新来源选择有效精确 ID。普通本地主会话可经 app_events_catalog / app_subscriptions_info / app_subscription_save / app_subscription_control 接回此会话原生规则；保存不立即执行。appEventBroker 配置现有服务 HTTPS origin 与 tokenEnv；或显式 appEventComposio:{tokenEnv,webhookSecretEnv,userId,accountIds,callbackOrigin} 直连自己的 Composio 项目，在该项目配置 callbackOrigin+/hooks/composio 和对应签名密钥。两种来源互斥，凭据仍只在环境变量。事件沿原 webhook 类型规则和已批准修订受理；登记未知或已有未接管远端触发器须核对原清单，不盲目重建。');
@@ -629,7 +630,7 @@ try {
       } else if (action === 'revoke-thread-account' && rest.length === 2) {
         result = await request('/v1/tasks/' + segment(rest[0]) + '/accounts/' + segment(rest[1]), 'DELETE');
       }
-      else if(action==='share-assistant-settings'||action==='unshare-assistant-settings'){
+      else if(['share-assistant-settings','unshare-assistant-settings','share-team-settings','unshare-team-settings'].includes(action??'')){
         const [workspace,accountId,deviceId]=rest;
         if(rest.length!==3)throw new Error('Use remote '+action+' <project-workspace> <account-id> <device-id>.');
         result=await request('/v1/remote/'+action,'POST',{workspace:resolve(workspace!),accountId,deviceId});
@@ -645,7 +646,7 @@ try {
         const route = action === 'share-approval' ? '/share' : '/unshare';
         result = await request('/v1/tasks/'+segment(taskId)+'/approvals/'+segment(approvalId)+route,'POST',{accountId,deviceId,digest});
       }
-      else throw new Error('Use remote list, pair, revoke, bind-assistant-chat, unbind-assistant-chat, share-approval, unshare-approval, share-assistant-settings, unshare-assistant-settings, or a share-thread command.');
+      else throw new Error('Use remote list, pair, revoke, bind-assistant-chat, unbind-assistant-chat, share-approval, unshare-approval, share-assistant-settings, unshare-assistant-settings, share-team-settings, unshare-team-settings, or a share-thread command.');
     } else if (command === 'computer') {
       if ((browserProfile || action === 'profiles') && !await client.healthy('browser-profiles')) throw new Error('请重启到支持浏览器配置的后台版本。');
       if (action === 'profiles') result = await request('/v1/computer/profiles');

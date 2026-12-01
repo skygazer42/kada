@@ -636,6 +636,13 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         const shared=assistantShare[1]==='share',project=shared?await assistantProject(input.workspace):resolve(input.workspace);
         return send(200,await devices.setSharedAssistantProject(input.accountId,input.deviceId,project,shared));
       }
+      const teamShare=/^\/v1\/remote\/((?:un)?share)-team-settings$/.exec(url.pathname);
+      if(teamShare&&req.method==='POST'){
+        const input=await body(req);
+        if(Object.keys(input).some(key=>!['workspace','accountId','deviceId'].includes(key))||typeof input.workspace!=='string'||!isAbsolute(input.workspace)||typeof input.accountId!=='string'||typeof input.deviceId!=='string')throw new RoomError(400,'Provide the original team project and paired account/device.');
+        const shared=teamShare[1]==='share',project=shared?await assistantProject(input.workspace):resolve(input.workspace);
+        return send(200,await devices.setSharedTeamProject(input.accountId,input.deviceId,project,shared));
+      }
       const threadShare = /^\/v1\/tasks\/([a-f0-9-]{36})\/((?:un)?share-thread(?:-replies|-controls|-files|-queue)?)$/.exec(url.pathname);
       if (threadShare && req.method === 'POST') {
         const [, id, action] = threadShare;
