@@ -1,0 +1,52 @@
+{
+  "repository": "https://github.com/milind-soni/OpenMausBot",
+  "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+  "license": "Apache-2.0; original root LICENSE and NOTICE retained",
+  "originalManifest": "NATIVE-ASSISTANT-SOURCES.json",
+  "originalFiles": [
+    "native-assistant-source/src/components/BotSettingsDialog.tsx",
+    "native-assistant-source/src/components/bot-settings/ModelSection.tsx",
+    "native-assistant-source/src/components/bot-settings/PermissionsSection.tsx",
+    "native-assistant-source/src/components/bot-settings/SkillsSection.tsx"
+  ],
+  "nativeTransportReference": "../Codync/MOBILE-SOURCES.json at 9dae3e2bec9b91a4a42f85a943eb3983f95d0503 (Apache-2.0), existing PortalClient fork/selected host/Keychain drafts",
+  "adapters": {
+    "mobile/ios/Kada/NativeAssistantSettings.swift": [
+      "Fixed source settings identity/full instructions/model and reasoning selection/explicit tool boundary/Skill selection adapted to native SwiftUI, existing current paired project/role/state contract remains authoritative",
+      "Create/edit original current revision, null/default/empty-Skills semantics, existing original values retained when catalogue unavailable, current appearance read-only; archived or protected role not edited",
+      "Same encrypted draft/current snapshot/stable request ID and immutable command; unknown result reads actual original operation or explicitly continues identical body, no automatic rebase/new intent",
+      "Separate active model/client fork/task/foreground poll; parent main duplicate reads suspended, inner editor does not close manager, original voice context unchanged"
+    ],
+    "mobile/ios/KadaKit/Sources/KadaKit/AssistantSettingsCommand.swift": [
+      "Original current native static project roles routes and paired operation receipts adapted to Codable/Sendable frozen command without bearer/private key",
+      "Raw project/kind/request/id plus native original or next revision acknowledgement, exact full-body operation receipt and unsupported fields rejected; no donor receipt ledger claimed"
+    ],
+    "mobile/ios/Kada/KadaApp.swift": [
+      "Native management entry and exclusive lifecycle/polling state, no root chat/voice target rewrite"
+    ]
+  },
+  "spec": "docs/specs/2026-11-30-native-assistant-settings-ios.md",
+  "integrationNote": ".harness/native-assistant-ios-integration.md",
+  "remaining": [
+    "Actual Swift/framework/native/Keychain/unknown/permission/device/restart acceptance",
+    "Native appearance editing, other model/MCP/host settings and whole G01-G13 scope"
+  ],
+  "testsRun": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "automaticReviewRun": false,
+  "sourceIntegrityChecksRun": false,
+  "projectGenerationRun": false,
+  "dependencyResolutionRun": false,
+  "nativeAppStarted": false,
+  "realDevicesUsed": false,
+  "realModelsInvoked": false,
+  "realAccountsUsed": false,
+  "realServicesInvoked": false,
+  "browserRun": false,
+  "dependencyInstallRun": false,
+  "serverStarted": false,
+  "serverRestarted": false,
+  "signingRun": false,
+  "deploymentRun": false
+}

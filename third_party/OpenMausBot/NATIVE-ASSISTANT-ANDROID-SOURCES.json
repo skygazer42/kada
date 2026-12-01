@@ -1,0 +1,64 @@
+{
+  "repository": "https://github.com/milind-soni/OpenMausBot",
+  "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+  "license": "Apache-2.0; original root LICENSE/NOTICE retained",
+  "files": [
+    {
+      "path": "src/components/BotSettingsDialog.tsx",
+      "saved": "native-assistant-android-source/src/components/BotSettingsDialog.tsx",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity validation run"
+    },
+    {
+      "path": "src/components/bot-settings/IdentitySection.tsx",
+      "saved": "native-assistant-android-source/src/components/bot-settings/IdentitySection.tsx",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity validation run"
+    },
+    {
+      "path": "src/components/bot-settings/ModelSection.tsx",
+      "saved": "native-assistant-android-source/src/components/bot-settings/ModelSection.tsx",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity validation run"
+    },
+    {
+      "path": "src/components/bot-settings/PermissionsSection.tsx",
+      "saved": "native-assistant-android-source/src/components/bot-settings/PermissionsSection.tsx",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity validation run"
+    },
+    {
+      "path": "src/components/bot-settings/SkillsSection.tsx",
+      "saved": "native-assistant-android-source/src/components/bot-settings/SkillsSection.tsx",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity validation run"
+    }
+  ],
+  "adapters": {
+    "mobile/android/app/src/main/kotlin/app/kada/mobile/NativeAssistantSettings.kt": [
+      "IdentitySection original name/description/instructions/appearance form, ModelSection actual selected model/effort with unavailable original options, PermissionsSection explicit tools and SkillsSection fixed-version selection adapted to Compose and current native DTO",
+      "Original host project/settings list supplies actual models/efforts/defaultModel/skills/browser profiles; no donor model/account/session or permission runtime copied",
+      "Dedicated original PortalClient fork and same current paired project/role, full immutable encrypted request/body/version and editable drafts, unknown outcome exact-body continuation/receipt",
+      "Appearance reuses existing native 64-KiB image MIME/bounds helper; explicit color and local picture only, no external URL/generated avatar"
+    ],
+    "mobile/android/core/src/main/kotlin/app/kada/mobile/core/AssistantSettingsCommand.kt": [
+      "Known static paired create/update and receipt routes; original raw request/project/role/revision ack and no-op current revision semantics",
+      "Native settings field/size/MIME/tool/version validation; no arbitrary workspace/method/account/token/budget fields"
+    ],
+    "mobile/android/app/src/main/kotlin/app/kada/mobile/MainActivity.kt": [
+      "Native assistantSettings capability management entry and exclusive manager/foreground polling lifecycle"
+    ]
+  },
+  "nativeSource": {
+    "repository": "https://github.com/leepokai/Codync",
+    "commit": "9dae3e2bec9b91a4a42f85a943eb3983f95d0503",
+    "license": "Apache-2.0; existing retained",
+    "manifest": "../Codync/MOBILE-SOURCES.json",
+    "uses": [
+      "Existing native Compose entry",
+      "Original per-host transport/PortalClient fork",
+      "Original encrypted Keystore DeviceStore draft and request ID cache"
+    ]
+  },
+  "spec": "docs/specs/2026-11-30-native-assistant-settings-android.md",
+  "testsRun": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "sourceIntegrityChecksRun": false,
+  "realPlatformOperations": false
+}

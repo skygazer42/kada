@@ -37,7 +37,7 @@ export const workflowEditorMarkup=String.raw`
 <div class="row"><label for="wf-limit">总节点访问上限（可选，1–64）<input id="wf-limit" type="number" min="1" max="64" step="1"></label></div>
 <label class="choice"><input id="wf-context" type="checkbox"><span>启用 JSON 字段和变量：例如 {{input.name}}、{{steps.0.json.total}}</span></label>
 <p class="muted">点击节点查看和修改。条件、人工决定或显式跳转需要访问上限；删除节点后须修正指向它的连线与变量。布局、文字、形状与画笔随流程一同保存。</p>
-<div class="actions"><button id="wf-add-member" type="button">增加成员步骤</button><button id="wf-add-llm" type="button">增加 LLM 节点</button><button id="wf-add-action" type="button">增加动作节点</button><button id="wf-add-image" type="button" hidden>增加图片节点</button><button id="wf-add-condition" type="button">增加条件节点</button><button id="wf-add-approval" type="button">增加人工节点</button><button id="wf-add-trigger" type="button">增加触发节点</button><button id="wf-add-end" type="button">增加结束节点</button></div>
+<div class="actions"><button id="wf-add-member" type="button">增加成员步骤</button><button id="wf-add-llm" type="button">增加 LLM 节点</button><button id="wf-add-action" type="button">增加动作节点</button><button id="wf-add-image" type="button" hidden>增加图片节点</button><button id="wf-add-video" type="button" hidden>增加视频节点</button><button id="wf-add-condition" type="button">增加条件节点</button><button id="wf-add-approval" type="button">增加人工节点</button><button id="wf-add-trigger" type="button">增加触发节点</button><button id="wf-add-end" type="button">增加结束节点</button></div>
 <div class="wf-layout"><div>
 <div class="actions" aria-label="画布操作"><button id="wf-zoom-out" type="button" aria-label="缩小画布">−</button><output id="wf-zoom" aria-label="画布缩放">100%</output><button id="wf-zoom-in" type="button" aria-label="放大画布">＋</button><button id="wf-fit" type="button">适应画布</button><button id="wf-add-note" type="button">添加注释</button><button id="wf-add-section" type="button">添加区域框</button><button id="wf-unlink" type="button" disabled>断开所选连线</button><button id="wf-cancel-wire" type="button" disabled>取消接线</button></div>
 <div class="actions" aria-label="画布绘制"><button id="wf-add-shape" type="button">添加形状</button><button id="wf-add-text" type="button">添加文字</button><label for="wf-paint-tool">画布工具<select id="wf-paint-tool"><option value="select">选择与移动</option><option value="draw">画笔</option><option value="erase">橡皮擦</option></select></label><label for="wf-paint-color">画笔颜色<select id="wf-paint-color"></select></label><button id="wf-last-stroke" type="button">删除最后一笔</button></div>
@@ -49,7 +49,7 @@ export const workflowEditorMarkup=String.raw`
 </fieldset></form></section>
 `;
 export const workflowEditorScript=workflowCanvasGeometryScript+workflowConnectionScript+String.raw`
-let workflowEditing,workflowPending,wfNode=0,wfAnnotation,wfDrag,wfWire,wfConnecting,wfPaint,wfModels=[],wfMedia={images:null};
+let workflowEditing,workflowPending,wfNode=0,wfAnnotation,wfDrag,wfWire,wfConnecting,wfPaint,wfModels=[],wfMedia={images:null,video:null};
 const wfAnnotationLabels={note:'注释',section:'区域框',shape:'形状',text:'文字',draw:'画笔'};
 const wfShapeLabels={rectangle:'矩形',circle:'圆形',diamond:'菱形',triangle:'三角形',inverted:'倒三角',oval:'椭圆',star:'星形'};
 const wfCanvasColors=[['ink','随主题'],['#ffffff','白色'],['#ff9412','橙色'],['#f0a06a','桃色'],['#fd2f3b','红色'],['#d98ac9','粉色'],['#74b9ff','蓝色'],['#6bc7d9','青色'],['#31cf76','绿色']];
@@ -73,11 +73,11 @@ function wfText(label,id,value,change,{area=false,max=4000,required=false,type='
 function wfTargets(implicit=false){return [...(implicit?[['sequential','按步骤顺序']]:[]),['end','结束'],...workflowEditing.steps.map((step,index)=>[String(index),'第 '+(index+1)+' 步 · '+step.title])];}
 const wfTarget=value=>value==='end'?null:value==='sequential'?undefined:value==='missing'?'missing':Number(value);
 const wfTargetValue=value=>value===undefined?'sequential':value===null?'end':String(value);
-const wfMemberStep=step=>!['approval','condition','end','trigger','image'].includes(step.type);
+const wfMemberStep=step=>!['approval','condition','end','trigger','image','video'].includes(step.type);
 const wfTriggerLabels={manual:'手动',schedule:'定时',webhook:'应用事件',message:'会话消息'};
-const wfStepText=step=>step.type==='approval'||step.type==='image'?'prompt':step.type==='end'?'message':'instructions';
+const wfStepText=step=>step.type==='approval'||step.type==='image'||step.type==='video'?'prompt':step.type==='end'?'message':'instructions';
 function wfNewStep(type,title){
-  if(type==='image')return {type,title,prompt:''};
+  if(type==='image'||type==='video')return {type,title,prompt:''};
   if(type==='trigger')return {type,title,triggerType:'manual'};
   if(type==='approval')return {type,title,prompt:'',timeoutMinutes:60,onApprove:null,onReject:null};
   if(type==='condition')return {type,title,target:'input',operator:'is_not_empty',onTrue:null,onFalse:null};
@@ -89,8 +89,9 @@ function syncWorkflowControls(){
   el('wf-node-editor').disabled=!!wfAnnotation;el('wf-annotation-editor').disabled=!wfAnnotation;
   el('wf-up').disabled=!!wfAnnotation||wfNode===0;el('wf-down').disabled=!!wfAnnotation||wfNode===workflowEditing.steps.length-1;el('wf-delete').disabled=!wfAnnotation&&workflowEditing.steps.length<=1;
   el('wf-delete').textContent=wfAnnotation?'删除画布元素':'删除节点';
-  for(const type of ['member','llm','action','image','condition','approval','trigger','end'])el('wf-add-'+type).disabled=workflowEditing.steps.length>=8||type==='image'&&!wfMedia.images;
+  for(const type of ['member','llm','action','image','video','condition','approval','trigger','end'])el('wf-add-'+type).disabled=workflowEditing.steps.length>=8||type==='image'&&!wfMedia.images||type==='video'&&!wfMedia.video;
   el('wf-add-image').hidden=!wfMedia.images;
+  el('wf-add-video').hidden=!wfMedia.video;
   for(const type of ['note','section','shape','text'])el('wf-add-'+type).disabled=workflowEditing.canvas.annotations.length>=32;
   el('wf-last-stroke').disabled=!workflowEditing.canvas.annotations.some(item=>item.type==='draw');
   el('wf-unlink').disabled=!wfWire||!workflowPorts(workflowEditing.steps,wfWire.source).some(row=>row.port===wfWire.port&&typeof row.target==='number');
@@ -114,17 +115,18 @@ function wfModelSettings(step,parent){
 function renderWorkflowNode(){
   el('wf-node-editor').hidden=false;el('wf-node-editor').disabled=false;el('wf-annotation-editor').hidden=true;el('wf-annotation-editor').disabled=true;
   const step=workflowEditing.steps[wfNode],container=el('wf-node-editor');container.replaceChildren();
-  container.append(node('h3','第 '+(wfNode+1)+' 步'),wfSelect('节点类型','wf-node-type',[['member','成员步骤'],['agent','Agent 节点'],['llm','LLM · 无工具'],['action','动作 · 成员执行'],...(wfMedia.images?[['image','生成图片 · 逐次批准']]:[]),['condition','独立条件'],['approval','人工决定'],['trigger','触发节点'],['end','结束']],step.type||'member',value=>{
+  container.append(node('h3','第 '+(wfNode+1)+' 步'),wfSelect('节点类型','wf-node-type',[['member','成员步骤'],['agent','Agent 节点'],['llm','LLM · 无工具'],['action','动作 · 成员执行'],...(wfMedia.images?[['image','生成图片 · 逐次批准']]:[]),...(wfMedia.video?[['video','生成视频 · 逐次批准']]:[]),['condition','独立条件'],['approval','人工决定'],['trigger','触发节点'],['end','结束']],step.type||'member',value=>{
     wfCancelConnection();wfWire=undefined;
     if(wfMemberStep(step)&&['member','agent','llm','action'].includes(value)){const next={...step};if(value==='member')delete next.type;else next.type=value;if(!['agent','llm'].includes(value))delete next.model;if(value!=='llm'){delete next.effort;delete next.systemPrompt;}workflowEditing.steps[wfNode]=next;}
     else workflowEditing.steps[wfNode]=wfNewStep(value,step.title);
     if(value==='condition'){workflowEditing.context=true;el('wf-context').checked=true;}
     renderWorkflowNode();drawWorkflowGraph();
   }),wfText('节点名称','wf-node-title',step.title,value=>{step.title=value;},{max:80,required:true}));
-  if(step.type==='image'){
+  if(step.type==='image'||step.type==='video'){
+    const media=step.type==='video'?wfMedia.video:wfMedia.images;
     container.append(wfText('生成提示词','wf-node-text',step.prompt,value=>{step.prompt=value;},{area:true,max:4000,required:true}),
       wfSelect('下一步','wf-next',wfTargets(true),wfTargetValue(step.next),value=>{const next=wfTarget(value);if(next===undefined)delete step.next;else step.next=next;drawWorkflowGraph();}),
-      node('p',wfMedia.images?'模型 '+wfMedia.images.model+' · 本机配置估算 $'+wfMedia.images.estimatedCostUsd+' / 张。每次访问都须在原流程审批页批准；图片保存为本次原团队文件，后续可引用 steps.'+wfNode+'.json。':'原宿主尚未配置图片服务，保留节点内容；配置后才能受理运行。','muted'));
+      node('p',media?'模型 '+media.model+' · 本机配置估算 $'+media.estimatedCostUsd+' / 次。每次访问都须在原流程审批页批准；原始产物保存为本次原团队文件，后续可引用 steps.'+wfNode+'.json。'+(media.provider==='fal'?'任务受理后保存原 job，恢复只查询同一任务，不重发提交。':''):'原宿主尚未配置此媒体服务，保留节点内容；配置后才能受理运行。','muted'));
   }else if(step.type==='trigger'){
     container.append(wfSelect('触发方式','wf-trigger-type',Object.entries(wfTriggerLabels),step.triggerType,value=>{step.triggerType=value;drawWorkflowGraph();}),
       wfSelect('下一步','wf-next',wfTargets(true),wfTargetValue(step.next),value=>{const next=wfTarget(value);if(next===undefined)delete step.next;else step.next=next;drawWorkflowGraph();}),
@@ -201,7 +203,7 @@ function drawWorkflowGraph(){
     const selected=!wfAnnotation&&index===wfNode,group=shape('g',{'data-wf-step':index,role:'group',tabindex:0,'aria-label':'第 '+(index+1)+' 步 '+step.title});
     group.append(shape('rect',{x,y,width:260,height:58,rx:8,fill:selected?'var(--selected)':'var(--surface)',stroke:selected?'var(--focus)':'var(--control-line)'}),
       shape('text',{x:x+13,y:y+23},(index+1)+'. '+(step.title.length>17?step.title.slice(0,17)+'…':step.title)),
-      shape('text',{x:x+13,y:y+45},step.type==='image'?'生成图片 · 逐次批准':step.type==='trigger'?'触发 · '+wfTriggerLabels[step.triggerType]:step.type==='approval'?'人工决定':step.type==='condition'?'独立条件 · '+step.target:step.type==='end'?(step.status==='failed'?'失败结束':'完成结束'):(step.type==='llm'?'LLM · ':step.type==='action'?'动作 · ':step.when?'条件 · ':'')+(current.members.find(member=>member.id===step.memberId)?.name||'原成员已不可用')));
+      shape('text',{x:x+13,y:y+45},step.type==='image'?'生成图片 · 逐次批准':step.type==='video'?'生成视频 · 逐次批准':step.type==='trigger'?'触发 · '+wfTriggerLabels[step.triggerType]:step.type==='approval'?'人工决定':step.type==='condition'?'独立条件 · '+step.target:step.type==='end'?(step.status==='failed'?'失败结束':'完成结束'):(step.type==='llm'?'LLM · ':step.type==='action'?'动作 · ':step.when?'条件 · ':'')+(current.members.find(member=>member.id===step.memberId)?.name||'原成员已不可用')));
     group.append(shape('circle',{cx:x,cy:y+29,r:8,class:'wf-port','data-wf-input':index,role:'button',tabindex:0,'aria-label':'连接到第 '+(index+1)+' 步输入'}));
     routes.forEach(({port,label},position)=>group.append(shape('circle',{cx:x+260,cy:y+(routes.length===1?29:position===0?17:43),r:8,class:'wf-port','data-wf-output':index,'data-wf-port':port,role:'button',tabindex:0,'aria-label':'第 '+(index+1)+' 步'+label+'输出','aria-pressed':wfWire?.source===index&&wfWire.port===port})));nodes.append(group);
   });
@@ -388,7 +390,7 @@ function remapWorkflowNodes(order){
     const step=structuredClone(workflowEditing.steps[old]);
     if(step.type==='approval'){step.onApprove=mapTarget(step.onApprove);step.onReject=mapTarget(step.onReject);}
     else if(step.type==='condition'){step.onTrue=mapTarget(step.onTrue);step.onFalse=mapTarget(step.onFalse);step.target=path(step.target);}
-    else if(step.type==='trigger'||step.type==='image'){if(step.next!==undefined)step.next=mapTarget(step.next);}
+    else if(step.type==='trigger'||step.type==='image'||step.type==='video'){if(step.next!==undefined)step.next=mapTarget(step.next);}
     else if(wfMemberStep(step)){if(step.next!==undefined)step.next=mapTarget(step.next);if(step.when){step.when.onTrue=mapTarget(step.when.onTrue);step.when.onFalse=mapTarget(step.when.onFalse);if(step.when.target)step.when.target=path(step.when.target);}}
     if(workflowEditing.context&&step.type!=='condition'&&step.type!=='trigger'){const field=wfStepText(step);step[field]=step[field].replace(/{{\s*(.*?)\s*}}/gs,(_match,value)=>'{{'+path(value.trim())+'}}');}
     return step;
@@ -409,9 +411,10 @@ el('new-workflow').addEventListener('click',()=>void perform(()=>beginWorkflow()
 el('edit-workflow').addEventListener('click',()=>void perform(()=>beginWorkflow(el('workflow-list').value)));
 el('wf-title').addEventListener('input',()=>{workflowEditing.title=el('wf-title').value;});
 el('wf-context').addEventListener('change',()=>{if(el('wf-context').checked)workflowEditing.context=true;else delete workflowEditing.context;});
-for(const [type,title] of [['member','成员步骤'],['llm','LLM 节点'],['action','动作节点'],['image','生成图片'],['condition','条件节点'],['approval','人工决定'],['trigger','触发节点'],['end','结束节点']])el('wf-add-'+type).addEventListener('click',()=>{
+for(const [type,title] of [['member','成员步骤'],['llm','LLM 节点'],['action','动作节点'],['image','生成图片'],['video','生成视频'],['condition','条件节点'],['approval','人工决定'],['trigger','触发节点'],['end','结束节点']])el('wf-add-'+type).addEventListener('click',()=>{
   if(workflowEditing.steps.length>=8)return;
   if(type==='image'&&!wfMedia.images)throw new Error('先配置原宿主的图片服务。');
+  if(type==='video'&&!wfMedia.video)throw new Error('先配置原宿主的视频服务。');
   workflowEditing.steps.push(wfNewStep(type,title));if(type==='condition'){workflowEditing.context=true;el('wf-context').checked=true;}
   workflowEditing.canvas.positions.push({...workflowEditing.canvas.positions[wfNode],x:wfBound(workflowEditing.canvas.positions[wfNode].x+40),y:wfBound(workflowEditing.canvas.positions[wfNode].y+100)});
   wfNode=workflowEditing.steps.length-1;wfAnnotation=undefined;renderWorkflowNode();drawWorkflowGraph();el(type==='trigger'?'wf-trigger-type':type==='condition'?'wf-target':'wf-node-text').focus();

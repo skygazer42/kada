@@ -8,6 +8,11 @@ import { projectAssistantsPage } from './project-assistants-page.js';
 import type { SkillCatalogEntry } from './skills.js';
 
 const prefix = '/project-assistants';
+function settingsInput(project:string,input:Record<string,unknown>,namespace:'browser-'|'phone-'){
+  const {requestId,...value}=input;
+  if(typeof requestId!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(requestId)||Object.hasOwn(value,'workspace'))throw new AssistantError(400,'Provide the original request ID and assistant settings.');
+  return {value,scope:{requestId:namespace+requestId,workspace:project,project}};
+}
 
 export function createProjectAssistantsAccess(assistants: Assistants, models: Models, origin: string,
   readBody: (request: IncomingMessage) => Promise<Record<string, unknown>>,
@@ -25,10 +30,12 @@ export function createProjectAssistantsAccess(assistants: Assistants, models: Mo
       const role=await assistants.get(id);if(role.project!==project)throw new AssistantError(404,'Assistant not found in this project.');return role;
     },
     async save(project:string,id:string|undefined,input:Record<string,unknown>,namespace:'browser-'|'phone-') {
-      const {requestId,...value}=input;
-      if(typeof requestId!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(requestId)||Object.hasOwn(value,'workspace'))throw new AssistantError(400,'Provide the original request ID and assistant settings.');
-      const scope={requestId:namespace+requestId,workspace:project,project};
+      const {value,scope}=settingsInput(project,input,namespace);
       return id?assistants.update(id,value,scope):assistants.create({...value,workspace:project},scope);
+    },
+    async receipt(project:string,id:string|undefined,input:Record<string,unknown>,namespace:'browser-'|'phone-'){
+      const {value,scope}=settingsInput(project,input,namespace);
+      return assistants.receipt(id,id?value:{...value,workspace:project},scope);
     },
   };
   async function link(workspace: unknown) {

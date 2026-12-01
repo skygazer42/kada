@@ -146,6 +146,26 @@ function createInput(input: unknown, request?: AssistantMutation) {
   const fingerprint = createHash('sha256').update(JSON.stringify(['create', value.workspace, settings, request?.project, request?.workspace])).digest('hex');
   return { value, settings, fingerprint };
 }
+function updateInput(id:string,input:unknown,request?:AssistantMutation){
+  mutationRequest(request);
+  const supplied=fields(input,['revision',...definitionKeys,'archived']);
+  const value=Object.fromEntries(Object.entries(supplied).filter(([,field])=>field!==undefined)),expected=revision(value.revision);
+  if(!Object.keys(value).some(key=>key!=='revision'))throw new AssistantError(400,'Provide assistant fields to update.');
+  if(value.archived!==undefined&&typeof value.archived!=='boolean')throw new AssistantError(400,'The archived setting must be a boolean.');
+  const patch={...(value.name===undefined?{}:{name:assistantName(value.name)}),
+    ...(value.description===undefined?{}:{description:text(value.description,'description',1000,true).trim()}),
+    ...(value.instructions===undefined?{}:{instructions:text(value.instructions,'instructions',16000)}),
+    ...(value.model===undefined?{}:{model:modelRef(value.model)}),...(value.tools===undefined?{}:{tools:toolNames(value.tools)}),
+    ...(value.archived===undefined?{}:{archived:value.archived as boolean}),
+    ...(value.memoryScope===undefined?{}:{memoryScope:memoryScope(value.memoryScope)}),
+    ...(value.skills===undefined?{}:{skills:skillSelection(value.skills)}),
+    ...(value.browserProfile===undefined?{}:{browserProfile:browserProfile(value.browserProfile)}),
+    ...(value.thinkingLevel===undefined?{}:{thinkingLevel:value.thinkingLevel===null?undefined:thinkingLevel(value.thinkingLevel)}),
+    ...(value.appearance===undefined?{}:{appearance:look(value.appearance)})};
+  const requestPatch={...patch,thinkingLevel:value.thinkingLevel===null?null:patch.thinkingLevel};
+  const fingerprint=createHash('sha256').update(JSON.stringify(['update',id,expected,requestPatch,request?.project,request?.workspace])).digest('hex');
+  return {expected,patch,fingerprint};
+}
 
 export class Assistants {
   private readonly path: string;
@@ -241,23 +261,7 @@ export class Assistants {
     });
   }
   async update(id: string, input: unknown, request?: AssistantMutation): Promise<Assistant> {
-    mutationRequest(request);
-    const supplied = fields(input, ['revision', ...definitionKeys, 'archived']);
-    const value = Object.fromEntries(Object.entries(supplied).filter(([, field]) => field !== undefined)), expected = revision(value.revision);
-    if (!Object.keys(value).some(key => key !== 'revision')) throw new AssistantError(400, 'Provide assistant fields to update.');
-    if (value.archived !== undefined && typeof value.archived !== 'boolean') throw new AssistantError(400, 'The archived setting must be a boolean.');
-    const patch = { ...(value.name === undefined ? {} : { name: assistantName(value.name) }),
-      ...(value.description === undefined ? {} : { description: text(value.description, 'description', 1000, true).trim() }),
-      ...(value.instructions === undefined ? {} : { instructions: text(value.instructions, 'instructions', 16_000) }),
-      ...(value.model === undefined ? {} : { model: modelRef(value.model) }), ...(value.tools === undefined ? {} : { tools: toolNames(value.tools) }),
-      ...(value.archived === undefined ? {} : { archived: value.archived as boolean }),
-      ...(value.memoryScope === undefined ? {} : { memoryScope: memoryScope(value.memoryScope) }),
-      ...(value.skills === undefined ? {} : { skills: skillSelection(value.skills) }),
-      ...(value.browserProfile === undefined ? {} : { browserProfile: browserProfile(value.browserProfile) }),
-      ...(value.thinkingLevel === undefined ? {} : { thinkingLevel: value.thinkingLevel === null ? undefined : thinkingLevel(value.thinkingLevel) }),
-      ...(value.appearance===undefined?{}:{appearance:look(value.appearance)}) };
-    const requestPatch = { ...patch, thinkingLevel: value.thinkingLevel === null ? null : patch.thinkingLevel };
-    const fingerprint = createHash('sha256').update(JSON.stringify(['update', id, expected, requestPatch, request?.project, request?.workspace])).digest('hex');
+    const {expected,patch,fingerprint}=updateInput(id,input,request);
     return this.changes.run(async () => {
       const items = await this.load(), receipt = replay(items, request, fingerprint); if (receipt) return receipt;
       await mutationScope(request);
@@ -274,6 +278,16 @@ export class Assistants {
       if (changed) { next.revision = revision(previous.revision + 1); next.updatedAt = Date.now(); }
       const operations = request ? [...(stored.operations ?? []), { requestId: request.requestId, fingerprint, result: next }] : stored.operations;
       await atomicJson(this.path, items.map(item => item.id === id ? { ...next, ...(operations ? { operations } : {}) } : item)); return next;
+    });
+  }
+  async receipt(id:string|undefined,input:unknown,request:AssistantMutation):Promise<(AssistantRef&{recorded:true})|null>{
+    const fingerprint=id===undefined?createInput(input,request).fingerprint:updateInput(id,input,request).fingerprint;
+    return this.changes.run(async()=>{
+      await mutationScope(request);
+      const result=replay(await this.load(),request,fingerprint);
+      if(!result)return null;
+      if(result.project!==request.project||id!==undefined&&result.id!==id)throw new AssistantError(409,'The original assistant operation belongs to another target.');
+      return {id:result.id,revision:result.revision,recorded:true};
     });
   }
   async select(workspace: unknown, input: unknown): Promise<Assistant> {

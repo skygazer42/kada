@@ -22,14 +22,16 @@ export type WorkflowConditionStep={type:'condition';title:string;target:string;o
 export type WorkflowEndStep={type:'end';title:string;status:'completed'|'failed';message:string};
 export type WorkflowTriggerStep={type:'trigger';title:string;triggerType:'manual'|'schedule'|'webhook'|'message';next?:number|null};
 export type WorkflowImageStep={type:'image';title:string;prompt:string;next?:number|null};
-export type WorkflowStep=WorkflowMemberStep|WorkflowApprovalStep|WorkflowConditionStep|WorkflowEndStep|WorkflowTriggerStep|WorkflowImageStep;
+export type WorkflowVideoStep={type:'video';title:string;prompt:string;next?:number|null};
+export type WorkflowStep=WorkflowMemberStep|WorkflowApprovalStep|WorkflowConditionStep|WorkflowEndStep|WorkflowTriggerStep|WorkflowImageStep|WorkflowVideoStep;
 export type WorkflowDecision='approve'|'reject';
 export const isWorkflowApproval=(step:WorkflowStep):step is WorkflowApprovalStep=>'type' in step&&step.type==='approval';
-export const isWorkflowControl=(step:WorkflowStep):step is WorkflowConditionStep|WorkflowEndStep|WorkflowTriggerStep|WorkflowImageStep=>step.type==='condition'||step.type==='end'||step.type==='trigger'||step.type==='image';
+export const isWorkflowControl=(step:WorkflowStep):step is WorkflowConditionStep|WorkflowEndStep|WorkflowTriggerStep|WorkflowImageStep|WorkflowVideoStep=>step.type==='condition'||step.type==='end'||step.type==='trigger'||step.type==='image'||step.type==='video';
 export const isWorkflowMember=(step:WorkflowStep):step is WorkflowMemberStep=>!isWorkflowApproval(step)&&!isWorkflowControl(step);
 export const workflowUsesNodeConfig=(workflow:Pick<TeamWorkflow,'steps'>)=>workflow.steps.some(step=>isWorkflowMember(step)&&(step.model!==undefined||step.effort!==undefined||step.systemPrompt!==undefined));
 export const workflowUsesTriggers=(workflow:Pick<TeamWorkflow,'steps'>)=>workflow.steps.some(step=>step.type==='trigger');
 export const workflowUsesImages=(workflow:Pick<TeamWorkflow,'steps'>)=>workflow.steps.some(step=>step.type==='image');
+export const workflowUsesVideo=(workflow:Pick<TeamWorkflow,'steps'>)=>workflow.steps.some(step=>step.type==='video');
 export const workflowUsesNodes=(workflow:Pick<TeamWorkflow,'steps'>)=>workflowUsesNodeConfig(workflow)||workflow.steps.some(step=>isWorkflowControl(step)||isWorkflowMember(step)&&step.type!==undefined);
 export const workflowUsesPatterns=(workflow:Pick<TeamWorkflow,'steps'>)=>workflow.steps.some(step=>step.type==='condition'?step.operator==='matches_regex':isWorkflowMember(step)&&step.when?.operator==='matches_regex');
 export function workflowEntryMember(workflow:TeamWorkflow,fallback:string) {const step=workflow.steps[0]!;return isWorkflowMember(step)?step.memberId:fallback;}
@@ -73,7 +75,7 @@ const workflowCanvasSchema=Type.Object({
   viewport:Type.Object({x:canvasCoordinate(),y:canvasCoordinate(),zoom:Type.Number({minimum:0.25,maximum:2})},{additionalProperties:false}),
   annotations:Type.Array(canvasAnnotations,{maxItems:32})
 },{additionalProperties:false});
-export function workflowSaveSchema(routing=false,approvals=false,contextual=false,patterns=false,canvas=false,nodes=false,nodeConfig=false,triggers=false,images=false) {
+export function workflowSaveSchema(routing=false,approvals=false,contextual=false,patterns=false,canvas=false,nodes=false,nodeConfig=false,triggers=false,images=false,video=false) {
   const target=Type.Union([Type.Integer({minimum:0,maximum:7}),Type.Null()]);
   const memberStep=Type.Object({...(nodes?{type:Type.Optional(Type.Union([Type.Literal('agent'),Type.Literal('action'),Type.Literal('llm')]))}:{}),memberId:Type.String({pattern:'^[a-f0-9-]{36}$'}),title:Type.String({minLength:1,maxLength:80}),instructions:Type.String({minLength:1,maxLength:4000}),
     ...(nodeConfig?{model:Type.Optional(Type.Object({provider:Type.String({minLength:1,maxLength:128}),modelId:Type.String({minLength:1,maxLength:256})},{additionalProperties:false})),
@@ -86,13 +88,14 @@ export function workflowSaveSchema(routing=false,approvals=false,contextual=fals
   const endStep=Type.Object({type:Type.Literal('end'),title:Type.String({minLength:1,maxLength:80}),status:Type.Union([Type.Literal('completed'),Type.Literal('failed')]),message:Type.String({maxLength:2000})},{additionalProperties:false});
   const triggerStep=Type.Object({type:Type.Literal('trigger'),title:Type.String({minLength:1,maxLength:80}),triggerType:Type.Union(['manual','schedule','webhook','message'].map(value=>Type.Literal(value))),next:Type.Optional(target)},{additionalProperties:false});
   const imageStep=Type.Object({type:Type.Literal('image'),title:Type.String({minLength:1,maxLength:80}),prompt:Type.String({minLength:1,maxLength:4000}),next:Type.Optional(target)},{additionalProperties:false});
+  const videoStep=Type.Object({type:Type.Literal('video'),title:Type.String({minLength:1,maxLength:80}),prompt:Type.String({minLength:1,maxLength:4000}),next:Type.Optional(target)},{additionalProperties:false});
   return Type.Unsafe<SaveWorkflow>(Type.Object({team_id:Type.String({pattern:'^[a-f0-9-]{36}$'}),room_revision:Type.Integer({minimum:1}),
     id:Type.String({pattern:'^[a-z][a-z0-9-]{0,47}$'}),revision:Type.Integer({minimum:0}),title:Type.String({minLength:1,maxLength:80}),
     ...(routing?{maxVisits:Type.Optional(Type.Integer({minimum:1,maximum:64}))}:{}),...(contextual?{context:Type.Optional(Type.Literal(true))}:{}),
     ...(canvas?{canvas:Type.Optional(workflowCanvasSchema)}:{}),
-    steps:Type.Array(nodes?Type.Union([memberStep,approvalStep,conditionStep,endStep,...(triggers?[triggerStep]:[]),...(images?[imageStep]:[])]):approvals?Type.Union([memberStep,approvalStep]):memberStep,{minItems:approvals||nodes?1:2,maxItems:8})},{additionalProperties:false}));
+    steps:Type.Array(nodes?Type.Union([memberStep,approvalStep,conditionStep,endStep,...(triggers?[triggerStep]:[]),...(images?[imageStep]:[]),...(video?[videoStep]:[])]):approvals?Type.Union([memberStep,approvalStep]):memberStep,{minItems:approvals||nodes?1:2,maxItems:8})},{additionalProperties:false}));
 }
-const browserSaveTool={name:'team_workflow_save',description:'Save the original workflow definition.',parameters:workflowSaveSchema(true,true,true,true,true,true,true,true,true)};
+const browserSaveTool={name:'team_workflow_save',description:'Save the original workflow definition.',parameters:workflowSaveSchema(true,true,true,true,true,true,true,true,true,true)};
 export function parseWorkflowSave(value:Record<string,unknown>):SaveWorkflow {
   return validateToolArguments(browserSaveTool,{type:'toolCall',id:'workflow-save',name:browserSaveTool.name,arguments:value as JsonObject}) as SaveWorkflow;
 }
@@ -122,7 +125,7 @@ export function workflowRoute(workflow:TeamWorkflow,index:number,text:string,con
   if(isWorkflowApproval(step))throw new Error('An owner decision is required for this workflow step.');
   if(step.type==='end')return {next:null};
   if(step.type==='trigger')return {next:step.next===undefined?(index+1<workflow.steps.length?index+1:null):step.next};
-  if(step.type==='image')return {next:step.next===undefined?(index+1<workflow.steps.length?index+1:null):step.next};
+  if(step.type==='image'||step.type==='video')return {next:step.next===undefined?(index+1<workflow.steps.length?index+1:null):step.next};
   if(isWorkflowMember(step)&&!step.when)return {next:step.next===undefined?(index+1<workflow.steps.length?index+1:null):step.next};
   const condition=step.type==='condition'?step:step.when!;
   let evidence:Partial<WorkflowRoute>={};
@@ -158,7 +161,7 @@ function validateRouting(input:Pick<TeamWorkflow,'steps'|'maxVisits'|'context'>)
   if((routed&&input.maxVisits===undefined)||(input.maxVisits!==undefined&&(!Number.isSafeInteger(input.maxVisits)||input.maxVisits<1||input.maxVisits>64)))throw new Error('Declare a total maxVisits from 1 to 64 for routed workflow steps.');
   const target=(value:unknown)=>value===null||Number.isSafeInteger(value)&&Number(value)>=0&&Number(value)<input.steps.length;
   for(const step of input.steps) {
-    if(input.context&&step.type!=='condition'&&step.type!=='trigger')validateWorkflowTemplate(isWorkflowApproval(step)||step.type==='image'?step.prompt:step.type==='end'?step.message:step.instructions,input.steps.length);
+    if(input.context&&step.type!=='condition'&&step.type!=='trigger')validateWorkflowTemplate(isWorkflowApproval(step)||step.type==='image'||step.type==='video'?step.prompt:step.type==='end'?step.message:step.instructions,input.steps.length);
     if(isWorkflowApproval(step)) {
       if(!step.prompt?.trim()||step.prompt.length>2000||!Number.isSafeInteger(step.timeoutMinutes)||step.timeoutMinutes<1||step.timeoutMinutes>10080||
         !target(step.onApprove)||!target(step.onReject))throw new Error('An approval step requires a prompt, timeoutMinutes from 1 to 10080 and original step targets.');
@@ -166,7 +169,7 @@ function validateRouting(input:Pick<TeamWorkflow,'steps'|'maxVisits'|'context'>)
     }
     if(step.type==='end')continue;
     if(step.type==='trigger'){if(!['manual','schedule','webhook','message'].includes(step.triggerType)||step.next!==undefined&&!target(step.next))throw new TeamWorkflowError(400,'Choose a supported trigger marker and an existing next node.');continue;}
-    if(step.type==='image'){if(!step.prompt.trim()||step.prompt.length>4000||step.prompt.includes('\0')||step.next!==undefined&&!target(step.next))throw new TeamWorkflowError(400,'Provide an image prompt and an original next node.');continue;}
+    if(step.type==='image'||step.type==='video'){if(!step.prompt.trim()||step.prompt.length>4000||step.prompt.includes('\0')||step.next!==undefined&&!target(step.next))throw new TeamWorkflowError(400,'Provide a media prompt and an original next node.');continue;}
     if(isWorkflowMember(step)&&step.next!==undefined&&(!target(step.next)||step.when!==undefined))throw new Error('Choose either next or when, with original workflow step targets.');
     const condition=step.type==='condition'?step:step.when;
     if(condition?.target!==undefined) {
@@ -220,7 +223,7 @@ export function teamWorkflowExtension(actions:{
   read(teamId:string,id:string,revision:number,caller:TeamInvocation):Promise<TeamWorkflow>;
   run(input:RunWorkflow,workflow:TeamWorkflow,caller:TeamInvocation):Promise<unknown>;
   decide(input:{team_id:string;request_id:string;approval_id:string;decision:WorkflowDecision;digest:string;notes?:string},caller:TeamInvocation):Promise<unknown>;
-},routing=false,approvals=false,contextual=false,patterns=false,nodes=false,nodeConfig=false,triggers=false,images=false) {
+},routing=false,approvals=false,contextual=false,patterns=false,nodes=false,nodeConfig=false,triggers=false,images=false,video=false) {
   const caller=async(api:ToolExecutionApi,context:Context):Promise<TeamInvocation>=>{
     if(api.conversationId!==ROOT_CONVERSATION_ID)throw new Error('Only the original local chat can manage team workflows.');
     const input=(await api.snapshot(LiveDoc,api.conversationId,context))?.run?.inputs.at(-1);
@@ -229,7 +232,8 @@ export function teamWorkflowExtension(actions:{
   const id=Type.String({pattern:'^[a-z][a-z0-9-]{0,47}$'}),team_id=Type.String({pattern:'^[a-f0-9-]{36}$'});
   const output=(value:unknown)=>({output:[{type:'text' as const,text:JSON.stringify(value)}]});
   return defineExtension({name:'local_team_workflows',sections:[
-    ...(images?[section('workflow_images',()=> 'An explicitly requested type=image node has title, prompt and optional next only. It uses the host configured real Images API, not a text-only model output port. Every visit waits for its own owner approval displaying the rendered prompt, original provider/model and configured estimated cost, and consumes the same native workflow budget. Saving or a prior approval never grants future automatic image calls. Images become actual original room files and a JSON step result; downstream steps may use steps.N.json with attachment/path/MIME/digest metadata, never bytes from untrusted text. Unknown provider results are retained and not automatically resent. No API key, base URL, model, workspace, cost or approval override is accepted in a node. Video/audio generation remains unavailable.')]:[]),
+    ...(video?[section('workflow_video',()=> 'An explicitly requested type=video node has title, prompt and optional next only. It uses the configured real Fal provider and a separate owner approval for each visit, displaying the exact rendered prompt, model and per-job estimate. The original paid submit ID is stored in the Pi workflow before status polling. Queued/running status reads resume the same job after restart and never create another job. Unknown submit outcomes stop for inspection without resubmission; known job read errors retain the exact job and original deadline. Local stop does not claim provider cancellation or refund. Actual bounded MP4 files enter the original room delivery and budget; the source adapter defaults remain fixed. No audio, model/credential/budget/workspace/approval override is granted by the node.')]:[]),
+    ...(images?[section('workflow_images',()=> 'An explicitly requested type=image node has title, prompt and optional next only. It uses the host configured real Images API or original Fal image job, not a text-only model output port. Every visit waits for its own owner approval displaying the rendered prompt, original provider/model and configured estimated cost, and consumes the same native workflow budget. Saving or a prior approval never grants future automatic image calls. Images become actual original room files and a JSON step result; downstream steps may use steps.N.json with attachment/path/MIME/digest metadata, never bytes from untrusted text. Unknown submit results are retained and not automatically resent; a known Fal job is queried under the same saved identity. No API key, base URL, model, workspace, cost or approval override is accepted in a node. Audio generation remains unavailable; video requires its separate saved capability and configured original provider.')]:[]),
     ...(nodes?[section('workflow_nodes',()=> 'For requested independent nodes choose type=agent, action, llm, condition or end. Agent and action nodes select an original team member and run its native tools with all existing per-action approvals; action is an assistant task, not an unchecked raw tool call. LLM nodes use the selected member model and instructions with no executable tools. Condition nodes call no model: enable context=true, select an exact target path, operator/value and onTrue/onFalse targets. End nodes call no model, use status=completed or failed and a bounded message; failed ends are unanswered work. Approval remains an independent owner decision. Non-member first nodes use the first team member only as admission identity. All control nodes count toward explicit total maxVisits and the same original duration/cost budget. No per-node account, permission or approval-mode overrides are accepted.')]:[]),
     ...(nodeConfig?[section('workflow_node_settings',()=> 'When explicitly requested, use team_workflow_models to read installed Pi model IDs and supported thinking levels. Agent/LLM nodes may set model={provider,modelId} from this catalog. LLM nodes may additionally set effort to a supported Pi thinking level and bounded systemPrompt as extra node instructions. An explicit model without effort uses off; otherwise thinking follows the original member. The selected configuration owns a native Pi seat with the same member/project/skills and original tool/application/approval boundaries. It never changes the saved assistant or another node configuration. LLM nodes still have no executable tools. No node setting grants budget, account, approval-mode, tool or workspace overrides.')]:[]),
     ...(triggers?[section('workflow_triggers',()=> 'For requested trigger markers use type=trigger, triggerType=manual|schedule|webhook|message and optional next. A marker calls no model and records the actual admitted origin, not a setup-success assertion. Saving a marker starts no timer, subscription or work. Explicitly bind the exact workflow/team versions using the original routine API and per-run budget: a first schedule marker uses a calendar schedule; webhook uses an event-only native webhook rule; message uses an event-only native message watch of newly placed human input, never model output or reports. Later trigger markers are pass-through graph markers, not additional listeners. Any trigger counts toward original maxVisits and budgets. Manual runs remain explicit; provider setup and action approvals stay in their original interfaces.')]:[]),
@@ -244,7 +248,7 @@ export function teamWorkflowExtension(actions:{
       parameters:Type.Object({team_id,id:Type.Optional(id)},{additionalProperties:false}),replay:'safe',
       execute:async(args,api,context)=>output(await actions.list(args.team_id,args.id,await caller(api,context)))}),
     defineTool({name:'team_workflow_save',description:'Save a requested reusable member workflow. Use revision=0 for a new id; for edits use the current saved workflow revision. room_revision is the current team revision. Steps use exact team member IDs; the same member may review later.'+(routing?' Optional next or when routes use existing zero-based step indices or null to end; any routing needs explicit maxVisits (1–64).':' Steps run in their saved order.')+' Saving does not execute, expand permissions or change an already running workflow.',
-      parameters:workflowSaveSchema(routing,approvals,contextual,patterns,false,nodes,nodeConfig,triggers,images),
+      parameters:workflowSaveSchema(routing,approvals,contextual,patterns,false,nodes,nodeConfig,triggers,images,video),
       replay:'safe',executionMode:'sequential',execute:async(args,api,context)=>output(await actions.save(args,await caller(api,context)))}),
     defineTool({name:'team_workflow_run',description:'Run the explicitly requested saved workflow version with fresh input and one total execution budget. The original team and ordered steps are pinned; editing the saved definition cannot alter this run. For cross-project work provide all exact team members/revisions/workspaces in scope. Members retain individual approvals and tools. A receipt is accepted, not completed; wait for the automatic report and use team_result to inspect original step outcomes.',
       parameters:Type.Unsafe<RunWorkflow>(Type.Object({team_id,id,revision:Type.Integer({minimum:1}),input:contextual?Type.Union([Type.String({minLength:1,maxLength:8000}),Type.Record(Type.String(),Type.Unknown())]):Type.String({minLength:1,maxLength:8000}),budget,scope:Type.Optional(Type.Array(Type.Object({id:Type.String({pattern:'^[a-f0-9-]{36}$'}),revision:Type.Integer({minimum:1}),workspace:Type.String({minLength:1,maxLength:8192})},{additionalProperties:false}),{minItems:2,maxItems:8}))},{additionalProperties:false})),

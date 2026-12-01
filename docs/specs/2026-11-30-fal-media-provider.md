@@ -58,3 +58,8 @@ poll 只读取一次原状态，返回 queued/running/failed；只有 COMPLETED 
 原 OpenAI 图片 provider 保持不变，其 unsupported 视频仅指该 provider；本适配器另提供真实 Fal 视频 submit/poll 能力。Pi/工作流/预算/可恢复等待/交付仍须主实现完成。音频、图像编辑、其他供应商、原生媒体播放器和全部 G01–G13 验收继续保留。
 
 测试、编译、类型/语法/扫描/审查/完整性/其他检查、浏览器、真实账号/模型/Fal 服务、依赖安装、启动/重启或部署全部未执行，不能据此宣称可用或验收完成。
+
+
+## AX 原工作流接线追加
+
+主实现已接原 image/video control 节点、逐次 workflow approval、Pi UsageDoc 估算、原 job/sleep checkpoint 恢复和真实 Workspace/RoomState 附件交付，见[视频工作流规格](2026-11-30-workflow-video.md)。本篇先前“由父实现接线”是 provider 分工当时边界，当前整个源码仍未验证。跨 work/新预算接回旧 job、音频/编辑/更多供应商和统一验收继续保留。

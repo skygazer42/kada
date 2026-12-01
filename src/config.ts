@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import type { ModelThinkingLevel } from '@earendil-works/pi-ai';
 import {cleanPayloadFilter,PAYLOAD_FILTER_MAX_FIELDS} from './webhook-payload-filter.js';
 import { boatProviderSchema,type BoatProviderConfig } from './ports/boat-provider.js';
-import { workflowImagesSchema,type WorkflowImagesConfig } from './workflow-images.js';
+import { workflowImagesSchema,workflowFalSchema,type WorkflowImagesConfig,type WorkflowFalConfig } from './workflow-images.js';
 
 export const thinkingLevels = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
 export function thinkingLevel(value: unknown): ModelThinkingLevel | undefined {
@@ -136,6 +136,7 @@ export interface Config {
   appEventBroker?: AppEventBrokerConfig;
   appEventComposio?:AppEventComposioConfig;
   workflowImages?:WorkflowImagesConfig;
+  workflowFal?:WorkflowFalConfig;
   realtimeVoice?:RealtimeVoiceConfig;
   nativeMobile?:NativeMobileConfig;
 }
@@ -319,6 +320,8 @@ export async function loadConfig(filename = "harness.config.json"): Promise<Conf
   const appEventBroker = raw.appEventBroker === undefined ? undefined : appEventBrokerConfig(raw.appEventBroker);
   const appEventComposio=raw.appEventComposio===undefined?undefined:appEventComposioConfig(raw.appEventComposio);
   const workflowImages=raw.workflowImages===undefined?undefined:workflowImagesSchema.parse(raw.workflowImages);
+  const workflowFal=raw.workflowFal===undefined?undefined:workflowFalSchema.parse(raw.workflowFal);
+  if(workflowImages&&workflowFal?.imageModel)throw new Error('Choose workflowImages or workflowFal.imageModel for images; workflowFal.videoModel may coexist with workflowImages.');
   if(appEventBroker&&appEventComposio)throw new Error('Choose appEventBroker or appEventComposio for this host; keep previous subscription history under its original source scope.');
   const realtimeVoice=raw.realtimeVoice===undefined?undefined:realtimeVoiceConfig(raw.realtimeVoice);
   const nativeMobile=raw.nativeMobile===undefined?undefined:nativeMobileConfig(raw.nativeMobile);
@@ -367,6 +370,7 @@ export async function loadConfig(filename = "harness.config.json"): Promise<Conf
     ...(appEventBroker ? { appEventBroker } : {}),
     ...(appEventComposio?{appEventComposio}:{}),
     ...(workflowImages?{workflowImages}:{}),
+    ...(workflowFal?{workflowFal}:{}),
     ...(realtimeVoice?{realtimeVoice}:{}),
     ...(nativeMobile?{nativeMobile}:{}),
     ...domestic,

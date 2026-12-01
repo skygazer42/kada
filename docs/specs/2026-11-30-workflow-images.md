@@ -48,3 +48,6 @@ image 是独立 control 节点，不要求某个 LLM 自觉调用工具。到达
 本批接通单张 OpenAI-compatible 图片节点的配置、画布、原聊天/例行受理、逐次批准、原 Pi 费用/恢复与团队文件交付。Fal 图片/视频的 submit/poll 适配器另已写入，见[对应规格](2026-11-30-fal-media-provider.md)；其工作流 job checkpoint/视频节点接线属于后续批次，不按 adapter 存在宣称视频流程完成。音频/编辑/更多供应商和完整 G08、G01–G13 继续。
 
 `test/workflow-images.test.ts` 仅保存节点字段拒绝和原批准/拒绝、凭据变化的后置场景源码，未运行。所有测试、编译、语法/类型/lint/扫描/审查/来源完整性及其他检查、浏览器/手机/模型/账号/provider/真实文件交付/服务、安装、重启、部署均未执行；实际可用性仍未验证。
+
+
+后续 AX 已接 Fal 图片／视频的完整原工作流 job/checkpoint/approval/usage/交付源码，见[视频工作流](2026-11-30-workflow-video.md)。本篇 AW 的“Fal 工作流待接”是历史批次边界，全部源码仍未编译、测试或检查。

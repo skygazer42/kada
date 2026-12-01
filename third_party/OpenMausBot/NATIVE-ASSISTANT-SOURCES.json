@@ -1,0 +1,74 @@
+{
+  "repository": "https://github.com/milind-soni/OpenMausBot",
+  "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+  "license": "Apache-2.0; original root LICENSE and NOTICE retained",
+  "files": [
+    {
+      "path": "src/components/BotSettingsDialog.tsx",
+      "saved": "native-assistant-source/src/components/BotSettingsDialog.tsx",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity validation performed"
+    },
+    {
+      "path": "src/components/bot-settings/ModelSection.tsx",
+      "saved": "native-assistant-source/src/components/bot-settings/ModelSection.tsx",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity validation performed"
+    },
+    {
+      "path": "src/components/bot-settings/PermissionsSection.tsx",
+      "saved": "native-assistant-source/src/components/bot-settings/PermissionsSection.tsx",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity validation performed"
+    },
+    {
+      "path": "src/components/bot-settings/SkillsSection.tsx",
+      "saved": "native-assistant-source/src/components/bot-settings/SkillsSection.tsx",
+      "sourceMethod": "Fixed-commit git show bytes retained; no blob/hash/source-integrity validation performed"
+    }
+  ],
+  "adapters": {
+    "src/assistants.ts": [
+      "Existing native create/update parsing/fingerprint/replay and stored operations reused; update parser extracted without changing original field/clear/no-op/version semantics",
+      "New read-only receipt returns only original ID/revision/recorded, no metadata/prompt/config or new ledger; later native revision/archival can still identify the saved operation under same scope"
+    ],
+    "src/project-assistants-access.ts": [
+      "Original settingsInput namespace/body normalization shared by save and receipt; owner save still returns same original Assistant"
+    ],
+    "src/native-assistant-receipts.ts": [
+      "Strict paired create/update/raw request/full original body contract and same existing sha256([pairingId,canonicalProject,rawRequestId]) phone namespace",
+      "This is a Kada-native original operation reader adapter, not a claim of copied donor immutable receipt implementation"
+    ],
+    "src/remote.ts": [
+      "Same current pairing/project grant/canonical path/protected-input gates, minimal read-only native operation route and raw request/project/kind acknowledgement",
+      "Existing full Assistant responses and CSP retained; no new owner permission, source/account declaration or execution entry"
+    ],
+    "test/native-assistant-receipts.test.ts": [
+      "Deferred source only for original create/update/no-op receipts, later archival, wrong target/content, current project/pairing authorization and no new execution; never run"
+    ]
+  },
+  "spec": "docs/specs/2026-11-30-native-assistant-settings-backend.md",
+  "integrationInstructions": ".harness/native-assistant-backend-integration.md",
+  "sourceBoundary": "OpenMaus actual settings/model/permission/Skills flows are the product reference. Native field normalization, revision/operation proof and paired namespace are reused from existing Kada; no donor React/store/runtime copied.",
+  "remaining": [
+    "iOS appearance writing, native provider/MCP/host settings and complete system/background/native G11",
+    "All original G01-G13 scope and integrated acceptance"
+  ],
+  "testsRun": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "sourceIntegrityChecksRun": false,
+  "automaticReviewRun": false,
+  "browserRun": false,
+  "realModelsInvoked": false,
+  "realAccountsUsed": false,
+  "realServicesInvoked": false,
+  "realDevicesUsed": false,
+  "dependencyInstallRun": false,
+  "serverStarted": false,
+  "serverRestarted": false,
+  "deploymentRun": false,
+  "nativeClients": {
+    "android": "NATIVE-ASSISTANT-ANDROID-SOURCES.json",
+    "ios": "NATIVE-ASSISTANT-IOS-SOURCES.json",
+    "backend": "docs/specs/2026-11-30-native-assistant-settings-backend.md",
+    "state": "Both native settings managers source-integrated under original paired grants and same native operation receipts; wholly unverified"
+  }
+}

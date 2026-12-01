@@ -24,6 +24,7 @@ import { VoiceNoteError, voiceClipLimit } from './voice-notes.js';
 import {workQueuePage,type WorkQueueAction} from './task-threads.js';
 import {AssistantError,assistantProject} from './assistants.js';
 import type {ProjectAssistantSettings} from './project-assistants-access.js';
+import { nativeAssistantReceiptSchema,pairedAssistantSettingsInput } from './native-assistant-receipts.js';
 import {sharedProjectAssistantsPage} from './project-assistants-page.js';
 import { OrganizationError, type Organizations } from './organizations.js';
 import { VoiceCallError } from './voice-calls.js';
@@ -845,7 +846,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       const assistantThread = /^\/remote\/api\/assistant-threads\/([a-f0-9-]{36})(?:\/(messages|uploads|confirm|question-answers|child-answers|attachments\/[A-Za-z0-9_-]{1,80}\/[a-f0-9-]{36}|artifacts\/[0-9]+\/[a-f0-9]{64}))?$/.exec(route);
       const voiceCall = /^\/remote\/api\/voice-calls\/([a-f0-9-]{36})\/([a-f0-9-]{36})\/(start|lines|tools|state|end)$/.exec(route);
       const currentVoice = /^\/remote\/api\/voice-calls\/([a-f0-9-]{36})\/current$/.exec(route);
-      const assistantSettings=/^\/remote\/api\/assistant-projects(?:\/([a-f0-9]{64})\/(state|roles)(?:\/([a-f0-9-]{36}))?)?$/.exec(route);
+      const assistantSettings=/^\/remote\/api\/assistant-projects(?:\/([a-f0-9]{64})\/(state|roles|receipts)(?:\/([a-f0-9-]{36}))?)?$/.exec(route);
       const organization = /^\/remote\/api\/organizations(?:\/([a-f0-9-]{36})(?:\/(changes|accept))?)?$/.exec(route);
       const organizationInvitations = route === '/remote/api/organization-invitations';
       const organizationOperation = /^\/remote\/api\/organizations\/([a-f0-9-]{36})\/operations\/([A-Za-z0-9_-]{1,100})$/.exec(route);
@@ -1050,9 +1051,9 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
         if (result === undefined) throw new HttpError(401, 'This device is no longer paired.');
         if (result !== true) send(response, code, result);
       } else if(options.sharedDevices&&options.assistantSettings&&assistantSettings){
-        const [,projectId,action,id]=assistantSettings,write=method==='POST'&&action==='roles'&&!id||method==='PATCH'&&action==='roles'&&!!id;
-        if(method!=='GET'&&!write)throw new HttpError(405,'This method is unavailable for assistant settings.');
-        const input=write?await json(request,128*1024):undefined;
+        const [,projectId,action,id]=assistantSettings,write=method==='POST'&&action==='roles'&&!id||method==='PATCH'&&action==='roles'&&!!id,readReceipt=method==='POST'&&action==='receipts'&&!id;
+        if(method!=='GET'&&!write&&!readReceipt)throw new HttpError(405,'This method is unavailable for assistant settings.');
+        const input=write||readReceipt?await json(request,256*1024):undefined;
         const result=await options.sharedDevices.withPairedDevice(tokenHash,async device=>{
           const safe=<T>(value:T)=>JSON.parse(JSON.stringify(value,(_key,item)=>typeof item==='string'?redactCredentials(item):item)) as T;
           const projects=device.sharedAssistantProjects??[];
@@ -1060,6 +1061,14 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
           const project=projects.find(item=>digest(item)===projectId);
           if(!project)throw new HttpError(404,'Shared assistant project not found.');
           if(await assistantProject(project)!==project)throw new HttpError(409,'The original assistant project changed.');
+          if(readReceipt){
+            const parsed=nativeAssistantReceiptSchema.safeParse(input);if(!parsed.success)throw new HttpError(400,'Choose create/update and the exact original assistant request body and target.');
+            const query=parsed.data;
+            if(redactCredentials(JSON.stringify(query.body))!==JSON.stringify(query.body))throw new HttpError(400,'Enter protected credentials only in the original host controls.');
+            const roleId=query.kind==='update'?query.roleId:undefined;
+            const result=await options.assistantSettings!.receipt(project,roleId,pairedAssistantSettingsInput(pairingId,project,query.body),'phone-');
+            return {projectId,kind:query.kind,requestId:query.requestId,...(roleId?{roleId}:{}),result};
+          }
           const role=id?await options.assistantSettings!.role(project,id):undefined;
           if(method==='GET'){
             if(action==='state'&&!id){const state=await options.assistantSettings!.state(project);return safe({...state,skills:state.skills.map(({name,enabled,issue,versions})=>({name,enabled,issue,versions}))});}
@@ -1069,7 +1078,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
           if(role&&redactCredentials(JSON.stringify(role))!==JSON.stringify(role))throw new HttpError(403,'These settings contain protected values. Edit this assistant on the host.');
           if(typeof input!.requestId!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(input!.requestId))throw new HttpError(400,'Provide the original assistant settings request ID.');
           if(redactCredentials(JSON.stringify(input))!==JSON.stringify(input))throw new HttpError(400,'Enter protected credentials only in the original host controls.');
-          return safe(await options.assistantSettings!.save(project,id,{...input,requestId:digest(JSON.stringify([pairingId,project,input!.requestId]))},'phone-'));
+          return {...safe(await options.assistantSettings!.save(project,id,pairedAssistantSettingsInput(pairingId,project,input!),'phone-')),projectId,kind:id?'update':'create',requestId:input!.requestId};
         });
         if(result===undefined)throw new HttpError(401,'This device is no longer paired.');send(response,write&&!id?201:200,result);
       } else if (method === "POST" && route === "/remote/api/transcriptions") {

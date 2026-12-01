@@ -9,7 +9,7 @@ export type WorkflowWire = { port: WorkflowPort; label: string; target: number |
 export function workflowPorts(steps: readonly WorkflowStep[], index: number): WorkflowWire[] {
   const step = steps[index];
   if (!step || step.type === 'end') return [];
-  if (step.type === 'trigger'||step.type==='image') return [{ port: 'out', label: '继续', target: step.next === undefined ? index + 1 < steps.length ? index + 1 : null : step.next }];
+  if (step.type === 'trigger'||step.type==='image'||step.type==='video') return [{ port: 'out', label: '继续', target: step.next === undefined ? index + 1 < steps.length ? index + 1 : null : step.next }];
   if (step.type === 'approval') return [{ port: 'approve', label: '批准', target: step.onApprove }, { port: 'reject', label: '拒绝', target: step.onReject }];
   if (step.type === 'condition') return [{ port: 'true', label: '符合', target: step.onTrue }, { port: 'false', label: '不符', target: step.onFalse }];
   const condition = step.when;
@@ -39,7 +39,7 @@ export function connectWorkflowPort(steps: WorkflowStep[], source: number, port:
   const cycle = target !== null && workflowHasPath(target, source, steps);
   if (step.type === 'approval') { if (port === 'approve') step.onApprove = target; else step.onReject = target; }
   else if (step.type === 'condition') { if (port === 'true') step.onTrue = target; else step.onFalse = target; }
-  else if (step.type === 'trigger'||step.type==='image') step.next = target;
+  else if (step.type === 'trigger'||step.type==='image'||step.type==='video') step.next = target;
   else if (step.type !== 'end') {
     if (step.when) { if (port === 'true') step.when.onTrue = target; else step.when.onFalse = target; }
     else step.next = target;

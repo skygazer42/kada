@@ -60,8 +60,9 @@ import { reminderExtension } from './reminders.js';
 import { chatRoutinesExtension } from './chat-routines.js';
 import { chatAppSubscriptionsExtension } from './chat-app-subscriptions.js';
 import { chatTeamsExtension, type TeamInvocation } from './chat-teams.js';
-import { isWorkflowApproval,workflowUsesNodes,workflowUsesNodeConfig,validateWorkflowNodeModels,workflowUsesTriggers,workflowUsesImages,validateWorkflowTriggerBinding,workflowUsesPatterns,workflowEntryMember,parseWorkflowSave,readTeamWorkflows,saveTeamWorkflow,rebaseTeamWorkflow,type RebaseWorkflow,teamWorkflowExtension,type TeamWorkflow,type WorkflowDecision } from './team-workflows.js';
-import { workflowImageQuote,generateWorkflowImage,type WorkflowImageQuote } from './workflow-images.js';
+import { isWorkflowApproval,workflowUsesNodes,workflowUsesNodeConfig,validateWorkflowNodeModels,workflowUsesTriggers,workflowUsesImages,workflowUsesVideo,validateWorkflowTriggerBinding,workflowUsesPatterns,workflowEntryMember,parseWorkflowSave,readTeamWorkflows,saveTeamWorkflow,rebaseTeamWorkflow,type RebaseWorkflow,teamWorkflowExtension,type TeamWorkflow,type WorkflowDecision } from './team-workflows.js';
+import { workflowImageQuote,generateWorkflowImage,workflowFalQuote,submitWorkflowFal,pollWorkflowFal,type WorkflowImageQuote } from './workflow-images.js';
+import type { FalMediaJob } from './ports/rakazo-fal-media-provider.js';
 import { workflowObjectInput } from './workflow-context.js';
 import { MemberApplications, memberAppKey,readOnlyAppPin,type MemberAppPin } from './member-apps.js';
 import { historyExtension, historyInstructions, historyMatch, historyQuery, type HistoryMessage } from './history.js';
@@ -156,6 +157,7 @@ export interface TaskMeta {
   chatWorkflowNodeConfig?:true;
   chatWorkflowTriggers?:true;
   chatWorkflowImages?:true;
+  chatWorkflowVideo?:true;
   chatComputers?:true;
   chatPages?:true;
   chatWorkItems?: { project: string };
@@ -1091,7 +1093,7 @@ export class LocalRuntime {
         ...(this.config.discovery === true && !this.options.legacyResources && localChat ? { discovery: true, userMemory: true as const, memoryTracking: true as const } : {}),
         ...(!room && !options.consultation&&(options.prepare || options.chat) ? { preparation: true } : {}),
         ...(options.chat ? { entrypoint: "chat" as const } : {}),
-        ...(options.chat && localChat ? { chatReminders: 'managed' as const, chatRoutines: 'workflows' as const,chatRoutineEvents:true as const,chatRoutineContinuity:true as const,chatRoutineWatch:'mcp' as const, chatTeams: 'projects' as const,chatTeamEdits:true as const,chatTeamQuestions:true as const,chatTeamStops:true as const,chatTeamApprovals:true as const,chatTeamWorkflows:'context' as const,chatWorkflowPatterns:true as const,chatWorkflowNodes:true as const,chatWorkflowNodeConfig:true as const,chatWorkflowTriggers:true as const,...(this.config.workflowImages?{chatWorkflowImages:true as const}:{}),chatComputers:true as const } : {}),
+        ...(options.chat && localChat ? { chatReminders: 'managed' as const, chatRoutines: 'workflows' as const,chatRoutineEvents:true as const,chatRoutineContinuity:true as const,chatRoutineWatch:'mcp' as const, chatTeams: 'projects' as const,chatTeamEdits:true as const,chatTeamQuestions:true as const,chatTeamStops:true as const,chatTeamApprovals:true as const,chatTeamWorkflows:'context' as const,chatWorkflowPatterns:true as const,chatWorkflowNodes:true as const,chatWorkflowNodeConfig:true as const,chatWorkflowTriggers:true as const,...(this.config.workflowImages||this.config.workflowFal?.imageModel?{chatWorkflowImages:true as const}:{}),...(this.config.workflowFal?.videoModel?{chatWorkflowVideo:true as const}:{}),chatComputers:true as const } : {}),
         ...(workItemProject ? { chatWorkItems: { project: workItemProject } } : {}),
         ...(options.chat && gmail ? { chatGmail:gmail.fingerprint } : {}),
         ...(gmail && gmailTools.length ? { gmailWrite:{fingerprint:gmail.fingerprint,tools:gmailTools} } : {}),
@@ -1181,10 +1183,13 @@ export class LocalRuntime {
   }
 
   workflowModels() { return this.options.models.getModels().map(model=>({provider:model.provider,modelId:model.id,name:model.name,thinkingLevels:getSupportedThinkingLevels(model)})); }
-  workflowMedia(){const config=this.config.workflowImages;return {images:config?{provider:'openai-compatible-images',model:config.imageModel,estimatedCostUsd:config.estimatedCostUsd}:null,video:false};}
-  private requireWorkflowImages(workflow:Pick<TeamWorkflow,'steps'>,source?:Pick<TaskMeta,'chatWorkflowImages'|'chatTeamWorkflows'>){
-    if(!workflowUsesImages(workflow))return;
-    if(!this.config.workflowImages||source&&(!source.chatWorkflowImages||!['approvals','context'].includes(String(source.chatTeamWorkflows))))throw new RoomError(409,'Image workflow nodes require the original configured host provider and this chat’s saved image/approval capability.');
+  workflowMedia(){const config=this.config.workflowImages,fal=this.config.workflowFal;return {
+    images:config?{provider:'openai-compatible-images',model:config.imageModel,estimatedCostUsd:config.estimatedCostUsd}:fal?.imageModel?{provider:'fal',model:fal.imageModel,estimatedCostUsd:fal.estimatedImageCostUsd}:null,
+    video:fal?.videoModel?{provider:'fal',model:fal.videoModel,estimatedCostUsd:fal.estimatedVideoCostUsd}:null};}
+  private requireWorkflowImages(workflow:Pick<TeamWorkflow,'steps'>,source?:Pick<TaskMeta,'chatWorkflowImages'|'chatWorkflowVideo'|'chatTeamWorkflows'>){
+    const image=workflowUsesImages(workflow),video=workflowUsesVideo(workflow);if(!image&&!video)return;
+    if(this.config.workflowImages&&this.config.workflowFal?.imageModel)throw new RoomError(409,'Choose one explicitly configured image provider for this host.');
+    if(image&&(!(this.config.workflowImages||this.config.workflowFal?.imageModel)||source&&!source.chatWorkflowImages)||video&&(!this.config.workflowFal?.videoModel||source&&!source.chatWorkflowVideo)||source&&!['approvals','context'].includes(String(source.chatTeamWorkflows)))throw new RoomError(409,'Media workflow nodes require the original configured provider and this chat’s saved media/approval capability.');
   }
 
   async roomWorkflows(id:string) {
@@ -2740,7 +2745,7 @@ export class LocalRuntime {
             const receipt=await decideRoomWorkflow(active.root,input.request_id,input.approval_id,input.decision,input.digest,input.notes,()=>team.control==='active',ctx);
             if(team.control==='active'){active.enabled=true;active.harness.resume();}return receipt;
           }),
-        },typeof meta.chatTeamWorkflows==='string',meta.chatTeamWorkflows==='approvals'||meta.chatTeamWorkflows==='context',meta.chatTeamWorkflows==='context',meta.chatWorkflowPatterns===true,meta.chatWorkflowNodes===true,meta.chatWorkflowNodeConfig===true,meta.chatWorkflowTriggers===true,meta.chatWorkflowImages===true&&!!this.config.workflowImages)]:[]),
+        },typeof meta.chatTeamWorkflows==='string',meta.chatTeamWorkflows==='approvals'||meta.chatTeamWorkflows==='context',meta.chatTeamWorkflows==='context',meta.chatWorkflowPatterns===true,meta.chatWorkflowNodes===true,meta.chatWorkflowNodeConfig===true,meta.chatWorkflowTriggers===true,meta.chatWorkflowImages===true&&!!(this.config.workflowImages||this.config.workflowFal?.imageModel),meta.chatWorkflowVideo===true&&!!this.config.workflowFal?.videoModel)]:[]),
         ...(credentialManagement ? [credentialManagement] : []),
         ...(questions ? [questions] : []),
         ...(!remote && meta.chatWorkItems ? [chatWorkItemsExtension(this.workItems, meta.workspace, meta.chatWorkItems.project, meta.id)] : []),
@@ -2909,7 +2914,13 @@ export class LocalRuntime {
       const roomBrowsers = meta.room ? createRoomBrowsers({ taskId: meta.id, harness: () => this.active.get(meta.id)!.harness,
         appsFor: name => participantApps.get(name),
         memoryFor:name=>participantMemories.get(name),
-        ...(this.config.workflowImages?{images:{quote:()=>workflowImageQuote(this.config.workflowImages!),generate:(quote:WorkflowImageQuote,prompt:string,signal:AbortSignal)=>generateWorkflowImage(this.config.workflowImages!,quote,prompt,signal)}}:{}),
+        ...(this.config.workflowImages||this.config.workflowFal?{images:{quote:(kind:'image'|'video'='image')=>{
+          if(kind==='image'&&this.config.workflowImages&&!this.config.workflowFal?.imageModel)return workflowImageQuote(this.config.workflowImages);
+          if(this.config.workflowFal&&!(kind==='image'&&this.config.workflowImages))return workflowFalQuote(this.config.workflowFal,kind);
+          throw new RoomError(409,'The original configured media provider is unavailable or ambiguous.');
+        },generate:(quote:WorkflowImageQuote,prompt:string,signal:AbortSignal)=>{
+          if(!this.config.workflowImages||quote.provider!=='openai-compatible-images')throw new RoomError(409,'The original single-image provider changed.');return generateWorkflowImage(this.config.workflowImages,quote,prompt,signal);
+        },...(this.config.workflowFal?{submit:(quote:WorkflowImageQuote,prompt:string,signal:AbortSignal)=>submitWorkflowFal(this.config.workflowFal!,quote,prompt,signal),poll:(quote:WorkflowImageQuote,job:FalMediaJob,signal:AbortSignal)=>pollWorkflowFal(this.config.workflowFal!,quote,job,signal)}:{})}}:{}),
         enabled: () => this.roomBrowserEnabled(meta.id),
         select: pin => {
           const computer = this.computerFor(pin.profile);
