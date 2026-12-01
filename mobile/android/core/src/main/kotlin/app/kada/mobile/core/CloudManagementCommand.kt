@@ -7,7 +7,7 @@ import kotlinx.serialization.json.*
 // Source/license: third_party/OpenMausBot/NATIVE-CLOUD-MANAGEMENT-SOURCES.json.
 @Serializable data class CloudManagementCommand(
     val computerId:String,val accountId:String,val deviceId:String,val pairingId:String,
-    val scopeId:String,val kind:String,val requestId:String,val body:JsonObject,val preview:JsonObject,val version:Int=1,
+    val scopeId:String,val kind:String,val requestId:String,val body:JsonObject,val preview:JsonObject,val version:Int=1,val action:String="apply",
 ){
     init{
         require(version==1&&computerId.isNotEmpty()&&accountId.isNotEmpty()&&deviceId.isNotEmpty())
@@ -15,11 +15,13 @@ import kotlinx.serialization.json.*
         require(body.keys==setOf("requestId","revision","previewDigest","input")&&body.toString().toByteArray().size<=16384)
         require(body.text("requestId")==requestId&&revision(body["revision"])&&hash.matches(body.text("previewDigest")))
         require(inputKind(body.getValue("input").jsonObject)==kind)
+        require(action in (if(isRecovery)setOf("apply","resume","stop") else setOf("apply")))
         CloudManagementCommand.preview(scopeId,body.getValue("input").jsonObject,preview)
         require(preview["revision"]==body["revision"]&&preview["previewDigest"]==body["previewDigest"])
     }
-    val path get()="/remote/api/cloud-management/$scopeId/apply"
-    val receiptPath get()="/remote/api/cloud-management/$scopeId/receipts"
+    val isRecovery get()=kind in setOf("rebind","adopt-create","reconcile","release-local")
+    val path get()="/remote/api/cloud-management/$scopeId/"+(if(isRecovery)"recovery/$action" else "apply")
+    val receiptPath get()="/remote/api/cloud-management/$scopeId/"+(if(isRecovery)"recovery/receipts" else "receipts")
     fun phoneContentPath(id:String):String{require(kind=="phone_upload"&&hash.matches(id));return "/remote/api/cloud-management/$scopeId/phone-uploads/$id/content"}
     fun phoneCancelPath(id:String):String{require(kind=="phone_upload"&&hash.matches(id));return "/remote/api/cloud-management/$scopeId/phone-uploads/$id/cancel"}
     fun phoneFilePath(id:String):String{require(kind=="phone_download"&&hash.matches(id));return "/remote/api/cloud-management/$scopeId/phone-files/$id"}
@@ -36,10 +38,11 @@ import kotlinx.serialization.json.*
         return checkedResult(result.jsonObject).also{require(it.text("id")==id){"原工作 ID 已变化，保留原记录。"}}
     }
     private fun checkedResult(value:JsonObject):JsonObject{
-        val statuses=when(kind){"exec"->setOf("running","finished","unknown","lost","refused");"phone_upload"->setOf("awaiting_content","complete","unknown","refused","lost");"copy_to_computer","copy_from_computer","phone_download"->setOf("complete","unknown","refused","lost");else->setOf("pending","unknown","complete","refused")}
+        val statuses=when(kind){"exec"->setOf("running","finished","unknown","lost","refused");"phone_upload"->setOf("awaiting_content","complete","unknown","refused","lost");"copy_to_computer","copy_from_computer","phone_download"->setOf("complete","unknown","refused","lost");"rebind","adopt-create","reconcile","release-local"->setOf("pending","unknown","complete","refused","cancelled");else->setOf("pending","unknown","complete","refused")}
         require(hash.matches(value.text("id"))&&value.text("status") in statuses){"原管理结果不可读，保留原请求。"};return value
     }
-    fun terminal(result:JsonObject)=result.text("status") in setOf("complete","finished","refused","lost")
+    fun resolvedByRecovery(result:JsonObject)=kind in setOf("create","start","stop","delete")&&(result["resolvedByRecovery"] as? JsonPrimitive)?.let{!it.isString&&it.booleanOrNull==true}==true&&hash.matches(result.text("recoveryId"))&&result.text("recoveryDisposition") in setOf("bound-existing","observed-complete","cancelled-before-send","released-unknown")
+    fun terminal(result:JsonObject)=result.text("status") in setOf("complete","finished","refused","lost","cancelled")||resolvedByRecovery(result)
     fun phoneFile(value:JsonObject):JsonObject{
         require(kind=="phone_download"&&checkedResult(value).text("status")=="complete")
         val file=value.getValue("file").jsonObject;val size=file["bytes"] as? JsonPrimitive
@@ -64,13 +67,18 @@ import kotlinx.serialization.json.*
                 "copy_from_computer"->require(input.keys==setOf("kind","path","to")&&remotePath(input.text("path"))&&projectPath(input.text("to")))
                 "phone_upload"->{val bytes=input["bytes"] as? JsonPrimitive;require(input.keys==setOf("kind","path","name","bytes","sha256")&&remotePath(input.text("path"))&&safeName(input.text("name"))&&bytes!=null&&!bytes.isString&&bytes.longOrNull?.let{it in 0L..5242880L}==true&&hash.matches(input.text("sha256")))}
                 "phone_download"->require(input.keys==setOf("kind","path","name")&&remotePath(input.text("path"))&&safeName(input.text("name")))
+                "rebind"->require(input.keys==setOf("kind","machineId")&&Regex("bx_[23456789abcdefghjkmnpqrstuvwxyz]{8}").matches(input.text("machineId")))
+                "adopt-create"->{require(input.keys in listOf(setOf("kind","operationId","machineId"),setOf("kind","operationId","machineId","confirmUnproven"))&&hash.matches(input.text("operationId"))&&Regex("bx_[23456789abcdefghjkmnpqrstuvwxyz]{8}").matches(input.text("machineId")));input["confirmUnproven"]?.let{require(it is JsonPrimitive&&!it.isString&&it.booleanOrNull==true)}}
+                "reconcile"->require(input.keys==setOf("kind","operationId")&&hash.matches(input.text("operationId")))
+                "release-local"->{require(input.keys.all{it in setOf("kind","operationId","machineId","acknowledgeUnconfirmed","reason")}&&input.text("reason").length in 1..1000&&input.text("reason").isNotBlank()&&(input["acknowledgeUnconfirmed"] as? JsonPrimitive)?.let{!it.isString&&it.booleanOrNull==true}==true);require(input.containsKey("operationId")||input.containsKey("machineId"));input["operationId"]?.let{require(hash.matches(input.text("operationId")))};input["machineId"]?.let{require(Regex("bx_[23456789abcdefghjkmnpqrstuvwxyz]{8}").matches(input.text("machineId")))}}
                 else->error("选择一个原云电脑管理动作。")
             };return kind
         }
         fun previewPath(scopeId:String):String{require(hash.matches(scopeId));return "/remote/api/cloud-management/$scopeId/preview"}
         fun statePath(scopeId:String):String{require(hash.matches(scopeId));return "/remote/api/cloud-management/$scopeId/state"}
         fun preview(scopeId:String,input:JsonObject,value:JsonObject){
-            require(hash.matches(scopeId)&&value.text("scopeId")==scopeId&&value.text("kind")==inputKind(input)&&value["input"]==input&&revision(value["revision"])&&hash.matches(value.text("previewDigest"))&&value.keys.containsAll(setOf("target","effects","activeWork"))){"原预览目标或输入未匹配。"}
+            val required=if(input.text("kind") in setOf("rebind","adopt-create","reconcile","release-local"))setOf("target","effects","account","before","proof","rename","operationId") else setOf("target","effects","activeWork")
+            require(hash.matches(scopeId)&&value.text("scopeId")==scopeId&&value.text("kind")==inputKind(input)&&value["input"]==input&&revision(value["revision"])&&hash.matches(value.text("previewDigest"))&&value.keys.containsAll(required)){"原预览目标或输入未匹配。"}
         }
     }
 }

@@ -11,6 +11,7 @@ private func cmJSON(_ value:Any)throws->String{String(decoding:try JSONSerializa
 private func cmHash(_ value:String)->String{SHA256.hash(data:Data(value.utf8)).map{String(format:"%02x",$0)}.joined()}
 private struct OriginalPhoneDownload:Codable{let command:CloudManagementCommand;let result:Data}
 private struct CloudPhoneFile:Identifiable{let url:URL;var id:URL{url}}
+private struct CloudRecoveryTarget:Identifiable{let id:String}
 @MainActor final class NativeCloudManagementModel:ObservableObject{
     let source:PortalClient
     let pairingId:String
@@ -71,7 +72,7 @@ private struct CloudPhoneFile:Identifiable{let url:URL;var id:URL{url}}
         if pending==command,let previous=result,cmText(previous,"id") != cmText(value,"id"){throw PortalError("原管理操作 ID 已变化，保留同一原请求。")}
         result=value;let status=cmText(value,"status")
         if command.kind=="phone_download",status=="complete",value["file"] != nil{_=try command.phoneFile(value);let saved=OriginalPhoneDownload(command:command,result:try JSONSerialization.data(withJSONObject:value,options:[.sortedKeys,.withoutEscapingSlashes]));try store.draft(key+":phone-download",text:String(decoding:JSONEncoder().encode(saved),as:UTF8.self));phoneDownload=saved;hasPhoneDownload=true}
-        if ["complete","finished","refused","lost"].contains(status){try clear(command);if command.kind=="phone_upload"{phoneContent=nil;pickedName=""};notice="原操作状态："+status}
+        if ["complete","finished","refused","lost"].contains(status)||command.resolvedByRecovery(value){try clear(command);if command.kind=="phone_upload"{phoneContent=nil;pickedName=""};notice=command.resolvedByRecovery(value) ? "原动作状态仍为 "+status+"；已由明确恢复结算："+cmText(value,"recoveryDisposition"):"原操作状态："+status}
         else if status=="awaiting_content"{notice="原目标已登记，尚未发送文件内容；可重选相同原文件后发送，或取消原等待。"}
         else{notice="原操作状态："+status+"；保留原请求，读取原记录或工作状态。";if status=="unknown",["create","start","stop","delete"].contains(command.kind){notice += " 生命周期未知结果需原宿主恢复页对账。"}}
     }
@@ -150,6 +151,7 @@ private struct NativeCloudManagementView:View{
     @State private var continuation:CloudManagementCommand?
     @State private var choosingPhone=false
     @State private var phoneName="download.bin"
+    @State private var recoveryTarget:CloudRecoveryTarget?
     private let labels=["create":"创建云电脑","start":"启动原电脑","stop":"停止原电脑","delete":"删除原电脑及文件","exec":"后台命令","copy_to_computer":"项目文件 → 云电脑","copy_from_computer":"云电脑 → 项目文件","phone_upload":"手机 → 云电脑","phone_download":"云电脑 → 手机"]
     private var kinds:[String]{var values:[String]=[];if model.capabilities.contains("lifecycle"){values += ["create","start","stop","delete"]};if model.capabilities.contains("terminal"){values.append("exec")};if model.capabilities.contains("files"){values += ["copy_to_computer","copy_from_computer","phone_upload","phone_download"]};return values}
     private func input()->CloudManagementRecord{var value:CloudManagementRecord=["kind":kind];if kind=="create"{value["ttlSeconds"]=Int(ttl) ?? 0};if kind=="exec"{value["command"]=command;value["background"]=true};if kind=="copy_to_computer"{value["from"]=local;value["path"]=remote};if kind=="copy_from_computer"{value["to"]=local;value["path"]=remote};return value}
@@ -166,6 +168,8 @@ private struct NativeCloudManagementView:View{
         }.disabled(model.busy)}
         if let result=model.result{Section("原操作结果"){Text((try? cmJSON(result)) ?? "原结果不可读").font(.system(.caption,design:.monospaced)).textSelection(.enabled)}}
         if model.hasPhoneDownload{Section("原云文件快照"){Button("保存／分享原快照到手机"){model.savePhoneDownload()}.disabled(model.busy);Text("保存失败可重开同一快照；不会重新请求云电脑下载。").font(.caption)}}
+        let recoveryGrants=model.rows.filter{($0["capabilities"] as? [String] ?? []).contains("recovery")}
+        if !recoveryGrants.isEmpty{Section("独立恢复授权"){ForEach(Array(recoveryGrants.enumerated()),id:\.offset){_,row in Button("恢复原电脑 · "+cmText(row,"name")){recoveryTarget=CloudRecoveryTarget(id:cmText(row,"scopeId"))}.disabled(model.busy||model.preview != nil||row["available"] as? Bool != true)}}}
         if model.selected==nil{Section("独立管理授权"){
             Text("管理与看屏分别授权。手机直传最多 5 MiB；项目与云电脑之间单文件最多 2 GiB。").font(.caption)
             ForEach(Array(model.rows.enumerated()),id:\.offset){_,row in Button{model.choose(cmText(row,"scopeId"))}label:{VStack(alignment:.leading){Text(cmText(row,"name")+" · "+cmText(row,"provider"));Text((row["capabilities"] as? [String] ?? []).joined(separator:" / ")).font(.caption)}}.disabled(!model.editable||row["available"] as? Bool != true)}
@@ -187,7 +191,7 @@ private struct NativeCloudManagementView:View{
             }}
         }
         if model.busy{Section{Text("正在处理原请求…").font(.caption)}}
-    }.navigationTitle("云电脑管理").toolbar{ToolbarItem(placement:.cancellationAction){Button("云桌面"){onClose()}};ToolbarItem(placement:.primaryAction){Button("刷新"){model.refresh()}.disabled(model.busy||model.preview != nil)}}.fileImporter(isPresented:$choosingPhone,allowedContentTypes:[.data]){result in switch result{case .success(let url):model.choosePhoneFile(url);case .failure(let error):model.problem=error.localizedDescription}}.sheet(item:Binding(get:{model.sharedFile.map{CloudPhoneFile(url:$0)}},set:{if $0==nil{model.sharedFile=nil}})){file in CloudPhoneSaveSheet(file:file.url)}.onChange(of:kinds){values in if !values.contains(kind){kind=values.first ?? "create"}}.alert("续办同一原操作",isPresented:Binding(get:{continuation != nil},set:{if !$0{continuation=nil}})){
+    }.navigationTitle("云电脑管理").toolbar{ToolbarItem(placement:.cancellationAction){Button("云桌面"){onClose()}};ToolbarItem(placement:.primaryAction){Button("刷新"){model.refresh()}.disabled(model.busy||model.preview != nil)}}.fileImporter(isPresented:$choosingPhone,allowedContentTypes:[.data]){result in switch result{case .success(let url):model.choosePhoneFile(url);case .failure(let error):model.problem=error.localizedDescription}}.sheet(item:Binding(get:{model.sharedFile.map{CloudPhoneFile(url:$0)}},set:{if $0==nil{model.sharedFile=nil}})){file in CloudPhoneSaveSheet(file:file.url)}.sheet(item:$recoveryTarget){target in NativeCloudRecovery(source:model.source,pairingId:model.pairingId,scopeId:target.id,onClose:{recoveryTarget=nil})}.onChange(of:kinds){values in if !values.contains(kind){kind=values.first ?? "create"}}.alert("续办同一原操作",isPresented:Binding(get:{continuation != nil},set:{if !$0{continuation=nil}})){
         Button("确认续办原请求"){if let command=continuation{continuation=nil;model.submit(command)}};Button("返回",role:.cancel){continuation=nil}
     }message:{Text(continuation.flatMap{try? cmJSON($0.snapshot())} ?? "只处理保存的同一原请求，不更换电脑、输入或授权。")}}
 }

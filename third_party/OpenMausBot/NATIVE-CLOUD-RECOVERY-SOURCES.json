@@ -1,0 +1,36 @@
+{
+  "repository":"https://github.com/milind-soni/OpenMausBot",
+  "commit":"3aec210054cdbafec0701100796335f0de1a5b8e",
+  "license":"Apache-2.0; original LICENSE and NOTICE retained",
+  "files":[
+    {"path":"server/boat-create-idempotency.ts","saved":"computer-source/server/boat-create-idempotency.ts","methods":"rememberCreatedBoat/adoptResolvedBoat/resolveBoatCreate/discardBoatCreate, exact original ID and creation recovery"},
+    {"path":"server/boat.ts","saved":"computer-source/server/boat.ts","methods":"listManagedBoats/inspectBoatIdentity and real account/machine identity"},
+    {"path":"server/boat-delete-journal.ts","saved":"computer-source/server/boat-delete-journal.ts","methods":"Original sent-before-effect unknown deletion journal and retained facts"},
+    {"path":"src/components/CanvasComputers.tsx","saved":"computer-source/src/components/CanvasComputers.tsx","methods":"Original exact provider/account/inventory/target/requestId controls"}
+  ],
+  "sourceMethod":"Reuse existing fixed retained actual execution files and original Kada CloudComputers recovery ports; targeted source reads only, no new source download/hash/integrity checks",
+  "nativeReference":{"repository":"https://github.com/leepokai/Codync","commit":"9dae3e2bec9b91a4a42f85a943eb3983f95d0503","license":"Apache-2.0; original LICENSE and NOTICE retained","manifest":"third_party/Codync/MOBILE-SOURCES.json","purpose":"Original native paired client/fork and safe immutable command journal"},
+  "adapters":{
+    "src/cloud-computers.ts":"Same original recoveryPlan/applyRecovery/performRecovery code, optional original native actor/scope/body ownership in existing recoveries; exact current grant/account, independent native preview and own original operation authority; native replay reads records, explicit resume continues and stop preserves external facts",
+    "src/shared-cloud-management.ts":"Independent recovery capability and exact original binding/pairing, narrow state/inventory/preview/apply/receipt/resume/stop interfaces; receipt/stop only original identity after withdrawal",
+    "src/remote.ts":"Static authenticated paired recovery endpoints on current direct/relay, no self-reported actor/project/provider/URL",
+    "src/cli.ts":"Existing owner management grant help includes separately selected recovery capability",
+    "mobile/android/core/src/main/kotlin/app/kada/mobile/core/CloudManagementCommand.kt":"Original strict frozen command supports same-body apply/resume/stop and honest recovery-disposition settlement of original lifecycle waits",
+    "mobile/android/app/src/main/kotlin/app/kada/mobile/NativeCloudRecovery.kt":"Normal native original recovery state/account inventory/exact selection/preview/confirmation and secure request/receipt/resume/stop flow",
+    "mobile/android/app/src/main/kotlin/app/kada/mobile/NativeCloudManagement.kt":"Separate grant entry remains reachable with old unresolved management command, original fork lifetime and same original receipt settlement",
+    "mobile/ios/KadaKit/Sources/KadaKit/CloudManagementCommand.swift":"Original Codable frozen command extended with optional backwards-readable recovery action and exact same-body control",
+    "mobile/ios/Kada/NativeCloudRecovery.swift":"Native exact original recovery page, current account/inventory evidence, secure command before effects, original receipt/resume/stop",
+    "mobile/ios/Kada/NativeCloudManagement.swift":"Independent recovery grant sheet and original lifecycle unknown status retained with explicit recovery disposition"
+  },
+  "sourceBoundary":"Original donor execution and existing Kada business records reused. Paired recovery capability/API/native journal and explicit same-identity scope continuity are Kada adapters. No donor runtime, provider credential editor, automatic grant migration or proof of real platform behavior is claimed.",
+  "spec":"docs/specs/2026-12-01-native-cloud-recovery.md",
+  "remaining":[
+    "Re-pairing, other devices and host-originated unresolved operation transfer; cross-host/cross-account recovery ownership and native provider credentials/settings",
+    "Phone files above5MiB/chunks/folders/batch, pure encrypted-relay real-time RFB, Windows local screen on phone",
+    "Other OS/additional cloud providers, cross-process arbitration/remote hardware identity and cross-restart viewer automatic adoption",
+    "Actual original account/inventory/adoption/rebind/reconciliation/local-release/unknown/revocation/device/platform acceptance"
+  ],
+  "testsRun":false,"compilationRun":false,"checksRun":false,"automaticReviewRun":false,"sourceIntegrityChecksRun":false,
+  "browserRun":false,"nativeAppStarted":false,"realAccountsUsed":false,"realModelsInvoked":false,"realDevicesUsed":false,"realServicesInvoked":false,
+  "dependencyInstallRun":false,"projectGenerationRun":false,"serverStarted":false,"serverRestarted":false,"systemPermissionsRequested":false,"deploymentRun":false
+}

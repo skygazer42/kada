@@ -2688,5 +2688,60 @@
     "serverRestarted": false,
     "deploymentRun": false,
     "signingRun": false
+  },
+  "batchBI_G02_native_cloud_recovery": {
+    "date": "2026-12-01",
+    "previousCheckpoint": "f075d81",
+    "state": "Original Boat account/creation/lifecycle recovery connected to independent native recovery grant and Android/iOS exact evidence/preview/command/receipt/resume/stop pages; source only unverified",
+    "implementationMode": "Implemented in current session; no parallel or review agents dispatched in this increment",
+    "sources": [
+      "OpenMausBot@3aec210054cdbafec0701100796335f0de1a5b8e Apache-2.0 actual boat-create-idempotency.ts original saved-ID/adoption/recovery, boat.ts managed-account/machine identity, boat-delete-journal.ts unknown effects and CanvasComputers.tsx exact account/inventory/request controls; fixed retained source and licenses",
+      "Existing CloudComputers recoveryPlan/applyRecovery/performRecovery and original atomic operations/work/recoveries records reused; no new store, runtime or scheduler",
+      "leepokai/Codync@9dae3e2bec9b91a4a42f85a943eb3983f95d0503 Apache-2.0 original native PortalClient/fork/safe immutable command patterns"
+    ],
+    "implementation": [
+      "New explicit recovery capability in original management grant, maximum four unique capabilities; old lifecycle/terminal/files grants retain their original scope and do not gain recovery authority",
+      "Separate native recovery state works with an original stale resource binding under an explicitly newly granted current config/credential generation; no credential editor or automatic new account adoption",
+      "Narrow authenticated state/inventory/preview/apply/receipt/resume/stop API, exact original actor/project/provider, actual account and known machine evidence with no credentials/host path/provider URL",
+      "Same original pairing may explicitly select its own lifecycle operations across older management grant generations; other actors/re-pairing/host-originated unknown work and active Pi/user holds refuse native recovery",
+      "Original recoveries rows add optional exact native actor/scope/body metadata, original ID-before-rename and read-only lifecycle proof reused; native apply replay only reads original record and explicit same-body resume advances it",
+      "Identity-only own receipt/stop after grant withdrawal, stop preserves external facts and original unknown lifecycle fences; local release explicitly acknowledges continued cloud existence/billing",
+      "Android/iOS normal independent recovery entry, exact operation and inventory selection, unproved-adoption/local-release confirmations, actual account/before/target/evidence/rename/effects preview, original secure command before effects and same-request recovery",
+      "Original management lifecycle status retained; only actual complete matching recovery yields resolvedByRecovery/recoveryId/disposition, so local waits can settle without rewriting unknown as complete",
+      "Fixed provenance/spec/decision note and deferred Node/Kotlin/Swift contract sources saved without running validation"
+    ],
+    "unfinishedG02Development": [
+      "Re-pairing/other-device/host-originated unresolved request transfer, cross-host/cross-account recovery ownership and native provider credential/settings",
+      "Phone direct files above 5 MiB, resumable chunks, folders and batch selection",
+      "Pure encrypted-relay real-time RFB and Windows local screen on phone",
+      "macOS/Linux adapters and additional cloud providers, cross-process arbitration and remote hardware identity",
+      "Automatic original viewer adoption across host restart; original durable hold and native journal remain without invented recovery"
+    ],
+    "pendingG02Acceptance": [
+      "Real account/inventory/adoption/rebind/lifecycle proof/local release, unknown requests, withdrawal and exact original native wait settlement",
+      "Windows driver/dependencies/OS consent, original provider/HTTPS setup and actual phone/native/cloud behavior",
+      "All integrated testing/compilation/checks and real platform acceptance remain suspended until explicitly requested"
+    ],
+    "testsRun": false,
+    "compilationRun": false,
+    "checksRun": false,
+    "automaticReviewRun": false,
+    "sourceIntegrityChecksRun": false,
+    "browserRun": false,
+    "nativeAppStarted": false,
+    "realWindowsDriverInvoked": false,
+    "realModelsInvoked": false,
+    "realAccountsUsed": false,
+    "realDevicesUsed": false,
+    "realServicesInvoked": false,
+    "systemPermissionsRequested": false,
+    "dependencyInstallRun": false,
+    "driverInstalled": false,
+    "projectGenerationRun": false,
+    "dependencyResolutionRun": false,
+    "serverStarted": false,
+    "serverRestarted": false,
+    "deploymentRun": false,
+    "signingRun": false
   }
 }

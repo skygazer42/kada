@@ -52,7 +52,7 @@ private class CloudManagementState(val client:PortalClient,val pairingId:String,
     fun attempt(work:()->Unit){try{work()}catch(error:Exception){problem=error.message?:"原管理输入不可用。"}}
     fun launch(work:suspend()->Unit){if(!active||busy)return;busy=true;problem="";job=scope.launch{try{work()}catch(error:CancellationException){throw error}catch(error:Exception){if(active)problem=error.message?:"原管理结果未确认，保留原请求。"}finally{if(active)busy=false}}}
     private suspend fun session():JsonObject{val value=client.session();require(value.cmText("accountId")==client.host.accountId&&value.cmText("deviceId")==client.host.deviceId&&value.cmText("pairingId")==pairingId){"原电脑、账号、设备或配对已变化，不能改投请求。"};return value}
-    private fun capabilities(value:JsonObject):List<String>{val result=value.cmCapabilities();require(result.isNotEmpty()&&result.size==result.toSet().size&&result.all{it in setOf("lifecycle","terminal","files")});return result}
+    private fun capabilities(value:JsonObject):List<String>{val result=value.cmCapabilities();require(result.isNotEmpty()&&result.size==result.toSet().size&&result.all{it in setOf("lifecycle","terminal","files","recovery")});return result}
     suspend fun refresh(){
         session();val rows=client.request("/remote/api/cloud-management").jsonArray.map{it.jsonObject}
         require(rows.map{it.cmText("scopeId")}.let{it.size==it.toSet().size})
@@ -105,7 +105,7 @@ private class CloudManagementState(val client:PortalClient,val pairingId:String,
         last?.takeIf{it.command==command}?.let{require(it.command.result(it.response)?.cmText("id")==result.cmText("id")){"原操作 ID 已变化，保留原请求。"}}
         val ack=CloudManagementAck(command,response);store.draft("$key:last",Json.encodeToString(ack));last=ack
         if(command.terminal(result)){
-            clear(command);notice=when(result.cmText("status")){"complete"->"原操作记录为 complete。";"finished"->"原命令记录为 finished，请查看原退出状态与输出。";"lost"->"原工作已丢失，完成情况未知，没有重启命令。";else->"原请求被拒绝，请查看原错误。"}
+            clear(command);notice=if(command.resolvedByRecovery(result))"原动作状态仍为 "+result.cmText("status")+"；已由明确恢复结算："+result.cmText("recoveryDisposition") else when(result.cmText("status")){"complete"->"原操作记录为 complete。";"finished"->"原命令记录为 finished，请查看原退出状态与输出。";"lost"->"原工作已丢失，完成情况未知，没有重启命令。";else->"原请求被拒绝，请查看原错误。"}
             if(command.kind=="phone_upload"){phoneContent=null;pickedName=""}
         }else notice=when(result.cmText("status")){"awaiting_content"->"原目标已登记，尚未发送文件；可发送原内容，或取消此原等待。";"running"->"原命令已启动，尚未确认结束；明确读取同一工作状态后继续。";"pending"->"原操作仍为 pending，继续保留同一请求。";else->"原结果仍为 unknown，不能更换目标或另起请求。"+(if(command.kind in listOf("create","start","stop","delete"))" 生命周期未知结果需原宿主恢复页对账。" else "")}
     }
@@ -146,6 +146,12 @@ private class CloudManagementState(val client:PortalClient,val pairingId:String,
 }
 
 @Composable fun NativeCloudManagement(source:PortalClient,pairingId:String,store:DeviceStore,onClose:()->Unit,modifier:Modifier=Modifier){
+    var recovery by remember(source,pairingId){mutableStateOf<String?>(null)}
+    val original=recovery
+    if(original!=null)NativeCloudRecovery(source,pairingId,original,store,onClose={recovery=null},modifier=modifier)
+    else NativeCloudManagementContent(source,pairingId,store,onClose,onRecovery={recovery=it},modifier=modifier)
+}
+@Composable private fun NativeCloudManagementContent(source:PortalClient,pairingId:String,store:DeviceStore,onClose:()->Unit,onRecovery:(String)->Unit,modifier:Modifier){
     val scope=rememberCoroutineScope();val model=remember(source,pairingId){CloudManagementState(source.fork(),pairingId,store,scope)}
     var continuation by remember(model){mutableStateOf<CloudManagementCommand?>(null)}
     val context=LocalContext.current
@@ -188,9 +194,9 @@ private class CloudManagementState(val client:PortalClient,val pairingId:String,
             }}}}
             model.last?.let{ack->item{CloudManagementResult(ack,onStatus={model.readWork(ack)},onSave={model.attempt{val file=ack.command.phoneFile(requireNotNull(ack.command.result(ack.response)));saveTarget=ack;saver.launch(file.cmText("name"))}},enabled=model.ready&&!model.busy&&(model.pending==null||model.pending==ack.command)&&model.scopeId==ack.command.scopeId)}}
             item{Text("独立管理授权",style=MaterialTheme.typography.titleSmall)}
-            items(model.directory,key={it.cmText("scopeId")}){row->OutlinedButton(onClick={model.choose(row)},enabled=model.editable&&model.preview==null&&row.cmYes("available")){
+            items(model.directory,key={it.cmText("scopeId")}){row->Column{OutlinedButton(onClick={model.choose(row)},enabled=model.editable&&model.preview==null&&row.cmYes("available")){
                 Column{Text((if(model.scopeId==row.cmText("scopeId"))"已选 · " else "")+row.cmText("name")+" · "+row.cmText("provider"));Text(row.cmCapabilities().joinToString(" / ")+if(row.cmYes("available"))"" else " · 不可用",style=MaterialTheme.typography.bodySmall);Text(row.cmText("scopeId"),style=MaterialTheme.typography.bodySmall)}
-            }}
+            };if(row.cmCapabilities().contains("recovery"))TextButton(onClick={onRecovery(row.cmText("scopeId"))},enabled=!model.busy&&model.preview==null&&row.cmYes("available")){Text("恢复此授权下的原电脑")}}}
             if(model.directory.isEmpty())item{Text("当前配对尚无独立云电脑管理授权。")}
             model.state?.let{state->item{
                 Text("原云电脑状态",style=MaterialTheme.typography.titleSmall)

@@ -12,7 +12,7 @@ import type { RemoteDevice } from './remote.js';
 const hash=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const digest=z.string().regex(/^[a-f0-9]{64}$/),providerId=z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/);
 export const cloudManagementGrantSchema=z.object({grantId:z.string().uuid(),workspace:z.string().min(1),provider:providerId,bindingKey:digest,
-  capabilities:z.array(z.enum(['lifecycle','terminal','files'])).min(1).max(3).refine(value=>new Set(value).size===value.length,'Choose each management capability once.')}).strict();
+  capabilities:z.array(z.enum(['lifecycle','terminal','files','recovery'])).min(1).max(4).refine(value=>new Set(value).size===value.length,'Choose each management capability once.')}).strict();
 export type SharedCloudManagementGrant=z.output<typeof cloudManagementGrantSchema>;
 export const cloudManagementScopeId=(grant:SharedCloudManagementGrant)=>hash(['kada/paired-cloud-management/v1',grant.grantId,grant.workspace,grant.provider,grant.bindingKey,grant.capabilities]);
 const projectFile=z.string().min(1).max(1000).refine(value=>!isAbsolute(value)&&!win32.isAbsolute(value)&&!/[\x00-\x1f\x7f:]/.test(value)&&!value.split(/[\\/]/).some(part=>part==='..'||part==='.'),'Choose one relative original project file.');
@@ -29,7 +29,16 @@ export const cloudManagementInputSchema=z.discriminatedUnion('kind',[
 export type CloudManagementInput=z.output<typeof cloudManagementInputSchema>;
 export const cloudManagementApplySchema=z.object({requestId:z.string().regex(/^[A-Za-z0-9_-]{1,100}$/),revision:z.number().int().positive(),previewDigest:digest,input:cloudManagementInputSchema}).strict();
 export type CloudManagementApply=z.output<typeof cloudManagementApplySchema>;
-type Cloud=Pick<CloudComputers,'managementBinding'|'managementState'|'managementPreview'|'managementApply'|'managementReceipt'|'managementWorkStatus'|'managementUploadContent'|'managementCancelUpload'|'managementDownloadFile'>;
+export const cloudRecoveryInputSchema=z.discriminatedUnion('kind',[
+  z.object({kind:z.literal('rebind'),machineId:z.string().regex(/^bx_[23456789abcdefghjkmnpqrstuvwxyz]{8}$/)}).strict(),
+  z.object({kind:z.literal('adopt-create'),operationId:digest,machineId:z.string().regex(/^bx_[23456789abcdefghjkmnpqrstuvwxyz]{8}$/),confirmUnproven:z.literal(true).optional()}).strict(),
+  z.object({kind:z.literal('reconcile'),operationId:digest}).strict(),
+  z.object({kind:z.literal('release-local'),operationId:digest.optional(),machineId:z.string().regex(/^bx_[23456789abcdefghjkmnpqrstuvwxyz]{8}$/).optional(),acknowledgeUnconfirmed:z.literal(true),reason:z.string().min(1).max(1000)}).strict().refine(value=>!!value.operationId||!!value.machineId,'Choose the original operation or bound machine.'),
+]);
+export const cloudRecoveryApplySchema=z.object({requestId:z.string().regex(/^[A-Za-z0-9_-]{1,100}$/),revision:z.number().int().positive(),previewDigest:digest,input:cloudRecoveryInputSchema}).strict();
+export type CloudRecoveryInput=z.output<typeof cloudRecoveryInputSchema>;
+export type CloudRecoveryApply=z.output<typeof cloudRecoveryApplySchema>;
+type Cloud=Pick<CloudComputers,'managementBinding'|'managementState'|'managementPreview'|'managementApply'|'managementReceipt'|'managementWorkStatus'|'managementUploadContent'|'managementCancelUpload'|'managementDownloadFile'|'nativeRecoveryState'|'nativeRecoveryInventory'|'nativeRecoveryPreview'|'nativeRecoveryApply'|'nativeRecoveryReceipt'|'nativeRecoveryResume'|'nativeRecoveryStop'>;
 const capability=(kind:CloudManagementInput['kind'])=>kind==='exec'?'terminal':kind.startsWith('copy_')||kind.startsWith('phone_')?'files':'lifecycle';
 
 export class SharedCloudManagement{
@@ -46,7 +55,7 @@ export class SharedCloudManagement{
   }
   private grants(device:RemoteDevice){const parsed=z.array(cloudManagementGrantSchema).max(64).safeParse(device.sharedCloudManagement??[]);if(!parsed.success)throw new CloudComputerError(409,'The original cloud management grants are invalid.');return parsed.data;}
   private live(){if(this.closed||!this.sourceLive())throw new CloudComputerError(503,'The original paired cloud management source is unavailable.');}
-  private async grant(device:RemoteDevice,scopeId:string,required?:ReturnType<typeof capability>){
+  private async grant(device:RemoteDevice,scopeId:string,required?:SharedCloudManagementGrant['capabilities'][number]){
     this.live();
     const grant=this.grants(device).find(row=>cloudManagementScopeId(row)===scopeId);if(!grant)throw new CloudComputerError(404,'The original cloud management grant was withdrawn or replaced.');
     if(required&&!grant.capabilities.includes(required))throw new CloudComputerError(403,'This original device has no explicit grant for this management capability.');
@@ -87,5 +96,12 @@ export class SharedCloudManagement{
   async downloadFile(actor:CloudDesktopActor,scopeId:string,workId:string){if(!digest.safeParse(workId).success)throw new CloudComputerError(400,'Choose the exact original phone download receipt.');return this.paired(actor,async device=>{
     const {grant}=await this.grant(device,scopeId,'files');return this.cloud.managementDownloadFile(grant,this.actor(actor),scopeId,workId,()=>this.live());
   });}
+  async recoveryState(actor:CloudDesktopActor,scopeId:string){return this.paired(actor,async device=>{const {grant}=await this.grant(device,scopeId,'recovery');return this.cloud.nativeRecoveryState(grant,this.actor(actor),scopeId);});}
+  async recoveryInventory(actor:CloudDesktopActor,scopeId:string){return this.paired(actor,async device=>{const {grant}=await this.grant(device,scopeId,'recovery');return this.cloud.nativeRecoveryInventory(grant,this.actor(actor),scopeId,()=>this.live());});}
+  async recoveryPreview(actor:CloudDesktopActor,scopeId:string,raw:unknown){const input=cloudRecoveryInputSchema.safeParse(raw);if(!input.success)throw new CloudComputerError(400,'Choose the exact original recovery and its supported fields.');return this.paired(actor,async device=>{const {grant}=await this.grant(device,scopeId,'recovery');return this.cloud.nativeRecoveryPreview(grant,this.actor(actor),scopeId,input.data,()=>this.live());});}
+  async recoveryApply(actor:CloudDesktopActor,scopeId:string,raw:unknown){const input=cloudRecoveryApplySchema.safeParse(raw);if(!input.success)throw new CloudComputerError(400,'Confirm the exact original recovery preview and request.');return this.paired(actor,async device=>{const {grant}=await this.grant(device,scopeId,'recovery');return this.cloud.nativeRecoveryApply(grant,this.actor(actor),scopeId,input.data,()=>this.live());});}
+  async recoveryReceipt(actor:CloudDesktopActor,scopeId:string,raw:unknown){const input=cloudRecoveryApplySchema.safeParse(raw);if(!input.success)throw new CloudComputerError(400,'Query the identical original recovery command.');return this.paired(actor,async()=>this.cloud.nativeRecoveryReceipt(this.actor(actor),scopeId,input.data),true);}
+  async recoveryResume(actor:CloudDesktopActor,scopeId:string,raw:unknown){const input=cloudRecoveryApplySchema.safeParse(raw);if(!input.success)throw new CloudComputerError(400,'Continue only the identical original recovery command.');return this.paired(actor,async device=>{const {grant}=await this.grant(device,scopeId,'recovery');return this.cloud.nativeRecoveryResume(grant,this.actor(actor),scopeId,input.data,()=>this.live());});}
+  async recoveryStop(actor:CloudDesktopActor,scopeId:string,raw:unknown){const input=cloudRecoveryApplySchema.safeParse(raw);if(!input.success)throw new CloudComputerError(400,'Stop only the identical original recovery command.');return this.paired(actor,async()=>this.cloud.nativeRecoveryStop(this.actor(actor),scopeId,input.data),true);}
   close(){this.closed=true;}
 }

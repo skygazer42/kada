@@ -33,4 +33,13 @@ fun cloudManagementContractAssertions(){
     check(runCatching{CloudManagementCommand.inputKind(JsonObject(uploadInput+mapOf("bytes" to JsonPrimitive(5242881))))}.isFailure)
     check(runCatching{CloudManagementCommand.inputKind(JsonObject(uploadInput+mapOf("name" to JsonPrimitive("../another.bin"))))}.isFailure)
     check(runCatching{upload.phoneContentPath("another")}.isFailure)
+    val recoveryInput=buildJsonObject{put("kind","rebind");put("machineId","bx_23456789")}
+    val recoveryBody=JsonObject(body+mapOf("input" to recoveryInput))
+    val recoveryPreview=JsonObject(preview+mapOf("kind" to JsonPrimitive("rebind"),"input" to recoveryInput,"account" to JsonNull,"before" to JsonNull,"proof" to JsonPrimitive("original-id"),"rename" to JsonNull,"operationId" to JsonNull))
+    val recovery=CloudManagementCommand("computer","account","device","d".repeat(64),scope,"rebind","original-request",recoveryBody,recoveryPreview)
+    check(recovery.path=="/remote/api/cloud-management/$scope/recovery/apply")
+    check(recovery.copy(action="resume").body==recovery.body)
+    check(recovery.copy(action="stop").path=="/remote/api/cloud-management/$scope/recovery/stop")
+    check(runCatching{recovery.copy(action="delete")}.isFailure)
+    check(runCatching{CloudManagementCommand.inputKind(buildJsonObject{put("kind","release-local");put("machineId","bx_23456789");put("acknowledgeUnconfirmed",false);put("reason","original reason")})}.isFailure)
 }

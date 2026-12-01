@@ -27,6 +27,7 @@
   },
   "sourceBoundary": "Real Boat transfer code retained; original paired phone protocol, awaiting-content phase, native system pick/save UI and private snapshot cache are Kada adaptations, not donor-native Kada APIs or a new runtime. Phone data never enters model messages or secure command drafts.",
   "spec":"docs/specs/2026-12-01-native-cloud-phone-files.md",
+  "continuedBy":"NATIVE-CLOUD-RECOVERY-SOURCES.json adds separate original native lifecycle/account recovery; remaining below records BH scope",
   "remaining": [
     "Phone direct files above 5 MiB, resumable chunks, folders and batch selection; original project-cloud 2 GiB flow is unchanged",
     "Native lifecycle/account recovery UI, pure relay real-time RFB, Windows local screen on phone",

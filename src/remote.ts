@@ -865,6 +865,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       const cloudDesktop=/^\/remote\/api\/cloud-desktops(?:\/([a-f0-9]{64})\/(viewers|receipts)(?:\/([A-Za-z0-9_-]{43})\/(close))?)?$/.exec(route);
       const cloudManagement=/^\/remote\/api\/cloud-management(?:\/([a-f0-9]{64})\/(state|preview|apply|receipts|work)(?:\/([a-f0-9]{64})\/(status))?)?$/.exec(route);
       const cloudPhoneFile=/^\/remote\/api\/cloud-management\/([a-f0-9]{64})\/(phone-uploads|phone-files)\/([a-f0-9]{64})(?:\/(content|cancel))?$/.exec(route);
+      const cloudRecovery=/^\/remote\/api\/cloud-management\/([a-f0-9]{64})\/recovery\/(state|inventory|preview|apply|receipts|resume|stop)$/.exec(route);
       const organization = /^\/remote\/api\/organizations(?:\/([a-f0-9-]{36})(?:\/(changes|accept))?)?$/.exec(route);
       const organizationInvitations = route === '/remote/api/organization-invitations';
       const organizationOperation = /^\/remote\/api\/organizations\/([a-f0-9-]{36})\/operations\/([A-Za-z0-9_-]{1,100})$/.exec(route);
@@ -896,6 +897,13 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
         }else if(kind==='phone-uploads'&&action==='content'&&method==='POST')send(response,200,await options.cloudManagement.uploadContent(actor,scopeId!,workId!,await body(request,attachmentLimit)));
         else if(kind==='phone-uploads'&&action==='cancel'&&method==='POST'){if(Object.keys(await json(request,1024)).length)throw new HttpError(400,'Cancel only this original waiting upload.');send(response,200,await options.cloudManagement.cancelUpload(actor,scopeId!,workId!));}
         else throw new HttpError(405,'Use the original phone file action and exact work ID.');
+      } else if(options.cloudManagement&&cloudRecovery){
+        const [,scopeId,action]=cloudRecovery,actor={...scope,pairingId,tokenHash};
+        if(action==='state'){if(method!=='GET')throw new HttpError(405,'Read the original recovery state.');send(response,200,await options.cloudManagement.recoveryState(actor,scopeId!));}
+        else{if(method!=='POST')throw new HttpError(405,'Use the exact original recovery request.');const input=await json(request,16384);
+          if(action==='inventory'){if(Object.keys(input).length)throw new HttpError(400,'Read only the granted original provider inventory.');send(response,200,await options.cloudManagement.recoveryInventory(actor,scopeId!));}
+          else send(response,200,action==='preview'?await options.cloudManagement.recoveryPreview(actor,scopeId!,input):action==='apply'?await options.cloudManagement.recoveryApply(actor,scopeId!,input):action==='receipts'?await options.cloudManagement.recoveryReceipt(actor,scopeId!,input):action==='resume'?await options.cloudManagement.recoveryResume(actor,scopeId!,input):await options.cloudManagement.recoveryStop(actor,scopeId!,input));
+        }
       } else if(options.cloudManagement&&cloudManagement){
         const [,scopeId,action,workId]=cloudManagement,actor={...scope,pairingId,tokenHash};
         if(!scopeId){if(method!=='GET')throw new HttpError(405,'The original cloud management directory is read-only.');send(response,200,await options.cloudManagement.list(actor));}
