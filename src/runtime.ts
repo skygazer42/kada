@@ -3297,6 +3297,7 @@ export class LocalRuntime {
 
   private browserConnectionMatches(meta: TaskMeta) {
     if (meta.browserProfile && !meta.browserDriver) return false;
+    if(!meta.browserDriver&&this.computerFor(meta.browserProfile,meta.workspace)?.status?.().kind==='windows-desktop')return false;
     return !meta.browserDriver || this.computerFor(meta.browserProfile,meta.workspace)?.browserKey?.() === meta.browserDriver;
   }
 

@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { gmailWatchProfilesSchema,type GmailWatchProfile } from './ports/gogcli-gmail-watch.js';
 import { calendarWatchProfilesSchema,type CalendarWatchProfile } from './ports/google-calendar-watch.js';
+import { validateWindowsConnection,windowsDesktopTarget,type WindowsDesktopTarget } from './ports/windows-desktop.js';
 import { resolve } from "node:path";
 import type { ModelThinkingLevel } from '@earendil-works/pi-ai';
 import {cleanPayloadFilter,PAYLOAD_FILTER_MAX_FIELDS} from './webhook-payload-filter.js';
@@ -76,6 +77,7 @@ export function discordSnowflake(value: unknown): value is string {
   return typeof value === "string" && /^[1-9]\d{0,19}$/.test(value) && BigInt(value) <= 0xffff_ffff_ffff_ffffn;
 }
 export type ComputerConfig = {
+  desktop?:WindowsDesktopTarget;
   transport?: 'stdio';
   command: string;
   args?: string[];
@@ -86,6 +88,7 @@ export type ComputerConfig = {
   observationTools?: string[];
   leaseMs?: number;
 } | {
+  desktop?:WindowsDesktopTarget;
   transport:'http';
   url:string;
   tokenEnv?:string;
@@ -186,6 +189,7 @@ export function computerConfig(input: unknown, label: string): ComputerConfig {
     throw new Error(label + ".observationTools must be selected from its tools");
   }
   if (c.leaseMs !== undefined) positiveInt(c.leaseMs, label + ".leaseMs", 120_000, 3_600_000);
+  if(c.desktop!==undefined){const desktop=windowsDesktopTarget(c.desktop);validateWindowsConnection({...c,desktop});return {...c,desktop};}
   return c;
 }
 

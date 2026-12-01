@@ -2481,5 +2481,49 @@
     "deploymentRun": false,
     "signingRun": false,
     "systemPermissionsRequested": false
+  },
+  "batchBE_G02_windows_desktop": {
+    "date": "2026-12-01",
+    "previousCheckpoint": "c0685d8",
+    "priority": "User redirected work to G02 first; focus same desktop/cloud execution group before unrelated G increments",
+    "state": "Existing real MIT Windows-MCP UI driver integrated through original ComputerBridge/Pi identity/role/lease/observation/control release and manual-hold persistence; source only unverified",
+    "sources": [
+      "CursorTouch/Windows-MCP@10c2564cc8c3f27e0f753050839c165c036f1667 MIT actual Snapshot/Screenshot/_snapshot_helpers/App/input/ControlStatus/control/control_policy/auth and real MCP setup; fixed raw originals and LICENSE retained",
+      "Installed Pi-durable original per-task unsafe tool/extension/owner/queue/session persistence reused, original root/member/room budget and tools remain authority"
+    ],
+    "implementation": [
+      "Independent explicit optional Windows desktop descriptor/device/session inside existing computer/named profile, actual server identity and exact transport/schema/version/tool scope pin; no default activation or old unpinned browser task authority",
+      "Existing MCP directly executes real Windows screenshot/UIA/window/app/mouse/key/wait tools, UI-only allowlist excludes shell/registry/process/files/clipboard/executable argv/screenshot save_path or control policy bypass",
+      "Root/member/room existing role and project tools can pin original selected Windows session, local stdio/loopback same physical desktop aliases deduplicated with original startup session rule",
+      "Real ControlStatus enabled/balanced-strict/state/generation/UI-worker confirmation before dispatch, physical generation resets stale capture/labels, model cannot disable native user takeover",
+      "Fresh complete actual screenshot/UI tree metadata required, failed plain-text capture not observation; screenshot coordinates preserve original scale/origin, only latest successful UIA Snapshot permits labels",
+      "Every input/wait invalidates last observation, original replay unsafe and exact Pi tool origin retained; unknown actions re-observe same app rather than auto repeat",
+      "Actual Windows control release on computer_end/automatic lease retirement/human takeover-return/close; unresolved release records original owner and refuses another lease, no false handback acknowledgement",
+      "Minimal original owner/mode/driver manual hold on disk restores user mode after restart and rejects changed driver/holder return; existing private sign-in/human permission handoff used, no new secret fill",
+      "Existing CLI/profile/status/control and config guide extended, fixed execution refs/spec/dedicated deferred synthetic scenarios only"
+    ],
+    "unfinishedG02": [
+      "No Windows-MCP launcher installation/Python>=3.14/dependency setup/consent/UAC/system permissions or real app/runtime acceptance executed",
+      "macOS/Linux desktop adapters and additional cloud providers beyond existing Boat not implemented this batch",
+      "Cross-process local desktop arbitration and remote hardware identity proof not complete; explicit trusted remote device/session remains owner supplied",
+      "Full mobile desktop interaction/settings/file chooser/cross-app file delivery UX not integrated; existing cloud platform effects/cost/history/recovery need real acceptance"
+    ],
+    "testsRun": false,
+    "compilationRun": false,
+    "checksRun": false,
+    "automaticReviewRun": false,
+    "sourceIntegrityChecksRun": false,
+    "browserRun": false,
+    "realWindowsDriverInvoked": false,
+    "realModelsInvoked": false,
+    "realAccountsUsed": false,
+    "realDevicesUsed": false,
+    "realServicesInvoked": false,
+    "systemPermissionsRequested": false,
+    "dependencyInstallRun": false,
+    "driverInstalled": false,
+    "serverStarted": false,
+    "serverRestarted": false,
+    "deploymentRun": false
   }
 }

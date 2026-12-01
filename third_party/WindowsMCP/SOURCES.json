@@ -1,0 +1,133 @@
+{
+  "repository": "https://github.com/CursorTouch/Windows-MCP",
+  "commit": "10c2564cc8c3f27e0f753050839c165c036f1667",
+  "license": "MIT; original LICENSE.md Copyright(c)2025 JEOMON GEORGE retained",
+  "files": [
+    {
+      "path": "pyproject.toml",
+      "saved": "desktop-source/pyproject.toml",
+      "sourceMethod": "Fixed-commit raw source bytes retained; no hash/blob/source-integrity verification executed"
+    },
+    {
+      "path": "src/windows_mcp/__main__.py",
+      "saved": "desktop-source/src/windows_mcp/__main__.py",
+      "sourceMethod": "Fixed-commit raw source bytes retained; no hash/blob/source-integrity verification executed"
+    },
+    {
+      "path": "src/windows_mcp/__init__.py",
+      "saved": "desktop-source/src/windows_mcp/__init__.py",
+      "sourceMethod": "Fixed-commit raw source bytes retained; no hash/blob/source-integrity verification executed"
+    },
+    {
+      "path": "src/windows_mcp/tools/snapshot.py",
+      "saved": "desktop-source/src/windows_mcp/tools/snapshot.py",
+      "sourceMethod": "Fixed-commit raw source bytes retained; no hash/blob/source-integrity verification executed"
+    },
+    {
+      "path": "src/windows_mcp/tools/_snapshot_helpers.py",
+      "saved": "desktop-source/src/windows_mcp/tools/_snapshot_helpers.py",
+      "sourceMethod": "Fixed-commit raw source bytes retained; no hash/blob/source-integrity verification executed"
+    },
+    {
+      "path": "src/windows_mcp/tools/app.py",
+      "saved": "desktop-source/src/windows_mcp/tools/app.py",
+      "sourceMethod": "Fixed-commit raw source bytes retained; no hash/blob/source-integrity verification executed"
+    },
+    {
+      "path": "src/windows_mcp/tools/input.py",
+      "saved": "desktop-source/src/windows_mcp/tools/input.py",
+      "sourceMethod": "Fixed-commit raw source bytes retained; no hash/blob/source-integrity verification executed"
+    },
+    {
+      "path": "src/windows_mcp/tools/control_status.py",
+      "saved": "desktop-source/src/windows_mcp/tools/control_status.py",
+      "sourceMethod": "Fixed-commit raw source bytes retained; no hash/blob/source-integrity verification executed"
+    },
+    {
+      "path": "src/windows_mcp/tools/control_policy.py",
+      "saved": "desktop-source/src/windows_mcp/tools/control_policy.py",
+      "sourceMethod": "Fixed-commit raw source bytes retained; no hash/blob/source-integrity verification executed"
+    },
+    {
+      "path": "src/windows_mcp/tools/__init__.py",
+      "saved": "desktop-source/src/windows_mcp/tools/__init__.py",
+      "sourceMethod": "Fixed-commit raw source bytes retained; no hash/blob/source-integrity verification executed"
+    },
+    {
+      "path": "src/windows_mcp/desktop/views.py",
+      "saved": "desktop-source/src/windows_mcp/desktop/views.py",
+      "sourceMethod": "Fixed-commit raw source bytes retained; no hash/blob/source-integrity verification executed"
+    },
+    {
+      "path": "src/windows_mcp/desktop/config.py",
+      "saved": "desktop-source/src/windows_mcp/desktop/config.py",
+      "sourceMethod": "Fixed-commit raw source bytes retained; no hash/blob/source-integrity verification executed"
+    },
+    {
+      "path": "src/windows_mcp/desktop/control.py",
+      "saved": "desktop-source/src/windows_mcp/desktop/control.py",
+      "sourceMethod": "Fixed-commit raw source bytes retained; no hash/blob/source-integrity verification executed"
+    },
+    {
+      "path": "src/windows_mcp/tree/views.py",
+      "saved": "desktop-source/src/windows_mcp/tree/views.py",
+      "sourceMethod": "Fixed-commit raw source bytes retained; no hash/blob/source-integrity verification executed"
+    },
+    {
+      "path": "src/windows_mcp/infrastructure/auth.py",
+      "saved": "desktop-source/src/windows_mcp/infrastructure/auth.py",
+      "sourceMethod": "Fixed-commit raw source bytes retained; no hash/blob/source-integrity verification executed"
+    }
+  ],
+  "sourceBoundary": "Existing real Windows-MCP server executes actual Windows screenshot/UIA/App/input/control. Kada reuses the installed MCP/Pi protocols, adds only explicit desktop identity/role leases/observation evidence/control release/manual hold persistence, not a copied Python UIA engine or second Agent runtime. No driver was installed/started/queried or granted OS authority.",
+  "adapters": {
+    "src/ports/windows-desktop.ts": [
+      "Actual fixed Windows tool names/fields/screenshot metadata+scale+origin/UI tree and ControlStatus state/generation release contracts mapped to explicit existing computer profile",
+      "Original UI allowlist only, screenshot save_path/executable argv/host shell-registry-process-file-clipboard-policy excluded, full profile/schema/version/transport credential pin"
+    ],
+    "src/computer.ts": [
+      "Original Pi unsafe tools/lease/owner/current grant/task budget and member bindings; original Windows driver key/session now usable for root/member/room pin",
+      "Actual original ControlStatus before calls, balanced/strict physical human ownership, generation invalidates observations, real release on end/takeover/return/close and unresolved release blocks another lease",
+      "Original screenshot and UIA validity recognized from complete real response; no fake error-text observation, input/wait resets old labels/captures",
+      "Original manual sign-in/handoff UI reused without saved-login secret fill, original guide and context-only capture pruning preserve Pi history"
+    ],
+    "src/windows-desktop-hold.ts": [
+      "Necessary original Pi manual mode/owner/driver persistence under dataDir, user hold restored before runtime startup, wrong driver/owner cannot return old hold"
+    ],
+    "src/config.ts": [
+      "Independent explicit desktop Windows device/session config, existing transport/tools/default-off remains"
+    ],
+    "src/server.ts": [
+      "Same existing ComputerBridge startup/profile session dedup/manual hold attachment; no auto install/OS authorization/new server"
+    ],
+    "src/runtime.ts": [
+      "Historical unpinned/browser task cannot automatically acquire new Windows desktop; new root/member/team exact driver scope retains original Pi execution"
+    ],
+    "src/cli.ts": [
+      "Original profile/status/takeover/return and new chat/run selection help only"
+    ]
+  },
+  "spec": "docs/specs/2026-12-01-windows-desktop.md",
+  "remaining": [
+    "No Windows driver/Python>=3.14/dependencies/consent/OS permissions setup or real app execution acceptance",
+    "Other OS drivers/additional cloud providers/full native settings and mobile desktop UX",
+    "Cross-process desktop arbitration/remote hardware identity and integrated root/member/room/takeover/restart validation"
+  ],
+  "testsRun": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "automaticReviewRun": false,
+  "sourceIntegrityChecksRun": false,
+  "browserRun": false,
+  "realWindowsDriverInvoked": false,
+  "realModelsInvoked": false,
+  "realAccountsUsed": false,
+  "realDevicesUsed": false,
+  "realServicesInvoked": false,
+  "systemPermissionsRequested": false,
+  "dependencyInstallRun": false,
+  "driverInstalled": false,
+  "serverStarted": false,
+  "serverRestarted": false,
+  "deploymentRun": false
+}

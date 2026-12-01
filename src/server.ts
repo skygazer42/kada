@@ -5,6 +5,7 @@ import { isAbsolute,join,resolve } from "node:path";
 import lockfile from "proper-lockfile";
 import { browserProfilePattern, thinkingLevel, type Config } from "./config.js";
 import { ComputerBridge } from "./computer.js";
+import { attachWindowsDesktopHold } from './windows-desktop-hold.js';
 import { CloudComputers,CloudComputerError } from './cloud-computers.js';
 import { createCloudComputerAccess } from './cloud-computers-access.js';
 import { createCloudDesktopViewer } from './cloud-desktop-viewer.js';
@@ -1058,6 +1059,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
   });
   try {
     const extensions = config.computer ? [await computer.connect(config.computer)] : [];
+    if(config.computer)await attachWindowsDesktopHold(config.dataDir,config.computer,computer);
     const named = Object.entries(config.browserProfiles ?? {});
     const sessions = new Set<string>();
     if (named.length && computer.browserKey()) {
@@ -1076,6 +1078,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         console.warn('Browser profile ' + name + ' is unavailable at startup.');
         continue;
       }
+      await attachWindowsDesktopHold(config.dataDir,driver,profile);
       const session = profile.browserSession();
       if (!session) throw new Error('Browser profile ' + name + ' must identify a fixed browser session.');
       if (sessions.has(session)) throw new Error('Browser profiles cannot use the same browser session.');
