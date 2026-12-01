@@ -1,0 +1,17 @@
+{
+  "repository": "https://github.com/Anil-matcha/suparagent",
+  "commit": "f2ae9d0f5cc40e9acca9133be1b7abe9cb9af4fc",
+  "license": "Apache-2.0; existing LICENSE/NOTICES retained",
+  "files": [{"path": "frontend/components/workflows/WorkflowCanvas.tsx", "saved": "workflow-source/frontend/components/workflows/WorkflowCanvas.tsx", "symbol": "handleDuplicateStep", "port": "src/team-workflow-editor.ts/wfDuplicateStep"}],
+  "adaptations": [
+    "Deep-copy original node contents, copy label, position offset by 40, append and select the new node",
+    "Original index-based execution remains authoritative: freeze previous final implicit end before append, disconnect copied next/condition/approval outputs, retain existing context indices",
+    "Existing owner editor, 8-node bound, explicit visit bound, model/member scopes and save receipt retained; duplication does not save or execute",
+    "No new graph runtime, automatic trigger binding, node types, source-integrity or validation scripts"
+  ],
+  "testsRun": false,
+  "newTestsWritten": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "sourceIntegrityChecksRun": false
+}

@@ -1,0 +1,19 @@
+{
+  "repository": "https://github.com/elie222/rakazo",
+  "commit": "e64d73292179c16b29e4282b4ce6255e6e05d8be",
+  "license": "Apache-2.0; existing LICENSE/NOTICE retained",
+  "files": [{"path": "apps/web/src/pages/space/board-views.tsx", "saved": "shared-work-source/apps/web/src/pages/space/board-views.tsx", "symbols": ["BoardColumns", "TicketTable"], "ports": ["mobile/android/app/src/main/kotlin/app/kada/mobile/NativeSharedWork.kt", "mobile/ios/Kada/NativeSharedWork.swift"]}],
+  "adaptations": [
+    "Native Compose/SwiftUI list-board-table choice, status columns, original detail selection and priority/assignee display",
+    "Original Kada open/parked/done planning states, exact per-item grants and revisions retained; no donor six-state workflow or runtime introduced",
+    "Native explicit move menu uses existing item-edit SharedWorkCommand, stable intent IDs, protected journal and original API receipt; no automatic model execution",
+    "Existing shared item API adds current edit availability and original assignee public metadata only; no project/account/tool authorization expands",
+    "Touch drag/drop and a calendar have not been copied; no calendar implementation inferred from the source filename"
+  ],
+  "testsRun": false,
+  "newTestsWritten": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "sourceIntegrityChecksRun": false,
+  "nativeAppRun": false
+}

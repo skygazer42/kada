@@ -6,6 +6,7 @@ import KadaKit
 // Source/license map: third_party/Rakazo/SHARED-WORK-SOURCES.json; third_party/Codync/MOBILE-SOURCES.json.
 typealias SharedWorkRecord=[String:Any]
 enum NativeWorkCategory:String,CaseIterable {case rooms,items}
+private enum NativeWorkPresentation:String,CaseIterable{case list,board,table;var label:String{switch self{case .list:"列表";case .board:"看板";case .table:"表格"}}}
 private func workText(_ value:SharedWorkRecord,_ key:String)->String{value[key] as? String ?? ""}
 private func workYes(_ value:SharedWorkRecord,_ key:String)->Bool{value[key] as? Bool==true}
 private func workRows(_ value:SharedWorkRecord,_ key:String)->[SharedWorkRecord]{value[key] as? [SharedWorkRecord] ?? []}
@@ -63,10 +64,12 @@ private let sharedPriorityNames=["low":"低","normal":"普通","high":"高","urg
     func chooseMember(_ id:String){member=id;roomRevision=value?["revision"] as? Int;saveDraft()}
     func adoptRoomRevision(){roomRevision=value?["revision"] as? Int;saveDraft()}
     func command(_ kind:String,fields:SharedWorkRecord,title:String,resourceId:String,runId:String?=nil)throws->SharedWorkCommand{
-        guard active,!busy,journalReady,selected==resourceId,runId==nil||self.runId==runId else{throw PortalError("原共享目标已变化，重新选择后再提交。")}
+        let fromBoard=kind=="item-edit"&&category == .items&&selected==nil&&directory.contains{workText($0,"id")==resourceId&&workYes($0,"canEdit")&&($0["revision"] as? Int)==(fields["revision"] as? Int)}
+        guard active,!busy,journalReady,selected==resourceId||fromBoard,runId==nil||self.runId==runId else{throw PortalError("原共享目标已变化，重新选择后再提交。")}
         let fingerprint=String(decoding:try JSONSerialization.data(withJSONObject:fields,options:[.sortedKeys,.withoutEscapingSlashes]),as:UTF8.self),request=try store.requestID(key+":intent:\(kind):\(resourceId):\(runId ?? "")",text:fingerprint);var body=fields;if kind != "run-control"{body["requestId"]=request}
         return try SharedWorkCommand(host:source.host,pairingId:pairingId,kind:kind,resourceId:resourceId,requestId:request,title:title,body:body,runId:runId)
     }
+    func move(_ item:SharedWorkRecord,to status:String){guard editable else{return};do{guard category == .items,selected==nil,sharedStatusNames[status] != nil,status != workText(item,"status"),!workYes(item,"archived") else{throw PortalError("先处理原请求，并选择当前工作项的目标状态。")};let command=try command("item-edit",fields:["revision":try workNumber(item,"revision"),"status":status],title:"移动原工作项到"+sharedStatusNames[status]!,resourceId:workText(item,"id"));submit(command)}catch{problem=error.localizedDescription}}
     private func record(_ command:SharedWorkCommand)throws{guard journalReady else{throw PortalError("原请求记录尚未恢复。")};try store.draft(key,text:String(decoding:JSONEncoder().encode(command),as:UTF8.self));pending=command}
     private func clear(_ command:SharedWorkCommand)throws{try store.draft(key+":last",text:String(decoding:JSONEncoder().encode(command),as:UTF8.self));try store.draft(key,text:"");pending=nil}
     private func finishIntent(_ command:SharedWorkCommand)throws{
@@ -93,12 +96,13 @@ struct NativeSharedWorkView:View{
     @Environment(\.scenePhase) private var phase
     @State private var editor:NativeWorkEdit?
     @State private var control:NativeWorkControl?
+    @State private var presentation:NativeWorkPresentation = .list
     var body:some View{NavigationStack{
         VStack(spacing:8){
             Picker("共享资源",selection:Binding(get:{model.category},set:{model.selectCategory($0)})){Text("共享团队").tag(NativeWorkCategory.rooms);Text("工作项").tag(NativeWorkCategory.items)}.pickerStyle(.segmented).padding(.horizontal).disabled(model.busy)
             if !model.problem.isEmpty{Text(model.problem).foregroundStyle(.red).padding(.horizontal)};if !model.notice.isEmpty{Text(model.notice).font(.caption).padding(.horizontal)}
             List{if let pending=model.pending{Section("原结果待确认"){Text(pending.title);Text(pending.requestId).font(.caption).textSelection(.enabled);Button("读取原记录"){model.readReceipt()};Button("续办原请求"){model.submit(pending)};Button("仅结束本机等待，原记录保留"){model.stopWaiting()}}.disabled(model.busy)}
-                if let value=model.value,model.selected != nil{if model.category == .rooms{room(value)}else if let execution=model.execution{run(execution,item:value)}else{item(value)}}else{ForEach(Array(model.directory.enumerated()),id:\.offset){_,row in Button{model.open(workText(row,"id"))}label:{VStack(alignment:.leading){Text(workText(row,"title"));if model.category == .items{Text((sharedStatusNames[workText(row,"status")] ?? "")+" · "+(sharedPriorityNames[workText(row,"priority")] ?? "")).font(.caption)}}}.disabled(model.busy)};if model.directory.isEmpty{Text("当前原配对没有获授权的共享资源。")}}
+                if let value=model.value,model.selected != nil{if model.category == .rooms{room(value)}else if let execution=model.execution{run(execution,item:value)}else{item(value)}}else{directory()}
             }
             if model.category == .rooms,let room=model.value,workYes(room,"canSend"),model.selected != nil{composer(room)}
             if model.busy{ProgressView().accessibilityLabel("正在处理原共享请求")}
@@ -108,6 +112,40 @@ struct NativeSharedWorkView:View{
         .sheet(item:Binding(get:{model.sharedFile.map(NativeWorkFile.init)},set:{if $0==nil{model.sharedFile=nil}})){file in NativeWorkShare(file:file.url)}
         .alert(item:$control){value in Alert(title:Text("控制这个原执行"),message:Text("仅按原控制版本操作，不启动替代执行。取消可能停止尚未交付的工作。"),primaryButton:.destructive(Text("确认本次控制")){model.submit(value.command)},secondaryButton:.cancel())}
     }}
+    @ViewBuilder private func directory()->some View{
+        if model.category == .items{Section{Picker("工作项视图",selection:$presentation){ForEach(NativeWorkPresentation.allCases,id:\.self){Text($0.label).tag($0)}}.pickerStyle(.segmented)}}
+        if model.category == .items,presentation == .board{Section{board()}}
+        else if model.category == .items,presentation == .table{Section{table()}}
+        else{ForEach(Array(model.directory.enumerated()),id:\.offset){_,row in Button{model.open(workText(row,"id"))}label:{VStack(alignment:.leading){Text(workText(row,"title"));if model.category == .items{Text((sharedStatusNames[workText(row,"status")] ?? "")+" · "+(sharedPriorityNames[workText(row,"priority")] ?? "")).font(.caption)}}}.disabled(model.busy)}}
+        if model.directory.isEmpty{Text("当前原配对没有获授权的共享资源。")}
+    }
+    // Rakazo BoardColumns/TicketTable; state moves use the existing exact paired item-edit command.
+    private func board()->some View{ScrollView(.horizontal){HStack(alignment:.top,spacing:12){ForEach(["open","parked","done"],id:\.self){status in
+        let cards=model.directory.filter{workText($0,"status")==status}
+        VStack(alignment:.leading,spacing:10){Text(sharedStatusNames[status]!+" · \(cards.count)").font(.headline)
+            ForEach(Array(cards.enumerated()),id:\.offset){_,card in VStack(alignment:.leading,spacing:6){
+                Button{model.open(workText(card,"id"))}label:{Text(workText(card,"title")).multilineTextAlignment(.leading).lineLimit(3)}.disabled(model.busy)
+                Text((sharedPriorityNames[workText(card,"priority")] ?? "")+(workYes(card,"overdue") ? " · 已逾期":"")+(workYes(card,"archived") ? " · 已归档":"")).font(.caption)
+                if let assignee=card["assignee"] as? SharedWorkRecord{Text(workText(assignee,"name")).font(.caption)}
+                let date=workText(card,"dueDate").isEmpty ? workText(card,"dueAt"):workText(card,"dueDate")
+                if !date.isEmpty{Text(date+" · "+workText(card,"timeZone")).font(.caption)}
+                moveMenu(card)
+            }.frame(maxWidth:.infinity,alignment:.leading).padding(12).background(.background,in:RoundedRectangle(cornerRadius:10)).overlay(RoundedRectangle(cornerRadius:10).stroke(Color(uiColor:.separator)))}
+            if cards.isEmpty{Text("此状态暂无工作项").font(.caption).foregroundStyle(.secondary)}
+        }.frame(width:240,alignment:.leading)
+    }}}}
+    private func table()->some View{ScrollView(.horizontal){Grid(alignment:.leading,horizontalSpacing:18,verticalSpacing:10){
+        GridRow{Text("工作项").frame(width:200,alignment:.leading);Text("状态").frame(width:85,alignment:.leading);Text("负责人").frame(width:100,alignment:.leading);Text("优先级").frame(width:65,alignment:.leading);Text("截止").frame(width:170,alignment:.leading);Text("操作")}.font(.caption.bold())
+        ForEach(Array(model.directory.enumerated()),id:\.offset){_,card in GridRow{
+            Button{model.open(workText(card,"id"))}label:{Text(workText(card,"title")).lineLimit(2).multilineTextAlignment(.leading).frame(width:200,alignment:.leading)}.disabled(model.busy)
+            Text((sharedStatusNames[workText(card,"status")] ?? workText(card,"status"))+(workYes(card,"archived") ? " · 已归档":"")).frame(width:85,alignment:.leading)
+            Text((card["assignee"] as? SharedWorkRecord).map{workText($0,"name")} ?? "—").frame(width:100,alignment:.leading)
+            Text(sharedPriorityNames[workText(card,"priority")] ?? "").frame(width:65,alignment:.leading)
+            Text((workText(card,"dueDate").isEmpty ? workText(card,"dueAt"):workText(card,"dueDate"))+(workYes(card,"overdue") ? " · 已逾期":"")).frame(width:170,alignment:.leading)
+            moveMenu(card)
+        }}
+    }.font(.callout)}}
+    private func moveMenu(_ card:SharedWorkRecord)->some View{Menu("移动到"){ForEach(["open","parked","done"].filter{$0 != workText(card,"status")},id:\.self){status in Button(sharedStatusNames[status]!){model.move(card,to:status)}}}.disabled(!model.editable||!workYes(card,"canEdit")||workYes(card,"archived"))}
     @ViewBuilder private func room(_ room:SharedWorkRecord)->some View{
         Section{Button("团队目录"){model.directoryView()}.disabled(model.busy);Text(workText(room,"title")).font(.headline);Text("上次读取团队修订 \(room["revision"] as? Int ?? 0)").font(.caption)}
         ForEach(Array(workRows(room,"messages").enumerated()),id:\.offset){_,message in Section{Text(workText(message,"name")).font(.caption);Text(workText(message,"text")).textSelection(.enabled);ForEach(Array(workRows(message,"attachments").filter{!workText($0,"href").isEmpty}.enumerated()),id:\.offset){_,file in Button("下载 / 分享 "+workText(file,"name")){model.download(file,roomId:workText(room,"id"))}.disabled(model.busy)}}}

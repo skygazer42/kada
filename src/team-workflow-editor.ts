@@ -43,7 +43,7 @@ export const workflowEditorMarkup=String.raw`
 <div class="actions" aria-label="画布绘制"><button id="wf-add-shape" type="button">添加形状</button><button id="wf-add-text" type="button">添加文字</button><label for="wf-paint-tool">画布工具<select id="wf-paint-tool"><option value="select">选择与移动</option><option value="draw">画笔</option><option value="erase">橡皮擦</option></select></label><label for="wf-paint-color">画笔颜色<select id="wf-paint-color"></select></label><button id="wf-last-stroke" type="button">删除最后一笔</button></div>
 <p id="wf-canvas-help" class="muted">从右侧输出拖到左侧输入，或依次点击端口接线；可从输入反向连接。Tab 聚焦端口后按回车选择，Escape 取消，选中连线后 Delete 断开。断开表示此分支结束。拖空白移动画布，Ctrl / ⌘ 加滚轮缩放；节点用方向键移动，Shift 加速。</p>
 <svg id="wf-graph" role="group" tabindex="0" aria-label="流程节点与分支画布" aria-describedby="wf-canvas-help"></svg></div><div>
-<div class="actions" id="wf-node-actions"><button id="wf-up" type="button">前移节点</button><button id="wf-down" type="button">后移节点</button><button id="wf-delete" type="button">删除节点</button></div>
+<div class="actions" id="wf-node-actions"><button id="wf-up" type="button">前移节点</button><button id="wf-down" type="button">后移节点</button><button id="wf-duplicate" type="button">复制节点</button><button id="wf-delete" type="button">删除节点</button></div>
 <fieldset id="wf-node-editor"></fieldset><fieldset id="wf-annotation-editor" hidden disabled></fieldset></div></div>
 <div class="actions"><button id="wf-save" class="primary" type="submit">保存流程</button><button id="wf-cancel" type="button">取消流程编辑</button></div>
 </fieldset></form></section>
@@ -88,6 +88,7 @@ function syncWorkflowControls(){
   if(!workflowEditing)return;
   el('wf-node-editor').disabled=!!wfAnnotation;el('wf-annotation-editor').disabled=!wfAnnotation;
   el('wf-up').disabled=!!wfAnnotation||wfNode===0;el('wf-down').disabled=!!wfAnnotation||wfNode===workflowEditing.steps.length-1;el('wf-delete').disabled=!wfAnnotation&&workflowEditing.steps.length<=1;
+  el('wf-duplicate').disabled=!!wfAnnotation||workflowEditing.steps.length>=8||!!wfDrag||!!wfPaint;
   el('wf-delete').textContent=wfAnnotation?'删除画布元素':'删除节点';
   for(const type of ['member','llm','action','image','video','condition','approval','trigger','end'])el('wf-add-'+type).disabled=workflowEditing.steps.length>=8||type==='image'&&!wfMedia.images||type==='video'&&!wfMedia.video;
   el('wf-add-image').hidden=!wfMedia.images;
@@ -213,6 +214,22 @@ function drawWorkflowGraph(){
   syncWorkflowControls();
 }
 function wfBound(value){return Math.max(-100000,Math.min(100000,Math.round(value)));}
+// Suparagent WorkflowCanvas.handleDuplicateStep; native sequential routes stay unchanged when a copy is appended.
+function wfDuplicateStep(){
+  if(!workflowEditing||el('wf-fields').disabled||wfAnnotation||wfDrag||wfPaint||workflowEditing.steps.length>=8)return;
+  const limit=Number(el('wf-limit').value);
+  if(!Number.isSafeInteger(limit)||limit<1||limit>64){report('先填写 1–64 的总节点访问上限，再复制并连接节点。',true);return;}
+  wfCancelConnection();wfWire=undefined;
+  const steps=workflowEditing.steps,last=steps[steps.length-1],copy=structuredClone(steps[wfNode]),point=workflowEditing.canvas.positions[wfNode];
+  copy.title=copy.title.slice(0,75)+' · 副本';
+  if(copy.type==='approval'){copy.onApprove=null;copy.onReject=null;}
+  else if(copy.type==='condition'){copy.onTrue=null;copy.onFalse=null;}
+  else if(copy.type!=='end'){if(copy.when){copy.when.onTrue=null;copy.when.onFalse=null;}else copy.next=null;}
+  if(!['approval','condition','end'].includes(last.type)&&!last.when&&last.next===undefined)last.next=null;
+  steps.push(copy);workflowEditing.canvas.positions.push({x:wfBound(point.x+40),y:wfBound(point.y+40)});
+  wfNode=steps.length-1;renderWorkflowNode();drawWorkflowGraph();wfFocusCanvasItem();
+  report('已复制节点内容，原分支保持。副本需明确接线后才会从原流程进入；保存本身不会执行。');
+}
 function wfConnectionPoint(connection){
   const point=workflowEditing.canvas.positions[connection.index];
   if(connection.direction==='input')return {x:point.x,y:point.y+29};
@@ -420,6 +437,7 @@ for(const [type,title] of [['member','成员步骤'],['llm','LLM 节点'],['acti
   wfNode=workflowEditing.steps.length-1;wfAnnotation=undefined;renderWorkflowNode();drawWorkflowGraph();el(type==='trigger'?'wf-trigger-type':type==='condition'?'wf-target':'wf-node-text').focus();
 });
 for(const [id,offset] of [['wf-up',-1],['wf-down',1]])el(id).addEventListener('click',()=>{const next=wfNode+offset;if(next<0||next>=workflowEditing.steps.length)return;const order=workflowEditing.steps.map((_step,index)=>index);[order[wfNode],order[next]]=[order[next],order[wfNode]];remapWorkflowNodes(order);wfNode=next;renderWorkflowNode();drawWorkflowGraph();});
+el('wf-duplicate').addEventListener('click',wfDuplicateStep);
 el('wf-delete').addEventListener('click',()=>{if(wfAnnotation){workflowEditing.canvas.annotations=workflowEditing.canvas.annotations.filter(item=>item.id!==wfAnnotation);wfAnnotation=undefined;renderWorkflowNode();drawWorkflowGraph();return;}if(workflowEditing.steps.length<=1)return;remapWorkflowNodes(workflowEditing.steps.map((_step,index)=>index).filter(index=>index!==wfNode));wfNode=Math.min(wfNode,workflowEditing.steps.length-1);renderWorkflowNode();drawWorkflowGraph();report('已从草稿删除节点。原引用若失效，请重新选择目标或修正变量。');});
 el('wf-cancel').addEventListener('click',()=>void perform(async()=>{wfFinishPaint(true);wfCancelConnection();wfWire=undefined;workflowEditing=undefined;workflowPending=undefined;el('workflow-editor').hidden=true;await loadTeam();report('已取消流程编辑，保存的原定义未变。');}));
 el('workflow-form').addEventListener('submit',event=>{event.preventDefault();void perform(async()=>{

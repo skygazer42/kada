@@ -48,7 +48,8 @@ import { createPagePreviews } from './page-preview.js';
 
 function sharedWorkItem(item: WorkItem) {
   const { id, title, revision, updatedAt, status, archived, completedAt, priority, dueDate, dueAt, timeZone } = item;
-  return { id, title, revision, updatedAt, status, archived, completedAt, priority, dueDate, dueAt, timeZone, overdue: workItemOverdue(item) };
+  return { id, title, revision, updatedAt, status, archived, completedAt, priority, dueDate, dueAt, timeZone, overdue: workItemOverdue(item),
+    ...(item.assignee ? { assignee: { id: item.assignee.id, revision: item.assignee.revision, name: redactCredentials(item.assignee.name) } } : {}) };
 }
 
 export interface RemoteDevice {
@@ -1394,7 +1395,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
         const result = await options.sharedDevices.withPairedDevice(tokenHash, async device => {
           const grants = device.sharedWorkItems ?? [];
           if (id === undefined) {
-            return (await runtime.workItems.shared(grants)).map(sharedWorkItem);
+            return (await runtime.workItems.shared(grants)).map(item => ({ ...sharedWorkItem(item), canEdit: !!device.sharedWorkItemEdits?.includes(item.id) }));
           }
           if (!grants.includes(id)) throw new HttpError(404, "Shared work item not found.");
           const canEdit = device.sharedWorkItemEdits?.includes(id);
