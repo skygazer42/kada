@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { isAbsolute,win32 } from 'node:path';
 import { z } from 'zod';
 import { BoatError } from './ports/boat-provider.js';
+import { boatPhoneFileMaxBytes,boatPhoneFileName } from './ports/boat-desktop-files.js';
 import { CloudComputerError,type CloudComputers } from './cloud-computers.js';
 import type { CloudDesktopActor } from './shared-cloud-desktops.js';
 import type { RemoteDevices } from './remote-devices.js';
@@ -22,12 +23,14 @@ export const cloudManagementInputSchema=z.discriminatedUnion('kind',[
   z.object({kind:z.literal('exec'),command:z.string().min(1).max(4000),background:z.literal(true)}).strict(),
   z.object({kind:z.literal('copy_to_computer'),from:projectFile,path:remoteFile}).strict(),
   z.object({kind:z.literal('copy_from_computer'),path:remoteFile,to:projectFile}).strict(),
+  z.object({kind:z.literal('phone_upload'),path:remoteFile,name:boatPhoneFileName,bytes:z.number().int().min(0).max(boatPhoneFileMaxBytes),sha256:digest}).strict(),
+  z.object({kind:z.literal('phone_download'),path:remoteFile,name:boatPhoneFileName}).strict(),
 ]);
 export type CloudManagementInput=z.output<typeof cloudManagementInputSchema>;
 export const cloudManagementApplySchema=z.object({requestId:z.string().regex(/^[A-Za-z0-9_-]{1,100}$/),revision:z.number().int().positive(),previewDigest:digest,input:cloudManagementInputSchema}).strict();
 export type CloudManagementApply=z.output<typeof cloudManagementApplySchema>;
-type Cloud=Pick<CloudComputers,'managementBinding'|'managementState'|'managementPreview'|'managementApply'|'managementReceipt'|'managementWorkStatus'>;
-const capability=(kind:CloudManagementInput['kind'])=>kind==='exec'?'terminal':kind.startsWith('copy_')?'files':'lifecycle';
+type Cloud=Pick<CloudComputers,'managementBinding'|'managementState'|'managementPreview'|'managementApply'|'managementReceipt'|'managementWorkStatus'|'managementUploadContent'|'managementCancelUpload'|'managementDownloadFile'>;
+const capability=(kind:CloudManagementInput['kind'])=>kind==='exec'?'terminal':kind.startsWith('copy_')||kind.startsWith('phone_')?'files':'lifecycle';
 
 export class SharedCloudManagement{
   private closed=false;
@@ -76,6 +79,13 @@ export class SharedCloudManagement{
   },true);}
   async workStatus(actor:CloudDesktopActor,scopeId:string,id:string){if(!digest.safeParse(id).success)throw new CloudComputerError(400,'Choose the exact original background work receipt.');return this.paired(actor,async device=>{
     const {grant}=await this.grant(device,scopeId,'terminal');return {scopeId,id,result:await this.cloud.managementWorkStatus(grant,this.actor(actor),scopeId,id,()=>this.live())};
+  });}
+  async uploadContent(actor:CloudDesktopActor,scopeId:string,workId:string,bytes:Buffer){if(!digest.safeParse(workId).success)throw new CloudComputerError(400,'Choose the exact original phone upload receipt.');return this.paired(actor,async device=>{
+    const {grant}=await this.grant(device,scopeId,'files');return this.cloud.managementUploadContent(grant,this.actor(actor),scopeId,workId,bytes,()=>this.live());
+  });}
+  async cancelUpload(actor:CloudDesktopActor,scopeId:string,workId:string){if(!digest.safeParse(workId).success)throw new CloudComputerError(400,'Choose the exact original pending phone upload receipt.');return this.paired(actor,async()=>this.cloud.managementCancelUpload(this.actor(actor),scopeId,workId),true);}
+  async downloadFile(actor:CloudDesktopActor,scopeId:string,workId:string){if(!digest.safeParse(workId).success)throw new CloudComputerError(400,'Choose the exact original phone download receipt.');return this.paired(actor,async device=>{
+    const {grant}=await this.grant(device,scopeId,'files');return this.cloud.managementDownloadFile(grant,this.actor(actor),scopeId,workId,()=>this.live());
   });}
   close(){this.closed=true;}
 }

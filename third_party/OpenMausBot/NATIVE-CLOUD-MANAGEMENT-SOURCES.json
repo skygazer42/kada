@@ -31,6 +31,7 @@
   },
   "sourceBoundary": "Actual original Boat execution remains in its existing ports. Native grants, protocol, previews and secure-journal UI are Kada adapters; no claim of donor-native Kada API, transparent screen relay, phone file picker or cloud runtime replacement.",
   "spec": "docs/specs/2026-12-01-native-cloud-management.md",
+  "continuedBy": "NATIVE-CLOUD-PHONE-FILES-SOURCES.json adds bounded 5 MiB native phone picking/upload/download/save; remaining below records BG scope",
   "remaining": [
     "Direct phone file picker upload and cloud-file save to phone; this increment controls project-to-cloud and cloud-to-project transfer",
     "Native original-creation adoption/lifecycle reconciliation/account-rebind recovery UI; unknown lifecycle outcomes still require the original owner host recovery page",

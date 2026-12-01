@@ -2633,5 +2633,60 @@
     "serverRestarted": false,
     "deploymentRun": false,
     "signingRun": false
+  },
+  "batchBH_G02_phone_direct_files": {
+    "date": "2026-12-01",
+    "previousCheckpoint": "ee47e5a",
+    "state": "Original paired files grant and Boat copy work extended with bounded direct phone upload, immutable private cloud-download snapshot and Android/iOS system picking/save; source only unverified",
+    "parallelImplementation": "One backend child implemented the original cloud/file/shared service sources and deferred Node scenarios while root implemented both native clients, binary routing and source/progress documents; no review agents dispatched",
+    "sources": [
+      "OpenMausBot@3aec210054cdbafec0701100796335f0de1a5b8e Apache-2.0 actual cloud-computer-files.ts/boat.ts/cloud-computer-tools.ts and original retained Boat file transfer/client/path/publication ports",
+      "leepokai/Codync@9dae3e2bec9b91a4a42f85a943eb3983f95d0503 Apache-2.0 original paired PortalClient.bytes/direct-encrypted-relay/safe command storage plus existing native attachment/save patterns",
+      "Android system OpenDocument/CreateDocument and iOS fileImporter/security-scoped reading/system save-share APIs; protocol adaptation is not claimed as donor-native Kada API"
+    ],
+    "implementation": [
+      "phone_upload/phone_download strict immutable metadata and exact original files capability/current provider-credential binding, no model/chat authority or arbitrary host path/provider URL",
+      "Phone single file limited to original 5 MiB native envelope; existing project-cloud 2 GiB flow unchanged, no generic transport-limit expansion or new runtime/store",
+      "Original copy work metadata records awaiting_content before bytes and sent before cloud PUT; exact original filename/length/SHA-256 confirmed and unknown/sent replay never uploads again",
+      "Identity-only cancel for own awaiting upload; sent/unknown/complete records return original fact instead of pretending external effects were cancelled",
+      "Cloud download bounded into original private dataDir snapshot with original byte count/digest; exact own current scope/work binary file route, missing or changed snapshot marks lost and is not downloaded again",
+      "Android actual system choose/create file flow, in-memory source and digest-bound reselection, original secure command before content, persisted exact download ack and verified file saving",
+      "iOS actual security-scoped file import, bounded memory source, Keychain original command/metadata, upload continuation/cancel and persisted download description with verified native save-share UI",
+      "Existing authenticated direct/relay binary content/cancel/file routes and exact service interface connected, no cloud credential or one-time provider link enters native UI or secure draft",
+      "Fixed source/license/spec/decision documents and minimal deferred Node/Kotlin/Swift assertions saved only"
+    ],
+    "unfinishedG02Development": [
+      "Phone direct files above 5 MiB, resumable chunk transfer, folders and batch selection",
+      "Native original-creation adoption/lifecycle reconciliation/account-rebind recovery UI",
+      "Pure encrypted-relay real-time RFB and Windows local screen on phone",
+      "macOS/Linux adapters and additional cloud providers, cross-process arbitration and remote hardware identity",
+      "Automatic original viewer adoption across host restart; original hold and native journal persist without invented recovery"
+    ],
+    "pendingG02Acceptance": [
+      "Actual phone picking/save, upload unknown effects, cache re-open/loss, original hash/size/permissions/revocation/recovery and cloud platform behavior",
+      "Windows driver/dependencies/OS consent, provider account/HTTPS setup and actual device/application behavior",
+      "Integrated tests/builds/checks and real platform acceptance remain suspended until the user explicitly requests them"
+    ],
+    "testsRun": false,
+    "compilationRun": false,
+    "checksRun": false,
+    "automaticReviewRun": false,
+    "sourceIntegrityChecksRun": false,
+    "browserRun": false,
+    "nativeAppStarted": false,
+    "realWindowsDriverInvoked": false,
+    "realModelsInvoked": false,
+    "realAccountsUsed": false,
+    "realDevicesUsed": false,
+    "realServicesInvoked": false,
+    "systemPermissionsRequested": false,
+    "dependencyInstallRun": false,
+    "driverInstalled": false,
+    "projectGenerationRun": false,
+    "dependencyResolutionRun": false,
+    "serverStarted": false,
+    "serverRestarted": false,
+    "deploymentRun": false,
+    "signingRun": false
   }
 }

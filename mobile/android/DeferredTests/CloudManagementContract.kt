@@ -23,4 +23,14 @@ fun cloudManagementContractAssertions(){
     check(runCatching{CloudManagementCommand.inputKind(buildJsonObject{put("kind","copy_from_computer");put("path","/home/user/.ssh/id_rsa");put("to","result.txt")})}.isFailure)
     check(command.workPath(work)=="/remote/api/cloud-management/$scope/work/$work/status")
     check(runCatching{command.workResult(buildJsonObject{put("scopeId",scope);put("id",work);put("result",buildJsonObject{put("id","f".repeat(64));put("status","finished")})},work)}.isFailure)
+    val uploadInput=buildJsonObject{put("kind","phone_upload");put("path","/tmp/original.bin");put("name","original.bin");put("bytes",0);put("sha256","e".repeat(64))}
+    val uploadBody=JsonObject(body+mapOf("input" to uploadInput))
+    val uploadPreview=JsonObject(preview+mapOf("kind" to JsonPrimitive("phone_upload"),"input" to uploadInput))
+    val upload=CloudManagementCommand("computer","account","device","d".repeat(64),scope,"phone_upload","original-request",uploadBody,uploadPreview)
+    val waiting=buildJsonObject{put("scopeId",scope);put("kind","phone_upload");put("requestId","original-request");put("result",buildJsonObject{put("id",work);put("status","awaiting_content")})}
+    check(!upload.terminal(requireNotNull(upload.result(waiting))))
+    check(upload.phoneContentPath(work)=="/remote/api/cloud-management/$scope/phone-uploads/$work/content")
+    check(runCatching{CloudManagementCommand.inputKind(JsonObject(uploadInput+mapOf("bytes" to JsonPrimitive(5242881))))}.isFailure)
+    check(runCatching{CloudManagementCommand.inputKind(JsonObject(uploadInput+mapOf("name" to JsonPrimitive("../another.bin"))))}.isFailure)
+    check(runCatching{upload.phoneContentPath("another")}.isFailure)
 }

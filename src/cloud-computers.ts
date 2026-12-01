@@ -7,7 +7,7 @@ import { BoatProvider,BoatError,boatId,boatMachineSchema,boatAccountSchema,boatR
 import { runBoatDesktopTool,boatDesktopCommand,boatDesktopBudgetMs,boatWorkspaceTools } from './ports/boat-desktop-commands.js';
 import { boatWorkSchema,boatWorkPending,boatWorkResult,type BoatWork } from './ports/boat-desktop-work.js';
 import { readBoatCommand,startBoatCommand } from './ports/boat-desktop-processes.js';
-import { boatCopyPaths,runBoatCopy } from './ports/boat-desktop-files.js';
+import { boatCopyPaths,runBoatCopy,boatPhoneFileMaxBytes,boatPhoneFileName,uploadBoatPhoneFile,downloadBoatPhoneFile,readBoatPhoneFile } from './ports/boat-desktop-files.js';
 import { mintBoatViewer } from './ports/boat-viewer.js';
 import { createBoatDesktop } from './boat-desktop.js';
 import type { ComputerBridge } from './computer.js';
@@ -18,7 +18,8 @@ import { atomicJson,readJson,SerialQueue } from './util.js';
 const digest=z.string().regex(/^[a-f0-9]{64}$/),requestId=z.string().regex(/^[A-Za-z0-9_-]{1,100}$/),providerId=z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/);
 const actionSchema=z.object({provider:providerId,action:z.enum(['create','start','stop','delete']),ttlSeconds:z.number().int().min(300).max(28800).optional()}).strict();
 const applySchema=actionSchema.extend({requestId,revision:z.number().int().positive(),previewDigest:digest}).strict();
-const managementSchema=z.object({actor:digest,scopeId:digest,bindingKey:digest,requestId,fingerprint:digest,kind:z.enum(['create','start','stop','delete','exec','copy_to_computer','copy_from_computer'])}).strict();
+const phoneManagementSchema=z.object({name:boatPhoneFileName,phase:z.enum(['awaiting_content','sent']),expected:z.object({bytes:z.number().int().min(0).max(boatPhoneFileMaxBytes),sha256:digest}).strict().optional()}).strict();
+const managementSchema=z.object({actor:digest,scopeId:digest,bindingKey:digest,requestId,fingerprint:digest,kind:z.enum(['create','start','stop','delete','exec','copy_to_computer','copy_from_computer','phone_upload','phone_download']),phone:phoneManagementSchema.optional()}).strict();
 const managementWorkSchema=z.discriminatedUnion('kind',[boatWorkSchema.options[0].extend({management:managementSchema.optional()}),boatWorkSchema.options[1].extend({management:managementSchema.optional()})]);
 const resourceSchema=z.object({key:digest,workspace:z.string(),provider:providerId,bindingHash:digest,credentialHash:digest,revision:z.number().int().positive(),machine:boatMachineSchema,expectedName:z.string(),createdAt:z.number().int(),api:z.string().optional(),accountId:z.string().max(200).optional(),desktopEnabled:z.boolean().optional(),desktopCapabilities:z.enum(['desktop','workspace']).optional(),humanHold:z.object({owner:z.string().regex(/^[A-Za-z0-9_-]{43}$/).optional(),driver:digest}).strict().optional()}).strict();
 const operationSchema=z.object({id:digest,requestId,workspace:z.string(),input:actionSchema,fingerprint:digest,bindingHash:digest,credentialHash:digest,idempotencyKey:z.string().uuid(),
@@ -39,6 +40,7 @@ type Operation=z.output<typeof operationSchema>;
 type Resource=z.output<typeof resourceSchema>;
 type Recovery=z.output<typeof recoverySchema>;
 type Management=z.output<typeof managementSchema>;
+type ManagementWork=z.output<typeof managementWorkSchema>;
 export type CloudViewerTarget={workspace:string;provider:string;machineId:string;expectedName:string;resourceKey:string;profile:string;driver:string;bindingHash:string;credentialHash:string;client:BoatProvider;bridge:ComputerBridge};
 const hash=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export class CloudComputerError extends Error{constructor(readonly status:number,message:string){super(message);}}
@@ -77,7 +79,10 @@ export class CloudComputers{
   }
   private managementAdmission(state:Store,grant:SharedCloudManagementGrant,actor:string,scopeId:string,live:()=>void){live();this.abort.signal.throwIfAborted();const client=this.client(grant.provider);if(this.managementKey(grant.workspace,grant.provider,client.credentialHash)!==grant.bindingKey)throw new CloudComputerError(409,'The original management provider or account changed.');this.managementResource(state,grant,client);this.managementIdle(state,grant,actor,scopeId);}
   private managementOperation(row:Operation){const machineId=row.result?.machine.id??row.expectedId??row.boxId;return {id:row.id,status:row.status,...(machineId?{machineId}:{}),...(row.error?{error:row.error}:{})};}
-  private managementWork(row:BoatWork,full=true){const base={id:row.id,status:row.state,machineId:row.machineId,...(row.error?{error:row.error}:{})};if(!full)return base;return row.kind==='exec'?{...base,process_id:'bg-'+row.id,...(row.result?row.result:{})}:{...base,source:row.source,destination:row.destination,...(row.file?{file:row.file}:{})};}
+  private managementWork(row:BoatWork&{management?:Management},full=true){const phone=row.management?.phone,status=row.state==='unknown'&&row.management?.kind==='phone_upload'&&phone?.phase==='awaiting_content'?'awaiting_content':row.state,base={id:row.id,status,machineId:row.machineId,...(row.error?{error:row.error}:{})};if(!full)return base;
+    if(phone&&row.kind!=='exec'){const file=row.file?{name:phone.name,bytes:row.file.bytes,sha256:row.file.sha256,...(row.management?.kind==='phone_download'?{href:'/remote/api/cloud-management/'+row.management.scopeId+'/phone-files/'+row.id}:{})}:{name:phone.name,...(phone.expected??{})};return {...base,source:row.source,destination:row.destination,file};}
+    return row.kind==='exec'?{...base,process_id:'bg-'+row.id,...(row.result?row.result:{})}:{...base,source:row.source,destination:row.destination,...(row.file?{file:row.file}:{})};
+  }
   private managementEnvelope<T>(scopeId:string,input:CloudManagementApply,result:T){return {scopeId,kind:input.input.kind,requestId:input.requestId,result};}
   private managementOriginal(state:Store,actor:string,scopeId:string,input:CloudManagementApply){const matches=(row:Management|undefined)=>row?.actor===actor&&row.scopeId===scopeId&&row.requestId===input.requestId;
     const operation=state.operations.find(row=>matches(row.management)),work=state.work.find(row=>matches(row.management)),original=operation?.management??work?.management;
@@ -87,26 +92,27 @@ export class CloudComputers{
     return {scopeId,provider:grant.provider,name:this.config(grant.provider).name,capabilities:grant.capabilities,revision:state.revision,
       resource:row?{machineId:row.machine.id,state:row.machine.state,revision:row.revision,desktopEnabled:row.desktopEnabled===true,workspaceTools:row.desktopCapabilities==='workspace',humanHeld:!!row.humanHold||desktop?.mode==='user'||desktop?.takingOver===true}:null,
       operations:state.operations.filter(item=>item.management?.actor===actor&&item.management.scopeId===scopeId).map(item=>({...this.managementOperation(item),kind:item.management!.kind,requestId:item.management!.requestId})),
-      work:state.work.filter(item=>item.management?.actor===actor&&item.management.scopeId===scopeId).map(item=>({...this.managementWork(item),kind:item.kind}))};
+      work:state.work.filter(item=>item.management?.actor===actor&&item.management.scopeId===scopeId).map(item=>({...this.managementWork(item),kind:item.management!.kind}))};
   });}
   private managementInput(input:CloudManagementInput):CloudManagementInput{
     if(input.kind==='create')return {...input,ttlSeconds:input.ttlSeconds??28800};
     if(input.kind==='exec')return input;
     if(input.kind==='copy_to_computer'||input.kind==='copy_from_computer'){const {kind,...args}=input,paths=boatCopyPaths(kind,args);return kind==='copy_from_computer'?{kind,path:paths.source,to:paths.destination}:{kind,from:paths.source,path:paths.destination};}
+    if(input.kind==='phone_upload'||input.kind==='phone_download'){const paths=boatCopyPaths(input.kind==='phone_upload'?'copy_to_computer':'copy_from_computer',{path:input.path,from:input.name,to:input.name});return {...input,path:input.kind==='phone_upload'?paths.destination:paths.source};}
     return input;
   }
   private async managementPlan(state:Store,grant:SharedCloudManagementGrant,actor:string,scopeId:string,raw:CloudManagementInput,client:BoatProvider){const input=this.managementInput(raw),row=this.managementResource(state,grant,client);this.managementIdle(state,grant,actor,scopeId);
     const target=row?{machineId:row.machine.id,state:row.machine.state,revision:row.revision}:null;
-    const activeWork=row?state.work.filter(item=>item.resourceKey===row.key&&item.machineId===row.machine.id&&boatWorkPending(item)&&item.management?.actor===actor&&item.management.scopeId===scopeId).map(item=>({id:item.id,kind:item.kind,status:item.state})):[];
+    const activeWork=row?state.work.filter(item=>item.resourceKey===row.key&&item.machineId===row.machine.id&&boatWorkPending(item)&&item.management?.actor===actor&&item.management.scopeId===scopeId).map(item=>({id:item.id,kind:item.management!.kind,status:this.managementWork(item,false).status})):[];
     if(input.kind==='create'||input.kind==='start'||input.kind==='stop'||input.kind==='delete'){
       const original=await this.actionPreview(state,grant.workspace,{provider:grant.provider,action:input.kind,...(input.kind==='create'?{ttlSeconds:input.ttlSeconds}:{})});
       return {preview:{scopeId,kind:input.kind,revision:state.revision,previewDigest:hash(['kada/paired-cloud-management-preview/v1',actor,scopeId,grant.bindingKey,state.revision,input,original.previewDigest]),input,target,effects:original.effects,activeWork},original};
     }
     if(!row)throw new CloudComputerError(404,'There is no original bound cloud computer for this management action.');
     if(this.pending(state,grant.provider,grant.workspace))throw new CloudComputerError(409,'Resolve the original pending lifecycle operation before using cloud shell or files.');
-    const {kind,...args}=input;boatDesktopCommand(kind,args);
+    const {kind,...args}=input;if(kind!=='phone_upload'&&kind!=='phone_download')boatDesktopCommand(kind,args);
     return {preview:{scopeId,kind,revision:state.revision,previewDigest:hash(['kada/paired-cloud-management-preview/v1',actor,scopeId,grant.bindingKey,state.revision,input,row]),input,target,
-      effects:kind==='exec'?'Run this exact shell command on the original cloud computer. A background or unknown result must be read from its original receipt.':kind==='copy_to_computer'?'Upload the selected project file, up to 2 GiB, to this exact remote path. A completed upload replaces that remote file; an unknown upload is never resent.':'Download this exact remote file, up to 2 GiB, into the original project. An existing different file is retained.',activeWork},original:undefined};
+      effects:kind==='exec'?'Run this exact shell command on the original cloud computer. A background or unknown result must be read from its original receipt.':kind==='phone_upload'?'Register this exact phone file, up to 5 MiB, for the original cloud computer. Content is sent only after the original bytes and digest match; a complete upload replaces the remote file and an unknown upload is never repeated.':kind==='phone_download'?'Read this exact remote file once, up to 5 MiB, into a private host snapshot for this paired phone. Saving to the phone reads that same snapshot without downloading from the cloud computer again.':kind==='copy_to_computer'?'Upload the selected project file, up to 2 GiB, to this exact remote path. A completed upload replaces that remote file; an unknown upload is never resent.':'Download this exact remote file, up to 2 GiB, into the original project. An existing different file is retained.',activeWork},original:undefined};
   }
   async managementPreview(grant:SharedCloudManagementGrant,actor:string,scopeId:string,input:CloudManagementInput){return this.changes.run(async()=>{const {client}=await this.managementContext(grant);return (await this.managementPlan(await this.load(),grant,actor,scopeId,input,client)).preview;});}
   managementApply(grant:SharedCloudManagementGrant,actor:string,scopeId:string,input:CloudManagementApply,live:()=>void){return this.track(this.changes.run(async()=>{
@@ -117,15 +123,24 @@ export class CloudComputers{
     const plan=await this.managementPlan(state,grant,actor,scopeId,input.input,client);if(plan.preview.previewDigest!==input.previewDigest)throw new CloudComputerError(409,'The reviewed original management input, account or computer changed.');
     const management:Management={actor,scopeId,bindingKey:grant.bindingKey,requestId:input.requestId,fingerprint:hash(input),kind:input.input.kind},internal='paired-management-'+hash([actor,scopeId,input.requestId]),admit=()=>this.managementAdmission(state,grant,actor,scopeId,live);
     if(plan.original){await this.applyAction(state,grant.workspace,{...plan.original.input,requestId:internal,revision:input.revision,previewDigest:plan.original.previewDigest},management,admit);const operation=state.operations.find(row=>row.id===hash([grant.workspace,grant.provider,internal]))!;return this.managementEnvelope(scopeId,input,this.managementOperation(operation));}
-    const normalized=plan.preview.input;if(normalized.kind!=='exec'&&normalized.kind!=='copy_to_computer'&&normalized.kind!=='copy_from_computer')throw new CloudComputerError(400,'Choose an original command or project file transfer.');
+    const normalized=plan.preview.input;if(normalized.kind!=='exec'&&normalized.kind!=='copy_to_computer'&&normalized.kind!=='copy_from_computer'&&normalized.kind!=='phone_upload'&&normalized.kind!=='phone_download')throw new CloudComputerError(400,'Choose an original command or file transfer.');
     if(state.work.length>=512)throw new CloudComputerError(409,'The original cloud work history is full; earlier receipts were retained.');
-    const row=this.managementResource(state,grant,client)!;
-    const signal=AbortSignal.any([this.abort.signal,AbortSignal.timeout(boatDesktopBudgetMs(normalized.kind)-5000)]),provider=new BoatProvider(this.config(grant.provider),async(request,init)=>{if(await this.managementRoot(grant.workspace)!==grant.workspace)throw new CloudComputerError(409,'The original management project changed.');admit();return (this.options.fetch??fetch)(request,init);});
+    const row=this.managementResource(state,grant,client)!,{kind:requestedKind,...rawArgs}=normalized,kind=requestedKind==='phone_upload'?'copy_to_computer':requestedKind==='phone_download'?'copy_from_computer':requestedKind;
+    const args:Record<string,unknown>=normalized.kind==='phone_upload'?{from:normalized.name,path:normalized.path}:normalized.kind==='phone_download'?{path:normalized.path,to:normalized.name}:boatDesktopCommand(kind,rawArgs).args;
+    if(normalized.kind==='phone_upload'||normalized.kind==='phone_download')management.phone={name:normalized.name,phase:normalized.kind==='phone_upload'?'awaiting_content':'sent',...(normalized.kind==='phone_upload'?{expected:{bytes:normalized.bytes,sha256:normalized.sha256}}:{})};
+    const signal=AbortSignal.any([this.abort.signal,AbortSignal.timeout(boatDesktopBudgetMs(kind)-5000)]),provider=new BoatProvider(this.config(grant.provider),async(request,init)=>{if(await this.managementRoot(grant.workspace)!==grant.workspace)throw new CloudComputerError(409,'The original management project changed.');admit();if(!client.credentialCurrent())throw new CloudComputerError(409,'The original management credential changed.');return (this.options.fetch??fetch)(request,init);});
+    if(provider.credentialHash!==client.credentialHash)throw new CloudComputerError(409,'The original management credential changed.');
     const machine=await provider.get(row.machine.id,signal);if(!machine||machine.name!==row.expectedName||machine.access==='view'||!boatReady(machine.state))throw new CloudComputerError(409,'The original named cloud computer is unavailable, changed or view-only. It was not started or replaced.');admit();
-    const {kind,...rawArgs}=normalized,args=boatDesktopCommand(kind,rawArgs).args,id=hash(['kada/paired-cloud-management-request/v1',actor,scopeId,input.requestId]),base={id,resourceKey:row.key,workspace:row.workspace,provider:row.provider,machineId:row.machine.id,driverKey:hash(['kada/paired-cloud-management-work/v1',scopeId,row.key,row.machine.id,row.bindingHash,row.credentialHash]),ownerHash:actor,fingerprint:hash([kind,args]),revision:1,createdAt:Date.now(),updatedAt:Date.now(),management};
-    const work:z.output<typeof managementWorkSchema>=kind==='exec'?{...base,kind,state:'unknown'}:{...base,kind,state:'unknown',...boatCopyPaths(kind,args)};
+    const id=hash(['kada/paired-cloud-management-request/v1',actor,scopeId,input.requestId]),base={id,resourceKey:row.key,workspace:row.workspace,provider:row.provider,machineId:row.machine.id,driverKey:hash(['kada/paired-cloud-management-work/v1',scopeId,row.key,row.machine.id,row.bindingHash,row.credentialHash]),ownerHash:actor,fingerprint:hash(requestedKind.startsWith('phone_')?[requestedKind,normalized]:[kind,args]),revision:1,createdAt:Date.now(),updatedAt:Date.now(),management};
+    const work:ManagementWork=kind==='exec'?{...base,kind,state:'unknown'}:{...base,kind,state:'unknown',...boatCopyPaths(kind,args)};
     state.work.push(work);state.revision++;await atomicJson(this.file,state);const save=()=>this.persistWork(state,work);
-    if(work.kind==='exec'){await startBoatCommand(provider,row.machine.id,work,args.command as string,signal,save);if(args.background!==true&&work.state==='running')await readBoatCommand(provider,row.machine.id,work,25,signal,save);}
+    if(normalized.kind==='phone_upload')return this.managementEnvelope(scopeId,input,this.managementWork(work));
+    if(normalized.kind==='phone_download'&&work.kind!=='exec'){
+      try{work.file=await downloadBoatPhoneFile(provider,row.machine.id,this.dataDir,work,signal);admit();work.state='complete';delete work.error;}
+      catch(error){work.state=work.file?'unknown':error instanceof BoatError&&!error.uncertain&&error.status<500?'refused':'unknown';work.error=error instanceof BoatError||error instanceof CloudComputerError?error.message:'The original phone download is unconfirmed; this same request will not fetch the cloud file again.';}
+      work.updatedAt=Date.now();await save();
+    }
+    else if(work.kind==='exec'){await startBoatCommand(provider,row.machine.id,work,args.command as string,signal,save);if(args.background!==true&&work.state==='running')await readBoatCommand(provider,row.machine.id,work,25,signal,save);}
     else{const workspace=await Workspace.open(row.workspace,{create:false});if(workspace.root!==row.workspace)throw new CloudComputerError(409,'The original file transfer project changed.');await runBoatCopy(provider,row.machine.id,workspace,this.dataDir,work,signal,save);}
     return this.managementEnvelope(scopeId,input,this.managementWork(work));
   }));}
@@ -138,6 +153,47 @@ export class CloudComputers{
     const signal=AbortSignal.any([this.abort.signal,AbortSignal.timeout(50000)]),provider=new BoatProvider(this.config(grant.provider),async(request,init)=>{if(await this.managementRoot(grant.workspace)!==grant.workspace)throw new CloudComputerError(409,'The original process project changed.');live();if(this.managementKey(grant.workspace,grant.provider,client.credentialHash)!==grant.bindingKey||!client.credentialCurrent())throw new CloudComputerError(409,'The original process account changed.');return (this.options.fetch??fetch)(request,init);});
     const machine=await provider.get(row.machine.id,signal);if(!machine||machine.name!==row.expectedName||!boatReady(machine.state))throw new CloudComputerError(409,'The original cloud computer is not ready to read this process.');
     await readBoatCommand(provider,row.machine.id,work,0,signal,()=>this.persistWork(state,work));return this.managementWork(work);
+  }));}
+  private managementPhoneWork(state:Store,actor:string,scopeId:string,id:string,kind:'phone_upload'|'phone_download'){
+    const work=state.work.find(row=>row.id===id&&row.management?.actor===actor&&row.management.scopeId===scopeId&&row.management.kind===kind);
+    if(!work||work.kind==='exec'||work.ownerHash!==actor||!work.management?.phone)throw new CloudComputerError(404,'This original phone file does not belong to the current paired identity and grant.');
+    if(work.kind!==(kind==='phone_upload'?'copy_to_computer':'copy_from_computer'))throw new CloudComputerError(409,'The original phone file receipt has a different transfer direction.');return {work,management:work.management,phone:work.management.phone};
+  }
+  private managementPhoneResource(state:Store,grant:SharedCloudManagementGrant,scopeId:string,work:ManagementWork,client:BoatProvider){
+    const row=this.managementResource(state,grant,client);if(work.management?.bindingKey!==grant.bindingKey||work.workspace!==grant.workspace||work.provider!==grant.provider||!row||row.key!==work.resourceKey||row.machine.id!==work.machineId||work.driverKey!==hash(['kada/paired-cloud-management-work/v1',scopeId,row.key,row.machine.id,row.bindingHash,row.credentialHash]))throw new CloudComputerError(409,'The original phone file account or computer changed; its receipt was retained.');return row;
+  }
+  managementUploadContent(grant:SharedCloudManagementGrant,actor:string,scopeId:string,id:string,bytes:Buffer,live:()=>void){
+    if(!Buffer.isBuffer(bytes)||bytes.length>boatPhoneFileMaxBytes)throw new CloudComputerError(413,'A phone file can contain at most 5 MiB.');const content=Buffer.from(bytes),sha256=createHash('sha256').update(content).digest('hex');
+    return this.track(this.changes.run(async()=>{
+      live();const {client}=await this.managementContext(grant),state=await this.load(false),{work,management,phone}=this.managementPhoneWork(state,actor,scopeId,id,'phone_upload');
+      if(management.bindingKey!==grant.bindingKey||work.workspace!==grant.workspace||work.provider!==grant.provider)throw new CloudComputerError(409,'The original phone upload grant or provider changed.');
+      if(!phone.expected||content.length!==phone.expected.bytes||sha256!==phone.expected.sha256)throw new CloudComputerError(409,'Choose the exact original phone file with the reviewed byte count and SHA-256 digest.');
+      const result=()=>({scopeId,kind:'phone_upload' as const,requestId:management.requestId,result:this.managementWork(work)});
+      if(work.state!=='unknown'||phone.phase!=='awaiting_content')return result();
+      const row=this.managementPhoneResource(state,grant,scopeId,work,client),admit=()=>this.managementAdmission(state,grant,actor,scopeId,live);admit();
+      if(this.pending(state,grant.provider,grant.workspace))throw new CloudComputerError(409,'Resolve the original lifecycle operation before sending this phone file.');
+      const signal=AbortSignal.any([this.abort.signal,AbortSignal.timeout(boatDesktopBudgetMs('copy_to_computer')-5000)]),provider=new BoatProvider(this.config(grant.provider),async(request,init)=>{if(await this.managementRoot(grant.workspace)!==grant.workspace)throw new CloudComputerError(409,'The original phone upload project changed.');admit();if(!client.credentialCurrent())throw new CloudComputerError(409,'The original phone upload credential changed.');return (this.options.fetch??fetch)(request,init);});
+      if(provider.credentialHash!==client.credentialHash)throw new CloudComputerError(409,'The original phone upload credential changed.');
+      const machine=await provider.get(row.machine.id,signal);if(!machine||machine.name!==row.expectedName||machine.access==='view'||!boatReady(machine.state))throw new CloudComputerError(409,'The original named cloud computer is unavailable, changed or view-only. This phone upload was not sent.');admit();
+      // Persist before the link request and PUT: a lost answer never authorizes a second upload.
+      phone.phase='sent';work.updatedAt=Date.now();await this.persistWork(state,work);
+      try{work.file=await uploadBoatPhoneFile(provider,row.machine.id,work.destination,content,signal);admit();work.state='complete';delete work.error;}
+      catch(error){work.state=work.file?'unknown':error instanceof BoatError&&!error.uncertain&&error.status<500?'refused':'unknown';work.error=error instanceof BoatError||error instanceof CloudComputerError?error.message:'The original phone upload is unconfirmed; the same content request will not upload it again.';}
+      work.updatedAt=Date.now();await this.persistWork(state,work);return result();
+    }));
+  }
+  managementCancelUpload(actor:string,scopeId:string,id:string){return this.changes.run(async()=>{
+    const state=await this.load(false),{work,management,phone}=this.managementPhoneWork(state,actor,scopeId,id,'phone_upload');
+    if(work.state==='unknown'&&phone.phase==='awaiting_content'){work.state='refused';work.error='The original phone upload was cancelled before content was sent.';work.updatedAt=Date.now();await this.persistWork(state,work);}
+    return {scopeId,kind:'phone_upload' as const,requestId:management.requestId,result:this.managementWork(work)};
+  });}
+  managementDownloadFile(grant:SharedCloudManagementGrant,actor:string,scopeId:string,id:string,live:()=>void){return this.track(this.changes.run(async()=>{
+    live();const {client}=await this.managementContext(grant),state=await this.load(false),{work,phone}=this.managementPhoneWork(state,actor,scopeId,id,'phone_download');this.managementPhoneResource(state,grant,scopeId,work,client);
+    if(work.state!=='complete'||!work.file)throw new CloudComputerError(work.state==='lost'?410:409,'The original phone download has no complete private snapshot. It was not downloaded again.');
+    let content:Buffer;
+    try{content=await readBoatPhoneFile(this.dataDir,work.id,work.file);}
+    catch(error){if(!(error instanceof BoatError&&error.status===410||['ENOENT','ENOTDIR','ELOOP'].includes((error as NodeJS.ErrnoException).code??'')))throw error;work.state='lost';work.error='The original private phone snapshot disappeared or changed. It was not downloaded again.';work.updatedAt=Date.now();await this.persistWork(state,work);throw new CloudComputerError(410,work.error);}
+    live();const current=await this.managementContext(grant);this.managementPhoneResource(state,grant,scopeId,work,current.client);return {file:{name:phone.name,bytes:work.file.bytes,sha256:work.file.sha256},content};
   }));}
   private claimedElsewhere(state:Store,id:string,api:string,key:string){return state.resources.some(row=>row.machine.id===id&&row.key!==key&&(!row.api||row.api===api))||state.operations.some(row=>!row.supersededBy&&(row.status==='pending'||row.status==='unknown')&&(row.boxId===id||row.expectedId===id)&&this.key(row.input.provider,row.workspace)!==key&&(!row.api||row.api===api));}
   inventory(workspace:string,provider:string){return this.track((async()=>{const root=(await Workspace.open(workspace,{create:false})).root,client=this.client(provider),bindingHash=this.binding(provider),api=this.api(provider),signal=AbortSignal.any([this.abort.signal,AbortSignal.timeout(90000)]),account=await client.account(signal),machines=await client.list(signal);if(!client.credentialCurrent()||bindingHash!==this.binding(provider))throw new CloudComputerError(409,'The selected provider account changed while reading its inventory.');return this.changes.run(async()=>{const state=await this.load(),key=this.key(provider,root);return {workspace:root,provider,account,api,revision:state.revision,inventoryDigest:hash([bindingHash,client.credentialHash,account,machines]),machines:machines.map(machine=>({machine,claimedElsewhere:this.claimedElsewhere(state,machine.id,api,key),knownHere:state.resources.some(row=>row.key===key&&row.machine.id===machine.id),matchesOriginal:state.operations.filter(row=>row.workspace===root&&row.input.provider===provider&&row.input.action==='create'&&(row.boxId===machine.id||row.expectedName===machine.name)).map(row=>row.id)}))};});})());}

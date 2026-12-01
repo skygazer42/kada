@@ -2,8 +2,8 @@
 // server/cloud-computer-files.ts (Apache-2.0), adapted to original Kada Workspace paths and immutable file receipts.
 import { constants } from 'node:fs';
 import { link,lstat,mkdir,open,statfs,unlink } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
-import { dirname,isAbsolute,posix,relative,resolve,sep,win32 } from 'node:path';
+import { createHash,randomUUID } from 'node:crypto';
+import { dirname,isAbsolute,join,posix,relative,resolve,sep,win32 } from 'node:path';
 import { Readable } from 'node:stream';
 import { z } from 'zod';
 import { BoatProvider,BoatError } from './boat-provider.js';
@@ -11,6 +11,8 @@ import { type BoatCopy,type SaveBoatWork } from './boat-desktop-work.js';
 import { Workspace } from '../workspace.js';
 
 const maxBytes=2*1024**3,reserveBytes=256*1024**2;
+export const boatPhoneFileMaxBytes=5*1024**2;
+export const boatPhoneFileName=z.string().min(1).max(255).refine(value=>value!=='.'&&value!=='..'&&!/[<>:"/\\|?*\x00-\x1f\x7f]/.test(value)&&value.trim()===value&&!value.endsWith('.'),'Choose one safe filename without directories or control characters.');
 const privateNames=new Set(['.openmausbot-secrets','.git','.harness','.ssh','.gnupg','.kada-workspace-snapshots','.kada-restore-staging','application-credentials','browser-logins','mcp-oauth','auth.json','credentials.json','harness.config.json','token','.npmrc']);
 const privatePath=(value:string)=>value.split(/[\\/]/).some(part=>{const name=part.toLowerCase();return privateNames.has(name)||name==='.env'||name.startsWith('.env.')||/\.(?:pem|key|p12|pfx)$/.test(name);});
 const inside=(root:string,path:string)=>{const part=relative(root,path);return part===''||part!=='..'&&!part.startsWith('..'+sep)&&!isAbsolute(part);};
@@ -52,4 +54,37 @@ async function copyTo(client:BoatProvider,id:string,workspace:Workspace,dataDir:
 export async function runBoatCopy(client:BoatProvider,id:string,workspace:Workspace,dataDir:string,row:BoatCopy,signal:AbortSignal,save:SaveBoatWork){
   try{row.file=row.kind==='copy_from_computer'?await copyFrom(client,id,workspace,dataDir,row,signal):await copyTo(client,id,workspace,dataDir,row,signal);row.state='complete';row.updatedAt=Date.now();delete row.error;await save();}
   catch(error){row.state=row.file?'unknown':error instanceof BoatError&&!error.uncertain&&error.status<500?'refused':'unknown';row.updatedAt=Date.now();row.error=error instanceof BoatError?error.message:'The original file transfer is unconfirmed. Local partial files were not published; a remote upload may have completed. Do not repeat it blindly.';await save();}
+}
+
+// The same original Boat path-specific links and publication rules, with a private 5 MiB phone snapshot instead of a project destination.
+const phoneCache=(dataDir:string,id:string)=>{if(!/^[a-f0-9]{64}$/.test(id))throw new BoatError(400,'Choose the original phone file receipt.');return join(dataDir,'cloud-phone-files',id+'.bin');};
+async function phoneCacheDirectory(dataDir:string,id:string){const file=phoneCache(dataDir,id),directory=dirname(file);await mkdir(directory,{recursive:true,mode:0o700});const info=await lstat(directory);if(!info.isDirectory()||info.isSymbolicLink())throw new BoatError(409,'The original private phone file cache changed.');return file;}
+export async function uploadBoatPhoneFile(client:BoatProvider,id:string,path:string,content:Buffer,signal:AbortSignal){
+  remotePath(path);if(content.length>boatPhoneFileMaxBytes)throw new BoatError(413,'A phone file can contain at most 5 MiB.');
+  const url=await transferLink(client,id,'upload-url',path,signal),response=await client.transfer(url,{method:'PUT',body:content as unknown as BodyInit,headers:{'Content-Type':'application/octet-stream','Content-Length':String(content.length)}},signal);
+  try{refused(response,true);}finally{await response.body?.cancel().catch(()=>{});}signal.throwIfAborted();
+  return {path,bytes:content.length,sha256:createHash('sha256').update(content).digest('hex')};
+}
+export async function downloadBoatPhoneFile(client:BoatProvider,id:string,dataDir:string,row:BoatCopy,signal:AbortSignal){
+  remotePath(row.source);boatPhoneFileName.parse(row.destination);const target=await phoneCacheDirectory(dataDir,row.id),temporary=target+'.'+randomUUID()+'.part',disk=await statfs(dirname(target)),free=Number(disk.bavail)*Number(disk.bsize);
+  const url=await transferLink(client,id,'download-url',row.source,signal),response=await client.transfer(url,{},signal),declared=response.headers.get('content-length'),length=declared===null?undefined:Number(declared),hash=createHash('sha256');
+  let handle:Awaited<ReturnType<typeof open>>|undefined,created=false,bytes=0;
+  try{refused(response);if(length!==undefined&&(!Number.isSafeInteger(length)||length<0||length>boatPhoneFileMaxBytes||length+reserveBytes>free))throw new BoatError(413,'The original phone file exceeds 5 MiB or the private cache disk reserve.');
+    handle=await open(temporary,constants.O_WRONLY|constants.O_CREAT|constants.O_EXCL|constants.O_NOFOLLOW,0o600);created=true;const reader=response.body?.getReader();
+    try{for(;;){signal.throwIfAborted();const chunk=await reader?.read();if(!chunk||chunk.done)break;bytes+=chunk.value.length;if(bytes>boatPhoneFileMaxBytes||bytes+reserveBytes>free)throw new BoatError(413,'The original phone file exceeds 5 MiB or the private cache disk reserve.');hash.update(chunk.value);let written=0;while(written<chunk.value.length){const part=await handle.write(chunk.value,written,chunk.value.length-written);if(!part.bytesWritten)throw new BoatError(507,'The private cache disk did not accept this phone file.');written+=part.bytesWritten;}}}
+    finally{await reader?.cancel().catch(()=>{});reader?.releaseLock();}
+    if(length!==undefined&&bytes!==length)throw new BoatError(502,'The original phone download ended before its declared length.');
+    await handle.sync();await handle.close();handle=undefined;signal.throwIfAborted();await phoneCacheDirectory(dataDir,row.id);
+    try{await link(temporary,target);}catch(error){if((error as NodeJS.ErrnoException).code!=='EEXIST')throw error;throw new BoatError(409,'This original phone snapshot already exists and was retained. No different snapshot was published.');}
+    return {path:row.destination,bytes,sha256:hash.digest('hex')};
+  }finally{await response.body?.cancel().catch(()=>{});await handle?.close();if(created)await unlink(temporary).catch(error=>{if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;});}
+}
+export async function readBoatPhoneFile(dataDir:string,id:string,file:{bytes:number;sha256:string}){
+  if(!Number.isSafeInteger(file.bytes)||file.bytes<0||file.bytes>boatPhoneFileMaxBytes)throw new BoatError(409,'The original phone snapshot size is invalid.');
+  const target=phoneCache(dataDir,id),directory=await lstat(dirname(target));if(!directory.isDirectory()||directory.isSymbolicLink())throw new BoatError(410,'The original private phone snapshot is unavailable. It was not downloaded again.');
+  const handle=await open(target,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
+  try{const before=await handle.stat();if(!before.isFile()||before.size!==file.bytes)throw new BoatError(410,'The original phone snapshot changed. It was not downloaded again.');
+    const content=Buffer.alloc(file.bytes);let bytes=0;while(bytes<content.length){const part=await handle.read(content,bytes,content.length-bytes,bytes);if(!part.bytesRead)throw new BoatError(410,'The original phone snapshot is incomplete. It was not downloaded again.');bytes+=part.bytesRead;}
+    const after=await handle.stat();if(after.size!==file.bytes||before.mtimeMs!==after.mtimeMs||before.ctimeMs!==after.ctimeMs||createHash('sha256').update(content).digest('hex')!==file.sha256)throw new BoatError(410,'The original phone snapshot changed. It was not downloaded again.');return content;
+  }finally{await handle.close();}
 }

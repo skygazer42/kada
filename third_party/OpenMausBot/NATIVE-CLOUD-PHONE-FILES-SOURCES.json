@@ -1,0 +1,53 @@
+{
+  "repository": "https://github.com/milind-soni/OpenMausBot",
+  "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+  "license": "Apache-2.0; original retained LICENSE and NOTICE remain",
+  "files": [
+    {"path":"server/cloud-computer-files.ts","saved":"computer-source/server/cloud-computer-files.ts","purpose":"Original exact transfer link/remote file restrictions, bounded body, atomic publication and receipts"},
+    {"path":"server/boat.ts","saved":"computer-source/server/boat.ts","purpose":"Original provider transfer and exact existing computer identity"},
+    {"path":"server/cloud-computer-tools.ts","saved":"computer-source/server/cloud-computer-tools.ts","purpose":"Original file command targeting and known/unknown outcomes"}
+  ],
+  "sourceMethod": "Existing fixed retained actual source and original Boat ports reused; no new download, source hash or integrity verification performed",
+  "nativeReference": {
+    "repository":"https://github.com/leepokai/Codync",
+    "commit":"9dae3e2bec9b91a4a42f85a943eb3983f95d0503",
+    "license":"Apache-2.0; original LICENSE and NOTICE retained",
+    "manifest":"third_party/Codync/MOBILE-SOURCES.json",
+    "purpose":"Original paired PortalClient bytes/direct-encrypted-relay and native safe-command storage; Android/iOS system file picker and save APIs follow existing Kada attachment/save patterns"
+  },
+  "adapters": {
+    "src/ports/boat-desktop-files.ts":"Original transfer link/client/remote path logic reused for a bounded phone upload and private immutable download cache; no provider URL is exposed",
+    "src/cloud-computers.ts":"Phone metadata only on original copy work records; original actor/scope/body/target ownership, awaiting-content separate from sent/unknown, durable phase before cloud PUT, same-record cancellation and private download snapshot",
+    "src/shared-cloud-management.ts":"Original files capability and current binding/pairing gate; narrow content/cancel/download methods, no implicit grants or arbitrary host paths",
+    "src/remote.ts":"Static authenticated exact-work binary content/cancel/download routes using original 5 MiB native envelope and file response headers",
+    "mobile/android/core/src/main/kotlin/app/kada/mobile/core/CloudManagementCommand.kt":"Original strict immutable command extended with phone metadata and fixed content/cancel/snapshot paths",
+    "mobile/android/app/src/main/kotlin/app/kada/mobile/NativeCloudManagement.kt":"Actual OpenDocument/CreateDocument, bounded in-memory source, digest-bound reselection, original preview/command before content, original matching snapshot save and repeat save",
+    "mobile/ios/KadaKit/Sources/KadaKit/CloudManagementCommand.swift":"Original Codable frozen command extended with bounded phone metadata, safe file names and fixed exact work paths",
+    "mobile/ios/Kada/NativeCloudManagement.swift":"Actual fileImporter/security-scoped bounded read, original Keychain command, exact content continuation/cancel and digest-verified original snapshot with native save/share UI"
+  },
+  "sourceBoundary": "Real Boat transfer code retained; original paired phone protocol, awaiting-content phase, native system pick/save UI and private snapshot cache are Kada adaptations, not donor-native Kada APIs or a new runtime. Phone data never enters model messages or secure command drafts.",
+  "spec":"docs/specs/2026-12-01-native-cloud-phone-files.md",
+  "remaining": [
+    "Phone direct files above 5 MiB, resumable chunks, folders and batch selection; original project-cloud 2 GiB flow is unchanged",
+    "Native lifecycle/account recovery UI, pure relay real-time RFB, Windows local screen on phone",
+    "Other OS/additional cloud providers, cross-process arbitration/remote hardware identity and cross-restart viewer adoption",
+    "All actual phone/OS/provider file selection/save/disconnect/revocation/unknown-effect acceptance"
+  ],
+  "testsRun":false,
+  "compilationRun":false,
+  "checksRun":false,
+  "automaticReviewRun":false,
+  "sourceIntegrityChecksRun":false,
+  "browserRun":false,
+  "nativeAppStarted":false,
+  "realAccountsUsed":false,
+  "realModelsInvoked":false,
+  "realDevicesUsed":false,
+  "realServicesInvoked":false,
+  "dependencyInstallRun":false,
+  "projectGenerationRun":false,
+  "serverStarted":false,
+  "serverRestarted":false,
+  "systemPermissionsRequested":false,
+  "deploymentRun":false
+}

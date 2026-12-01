@@ -864,6 +864,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       const projectSettings=/^\/remote\/api\/settings-projects(?:\/([a-f0-9]{64})\/(state|model|mcp-tools|receipts))?$/.exec(route);
       const cloudDesktop=/^\/remote\/api\/cloud-desktops(?:\/([a-f0-9]{64})\/(viewers|receipts)(?:\/([A-Za-z0-9_-]{43})\/(close))?)?$/.exec(route);
       const cloudManagement=/^\/remote\/api\/cloud-management(?:\/([a-f0-9]{64})\/(state|preview|apply|receipts|work)(?:\/([a-f0-9]{64})\/(status))?)?$/.exec(route);
+      const cloudPhoneFile=/^\/remote\/api\/cloud-management\/([a-f0-9]{64})\/(phone-uploads|phone-files)\/([a-f0-9]{64})(?:\/(content|cancel))?$/.exec(route);
       const organization = /^\/remote\/api\/organizations(?:\/([a-f0-9-]{36})(?:\/(changes|accept))?)?$/.exec(route);
       const organizationInvitations = route === '/remote/api/organization-invitations';
       const organizationOperation = /^\/remote\/api\/organizations\/([a-f0-9-]{36})\/operations\/([A-Za-z0-9_-]{1,100})$/.exec(route);
@@ -888,6 +889,13 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
         const [,scopeId,action,viewId]=cloudDesktop,actor={...scope,pairingId,tokenHash};
         if(!scopeId){if(method!=='GET')throw new HttpError(405,'The paired cloud desktop directory is read-only.');send(response,200,await options.cloudDesktops.list(actor));}
         else{if(method!=='POST')throw new HttpError(405,'Use the original cloud viewer request.');const input=await json(request,16384);if(action==='receipts'&&viewId)throw new HttpError(404,'Original desktop action not found.');send(response,200,viewId?await options.cloudDesktops.closeView(actor,scopeId,viewId,input):action==='receipts'?await options.cloudDesktops.receipt(actor,scopeId,input):await options.cloudDesktops.open(actor,scopeId,input));}
+      } else if(options.cloudManagement&&cloudPhoneFile){
+        const [,scopeId,kind,workId,action]=cloudPhoneFile,actor={...scope,pairingId,tokenHash};
+        if(kind==='phone-files'&&!action&&method==='GET'){
+          const value=await options.cloudManagement.downloadFile(actor,scopeId!,workId!);response.setHeader('Cache-Control','no-store');response.setHeader('Referrer-Policy','no-referrer');response.setHeader('X-Content-Type-Options','nosniff');sendFile(response,value.file,value.content);
+        }else if(kind==='phone-uploads'&&action==='content'&&method==='POST')send(response,200,await options.cloudManagement.uploadContent(actor,scopeId!,workId!,await body(request,attachmentLimit)));
+        else if(kind==='phone-uploads'&&action==='cancel'&&method==='POST'){if(Object.keys(await json(request,1024)).length)throw new HttpError(400,'Cancel only this original waiting upload.');send(response,200,await options.cloudManagement.cancelUpload(actor,scopeId!,workId!));}
+        else throw new HttpError(405,'Use the original phone file action and exact work ID.');
       } else if(options.cloudManagement&&cloudManagement){
         const [,scopeId,action,workId]=cloudManagement,actor={...scope,pairingId,tokenHash};
         if(!scopeId){if(method!=='GET')throw new HttpError(405,'The original cloud management directory is read-only.');send(response,200,await options.cloudManagement.list(actor));}

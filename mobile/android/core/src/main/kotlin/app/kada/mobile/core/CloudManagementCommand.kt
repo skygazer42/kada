@@ -20,6 +20,9 @@ import kotlinx.serialization.json.*
     }
     val path get()="/remote/api/cloud-management/$scopeId/apply"
     val receiptPath get()="/remote/api/cloud-management/$scopeId/receipts"
+    fun phoneContentPath(id:String):String{require(kind=="phone_upload"&&hash.matches(id));return "/remote/api/cloud-management/$scopeId/phone-uploads/$id/content"}
+    fun phoneCancelPath(id:String):String{require(kind=="phone_upload"&&hash.matches(id));return "/remote/api/cloud-management/$scopeId/phone-uploads/$id/cancel"}
+    fun phoneFilePath(id:String):String{require(kind=="phone_download"&&hash.matches(id));return "/remote/api/cloud-management/$scopeId/phone-files/$id"}
     fun workPath(id:String):String{require(kind=="exec"&&hash.matches(id));return "/remote/api/cloud-management/$scopeId/work/$id/status"}
     fun belongs(host:PortalHost,session:JsonObject)=host.computer.id==computerId&&host.accountId==accountId&&host.deviceId==deviceId&&session.text("accountId")==accountId&&session.text("deviceId")==deviceId&&session.text("pairingId")==pairingId
     fun result(value:JsonObject):JsonObject?{
@@ -33,10 +36,15 @@ import kotlinx.serialization.json.*
         return checkedResult(result.jsonObject).also{require(it.text("id")==id){"原工作 ID 已变化，保留原记录。"}}
     }
     private fun checkedResult(value:JsonObject):JsonObject{
-        val statuses=when(kind){"exec"->setOf("running","finished","unknown","lost","refused");"copy_to_computer","copy_from_computer"->setOf("complete","unknown","refused");else->setOf("pending","unknown","complete","refused")}
+        val statuses=when(kind){"exec"->setOf("running","finished","unknown","lost","refused");"phone_upload"->setOf("awaiting_content","complete","unknown","refused","lost");"copy_to_computer","copy_from_computer","phone_download"->setOf("complete","unknown","refused","lost");else->setOf("pending","unknown","complete","refused")}
         require(hash.matches(value.text("id"))&&value.text("status") in statuses){"原管理结果不可读，保留原请求。"};return value
     }
     fun terminal(result:JsonObject)=result.text("status") in setOf("complete","finished","refused","lost")
+    fun phoneFile(value:JsonObject):JsonObject{
+        require(kind=="phone_download"&&checkedResult(value).text("status")=="complete")
+        val file=value.getValue("file").jsonObject;val size=file["bytes"] as? JsonPrimitive
+        require(file.text("name")==body.getValue("input").jsonObject.text("name")&&safeName(file.text("name"))&&size!=null&&!size.isString&&size.longOrNull?.let{it in 0L..5242880L}==true&&hash.matches(file.text("sha256"))){"原下载快照身份不可读。"};return file
+    }
     companion object{
         private val hash=Regex("[a-f0-9]{64}");private val request=Regex("[A-Za-z0-9_-]{1,100}")
         private val privateNames=setOf(".openmausbot-secrets",".git",".harness",".ssh",".gnupg",".kada-workspace-snapshots",".kada-restore-staging","application-credentials","browser-logins","mcp-oauth","auth.json","credentials.json","harness.config.json","token",".npmrc")
@@ -45,6 +53,7 @@ import kotlinx.serialization.json.*
         private fun privatePath(value:String)=value.split('/','\\').any{part->val name=part.lowercase();name in privateNames||name==".env"||name.startsWith(".env.")||Regex(".*\\.(pem|key|p12|pfx)").matches(name)}
         private fun projectPath(value:String)=value.isNotEmpty()&&value.length<=1000&&!value.startsWith('/')&&!value.startsWith('\\')&&value.none{it.code<32||it.code==127||it==':'}&&value.split('/','\\').none{it==".."||it=="."||it.isEmpty()}&&!privatePath(value)
         private fun remotePath(value:String)=value.length<=4096&&(value.startsWith("/home/user/")||value.startsWith("/tmp/"))&&value.none{it.code<32||it.code==127||it=='\\'}&&value.drop(1).split('/').none{it==".."||it=="."||it.isEmpty()}&&!privatePath(value)
+        fun safeName(value:String)=value.isNotBlank()&&value==value.trim()&&!value.endsWith('.')&&value.length<=240&&value !in setOf(".","..")&&value.none{it.code<32||it.code==127||it in "<>:\"/\\|?*"}
         fun inputKind(input:JsonObject):String{
             require(input.toString().toByteArray().size<=16384);val kind=input.text("kind")
             when(kind){
@@ -53,6 +62,8 @@ import kotlinx.serialization.json.*
                 "exec"->require(input.keys==setOf("kind","command","background")&&input.text("command").length in 1..4000&&(input["background"] as? JsonPrimitive)?.let{!it.isString&&it.booleanOrNull==true}==true)
                 "copy_to_computer"->require(input.keys==setOf("kind","from","path")&&projectPath(input.text("from"))&&remotePath(input.text("path")))
                 "copy_from_computer"->require(input.keys==setOf("kind","path","to")&&remotePath(input.text("path"))&&projectPath(input.text("to")))
+                "phone_upload"->{val bytes=input["bytes"] as? JsonPrimitive;require(input.keys==setOf("kind","path","name","bytes","sha256")&&remotePath(input.text("path"))&&safeName(input.text("name"))&&bytes!=null&&!bytes.isString&&bytes.longOrNull?.let{it in 0L..5242880L}==true&&hash.matches(input.text("sha256")))}
+                "phone_download"->require(input.keys==setOf("kind","path","name")&&remotePath(input.text("path"))&&safeName(input.text("name")))
                 else->error("选择一个原云电脑管理动作。")
             };return kind
         }

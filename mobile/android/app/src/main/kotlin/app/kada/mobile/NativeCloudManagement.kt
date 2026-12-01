@@ -8,7 +8,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.net.Uri
+import android.provider.OpenableColumns
+import java.security.MessageDigest
 import app.kada.mobile.core.*
 import kotlinx.coroutines.*
 import kotlinx.serialization.Serializable
@@ -19,17 +25,20 @@ import kotlinx.serialization.json.*
 private fun JsonObject.cmText(name:String)=(this[name] as? JsonPrimitive)?.takeIf{it.isString}?.content.orEmpty()
 private fun JsonObject.cmYes(name:String)=(this[name] as? JsonPrimitive)?.let{!it.isString&&it.booleanOrNull==true}==true
 private fun JsonObject.cmCapabilities()=(this["capabilities"] as? JsonArray)?.map{(it as? JsonPrimitive)?.takeIf{it.isString}?.content.orEmpty()}.orEmpty()
-private fun cmAction(kind:String)=when(kind){"create"->"创建";"start"->"启动";"stop"->"停止";"delete"->"删除";"exec"->"运行终端命令";"copy_to_computer"->"项目 → 云电脑";"copy_from_computer"->"云电脑 → 项目";else->kind}
+private fun cmAction(kind:String)=when(kind){"create"->"创建";"start"->"启动";"stop"->"停止";"delete"->"删除";"exec"->"运行终端命令";"copy_to_computer"->"项目 → 云电脑";"copy_from_computer"->"云电脑 → 项目";"phone_upload"->"手机 → 云电脑";"phone_download"->"云电脑 → 手机";else->kind}
+private fun phoneDigest(bytes:ByteArray)=MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it)}
 @Serializable private data class CloudManagementAck(val command:CloudManagementCommand,val response:JsonObject)
+private data class PhonePickerTarget(val scopeId:String?,val pending:CloudManagementCommand?)
 
 // Original Boat lifecycle, detached process and streamed file records on Codync native secure drafts.
 // Source/license: third_party/OpenMausBot/NATIVE-CLOUD-MANAGEMENT-SOURCES.json.
-// shortcut: files use original project paths; add native file picking for direct phone transfers.
+// shortcut: phone files use the original 5 MiB portal envelope; use chunked transfer for larger phone files.
 private class CloudManagementState(val client:PortalClient,val pairingId:String,private val store:DeviceStore,private val scope:CoroutineScope){
     var directory by mutableStateOf<List<JsonObject>>(emptyList());var scopeId by mutableStateOf<String?>(null);var state by mutableStateOf<JsonObject?>(null)
     var preview by mutableStateOf<JsonObject?>(null);var pending by mutableStateOf<CloudManagementCommand?>(null);var last by mutableStateOf<CloudManagementAck?>(null)
     var busy by mutableStateOf(false);var ready by mutableStateOf(true);var problem by mutableStateOf("");var notice by mutableStateOf("")
     var kind by mutableStateOf("create");var ttl by mutableStateOf("1800");var command by mutableStateOf("");var projectFile by mutableStateOf("");var remoteFile by mutableStateOf("/home/user/")
+    var phoneName by mutableStateOf("download.bin");var pickedName by mutableStateOf("");private var phoneContent:ByteArray?=null
     private val key="cloud-management:${client.host.computer.id}:${client.host.accountId}:${client.host.deviceId}:$pairingId"
     private var active=true;private var job:Job?=null
     val editable get()=active&&ready&&!busy&&pending==null
@@ -57,7 +66,12 @@ private class CloudManagementState(val client:PortalClient,val pairingId:String,
     }
     fun choose(row:JsonObject){if(!editable||preview!=null)return;scopeId=row.cmText("scopeId");state=null;notice="";kind=when{row.cmCapabilities().contains("lifecycle")->"create";row.cmCapabilities().contains("terminal")->"exec";else->"copy_to_computer"};launch{refresh()}}
     fun change(work:()->Unit){if(editable){preview=null;work()}}
-    fun permits(action:String):Boolean{val cap=when(action){"exec"->"terminal";"copy_to_computer","copy_from_computer"->"files";else->"lifecycle"};return state?.cmCapabilities()?.contains(cap)==true}
+    fun permits(action:String):Boolean{val cap=when(action){"exec"->"terminal";"copy_to_computer","copy_from_computer","phone_upload","phone_download"->"files";else->"lifecycle"};return state?.cmCapabilities()?.contains(cap)==true}
+    fun picked(name:String,bytes:ByteArray){require(ready&&active&&CloudManagementCommand.safeName(name)&&bytes.size<=5242880);val waiting=pending
+        if(waiting!=null){require(waiting.kind=="phone_upload");val input=waiting.body.getValue("input").jsonObject;require(name==input.cmText("name")&&bytes.size.toLong()==input["bytes"]?.jsonPrimitive?.longOrNull&&phoneDigest(bytes)==input.cmText("sha256")){"请选择原姓名、大小和摘要完全相同的文件。"}}
+        else{require(kind=="phone_upload");preview=null}
+        pickedName=name;phoneContent=bytes;notice="原文件已在本机内存中，尚未向云电脑发送。"
+    }
     private fun input()=buildJsonObject{
         put("kind",kind)
         when(kind){
@@ -65,6 +79,8 @@ private class CloudManagementState(val client:PortalClient,val pairingId:String,
             "exec"->{put("command",command);put("background",true)}
             "copy_to_computer"->{put("from",projectFile);put("path",remoteFile)}
             "copy_from_computer"->{put("path",remoteFile);put("to",projectFile)}
+            "phone_upload"->{val bytes=requireNotNull(phoneContent){"先选择手机文件。"};put("path",remoteFile);put("name",pickedName);put("bytes",bytes.size);put("sha256",phoneDigest(bytes))}
+            "phone_download"->{put("path",remoteFile);put("name",phoneName)}
         }
     }.also{CloudManagementCommand.inputKind(it)}
     fun requestPreview(){attempt{require(editable&&permits(kind));val id=requireNotNull(scopeId);val original=input();launch{
@@ -90,7 +106,8 @@ private class CloudManagementState(val client:PortalClient,val pairingId:String,
         val ack=CloudManagementAck(command,response);store.draft("$key:last",Json.encodeToString(ack));last=ack
         if(command.terminal(result)){
             clear(command);notice=when(result.cmText("status")){"complete"->"原操作记录为 complete。";"finished"->"原命令记录为 finished，请查看原退出状态与输出。";"lost"->"原工作已丢失，完成情况未知，没有重启命令。";else->"原请求被拒绝，请查看原错误。"}
-        }else notice=when(result.cmText("status")){"running"->"原命令已启动，尚未确认结束；明确读取同一工作状态后继续。";"pending"->"原操作仍为 pending，继续保留同一请求。";else->"原结果仍为 unknown，不能更换目标或另起请求。"+(if(command.kind in listOf("create","start","stop","delete"))" 生命周期未知结果需原宿主恢复页对账。" else "")}
+            if(command.kind=="phone_upload"){phoneContent=null;pickedName=""}
+        }else notice=when(result.cmText("status")){"awaiting_content"->"原目标已登记，尚未发送文件；可发送原内容，或取消此原等待。";"running"->"原命令已启动，尚未确认结束；明确读取同一工作状态后继续。";"pending"->"原操作仍为 pending，继续保留同一请求。";else->"原结果仍为 unknown，不能更换目标或另起请求。"+(if(command.kind in listOf("create","start","stop","delete"))" 生命周期未知结果需原宿主恢复页对账。" else "")}
     }
     fun submit(command:CloudManagementCommand){launch{
         require(ready&&(pending==null||pending==command)&&command.pairingId==pairingId&&command.belongs(client.host,session())){"先处理原电脑的未决管理请求。"}
@@ -101,7 +118,8 @@ private class CloudManagementState(val client:PortalClient,val pairingId:String,
             if(command.result(original)==null){clear(command);notice="原请求已明确拒绝，原宿主确认没有受理记录；请刷新后重新预览。";throw error}
             original
         }
-        accept(command,response);if(active&&pending==null)refresh()
+        accept(command,response);if(active&&pending==command&&command.kind=="phone_upload"&&last?.command==command&&last?.response?.get("result")?.jsonObject?.cmText("status")=="awaiting_content"&&phoneContent!=null)uploadOriginal(command)
+        if(active&&pending==null)refresh()
     }}
     fun readReceipt(){val command=pending?:return;launch{require(ready&&command.pairingId==pairingId&&command.belongs(client.host,session()));accept(command,client.request(command.receiptPath,"POST",command.body).jsonObject)}}
     fun readWork(ack:CloudManagementAck){launch{
@@ -111,25 +129,64 @@ private class CloudManagementState(val client:PortalClient,val pairingId:String,
         if(result==null){if(active)notice="原工作状态暂不可读；保留原请求及最后观察结果。";return@launch}
         accept(ack.command,buildJsonObject{put("scopeId",ack.command.scopeId);put("kind",ack.command.kind);put("requestId",ack.command.requestId);put("result",result)})
     }}
-    fun close(){active=false;job?.cancel();client.close()}
+    private suspend fun uploadOriginal(command:CloudManagementCommand){
+        require(command==pending&&command.kind=="phone_upload"&&command.belongs(client.host,session()));val ack=requireNotNull(last).also{require(it.command==command)};val result=requireNotNull(command.result(ack.response));require(result.cmText("status")=="awaiting_content")
+        val bytes=requireNotNull(phoneContent){"请重选原文件后明确发送原内容。"};val input=command.body.getValue("input").jsonObject;require(pickedName==input.cmText("name")&&bytes.size.toLong()==input["bytes"]?.jsonPrimitive?.longOrNull&&phoneDigest(bytes)==input.cmText("sha256")){"文件与保存的原请求不一致。"}
+        val reply=client.bytes(command.phoneContentPath(result.cmText("id")),"POST",bytes,"application/octet-stream",pickedName)
+        if(reply.status !in 200..299)throw PortalHttpError(reply.status,"原上传内容未确认，请读取原回执；不会自动重传。")
+        accept(command,Json.parseToJsonElement(reply.body.decodeToString()).jsonObject)
+    }
+    fun sendContent(){val original=pending?:return;launch{uploadOriginal(original)}}
+    fun cancelContent(){val original=pending?:return;launch{require(original.kind=="phone_upload"&&original.belongs(client.host,session()));val ack=requireNotNull(last).also{require(it.command==original)};val id=requireNotNull(original.result(ack.response)).cmText("id");accept(original,client.request(original.phoneCancelPath(id),"POST",buildJsonObject{}).jsonObject)}}
+    suspend fun phoneDownload(ack:CloudManagementAck):ByteArray{
+        require(ack.command.kind=="phone_download"&&ack.command.belongs(client.host,session()));val result=requireNotNull(ack.command.result(ack.response));val file=ack.command.phoneFile(result);val response=client.bytes(ack.command.phoneFilePath(result.cmText("id")))
+        val expected=file.cmText("sha256");require(response.status==200&&response.body.size<=5242880&&response.body.size.toLong()==file["bytes"]?.jsonPrimitive?.longOrNull&&phoneDigest(response.body)==expected&&response.headers.entries.firstOrNull{it.key.equals("X-Kada-SHA256",true)}?.value==expected){"原下载快照的长度或摘要不匹配，未保存手机文件。"};return response.body
+    }
+    fun close(){active=false;job?.cancel();phoneContent=null;client.close()}
 }
 
 @Composable fun NativeCloudManagement(source:PortalClient,pairingId:String,store:DeviceStore,onClose:()->Unit,modifier:Modifier=Modifier){
     val scope=rememberCoroutineScope();val model=remember(source,pairingId){CloudManagementState(source.fork(),pairingId,store,scope)}
     var continuation by remember(model){mutableStateOf<CloudManagementCommand?>(null)}
+    val context=LocalContext.current
+    var pickerTarget by remember(model){mutableStateOf<PhonePickerTarget?>(null)}
+    var saveTarget by remember(model){mutableStateOf<CloudManagementAck?>(null)}
+    val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri:Uri?->
+        val target=pickerTarget;pickerTarget=null
+        if(uri!=null&&target!=null)model.launch{
+            require(model.scopeId==target.scopeId&&model.pending==target.pending){"原文件选择目标已变化，请重新选择。"}
+            val selected=withContext(Dispatchers.IO){
+                val name=context.contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use{if(it.moveToFirst())it.getString(0) else null}?:"upload.bin"
+                require(CloudManagementCommand.safeName(name)){"文件名不可用，请在系统中重命名后选择。"}
+                val bytes=requireNotNull(context.contentResolver.openInputStream(uri)).use{input->val output=java.io.ByteArrayOutputStream();val buffer=ByteArray(65536);while(true){val size=input.read(buffer);if(size<0)break;require(output.size()+size<=5242880){"手机直传单文件不能超过 5 MiB。"};output.write(buffer,0,size)};output.toByteArray()};name to bytes
+            }
+            require(model.scopeId==target.scopeId&&model.pending==target.pending){"原文件选择目标已变化。"};model.picked(selected.first,selected.second)
+        }
+    }
+    val saver=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri:Uri?->
+        val target=saveTarget;saveTarget=null
+        if(uri!=null&&target!=null)model.launch{
+            val bytes=model.phoneDownload(target);withContext(Dispatchers.IO){requireNotNull(context.contentResolver.openOutputStream(uri,"w")).use{it.write(bytes);it.flush()}};model.notice="已将原摘要快照保存到所选手机文件。"
+        }
+    }
+    fun pickPhone(){pickerTarget=PhonePickerTarget(model.scopeId,model.pending);picker.launch(arrayOf("*/*"))}
     LaunchedEffect(model){model.launch{model.refresh()}};DisposableEffect(model){onDispose{model.close()}}
     Column(modifier,verticalArrangement=Arrangement.spacedBy(8.dp)){
         Row{TextButton(onClick=onClose,enabled=!model.busy&&model.pending==null&&model.preview==null){Text("云桌面接管")};Text("云电脑管理",style=MaterialTheme.typography.titleMedium);TextButton(onClick={model.launch{model.refresh()}},enabled=!model.busy&&model.preview==null){Text("刷新")}}
         if(model.problem.isNotEmpty())Text(model.problem,color=MaterialTheme.colorScheme.error)
         if(model.notice.isNotEmpty())Text(model.notice,style=MaterialTheme.typography.bodySmall)
         LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(10.dp)){
-            item{Text("管理授权独立于看屏与聊天。先选择准确授权，预览原目标与影响，再明确确认。文件仅在原项目与云电脑之间传输。",style=MaterialTheme.typography.bodySmall)}
+            item{Text("管理授权独立于看屏与聊天。手机直传单文件最多 5 MiB；原项目与云电脑之间的传输最多 2 GiB。选择准确目标、预览并确认后再发送。",style=MaterialTheme.typography.bodySmall)}
             model.pending?.let{command->item{Card{Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                 Text("原管理请求待确认 · "+cmAction(command.kind));Text("原授权 "+command.scopeId,style=MaterialTheme.typography.bodySmall);Text("原请求 "+command.requestId,style=MaterialTheme.typography.bodySmall)
                 Text(command.body.toString(),style=MaterialTheme.typography.bodySmall)
                 Row{TextButton(onClick={model.readReceipt()},enabled=model.ready&&!model.busy){Text("读原回执")};TextButton(onClick={continuation=command},enabled=model.ready&&!model.busy){Text("续办原请求")}}
+                if(command.kind=="phone_upload"&&model.last?.command==command&&model.last?.response?.get("result")?.jsonObject?.cmText("status")=="awaiting_content"){
+                    Text("原文件内容不持久保存；重新打开后请重选相同文件。",style=MaterialTheme.typography.bodySmall)
+                    Row{TextButton(onClick={pickPhone()},enabled=!model.busy){Text("选择原文件")};TextButton(onClick={model.sendContent()},enabled=!model.busy){Text("发送原内容")};TextButton(onClick={model.cancelContent()},enabled=!model.busy){Text("取消原等待")}}
+                }
             }}}}
-            model.last?.let{ack->item{CloudManagementResult(ack,onStatus={model.readWork(ack)},enabled=model.ready&&!model.busy&&(model.pending==null||model.pending==ack.command)&&model.scopeId==ack.command.scopeId)}}
+            model.last?.let{ack->item{CloudManagementResult(ack,onStatus={model.readWork(ack)},onSave={model.attempt{val file=ack.command.phoneFile(requireNotNull(ack.command.result(ack.response)));saveTarget=ack;saver.launch(file.cmText("name"))}},enabled=model.ready&&!model.busy&&(model.pending==null||model.pending==ack.command)&&model.scopeId==ack.command.scopeId)}}
             item{Text("独立管理授权",style=MaterialTheme.typography.titleSmall)}
             items(model.directory,key={it.cmText("scopeId")}){row->OutlinedButton(onClick={model.choose(row)},enabled=model.editable&&model.preview==null&&row.cmYes("available")){
                 Column{Text((if(model.scopeId==row.cmText("scopeId"))"已选 · " else "")+row.cmText("name")+" · "+row.cmText("provider"));Text(row.cmCapabilities().joinToString(" / ")+if(row.cmYes("available"))"" else " · 不可用",style=MaterialTheme.typography.bodySmall);Text(row.cmText("scopeId"),style=MaterialTheme.typography.bodySmall)}
@@ -142,12 +199,18 @@ private class CloudManagementState(val client:PortalClient,val pairingId:String,
                 if(model.permits("create"))Row{for(kind in listOf("create","start","stop","delete"))TextButton(onClick={model.change{model.kind=kind}},enabled=model.editable){Text((if(model.kind==kind)"● " else "")+cmAction(kind))}}
                 if(model.permits("exec"))OutlinedButton(onClick={model.change{model.kind="exec"}},enabled=model.editable){Text((if(model.kind=="exec")"● " else "")+cmAction("exec"))}
                 if(model.permits("copy_to_computer"))Row{for(kind in listOf("copy_to_computer","copy_from_computer"))TextButton(onClick={model.change{model.kind=kind}},enabled=model.editable){Text((if(model.kind==kind)"● " else "")+cmAction(kind))}}
+                if(model.permits("phone_upload"))Row{for(kind in listOf("phone_upload","phone_download"))TextButton(onClick={model.change{model.kind=kind}},enabled=model.editable){Text((if(model.kind==kind)"● " else "")+cmAction(kind))}}
                 if(model.kind=="create"&&model.permits(model.kind))OutlinedTextField(model.ttl,onValueChange={text->model.change{model.ttl=text}},label={Text("有效期（秒，300–28800）")},enabled=model.editable,modifier=Modifier.fillMaxWidth())
                 if(model.kind=="exec"&&model.permits(model.kind)){OutlinedTextField(model.command,onValueChange={text->model.change{model.command=text}},label={Text("原云电脑终端命令")},enabled=model.editable,minLines=3,modifier=Modifier.fillMaxWidth());Text("固定 background=true；启动后只明确读取原工作状态，不重复启动。",style=MaterialTheme.typography.bodySmall)}
                 if(model.kind.startsWith("copy_")&&model.permits(model.kind)){
                     OutlinedTextField(model.projectFile,onValueChange={text->model.change{model.projectFile=text}},label={Text(if(model.kind=="copy_to_computer")"原项目相对源文件路径" else "原项目相对目标文件路径")},enabled=model.editable,modifier=Modifier.fillMaxWidth())
                     OutlinedTextField(model.remoteFile,onValueChange={text->model.change{model.remoteFile=text}},label={Text(if(model.kind=="copy_to_computer")"云电脑目标文件（/home/user 或 /tmp）" else "云电脑源文件（/home/user 或 /tmp）")},enabled=model.editable,modifier=Modifier.fillMaxWidth())
-                    Text("单个普通文件；保留原 2 GiB、私密目录拒绝及不覆盖不同项目文件的规则。本批没有手机文件选择器。",style=MaterialTheme.typography.bodySmall)
+                    Text("项目文件单个最大 2 GiB；私密目录拒绝，原不同项目文件保留。",style=MaterialTheme.typography.bodySmall)
+                }
+                if(model.kind.startsWith("phone_")&&model.permits(model.kind)){
+                    OutlinedTextField(model.remoteFile,onValueChange={text->model.change{model.remoteFile=text}},label={Text("准确云端文件 /home/user/ 或 /tmp/")},enabled=model.editable,modifier=Modifier.fillMaxWidth())
+                    if(model.kind=="phone_upload"){TextButton(onClick={pickPhone()},enabled=model.editable){Text("选择手机文件（最大 5 MiB）")};Text(model.pickedName.ifEmpty{"尚未选择文件"},style=MaterialTheme.typography.bodySmall)}
+                    else OutlinedTextField(model.phoneName,onValueChange={text->model.change{model.phoneName=text}},label={Text("保存到手机的文件名")},enabled=model.editable,modifier=Modifier.fillMaxWidth())
                 }
                 Button(onClick={model.requestPreview()},enabled=model.editable&&model.permits(model.kind)){Text("预览"+cmAction(model.kind))}
             }}
@@ -163,7 +226,7 @@ private class CloudManagementState(val client:PortalClient,val pairingId:String,
     continuation?.let{command->AlertDialog(onDismissRequest={continuation=null},title={Text("续办同一原请求")},text={Column(Modifier.heightIn(max=520.dp).verticalScroll(rememberScrollState())){Text("原电脑 "+command.computerId+"\n原账号 "+command.accountId+"\n原设备 "+command.deviceId+"\n原配对 "+command.pairingId+"\n原授权 "+command.scopeId+"\n原请求 "+command.requestId);Text("继续原 "+cmAction(command.kind)+"\n原准确目标\n"+command.preview["target"].toString()+"\n原影响\n"+command.preview["effects"].toString()+"\n原活跃工作\n"+command.preview["activeWork"].toString()+"\n同一原请求及完整输入\n"+command.body.toString())}},confirmButton={TextButton(onClick={continuation=null;model.submit(command)},enabled=model.ready&&!model.busy&&model.pending==command){Text("确认续办原请求")}},dismissButton={TextButton(onClick={continuation=null}){Text("返回")}})}
 }
 
-@Composable private fun CloudManagementResult(ack:CloudManagementAck,onStatus:()->Unit,enabled:Boolean){
+@Composable private fun CloudManagementResult(ack:CloudManagementAck,onStatus:()->Unit,onSave:()->Unit,enabled:Boolean){
     val result=ack.command.result(ack.response)?:return
     Card{Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
         Text("最后观察的原记录 · "+cmAction(ack.command.kind));Text("原授权 "+ack.command.scopeId,style=MaterialTheme.typography.bodySmall)
@@ -175,5 +238,6 @@ private class CloudManagementState(val client:PortalClient,val pairingId:String,
         if(result["file"] is JsonObject)Text("原文件记录 "+result["file"].toString(),style=MaterialTheme.typography.bodySmall)
         Text(result.toString(),style=MaterialTheme.typography.bodySmall)
         if(ack.command.kind=="exec")TextButton(onClick=onStatus,enabled=enabled){Text("读取此原工作状态")}
+        if(ack.command.kind=="phone_download"&&result.cmText("status")=="complete"&&result["file"] is JsonObject)TextButton(onClick=onSave,enabled=enabled){Text("保存原快照到手机")}
     }}
 }

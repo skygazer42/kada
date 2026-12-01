@@ -1,5 +1,7 @@
 # G02 原生云电脑生命周期、终端与项目文件
 
+本规格记录 BG 批范围。后续 BH 的 5 MiB 手机系统文件选择／云电脑直传和保存扩展见 `docs/specs/2026-12-01-native-cloud-phone-files.md`；以下“手机文件选择器未接入”为 BG 当时边界，当前范围以 current-port-state.md 为准。
+
 本批仅移植和适配源码；用户禁止测试、编译、检查、审查和真实平台操作。复用现有 CloudComputers／BoatProvider、原业务记录和原生 PortalClient，不新增执行内核、数据库或调度器。手机直接文件选择器不在本批；文件流程为手机控制原项目与云电脑之间的传输。
 
 ## 固定实现来源
