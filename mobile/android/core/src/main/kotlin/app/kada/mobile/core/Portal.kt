@@ -19,7 +19,7 @@ data class PortalBytes(val body: ByteArray, val headers: Map<String,String>, val
 class PortalHttpError(val status: Int, message: String) : IllegalStateException(message)
 
 /** Original Codync host selection/discovery, with the Kada paired portal as the application protocol. */
-class PortalClient(val host: PortalHost, private val identity: DeviceIdentity, private val relayFirst: Boolean = false) : AutoCloseable {
+class PortalClient(val host: PortalHost, private val identity: DeviceIdentity, val relayFirst: Boolean = false) : AutoCloseable {
     private val http = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).build()
     private var relay: PortalRelay? = null
     suspend fun request(path: String, method: String = "GET", value: JsonObject? = null): JsonElement {

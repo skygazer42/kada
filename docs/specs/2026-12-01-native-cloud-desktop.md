@@ -1,5 +1,7 @@
 # G02 手机云桌面接管和回交
 
+后续 BJ 已增加原生加密中继 RFB 实时画面，见 `docs/specs/2026-12-01-native-desktop-relay.md`；本页保留 BF 当时仅直达 HTTPS/WebSocket 的边界，当前范围以 current-port-state.md 为准。
+
 状态：本批源码已接入，未测试、编译、检查、运行 App 或真实云电脑。当前已有 Boat 桌面、noVNC/RFB 和原 Pi 人工持有机制，本批补准确配对授权与 Android/iOS 正常入口，不新增云电脑或另一执行器。
 
 ## 真实执行代码参考

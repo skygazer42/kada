@@ -1,0 +1,36 @@
+{
+  "repository":"https://github.com/milind-soni/OpenMausBot",
+  "commit":"3aec210054cdbafec0701100796335f0de1a5b8e",
+  "license":"Apache-2.0; original LICENSE and NOTICE retained",
+  "files":[
+    {"path":"server/routes/desktop-viewer.ts","saved":"computer-source/server/routes/desktop-viewer.ts","purpose":"Original exact target/lease, upstream RFB stream and authorization/lifecycle"},
+    {"path":"server/browser/desktop/rfb-filter.ts","saved":"computer-source/server/browser/desktop/rfb-filter.ts","purpose":"Original split-frame input parsing, held-key/button release and bounded messages; retained original MIT notice where applicable"},
+    {"path":"src/lib/desktop-connection.ts","saved":"computer-source/src/lib/desktop-connection.ts","purpose":"Original desktop connection/input/paste/reconnect"},
+    {"path":"src/components/DesktopViewer.tsx","saved":"computer-source/src/components/DesktopViewer.tsx","purpose":"Original noVNC rendering, viewport and page lifecycle"}
+  ],
+  "dependencies":[
+    {"repository":"https://github.com/novnc/noVNC","version":"1.7.0","license":"MPL-2.0; unmodified original modules/notices retained","files":["third_party/noVNC/core/websock.js","third_party/noVNC/core/rfb.js"],"purpose":"Real rendering and existing WebSocket/RTC-compatible raw-channel interface"},
+    {"repository":"https://github.com/leepokai/Codync","commit":"9dae3e2bec9b91a4a42f85a943eb3983f95d0503","license":"Apache-2.0; LICENSE/NOTICE retained","manifest":"third_party/Codync/MOBILE-SOURCES.json","purpose":"Original signed handshake, FrameSealer/FrameOpener and existing native paired PortalRelay"}
+  ],
+  "sourceMethod":"Reuse existing retained fixed sources and current ports; targeted source reads only, no source-integrity or blob/hash checks",
+  "adapters":{
+    "src/ports/cloud-viewer-relay.ts":"Bounded Peer on original viewer connect: immutable output cursor/ack, exact last input digest/sequence and slow-consumer closure; no provider/runtime replacement",
+    "src/cloud-desktop-viewer.ts":"Original WebSocket and relay share same connect/RFB filter/current grant/hold/release; fixed own resource assets and raw relay actions",
+    "src/shared-cloud-desktops.ts":"Exact original paired actor/scope/view on every static asset/read/write, no content for withdrawn grant",
+    "src/remote.ts":"Narrow authenticated static relay RPC and original assets; encrypted transport already exists",
+    "src/cloud-desktop-relay-page.ts":"Minimal noVNC raw-channel object and random-secret native message callback, bounded queues and no automatic replay after unknown write",
+    "src/cloud-desktop-page.ts":"Same original UI chooses native relay raw-channel or existing direct WebSocket, no remote cloud HTML/JS",
+    "src/cloud-computers.ts":"Human hold changes control/global business revision only; actual resource changes still invalidate pinned grants",
+    "mobile/android/core/src/main/kotlin/app/kada/mobile/core/Portal.kt":"Expose original selected relayFirst flag read-only without changing encryption or transport",
+    "mobile/ios/KadaKit/Sources/KadaKit/PortalClient.swift":"Expose original selected relayFirst flag read-only",
+    "mobile/android/app/src/main/kotlin/app/kada/mobile/NativeCloudRelayView.kt":"Restricted synthetic-origin WebView resource interception and random-secret bounded exact-view bridge using original client fork",
+    "mobile/ios/Kada/NativeCloudRelayView.swift":"Nonpersistent WKURLSchemeHandler exact viewer assets and main-frame bounded random-secret bridge with original fork",
+    "mobile/android/app/src/main/kotlin/app/kada/mobile/NativeCloudDesktops.kt":"Normal source-selected encrypted relay viewer and original hold/secure cleanup, close-confirmed open-intent completion",
+    "mobile/ios/Kada/NativeCloudDesktops.swift":"Normal source-selected encrypted relay viewer and original Keychain cleanup, close-confirmed open-intent completion"
+  },
+  "sourceBoundary":"Actual donor RFB/control/noVNC and Codync encryption reused. Relay RPC cursor/sequence, native resource bridge and raw-channel glue are Kada adaptations, not claimed donor-native APIs or measured performance. noVNC originals remain unmodified.",
+  "spec":"docs/specs/2026-12-01-native-desktop-relay.md",
+  "testsRun":false,"compilationRun":false,"checksRun":false,"automaticReviewRun":false,"sourceIntegrityChecksRun":false,
+  "browserRun":false,"nativeAppStarted":false,"realAccountsUsed":false,"realModelsInvoked":false,"realDevicesUsed":false,"realServicesInvoked":false,
+  "dependencyInstallRun":false,"serverStarted":false,"serverRestarted":false,"systemPermissionsRequested":false,"deploymentRun":false
+}

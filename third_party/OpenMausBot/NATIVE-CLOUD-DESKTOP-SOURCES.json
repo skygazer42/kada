@@ -93,6 +93,7 @@
     ]
   },
   "spec": "docs/specs/2026-12-01-native-cloud-desktop.md",
+  "continuedBy":"NATIVE-DESKTOP-RELAY-SOURCES.json adds native encrypted PortalRelay RFB transport; remaining below records BF scope",
   "remaining": [
     "Real-time RFB over pure native encrypted relay is not implemented; viewer needs direct original HTTPS/WebSocket reachability",
     "Native cloud file/terminal/lifecycle controls and Windows local desktop mobile screen are not implemented",

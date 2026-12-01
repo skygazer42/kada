@@ -4,7 +4,7 @@ import CryptoKit
 public actor PortalClient {
     nonisolated public let host: PortalHost
     private let identity: DeviceIdentity
-    private let relayFirst: Bool
+    nonisolated public let relayFirst: Bool
     private var relay: PortalRelay?
     public init(host: PortalHost, identity: DeviceIdentity, relayFirst: Bool = false) { self.host = host; self.identity = identity; self.relayFirst = relayFirst }
     public func request(_ path: String, method: String = "GET", value: [String: Any]? = nil) async throws -> Any {

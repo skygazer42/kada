@@ -19,7 +19,7 @@ type ViewRecord=NonNullable<ReturnType<CloudDesktopViewer['receipt']>>;
 type Original={actor:string;scopeId:string;grant:SharedCloudDesktop;input:z.output<typeof openSchema>;internal:z.output<typeof openSchema>;fingerprint:string;viewId?:string};
 export class SharedCloudDesktops{
   private readonly requests=new Map<string,Original>();private closed=false;
-  constructor(private cloud:Pick<CloudComputers,'viewerTarget'>,private viewers:Pick<CloudDesktopViewer,'open'|'receipt'|'closeForProject'>,private devices:Pick<RemoteDevices,'withPairedDevice'>,private sourceLive:()=>boolean){}
+  constructor(private cloud:Pick<CloudComputers,'viewerTarget'>,private viewers:Pick<CloudDesktopViewer,'open'|'receipt'|'closeForProject'|'relayState'|'relayOpen'|'relayRead'|'relayWrite'|'relayClose'|'relayDocument'|'relayAsset'>,private devices:Pick<RemoteDevices,'withPairedDevice'>,private sourceLive:()=>boolean){}
   private actor(actor:CloudDesktopActor){return hash([actor.accountId,actor.deviceId,actor.pairingId,actor.tokenHash]);}
   private async paired<T>(actor:CloudDesktopActor,work:(device:RemoteDevice)=>Promise<T>,identity=false){
     const result=await this.devices.withPairedDevice(actor.tokenHash,async device=>{
@@ -57,5 +57,12 @@ export class SharedCloudDesktops{
     const original=[...this.requests.values()].find(row=>row.actor===this.actor(actor)&&row.scopeId===scopeId&&(row.viewId??this.viewers.receipt(row.grant.workspace,row.grant.provider,row.internal)?.id)===viewId);
     if(!original)throw new CloudComputerError(404,'This original viewer does not belong to the current paired identity.');const result=await this.viewers.closeForProject(original.grant.workspace,viewId);return {scopeId,kind:'close' as const,requestId:input.data.requestId,viewId,result:this.view(result)};
   },true);}
+  private async ownViewer(actor:CloudDesktopActor,scopeId:string,viewId:string){if(!/^[a-f0-9]{64}$/.test(scopeId)||!/^[A-Za-z0-9_-]{43}$/.test(viewId))throw new CloudComputerError(400,'Choose the original paired viewer.');return this.paired(actor,async()=>{const original=[...this.requests.values()].find(row=>row.actor===this.actor(actor)&&row.scopeId===scopeId&&(row.viewId??this.viewers.receipt(row.grant.workspace,row.grant.provider,row.internal)?.id)===viewId);if(!original)throw new CloudComputerError(404,'This viewer does not belong to the original paired identity.');return original;});}
+  async relay(actor:CloudDesktopActor,scopeId:string,viewId:string,action:'state'|'open'|'read'|'write'|'close',input:unknown){const original=await this.ownViewer(actor,scopeId,viewId),workspace=original.grant.workspace;
+    try{if(action==='state')return await this.viewers.relayState(workspace,viewId);if(action==='open')return await this.viewers.relayOpen(workspace,viewId,input);if(action==='read')return await this.viewers.relayRead(workspace,viewId,input);if(action==='write')return await this.viewers.relayWrite(workspace,viewId,input);return await this.viewers.relayClose(workspace,viewId,input);}
+    catch(error){if(error instanceof CloudComputerError)throw error;const status=(error as {status?:unknown}).status;if(typeof status==='number'&&[400,404,409].includes(status))throw new CloudComputerError(status,'The original desktop relay frame or cursor is unavailable. Reconnect explicitly; input was not automatically replayed.');throw error;}
+  }
+  async relayDocument(actor:CloudDesktopActor,scopeId:string,viewId:string){const original=await this.ownViewer(actor,scopeId,viewId);return this.viewers.relayDocument(original.grant.workspace,viewId);}
+  async relayAsset(actor:CloudDesktopActor,scopeId:string,viewId:string,path:string){const original=await this.ownViewer(actor,scopeId,viewId);return this.viewers.relayAsset(original.grant.workspace,viewId,path);}
   close(){this.closed=true;}
 }

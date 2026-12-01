@@ -863,6 +863,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       const teamSettings=/^\/remote\/api\/team-projects(?:\/([a-f0-9]{64})\/(state|teams|receipts)(?:\/([a-f0-9-]{36}))?)?$/.exec(route);
       const projectSettings=/^\/remote\/api\/settings-projects(?:\/([a-f0-9]{64})\/(state|model|mcp-tools|receipts))?$/.exec(route);
       const cloudDesktop=/^\/remote\/api\/cloud-desktops(?:\/([a-f0-9]{64})\/(viewers|receipts)(?:\/([A-Za-z0-9_-]{43})\/(close))?)?$/.exec(route);
+      const cloudDesktopRelay=/^\/remote\/api\/cloud-desktops\/([a-f0-9]{64})\/viewers\/([A-Za-z0-9_-]{43})\/relay\/(page|state|open|read|write|close|assets\/([A-Za-z0-9_.\/-]+))$/.exec(route);
       const cloudManagement=/^\/remote\/api\/cloud-management(?:\/([a-f0-9]{64})\/(state|preview|apply|receipts|work)(?:\/([a-f0-9]{64})\/(status))?)?$/.exec(route);
       const cloudPhoneFile=/^\/remote\/api\/cloud-management\/([a-f0-9]{64})\/(phone-uploads|phone-files)\/([a-f0-9]{64})(?:\/(content|cancel))?$/.exec(route);
       const cloudRecovery=/^\/remote\/api\/cloud-management\/([a-f0-9]{64})\/recovery\/(state|inventory|preview|apply|receipts|resume|stop)$/.exec(route);
@@ -886,6 +887,10 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
           ...(options.computers?.length ? { computers: options.computers.map(({name,origin})=>({name,origin})) } : {}),
           ...(options.organizations ? { organizations: true } : {}), ...(options.templates ? { sharedTemplates: true } : {}),...(options.templateRequests?{templateInstalls:true}:{}),...(options.pages?{sharedPages:true}:{}),computerDispatch:true,computerDispatchQueue:true,...(options.cloudDesktops?{cloudDesktops:true}:{}),...(options.cloudManagement?{cloudManagement:true}:{}),
           ...(options.sharedDevices ? { actionApprovals: true, workItems: true, sharedThreads: true, sharedRooms: true,teamSettings:true,projectSettings:true,...(options.assistantSettings?{assistantSettings:true}:{}) } : {}) });
+      } else if(options.cloudDesktops&&cloudDesktopRelay){
+        const [,scopeId,viewId,action,assetPath]=cloudDesktopRelay,actor={...scope,pairingId,tokenHash};
+        if(action==='page'||assetPath){if(method!=='GET')throw new HttpError(405,'Read only original viewer assets.');const result=assetPath?await options.cloudDesktops.relayAsset(actor,scopeId!,viewId!,assetPath):await options.cloudDesktops.relayDocument(actor,scopeId!,viewId!);response.writeHead(200,{'Content-Type':result.type,'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'});response.end(result.content);}
+        else{if(method!=='POST')throw new HttpError(405,'Use the exact original desktop relay request.');const input=await json(request,512*1024);if(action==='state'&&Object.keys(input).length)throw new HttpError(400,'Read only the original viewer state.');send(response,200,await options.cloudDesktops.relay(actor,scopeId!,viewId!,action as 'state'|'open'|'read'|'write'|'close',input));}
       } else if(options.cloudDesktops&&cloudDesktop){
         const [,scopeId,action,viewId]=cloudDesktop,actor={...scope,pairingId,tokenHash};
         if(!scopeId){if(method!=='GET')throw new HttpError(405,'The paired cloud desktop directory is read-only.');send(response,200,await options.cloudDesktops.list(actor));}
