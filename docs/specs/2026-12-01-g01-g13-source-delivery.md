@@ -1,6 +1,8 @@
 # G01–G13 参考实现源码交付范围
 
-本轮按用户最新指令收口：优先移植参考项目已有的实现，只有协议适配，不新增推测功能。下表是当前源码入口与来源导航，不是编译、测试、静态审查或真实平台验收报告。之前各批保留的断言源码均未运行，本轮不新增测试工作。
+本轮按用户最新指令收口：每个G的核心能力有一套实现即可。只有原需求未覆盖时才从参考代码补缺，不穷尽参考功能或替代供应商；“源里有代码”不再自动产生开发任务。下表是当前源码入口与来源导航，不是编译、测试、静态审查或真实平台验收报告。之前各批保留的断言源码均未运行，本轮不新增测试工作。
+
+现有记录已经覆盖13项核心能力的源码入口，因此停止新增移植；已写入的Boat/E2B、Bitwarden等实现保留，不继续扩建。所有运行结果仍待用户开启统一验证。具体停止条件见 `2026-12-01-reference-port-scope.md`。
 
 ## 已接入的参考主流程
 
@@ -12,7 +14,7 @@
 | G04 跨渠道同一助手 | `src/paired-channel.ts`、`src/domestic-channels.ts`、原remote assistant-thread | nanobot固定三渠道runtime及既有渠道实现 | 准确接收者／具名助手／原历史和交付，不由渠道消息扩权 |
 | G05 组织／部门权限 | `src/organizations.ts`、`src/ports/organization-policy.ts`、`src/organization-access.ts`、两端组织页 | `third_party/Rakazo/ORGANIZATION-SOURCES.json`、Suparagent权限service/policy | 原资源组织／部门／成员／guest范围；IdP或组织迁移没对应代码不补 |
 | G06 第三方订阅 | `src/app-event-subscriptions.ts`、`src/gmail-watches.ts`、`src/calendar-watches.ts`、原回调／管理页 | OpenMaus触发代码、Gogcli watch、固定GoogleApis Calendar源码 | 原供应商登记／续期／停止／验签／原规则受理，不猜Graph等新供应商 |
-| G07 登录资料 | `src/browser-logins.ts`、`src/agent-browser-login.ts`、原主人管理和Pi动作绑定 | `third_party/OpenMausBot/LOGIN-SOURCES.json` | 现有安全存储／明确站点／浏览器／人工输入，缺少原MFA/密码库代码不扩写 |
+| G07 登录资料 | `src/browser-logins.ts`、`src/ports/bitwarden-logins.ts`、`src/agent-browser-login.ts`、原主人管理和Pi动作绑定 | `third_party/OpenMausBot/LOGIN-SOURCES.json`及`LINKED-LOGIN-SOURCES.json` | 原安全存储／精确站点／浏览器／人工输入，Bitwarden已安装CLI只读连接及填充时读取；其他OS存储、1Password和完整MFA未接入 |
 | G08 工作流画布 | `src/team-workflows.ts`、`src/team-workflow-editor.ts`、`src/ports/workflow-canvas.ts`、`src/assistant-rooms.ts` | Suparagent WORKFLOW-SOURCES、Rakazo实际image/Fal video | 只接原有节点和实际媒体提交／原job读取；Rakazo源合同只有image/video，不新造音频或编辑API |
 | G09 JSX／页面协作 | `src/rakazo-page-kit.ts`、`src/saved-pages.ts`、原saved-page preview/page-data merge与两端页面管理 | Rakazo page-kit、SAVED-PAGE/PAGE-MERGE来源 | 原持久页面／数据／版本／分享／评论及JSON冲突选择；没有CRDT实现不新建字符协作系统 |
 | G10 实时语音 | `src/voice-calls.ts`、`src/ports/voice-call-link.ts`、原OpenAI/Gemini engines与两端NativeVoiceCall | `third_party/Codync/VOICE-SOURCES.json` | 原双向音频／打断／转写／Pi派工／结果；固定参考未提供CallKit/Telecom集成则不自行开发 |
@@ -28,6 +30,7 @@
 2. nanobot钉钉 `_zip_bytes/_normalize_upload_payload`：HTML附件按源实现以单文件DEFLATE ZIP上传，原接收者、sendId和outbox不改，未知发送不做替代重发。
 3. OpenMaus `parseOrgLibraryCatalog` 逐项处理和首条有效ID保留接原模板目录，不因某个损坏条目丢掉其余有效选择；不引入原组织relay所需的另一管理端。
 4. 原始G01–G13范围用本页与 `2026-12-01-reference-port-scope.md`收口，过去附加的无源码愿望不继续作为新开发列表。
+5. G07补入同一固定OpenMaus版本的Bitwarden真实CLI／metadata／read-at-use流程，主人连接、引用链接和原逐次填充接原入口；会话只留内存，原保护文件只保存外部引用，不安装、不操作真实密码库或引入第二套凭据存储。
 
 ## 后续只待用户开启的阶段
 

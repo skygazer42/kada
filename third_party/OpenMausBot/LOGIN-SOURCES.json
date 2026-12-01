@@ -45,7 +45,7 @@
   ],
   "changes": [
     "Only original loopback/host/page guards and field limit extracted to src/ports/saved-login-origin.ts",
-    "Kada reuses its Windows credential protection and the installed agent-browser native auth implementation; donor vault and Agent host are not copied",
+    "Kada reuses its Windows credential protection and installed agent-browser native auth; linked Bitwarden read-at-use is mapped separately in LINKED-LOGIN-SOURCES.json, without donor Agent host or another secret store",
     "AO: original login-fill PAGE_HELPERS open-ShadowRoot traversal adapted to existing boolean password/one-time-code observation guard and fixed no-secret cleanup; original raw file already retained, no new integrity checks",
     "Original fill-login-turn current browser/site/turn/claim gates mapped to exact native root/AssistantPeers work/room stage and role project; bounded private fill rechecks original owner/binding/goal before sending, old root scope receipts remain compatible",
     "HTTPS only behind explicit adapter --login-origin exact origin and scoped-https metadata; original local scope stays default, all credential form discovery/typing/submission remain installed agent-browser auth/no-navigate, no general screen/HTTP/Boat password capability",

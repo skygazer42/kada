@@ -8,6 +8,7 @@ import { browserLoginsDocument } from './browser-logins-page.js';
 
 // Original OpenMaus owner login forms/cards mapped to existing local project tickets and protected storage.
 // Fixed source/license: third_party/OpenMausBot/LOGIN-SOURCES.json; values never enter model tools.
+// Linked metadata/session boundary: OpenMausBot@3aec210054cdbafec0701100796335f0de1a5b8e server/host/bitwarden-vault.ts and server/vault/providers.ts (Apache-2.0).
 export function createBrowserLoginAccess(runtime:LocalRuntime,origin:string,readBody:(req:IncomingMessage)=>Promise<Record<string,unknown>>){
   const prefix='/browser-logins',host=new URL(origin).host,sessions=createLocalBrowserSessions();
   async function link(input:unknown){if(typeof input!=='string'||!input)throw new BrowserLoginError(400,'Choose the original login project.');const workspace=(await Workspace.open(input,{create:false})).root,project=await runtime.credentialScope(workspace);return {url:origin+prefix+'#'+sessions.ticket(JSON.stringify({workspace,project}))};}
@@ -20,7 +21,21 @@ export function createBrowserLoginAccess(runtime:LocalRuntime,origin:string,read
     const grant=sessions.scope(req.headers.authorization);if(!grant)return send(401,{error:'Open browser logins again from the original workbench.'});const {workspace,project}=JSON.parse(grant) as {workspace:string;project:string};
     if((await Workspace.open(workspace,{create:false})).root!==workspace||await runtime.credentialScope(workspace)!==project)throw new BrowserLoginError(409,'The original login workspace or project changed. Reopen it.');
     if(url.pathname===prefix+'/state'&&req.method==='GET'){const tasks=[];for(const row of await runtime.list('all',workspace)){const meta=await runtime.metadata(row.id);if(meta.workspace===workspace&&!meta.remotePolicy&&!meta.consultation&&!meta.thread?.archivedAt)tasks.push({id:meta.id,title:meta.thread?.title??meta.objective,kind:meta.room?'room':'task',control:meta.control});}return send(200,{workspace,project,entries:await runtime.browserLogins.list(project),tasks,profiles:runtime.computerProfiles(workspace).map(row=>row.name)});}
+    if(url.pathname===prefix+'/linked/state'&&req.method==='GET')return send(200,runtime.browserLogins.linked.state());
+    if(url.pathname===prefix+'/linked/connect'&&req.method==='POST'){
+      try{return send(200,await runtime.browserLogins.linked.connect(await readBody(req)));}
+      catch{throw new BrowserLoginError(409,'Bitwarden could not connect. Use the absolute installed CLI path and an explicitly unlocked session; no tool output is returned.');}
+    }
+    if(url.pathname===prefix+'/linked/disconnect'&&req.method==='POST'){
+      if(Object.keys(await readBody(req)).length)throw new BrowserLoginError(400,'Disconnect only the current local Bitwarden session.');
+      runtime.browserLogins.linked.disconnect();return send(200,runtime.browserLogins.linked.state());
+    }
+    if(url.pathname===prefix+'/linked/items'&&req.method==='GET'){
+      try{return send(200,{items:await runtime.browserLogins.linked.list()});}
+      catch{throw new BrowserLoginError(409,'The connected Bitwarden account could not provide login metadata. Read the connection state and reconnect explicitly if needed.');}
+    }
     if(url.pathname===prefix+'/entries'&&req.method==='POST')return send(200,await runtime.browserLogins.save(project,await readBody(req)));
+    if(url.pathname===prefix+'/entries/link'&&req.method==='POST')return send(200,await runtime.browserLogins.link(project,await readBody(req)));
     if(url.pathname===prefix+'/entries/remove'&&req.method==='POST')return send(200,await runtime.browserLogins.remove(project,await readBody(req)));
     const operation=/^\/browser-logins\/operations\/([A-Za-z0-9_-]{1,120})$/.exec(url.pathname);if(operation&&req.method==='GET')return send(200,await runtime.browserLogins.operation(project,operation[1]!));
     const task=/^\/browser-logins\/tasks\/([a-f0-9-]{36})(?:\/(fill|receipt|control|project-link))?$/.exec(url.pathname);

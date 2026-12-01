@@ -5,12 +5,13 @@ import { atomicJson, readJson, SerialQueue } from './util.js';
 import { WindowsCredentialProtection, type ProtectedCredentialFile } from './windows-credential-protection.js';
 import { LOGIN_FIELD_MAX, loginPageCheck } from './ports/saved-login-origin.js';
 import { browserProfilePattern } from './config.js';
+import { BitwardenLoginProvider, bitwardenLoginReferenceSchema } from './ports/bitwarden-logins.js';
 
 const name = z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/), digest = z.string().regex(/^[a-f0-9]{64}$/);
 const requestId = z.string().regex(/^[A-Za-z0-9_-]{1,120}$/), revision = z.number().int().nonnegative();
 const profile = z.string().regex(browserProfilePattern).nullable();
 const field = z.string().max(LOGIN_FIELD_MAX).refine(value => !/[\0\r\n]/.test(value) && Buffer.from(value, 'utf8').toString('utf8') === value);
-const metadataSchema = z.object({ name, origin: z.string(), browserProfile: profile, revision: revision.min(1), updatedAt: z.number().int().nonnegative() }).strict();
+const metadataSchema = z.object({ name, origin: z.string(), browserProfile: profile, revision: revision.min(1), updatedAt: z.number().int().nonnegative(), external: bitwardenLoginReferenceSchema.optional() }).strict();
 export type BrowserLogin = z.output<typeof metadataSchema>;
 const questionId=z.string().regex(/^\d{1,20}$/),workId=z.string().min(1).max(120),conversationId=z.number().int().nonnegative();
 export const browserLoginTargetSchema=z.discriminatedUnion('kind',[
@@ -26,6 +27,8 @@ const bindingSchema = z.object({ taskId: z.string().uuid(), questionId: z.string
 export type BrowserLoginBinding = z.output<typeof bindingSchema>;
 const fillSchema = z.object({ name, revision: revision.min(1), requestId }).strict();
 export const browserLoginSaveSchema = z.object({ name, origin: z.string(), browserProfile: profile, username: field, password: field.min(1), expectedRevision: revision, requestId }).strict();
+export const browserLoginLinkSchema = browserLoginSaveSchema.omit({ username: true, password: true }).extend({ external: bitwardenLoginReferenceSchema }).strict();
+const linkedCredentialsSchema = browserLoginSaveSchema.pick({ username: true, password: true });
 const fillResultSchema = z.object({ requestId, name, revision: revision.min(1), taskId: z.string().uuid(), questionId: z.string(),
   state: z.enum(['unknown', 'submitted', 'refused']), text: z.string(),scope:fillScopeSchema.optional() }).strict();
 const storeSchema = z.object({ kind: z.literal('kada-browser-logins'), version: z.literal(1), salt: digest, items: z.array(recordSchema).max(256),
@@ -40,10 +43,12 @@ function loginOrigin(value: string) {
   return url.origin;
 }
 function projectKey(project: string) { if (!isAbsolute(project) || project.includes('\0')) throw new BrowserLoginError(400, 'Provide the original login project.'); }
-function metadata(item: BrowserLogin): BrowserLogin { return { name: item.name, origin: item.origin, browserProfile: item.browserProfile, revision: item.revision, updatedAt: item.updatedAt }; }
+function metadata(item: BrowserLogin): BrowserLogin { return { name: item.name, origin: item.origin, browserProfile: item.browserProfile, revision: item.revision, updatedAt: item.updatedAt, ...(item.external ? { external: item.external } : {}) }; }
 
-/** The owner saves secrets; callers receive metadata and status only, never a password read API. */
+/** The owner saves local secrets or external references; callers receive metadata and status only. */
 export class BrowserLogins {
+  // OpenMausBot@3aec210054cdbafec0701100796335f0de1a5b8e provider port; keep Kada's protected store and durable receipts.
+  readonly linked = new BitwardenLoginProvider();
   private changes = new SerialQueue();
   private protection = new WindowsCredentialProtection('kada/browser-logins/v1');
   private path: string;
@@ -53,7 +58,10 @@ export class BrowserLogins {
     if (file === undefined) return { kind: 'kada-browser-logins', version: 1, salt: randomBytes(32).toString('hex'), items: [], operations: [], fills: [] };
     try {
       const saved = storeSchema.parse(JSON.parse(await this.protection.open(file)));
-      for (const item of saved.items) { projectKey(item.project); if (loginOrigin(item.origin) !== item.origin || !item.deleted && (item.username === undefined || item.password === undefined)) throw new Error('Invalid login record.'); }
+      for (const item of saved.items) {
+        projectKey(item.project);
+        if (loginOrigin(item.origin) !== item.origin || (item.external ? item.username !== undefined || item.password !== undefined : !item.deleted && (item.username === undefined || item.password === undefined))) throw new Error('Invalid login record.');
+      }
       if (new Set(saved.items.map(item => JSON.stringify([item.project, item.name]))).size !== saved.items.length) throw new Error('Duplicate login identity.');
       return saved;
     } catch { throw new BrowserLoginError(409, 'The protected login store could not be opened. It was not changed.'); }
@@ -82,6 +90,29 @@ export class BrowserLogins {
       await this.persist(saved); return metadata(next);
     });
   }
+  link(project: string, input: unknown) {
+    projectKey(project); const parsed = browserLoginLinkSchema.safeParse(input);
+    if (!parsed.success) throw new BrowserLoginError(400, 'Provide exact login metadata, profile, revision and an external login reference.');
+    const value = { ...parsed.data, origin: loginOrigin(parsed.data.origin) };
+    return this.changes.run(async () => {
+      const saved = await this.load(), hash = createHmac('sha256', saved.salt).update(JSON.stringify([project, value])).digest('hex');
+      const receipt = saved.operations.find(row => row.project === project && row.requestId === value.requestId);
+      if (receipt) { if (receipt.digest !== hash) throw new BrowserLoginError(409, 'This login save request already has different content.'); return receipt.result; }
+      const index = saved.items.findIndex(item => item.project === project && item.name === value.name), previous = saved.items[index];
+      if ((previous?.revision ?? 0) !== value.expectedRevision) throw new BrowserLoginError(409, 'The saved login changed. Read its current revision before replacing it.');
+      let available: Awaited<ReturnType<BitwardenLoginProvider['list']>>;
+      try { available = await this.linked.list(); }
+      catch { throw new BrowserLoginError(409, 'The external login manager could not provide this connected account. Reconnect the original account before linking.'); }
+      const external = value.external;
+      const entry = available.find(row => row.reference.provider === external.provider && row.reference.itemId === external.itemId && row.reference.accountId === external.accountId && row.reference.server === external.server);
+      if (!entry || !entry.origins.includes(value.origin)) throw new BrowserLoginError(409, 'The external login reference, connected account or exact origin does not match.');
+      const next = { project, name: value.name, origin: value.origin, browserProfile: value.browserProfile, external,
+        revision: value.expectedRevision + 1, updatedAt: Date.now() };
+      if (index < 0) saved.items.push(next); else saved.items[index] = next;
+      saved.operations.push({ project, requestId: value.requestId, digest: hash, result: metadata(next) });
+      await this.persist(saved); return metadata(next);
+    });
+  }
   remove(project: string, input: unknown) {
     projectKey(project); const parsed = z.object({ name, revision: revision.min(1) }).strict().safeParse(input);
     if (!parsed.success) throw new BrowserLoginError(400, 'Provide the saved login name and current revision.');
@@ -89,7 +120,7 @@ export class BrowserLogins {
       const saved = await this.load(), item = saved.items.find(row => row.project === project && row.name === parsed.data.name);
       if (!item) throw new BrowserLoginError(404, 'Saved login not found in this project.');
       if (item.revision !== parsed.data.revision) throw new BrowserLoginError(409, 'The saved login changed.');
-      delete item.username; delete item.password; item.deleted = true; item.revision++; item.updatedAt = Date.now();
+      delete item.username; delete item.password; delete item.external; item.deleted = true; item.revision++; item.updatedAt = Date.now();
       await this.persist(saved); return { removed: true, revision: item.revision };
     });
   }
@@ -123,8 +154,16 @@ export class BrowserLogins {
       const result: z.output<typeof fillResultSchema> = { name: item.name, revision: item.revision, requestId: value.requestId,
         taskId: binding.taskId, questionId: binding.questionId,...(binding.scope?{scope:binding.scope}:{}), state: 'unknown', text: 'Fill outcome is unresolved. Inspect the original browser; this request will not be sent again.' };
       saved.fills.push({ project, requestId: value.requestId, digest: hash, result }); await this.persist(saved);
+      let credentials: { username: string; password: string };
+      if (item.external) {
+        try { credentials = linkedCredentialsSchema.parse(await this.linked.read(item.external, item.origin)); }
+        catch {
+          result.state = 'refused'; result.text = 'The external login manager refused this login before browser submission. Reconnect the original account and use the original sign-in controls.';
+          await this.persist(saved); return result;
+        }
+      } else credentials = { username: item.username!, password: item.password! };
       try {
-        const outcome = await perform({ origin: item.origin, username: item.username!, password: item.password!, operationId: hash });
+        const outcome = await perform({ origin: item.origin, ...credentials, operationId: hash });
         result.state = outcome.ok ? 'submitted' : 'refused';
         result.text = outcome.ok ? 'Saved login submitted. Verify the browser and finish the original sign-in handoff.' : 'The browser refused this saved login before submission. Use the original sign-in controls.';
       } catch { /* The durable unknown receipt prevents retrying an ambiguous browser action. */ }

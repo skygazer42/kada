@@ -1,0 +1,27 @@
+{
+  "repository": "https://github.com/milind-soni/OpenMausBot",
+  "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+  "license": "Apache-2.0; original LICENSE and NOTICE retained in this directory",
+  "sourceMethod": "Exact fixed-commit raw source retained; no source-integrity or validation commands run",
+  "files": [
+    {"path": "server/host/bitwarden-cli.ts", "saved": "login-source/server/host/bitwarden-cli.ts", "port": "src/ports/bitwarden-logins.ts", "implementation": "bitwardenRunner execFile, minimal environment, no prompts, session through BW_SESSION, 60-second timeout and 32 MiB output bound"},
+    {"path": "server/host/bitwarden-vault.ts", "saved": "login-source/server/host/bitwarden-vault.ts", "port": "src/ports/bitwarden-logins.ts", "implementation": "bitwardenProblem fixed error classes, login type, load/fresh/item metadata-only list, 10-minute freshness, 1000-item bound and read-at-use"},
+    {"path": "server/vault/providers.ts", "saved": "login-source/server/vault/providers.ts", "port": "src/browser-logins.ts", "implementation": "linkedCandidates metadata selection and deferred secrets read; adapted to original exact project/profile/origin, owner-only link and durable fill receipt"},
+    {"path": "server/onepassword.ts", "saved": "login-source/server/onepassword.ts", "port": null, "implementation": "Source retained as provider boundary only; official @1password/sdk is not introduced or activated"}
+  ],
+  "adaptations": [
+    "Explicit already-installed executable and already-unlocked session; no installer, login, unlock, logout, server configuration, sync or account mutation",
+    "Only status/list items/get item are used; actual unlocked userId/serverUrl must match each saved reference and current connection",
+    "Kada keeps its existing Windows-protected store, HMAC save/link receipts, CAS revisions and exact root/member/room fill permission",
+    "Only external references persist; the session and metadata cache stay in memory, current item credentials are read only after the durable unknown fill intent",
+    "Owner-only existing ticket/Host/Origin page manages connection/list/link/disconnect; no model password-read tool or new runtime/database",
+    "Disconnect invalidates in-flight provider results and runtime close forgets the connection; no existing Bitwarden profile or user data is removed",
+    "Origin matching is tightened to exact HTTPS or loopback origin; no public-suffix, fuzzy name or global bot permission matching",
+    "TOTP, secret fields and automatic MFA are excluded because the current protected driver fills username/password only"
+  ],
+  "testsRun": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "realCliRun": false,
+  "realAccountsUsed": false
+}

@@ -5153,7 +5153,7 @@ export class LocalRuntime {
     }
   }
   async close(): Promise<void> {
-    this.closing = true; clearInterval(this.timer);this.loginAbort.abort();await Promise.allSettled([...this.loginFills]);
+    this.closing = true; clearInterval(this.timer);this.loginAbort.abort();this.browserLogins.linked.disconnect();await Promise.allSettled([...this.loginFills]);
     await this.remoteComputerWork.close();
     await this.appEventSubscriptions.close();
     await this.gmailWatches.close();
