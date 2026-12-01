@@ -35,7 +35,7 @@ private class OrganizationState(val client: PortalClient, val pairing: String, p
     var journalReady by mutableStateOf(true); private set
     private val key = "organizations:${client.host.computer.id}:${client.host.accountId}:${client.host.deviceId}:$pairing"
     init { try { val raw = store.draft(key); if(raw.isNotEmpty()) pending = Json.decodeFromString<OrganizationCommand>(raw) } catch(error: Throwable) { journalReady=false; problem="原组织待续记录无法读取，保留原记录并停止新写入。" } }
-    fun run(work: suspend () -> Unit) { if(!active || busy) return; job = scope.launch { busy = true; problem = if(journalReady) "" else "原组织待续记录无法读取，保留原记录并停止新写入。"; try { work() } catch(error: CancellationException) { throw error } catch(error: Throwable) { if(active) { problem = error.message ?: "原组织操作未完成"; if(error is PortalHttpError && error.status in listOf(401,403,404)) organization = null } } finally { if(active) busy = false } } }
+    fun run(work: suspend () -> Unit) { if(!active || busy) return; busy = true; problem = if(journalReady) "" else "原组织待续记录无法读取，保留原记录并停止新写入。"; job = scope.launch { try { work() } catch(error: CancellationException) { throw error } catch(error: Throwable) { if(active) { problem = error.message ?: "原组织操作未完成"; if(error is PortalHttpError && error.status in listOf(401,403,404)) organization = null } } finally { if(active) busy = false } } }
     private suspend fun session(): JsonObject {
         val value = client.session(); require(value.words("pairingId") == pairing && value.words("accountId") == client.host.accountId && value.words("deviceId") == client.host.deviceId) { "原配对身份已变化；不会用另一账户续办。" }; return value
     }

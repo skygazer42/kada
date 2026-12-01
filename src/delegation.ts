@@ -166,6 +166,7 @@ export async function answerDelegation(harness: Harness, childId: number, questi
     return { childId, questionId, requestId };
   }, context);
 }
+export function readDelegationAnswerReceipt(harness:Harness,childId:number,questionId:string,requestId:string,context:Context){return harness.commit(async tx=>{const child=childId as ConversationId;try{await ownedBackgroundBatch(tx,child);}catch(error){if(error instanceof DelegationInputError&&error.status===404)return;throw error;}const question=(await tx.doc(ChildQuestions,child)).questions[questionId];return question?.answer?.requestId===requestId?{recorded:true as const,childId,questionId}:undefined;},context);}
 
 export async function outstandingDelegation(tx: Tx, parent: ConversationId, goal: GoalRevision, batches?: Record<string, BackgroundBatch>) {
   batches ??= (await tx.doc(BackgroundDelegations)).batches;

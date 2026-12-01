@@ -61,3 +61,6 @@ owner API/CLI 与原项目电脑连接页接线及后置验收源码已保存。
 
 
 AR 的 Android/iOS 原生组织、项目、成员及资源管理与精确加密待续命令见[原生管理记录](../feature/2026-11-30-native-organization-management.md)。它复用本篇原配对/安全存储/PortalClient，不新增移动 Agent 或账户；所有源码仍未编译、测试、检查或在设备执行，其他原生管理与硬件验收继续保留。
+
+
+AS 原生共享团队/工作项、原 run 答复控制和最小 own-input 回执见[共享工作记录](../feature/2026-11-30-native-shared-work.md)。复用原 fork/安全存储及真实配对，不复制执行器；当前源码全部未验证，其他完整原生管理和设备/后台验收继续。

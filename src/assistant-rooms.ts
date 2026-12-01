@@ -977,6 +977,8 @@ export function readRoomTurn(harness: Harness, requestId: string, context: Conte
         ...(turn.workflow.definition.maxVisits===undefined?{}:{maxVisits:turn.workflow.definition.maxVisits}),...(turn.workflow.limitReached?{limitReached:true}:{})}}:{}) };
   }, context);
 }
+/** Own-input acknowledgement only; no transcript, live outcome or grant is returned. */
+export function readRoomMessageReceipt(harness:Harness,requestId:string,context:Context){return harness.commit(async tx=>{const turn=(await tx.doc(RoomState)).turns['room:'+requestId];return turn?{recorded:true as const,memberId:turn.memberId,messageEntryId:Number(turn.messageEntryId)}:undefined;},context);}
 
 export function pendingRoomReports(harness: Harness, context: Context) {
   return harness.commit(async tx => {

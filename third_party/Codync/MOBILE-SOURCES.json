@@ -228,7 +228,11 @@
     "Native owner/admin/project/member forms cover current invitations/members/departments/projects/own-resource grants from existing paired APIs; original allowedFlags/maximum/canManage stay authoritative, raw HTML/WebView not used",
     "Independent original client fork scoped to manager; host/pair changes or view exit cancel and close only that connection, ignore late result, main chat polling pauses while browsing and original voice target stays fixed",
     "Acknowledgements/own operation receipts compare original organization and exact next revision, project identity/next revision and accepted invitation; status preserved for refusal classification, unknown/corrupt records retained and never silently reset/rebind",
-    "Only deferred Kotlin/Swift scope/receipt/token/host-action assertion sources retained; no tests/builds/checks/reviews/source-integrity/project generation/dependencies/App/device/permission/model/account/service/signing/install/restart/deploy run"
+    "Only deferred Kotlin/Swift scope/receipt/token/host-action assertion sources retained; no tests/builds/checks/reviews/source-integrity/project generation/dependencies/App/device/permission/model/account/service/signing/install/restart/deploy run",
+    "AS: native Compose/SwiftUI shared team timeline/history/member-message/digest file download, original work-item planning and native run questions/child answers/CAS control adapt fixed Rakazo Board/GroupPanel to existing paired APIs; no new Agent/database/runtime or host-only starts",
+    "Full native SharedWorkCommand and exact actor/pair/resource/run/member/question/version/body sealed before write, foreground scoped reads and independent client fork, persistent source request ID for unresolved same body, matching acknowledgement only clears its own cache/draft",
+    "Source own-record queries reuse WorkItems/RoomState/Goal/submission/delegation metadata and same current pairing-derived request domain, minimal IDs/recorded only after withdrawal; control remains unknown observation, no fake effect proof or new control ledger",
+    "Source maps and deferred Node/Kotlin/Swift assertions saved only; all tests/builds/checks/source-integrity/project/dependency/native device/model/account/service/actual message/file/signing/install/restart/deploy suspended"
   ],
   "nativeOrganizationSources": {
     "repository": "https://github.com/elie222/rakazo",
@@ -248,6 +252,19 @@
       "mobile/android/core/src/main/kotlin/app/kada/mobile/core/OrganizationCommand.kt",
       "mobile/ios/Kada/NativeOrganizations.swift",
       "mobile/ios/KadaKit/Sources/KadaKit/OrganizationCommand.swift"
+    ],
+    "sourceIntegrityChecksRun": false
+  },
+  "nativeSharedWorkSources": {
+    "repository": "https://github.com/elie222/rakazo",
+    "commit": "e64d73292179c16b29e4282b4ce6255e6e05d8be",
+    "license": "Apache-2.0; original retained",
+    "manifest": "../Rakazo/SHARED-WORK-SOURCES.json",
+    "adapters": [
+      "mobile/android/core/src/main/kotlin/app/kada/mobile/core/SharedWorkCommand.kt",
+      "mobile/android/app/src/main/kotlin/app/kada/mobile/NativeSharedWork.kt",
+      "mobile/ios/KadaKit/Sources/KadaKit/SharedWorkCommand.swift",
+      "mobile/ios/Kada/NativeSharedWork.swift"
     ],
     "sourceIntegrityChecksRun": false
   }

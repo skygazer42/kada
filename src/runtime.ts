@@ -10,7 +10,7 @@ import { createToolSearchExtension } from '@earendil-works/pi-durable/tool-searc
 import { getSupportedThinkingLevels, type Models, type ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { browserProfilePattern, modelRef, thinkingLevel as parseThinkingLevel, type Config, type ModelRef } from "./config.js";
 import { ReadEvidence, TextFileError, Workspace, workspaceExtension } from "./workspace.js";
-import { answerDelegation, delegationExtension, DelegationInputError, dispatchChildInputs, firstChildQuestion, interruptChildTools, listDelegations, markChildStopped, pendingDelegation, restoreChildStops, stopObsoleteDelegations } from "./delegation.js";
+import { answerDelegation,readDelegationAnswerReceipt, delegationExtension, DelegationInputError, dispatchChildInputs, firstChildQuestion, interruptChildTools, listDelegations, markChildStopped, pendingDelegation, restoreChildStops, stopObsoleteDelegations } from "./delegation.js";
 import { atomicJson, errorText, readJson, redactCredentials, SerialQueue } from "./util.js";
 import { modelCostKnown, validateModel, validateThinkingLevel } from "./models.js";
 import { acceptanceChecks, checkArtifacts, failedCheckFeedback, type AcceptanceCheck, type MechanicalReport } from "./checks.js";
@@ -84,7 +84,7 @@ import { assistantPeersExtension, restoreAssistantStopBoundaries, settleAssistan
 import { answerAssistantWork, answerAssistantBrowserWork, assistantWorkAvailability, guideAssistantWork, sourceAssistantWork, type AssistantInputRequest, type AssistantPeerControlRunner } from './assistant-peer-inputs.js';
 import { RoomError, advanceRoomQueue, answerRoomBrowser, createRoomBrowsers, interruptRoomQueue, originalRoomBrowserRequest, pendingRoomTurn, readRoomAttachment,
   readRoomTurn, roomTurnBudgetExceeded, settleRoomRoutineBudgets, pendingRoomReports, acknowledgeRoomReport, authorizeRoomApplication, roomApplicationApproval,roomWorkflowApprovals,decideRoomWorkflow,
-  roomBrowserQuestions,roomQuestions,answerRoomQuestion,requestRoomTurnStop,settleRoomTurnStops, roomMessageInput, roomTranscript, sendRoomMessage,roomHasPendingWork,authorizeRoomMemory, type RoomBrowserRequest, type RoomBrowserScope } from './assistant-rooms.js';
+  roomBrowserQuestions,roomQuestions,answerRoomQuestion,requestRoomTurnStop,settleRoomTurnStops, roomMessageInput, roomTranscript, sendRoomMessage,readRoomMessageReceipt,roomHasPendingWork,authorizeRoomMemory, type RoomBrowserRequest, type RoomBrowserScope } from './assistant-rooms.js';
 import { VoiceNoteError, VoiceNotes, readVoiceClip, saveVoiceReply, siliconFlowVoiceSynthesizer, siliconFlowVoiceTranscriber,
   transcriptionText, validateVoiceClip, verifyVoiceReply, voiceNoteKey, type VoiceSynthesizer, type VoiceTranscriber } from './voice-notes.js';
 import { ThreadReports, selectThreadModel, threadReportRequestPrefix,threadReportKey, threadTaskId, threadTitle, threadTools,workQueueStateVersion,workQueueOrderVersion,workQueuePage,workQueueActions,unstartedWork,currentThreadWork,
@@ -1388,6 +1388,8 @@ export class LocalRuntime {
       return turn;
     });
   }
+  async sharedRoomMessageReceipt(id:string,requestId:string){return this.changes.run(async()=>{const meta=await this.metadata(id).catch(error=>{if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;});if(!meta?.room||meta.remotePolicy)return;return readRoomMessageReceipt((await this.open(meta,false)).harness,requestId,ctx);});}
+  async sharedWorkAnswerReceipt(itemId:string,runId:string,requestId:string,child?:{id:number;questionId:string}){return this.changes.run(async()=>{const meta=await this.metadata(runId).catch(error=>{if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;});if(!meta||meta.remotePolicy||meta.workItem?.id!==itemId)return;const active=await this.open(meta,false);if(child)return readDelegationAnswerReceipt(active.harness,child.id,child.questionId,requestId,ctx);const nativeRequest='user:'+requestId;const recorded=await active.harness.commit(async tx=>!!await tx.submissionByRequest(active.root.id,nativeRequest)||(await tx.doc(GoalDoc)).outbox?.requestId===nativeRequest,ctx);return recorded?{recorded:true as const}:undefined;});}
 
   async startThread(sourceTaskId: string, input: Record<string, unknown>, sourceInput?: SubmissionId) {
     if (Object.keys(input).some(key => !['title', 'message', 'requestId', 'reportBack', 'modelSelection', 'thinkingLevel','assistant','budget','workspace'].includes(key)) ||

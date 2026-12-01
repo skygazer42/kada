@@ -14,6 +14,7 @@ import { remoteManifest, remoteWorker } from "./remote-worker.js";
 import { RemotePush, RemotePushError, type PushEvent, type PushScope, type PushSender } from "./remote-push.js";
 import { taskGroup, taskView } from "./task-view.js";
 import { QuestionError } from './questions.js';
+import { sharedWorkReceiptSchema } from './shared-work-receipts.js';
 import { readJson, redactCredentials, SerialQueue } from "./util.js";
 import { RoomError } from './assistant-rooms.js';
 import { Workspace } from "./workspace.js";
@@ -1080,6 +1081,18 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
         transcribing.add(pairingId);
         try { send(response, 200, { text: await runtime.transcribeRecording(clip) }); }
         finally { transcribing.delete(pairingId); }
+      } else if(options.sharedDevices&&route==='/remote/api/shared-work-receipts'){
+        if(method!=='POST')throw new HttpError(405,'Use the original native receipt query.');const parsed=sharedWorkReceiptSchema.safeParse(await json(request));if(!parsed.success)throw new HttpError(400,'Choose the original shared work and request identifiers.');const query=parsed.data;
+        const receipt=await options.sharedDevices.withPairedDevice(tokenHash,async device=>{
+          let result:unknown;
+          if(query.kind==='room-message')result=await runtime.sharedRoomMessageReceipt(query.resourceId,digest(JSON.stringify(['shared-room',pairingId,query.requestId])));
+          else if(query.kind==='item-edit')result=await runtime.workItems.operation(query.resourceId,digest(JSON.stringify(['shared-work-item-edit',pairingId,query.requestId])));
+          else if(query.kind==='run-answer')result=await runtime.sharedWorkAnswerReceipt(query.resourceId,query.runId,'shared:'+pairingId+':'+query.requestId);
+          else if(query.kind==='child-answer')result=await runtime.sharedWorkAnswerReceipt(query.resourceId,query.runId,digest(JSON.stringify(['shared-child',pairingId,query.requestId])),{id:query.childId,questionId:query.questionId});
+          else{if(!device.sharedWorkItems?.includes(query.resourceId)||!device.sharedWorkItemControls?.includes(query.resourceId))throw new HttpError(403,'Current original work-item control access is required to observe it.');const meta=await runtime.metadata(query.runId);if(meta.remotePolicy||meta.workItem?.id!==query.resourceId)throw new HttpError(404,'Original shared work-item run not found.');return {kind:query.kind,resourceId:query.resourceId,runId:query.runId,requestId:query.requestId,result:null,observed:{control:meta.control},unknown:true};}
+          return {kind:query.kind,resourceId:query.resourceId,...('runId'in query?{runId:query.runId}:{}),requestId:query.requestId,result:result??null};
+        },query.kind==='run-control'?'shared-work-items':'identity');
+        if(!receipt)throw new HttpError(401,'This original device is no longer paired.');send(response,200,receipt);
       } else if (options.sharedDevices && sharedRoom) {
         const [, id, messages, entryId, attachmentId] = sharedRoom;
         if (method !== (messages ? 'POST' : 'GET')) throw new HttpError(405, 'This method is unavailable for shared rooms.');
@@ -1113,7 +1126,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
             }
             const receipt = await runtime.sendRoomMessage(id, { memberId, message, roomRevision,
               requestId: digest(JSON.stringify(['shared-room', pairingId, requestId])) }, 'paired');
-            return { ...receipt, requestId };
+            return { ...receipt, roomId:id, requestId };
           }
           const before = url.searchParams.get('before');
           const view = await runtime.roomDetails(id, before === null ? undefined : Number(before));
@@ -1248,7 +1261,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
             const receipt = await runtime.workItems.update(id, fields, {
               project: original.project, requestId: digest(JSON.stringify(['shared-work-item-edit', pairingId, requestId])),
             });
-            return { ...sharedWorkItem(receipt), objective: receipt.objective };
+            return { ...sharedWorkItem(receipt), objective: receipt.objective,requestId };
           }
           if (runId) {
             const meta = await runtime.metadata(runId).catch(error => {
@@ -1265,7 +1278,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
                 if ((control !== "pause" && control !== "continue" && control !== "cancel") || typeof version !== "string" || !shaPattern.test(version) ||
                   Object.keys(input).some(key => !["action", "version"].includes(key))) throw new HttpError(400, "Provide an action and the displayed control version.");
                 await runtime.controlRemoteTask(runId, 'shared-work-item', control, version);
-                return { updated: true };
+                return { updated: true,taskId:runId,workItemId:id };
               }
               if (!canReply) throw new HttpError(403, "The host has not shared reply access to this work item.");
               if (action === "child-answers") {
@@ -1275,7 +1288,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
                   throw new HttpError(400, "Provide a child, question, request ID and answer.");
                 }
                 await runtime.answerChildQuestion(runId, childId, questionId, digest(JSON.stringify(["shared-child", pairingId, requestId])), answer);
-                return { childId, questionId, requestId };
+                return { childId, questionId, requestId,taskId:runId,workItemId:id };
               }
               const { requestId, answer, version } = input;
               if (typeof requestId !== "string" || !idPattern.test(requestId) || typeof answer !== "string" ||
@@ -1284,7 +1297,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
                 throw new HttpError(400, "Provide an answer, request ID and displayed question version.");
               }
               await runtime.followUp(runId, answer, "shared:" + pairingId + ":" + requestId, undefined, version);
-              return { requestId };
+              return { requestId,taskId:runId,workItemId:id };
             }
             const run = await runtime.status(runId);
             const childQuestions = run.status === "running" ? run.delegations.flatMap(child => child.question

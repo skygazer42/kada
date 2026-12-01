@@ -30,7 +30,7 @@ Compose 和 SwiftUI 都提供：
 
 两端的 OrganizationCommand 固定 version、computerId/accountId/deviceId/pairingId、原 organizationId、标题、完整原 body 和 accept/changes 类型。body 带 UUID requestId、原组织 revision；项目操作还带原 projectRevision、成员 joinId/organizationJoinId。仅允许配对端既有组织/项目/部门/规则动作，不允许 host-only 登记动作。
 
-发起前读取原 session 再比较上述原电脑/账户/设备/配对；之后把完整命令存入现有 Android Keystore 加密 draft 或 iOS Keychain draft，再发送同一 body。没有 token/private key 放入命令，也不把操作文本交给模型。每个原配对同一时间只有一项待确认写入，表单和新写入暂停，仍可读取/续办其原回执。
+发起前读取原 session 再比较上述原电脑/账户/设备/配对；之后把完整命令存入现有 Android Keystore 加密 draft 或 iOS Keychain draft，再发送同一 body。没有 token/private key 放入命令，也不把操作文本交给模型。组织管理域内，每个原配对同一时间只有一项待确认写入，表单和新写入暂停，仍可读取/续办其原回执。
 
 普通响应和 operation 回执都要与原组织、原组织修订下一版匹配；项目还核对原 projectId 和下一 projectRevision，接受邀请核对 accepted。只有匹配才清除等待，不把 HTTP 200、空数组或另一个项目当成功。native Portal 请求保留 HTTP status，明确 4xx 拒绝先找原回执，有回执按原结果处理，没有才作为未受理；超时/5xx/无效结果仍保留原未知命令。
 
@@ -45,3 +45,6 @@ Android `MainActivity` → `NativeOrganizations.kt` → 原 PortalClient fork �
 后置断言源码仅放在 `mobile/android/DeferredTests/OrganizationContract.kt`、`mobile/ios/DeferredTests/OrganizationContractTests.swift`，未接 app 启动、未执行，涉及原 body 持久化、不含 token、换配对拒绝、原修订回执与 host-only 动作拒绝。
 
 完整手机团队/工作项/模板/页面/模型与 MCP 设置、外部企业身份、guest、系统后台/硬件与跨主机/跨组织能力继续保留。未运行任何 Android/iOS 编译、Gradle/Xcode/XcodeGen、类型/语法/扫描/审查/来源完整性检查、浏览器/模拟器/设备/App/原生权限/模型/账号/服务，未安装依赖、签名、重启或部署；不能声称这些源码可编译、可用或 G11 完成。
+
+
+AS 的共享团队/工作项有独立原生入口和作用域日志，见[共享工作 spec](2026-11-30-native-shared-work.md)。组织 admission 在排队前同步占用，防止快速连点交叠写入；追加源码仍全未验证。

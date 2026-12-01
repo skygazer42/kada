@@ -71,7 +71,7 @@
     "G08": "Original canvas/wires/member/action/LLM/condition/approval/end/trigger execution, model settings, native automatic triggers and drawing/text/shapes source written; completely unverified. Fixed Suparagent only outputs text and rejects image/file mismatches: its media port declarations are not working multimedia execution. Any actual media flow requires a separate real source; full UI/execution/recovery acceptance remains.",
     "G09": "Original page kit/version/sharing, owner-enabled JSON data, org/department/account review/comments/drafts and shared data revision following with draft retention source written. Entire current source uncompiled/untested/unchecked. Keystroke collaboration/offline merge, live comments/source editing, richer data model/native UI and full multi-user/permission/recovery acceptance remain.",
     "G10": "Original browser and paired native call/Pi bridge plus Android/iOS WebRTC/Gemini PCM engines, original transcript/tool/ASR identities and native audio controls source written. Entire current source uncompiled/untested/unchecked. Private remote/team voice, fuller call handoff/system telephone integration and real provider/device/service/integrated acceptance remain.",
-    "G11": "Native Android/iOS chat/pairing/approval/files/background/voice plus original organization/invitation/member/department/project-owner/resource-policy management with sealed native operation journal source written; entirely uncompiled/untested/unchecked. Full team/workboard/template/page/model-MCP/settings native UI, enterprise/guest/cross-host scope, system call/hardware/background/signing and integrated acceptance remain.",
+    "G11": "Native Android/iOS chat/pairing/approval/files/background/voice, organization/project management and shared team/work-item/associated run reply-control with original actor journals source written; entire current fork uncompiled/untested/unchecked. Full ticket/team-definition/host-only management, template/page/model-MCP/settings native UI, enterprise/guest/cross-host, system call/hardware/background/signing and all integrated acceptance remain.",
     "G12": "Feishu/DingTalk/WeCom private/multigroup original parsing/sender/approvals/files and supported native audio/video/card handling source written. Entire current source uncompiled/untested/unchecked. Full platform setup/card actions/rich media/ASR, enterprise member mapping and integrated platform acceptance remain.",
     "G13": "Portable catalogue/gates, native role/Skill/team/component installs, dependencies/version previews/explicit migration/rollback plus original seed/member memory source written; entire current code uncompiled/untested/unchecked. Appearance/full connection evolution, cross-host catalogue and complete installation/upgrade/rollback/memory/product acceptance remain."
   },
@@ -1944,5 +1944,51 @@
     "nativeAppStarted": false,
     "signingRun": false,
     "systemPermissionsRequested": false
+  },
+  "batchAS_G11_native_shared_work": {
+    "date": "2026-11-30",
+    "previousCheckpoint": "ee9bb21",
+    "state": "Native Android/iOS original shared team/work-item/execution content and immutable actor command/own-record admission flow source written; completely unverified",
+    "sources": [
+      "Rakazo@e64d73292179c16b29e4282b4ce6255e6e05d8be Board.tsx/board-views.tsx/GroupPanel.tsx and board contracts/db code (Apache-2.0), raw fixed originals retained",
+      "Codync@9dae3e2bec9b91a4a42f85a943eb3983f95d0503 original native frameworks/selected transport and secure stores (Apache-2.0)",
+      "Existing Kada shared room/work-item edit/answer/control APIs, original native Pi RoomState/Goal outbox/submissions/ChildQuestions and WorkItems receipts"
+    ],
+    "implementation": [
+      "Both native management entries open current original paired shared room/work-item directories, team histories/member choice/older/latest/digest file sharing and current item/run/plan/status/summary views",
+      "Explicit original roomRevision/member/message, original planning revision/status/priority/deadline/timeZone and current run answerVersion/child IDs/controls used; protected inputs and host-only creation/start/extra budget never exposed",
+      "Full scoped native SharedWorkCommand sealed before effects, same unresolved body uses existing request cache ID, ack releases only its own cache/draft, original editor target and revision stay frozen, quick-click admission synchronous",
+      "New own-record reader computes original current pairing namespaces and returns only admission metadata/IDs from actual Pi/WorkItems documents, no second ledger, no prompts/transcripts/project roots; control observation needs current control grant and remains unknown",
+      "Current API acknowledgements append raw request/resource/run identity, matching actual success or read own original record only clears waiting, invalid/refused/unknown results retain scope and do not automatically retry new effects",
+      "Private foreground client forks close/cancel with view/host/pairing, ignore late response, original voice unaffected and repeated main polling paused; original actor/project/resource permissions checked each actual call",
+      "Fixed sources/spec/notes and deferred real edit-route privacy/withdrawal plus native scope/control-proof assertions saved only, no validation or actual apps/platform calls"
+    ],
+    "remaining": [
+      "Complete native ticket/team definition/host-managed creation, template/page/model-MCP/settings and broader system capabilities",
+      "Real team/Pi receipt/answer/child/control/status/draft/recovery/permissions/multi-device/native compile/UI/hardware and integrated acceptance",
+      "All other original G01-G13 remaining scope continues"
+    ],
+    "testsRun": false,
+    "compilationRun": false,
+    "checksRun": false,
+    "sourceIntegrityChecksRun": false,
+    "automaticReviewRun": false,
+    "browserRun": false,
+    "realModelsInvoked": false,
+    "realAccountsUsed": false,
+    "realServicesInvoked": false,
+    "realDevicesUsed": false,
+    "dependencyInstallRun": false,
+    "driverInstallRun": false,
+    "serverStarted": false,
+    "serverRestarted": false,
+    "deploymentRun": false,
+    "projectGenerationRun": false,
+    "dependencyResolutionRun": false,
+    "nativeAppStarted": false,
+    "signingRun": false,
+    "systemPermissionsRequested": false,
+    "realMessagesSent": false,
+    "realFilesTransferred": false
   }
 }

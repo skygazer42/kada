@@ -34,6 +34,7 @@ import UIKit
     @Published var sharedFile: URL?
     @Published var discovered: [String: [String]] = [:]
     @Published var organizationOpen = false
+    @Published var sharedWorkOpen = false
     let voice = NativeVoiceController()
     private let store = DeviceStore()
     private var identity: DeviceIdentity?
@@ -57,14 +58,14 @@ import UIKit
     }
     func openNotice(_ target: [String: String]) {
         guard let id = target["computer"], let host = hosts.first(where: { $0.id == id }), let conversation = target["conversation"] else { return }
-        perform { await self.client?.close(); self.selected = host; self.session = [:]; self.client = PortalClient(host: host, identity: try self.requireIdentity(), relayFirst: self.relay); self.conversation = conversation; self.text = try self.store.draft(self.draftKey); try await self.refresh(); self.refreshTask?.cancel(); self.refreshTask = Task { [weak self] in while !Task.isCancelled { try? await Task.sleep(for: .seconds(2.5)); guard let self else { return }; if !self.busy && !self.organizationOpen { try? await self.refresh() } } } }
+        perform { await self.client?.close(); self.selected = host; self.session = [:]; self.client = PortalClient(host: host, identity: try self.requireIdentity(), relayFirst: self.relay); self.conversation = conversation; self.text = try self.store.draft(self.draftKey); try await self.refresh(); self.refreshTask?.cancel(); self.refreshTask = Task { [weak self] in while !Task.isCancelled { try? await Task.sleep(for: .seconds(2.5)); guard let self else { return }; if !self.busy && !self.organizationOpen && !self.sharedWorkOpen { try? await self.refresh() } } } }
     }
     func choose(_ host: PortalHost) { perform {
         await self.client?.close(); self.selected = host; self.session = [:]; self.conversation = nil; self.view = [:]; self.attachments = []
         self.client = PortalClient(host: host, identity: try self.requireIdentity(), relayFirst: self.relay)
         try await self.refresh(); self.refreshTask?.cancel()
         Task { await NativePush.registerAll() }
-        self.refreshTask = Task { [weak self] in while !Task.isCancelled { try? await Task.sleep(for: .seconds(2.5)); guard let self else { return }; if !self.busy && !self.organizationOpen { do { try await self.refresh() } catch { self.problem = error.localizedDescription } } } }
+        self.refreshTask = Task { [weak self] in while !Task.isCancelled { try? await Task.sleep(for: .seconds(2.5)); guard let self else { return }; if !self.busy && !self.organizationOpen && !self.sharedWorkOpen { do { try await self.refresh() } catch { self.problem = error.localizedDescription } } } }
     } }
     func disconnect() { refreshTask?.cancel(); refreshTask = nil; Task { await client?.close() }; client = nil; selected = nil; session = [:]; conversation = nil; view = [:] }
     func remove(_ host: PortalHost) { voice.stop(hostId: host.id); do { try store.remove(host.id); hosts = try store.hosts() } catch { problem = error.localizedDescription } }
@@ -112,6 +113,7 @@ struct ContentView: View {
     @EnvironmentObject private var model: MobileModel
     @State private var choosingFile = false
     @State private var organizationModel: NativeOrganizationModel?
+    @State private var sharedWorkModel: NativeSharedWorkModel?
     var body: some View {
         NavigationStack {
             VStack(spacing: 12) {
@@ -123,16 +125,21 @@ struct ContentView: View {
                 if model.busy { ProgressView().accessibilityLabel("正在处理") }
             }
             .navigationTitle(model.selected?.computer.name ?? "Kada")
-            .toolbar { if model.selected != nil { ToolbarItem(placement: .topBarLeading) { Button("电脑") { model.disconnect() } }; ToolbarItemGroup(placement: .topBarTrailing) { if model.session["organizations"] as? Bool == true { Button("组织") { openOrganizations() }.disabled(model.busy) };Button("刷新") { model.perform { try await model.refresh() } }.disabled(model.busy) } } }
+            .toolbar { if model.selected != nil { ToolbarItem(placement: .topBarLeading) { Button("电脑") { model.disconnect() } }; ToolbarItemGroup(placement: .topBarTrailing) { Menu("管理"){if model.session["organizations"] as? Bool == true{Button("组织与项目"){openOrganizations()}};if model.session["sharedRooms"] as? Bool==true||model.session["workItems"] as? Bool==true{Button("团队与工作项"){openSharedWork()}}}.disabled(model.busy);Button("刷新") { model.perform { try await model.refresh() } }.disabled(model.busy) } } }
             .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.data]) { result in if case let .success(url) = result { model.attach(url) } else if case let .failure(error) = result { model.problem = error.localizedDescription } }
             .sheet(item: Binding(get: { model.sharedFile.map(FileShare.init) }, set: { if $0 == nil { model.sharedFile = nil } })) { file in ShareSheet(file: file.url) }
             .sheet(isPresented:Binding(get:{organizationModel != nil},set:{if !$0 {closeOrganizations()}})) { if let original=organizationModel {NativeOrganizationsView(model:original)} }
             .onChange(of:model.selected?.id) { _,id in if let original=organizationModel,id != original.hostId {closeOrganizations()} }
             .onChange(of:model.session["pairingId"] as? String) { _,id in if let original=organizationModel,id != original.pairingId {closeOrganizations()} }
+            .sheet(isPresented:Binding(get:{sharedWorkModel != nil},set:{if !$0{closeSharedWork()}})){if let original=sharedWorkModel{NativeSharedWorkView(model:original)}}
+            .onChange(of:model.selected?.id){_,id in if let original=sharedWorkModel,id != original.hostId{closeSharedWork()}}
+            .onChange(of:model.session["pairingId"] as? String){_,id in if let original=sharedWorkModel,id != original.pairingId{closeSharedWork()}}
         }
     }
-    private func openOrganizations() { guard !model.busy,organizationModel == nil,let client=model.organizationClient,let pairing=model.session["pairingId"] as? String else {return};model.organizationOpen=true;organizationModel=NativeOrganizationModel(source:client,pairingId:pairing) }
+    private func openOrganizations() { guard !model.busy,!model.organizationOpen,!model.sharedWorkOpen,organizationModel == nil,let client=model.organizationClient,let pairing=model.session["pairingId"] as? String else {return};model.organizationOpen=true;organizationModel=NativeOrganizationModel(source:client,pairingId:pairing) }
     private func closeOrganizations() {organizationModel?.stop();organizationModel=nil;model.organizationOpen=false}
+    private func openSharedWork(){guard !model.busy,!model.organizationOpen,!model.sharedWorkOpen,sharedWorkModel==nil,let client=model.organizationClient,let pairing=model.session["pairingId"] as? String else{return};model.sharedWorkOpen=true;sharedWorkModel=NativeSharedWorkModel(source:client,pairingId:pairing)}
+    private func closeSharedWork(){sharedWorkModel?.stop();sharedWorkModel=nil;model.sharedWorkOpen=false}
     private var computers: some View {
         VStack {
             Text("选择执行电脑").font(.headline)

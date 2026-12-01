@@ -1,0 +1,41 @@
+{
+  "repository": "https://github.com/elie222/rakazo",
+  "commit": "e64d73292179c16b29e4282b4ce6255e6e05d8be",
+  "license": "Apache-2.0; original LICENSE/NOTICE retained",
+  "files": [
+    {
+      "path": "apps/web/src/pages/space/Board.tsx",
+      "saved": "shared-work-source/apps/web/src/pages/space/Board.tsx",
+      "sourceMethod": "Fixed-commit git show bytes retained; no source-integrity/blob/hash verification run"
+    },
+    {
+      "path": "apps/web/src/pages/space/board-views.tsx",
+      "saved": "shared-work-source/apps/web/src/pages/space/board-views.tsx",
+      "sourceMethod": "Fixed-commit git show bytes retained; no source-integrity/blob/hash verification run"
+    },
+    {
+      "path": "apps/web/src/pages/space/GroupPanel.tsx",
+      "saved": "shared-work-source/apps/web/src/pages/space/GroupPanel.tsx",
+      "sourceMethod": "Fixed-commit git show bytes retained; no source-integrity/blob/hash verification run"
+    },
+    {
+      "path": "packages/contracts/src/artifacts/board.ts",
+      "saved": "shared-work-source/packages/contracts/src/artifacts/board.ts",
+      "sourceMethod": "Fixed-commit git show bytes retained; no source-integrity/blob/hash verification run"
+    }
+  ],
+  "existingSources": [
+    "SAVED-PAGE-SOURCES.json: packages/db/src/artifacts/board.ts real ticket read/update/priority and original transactional scope",
+    "ORGANIZATION-SOURCES.json: organization/space membership and resource ownership; source roles are not an execution grant",
+    "Codync MOBILE-SOURCES.json: installed original native framework, secure storage and selected direct/relay client"
+  ],
+  "adapters": [
+    "Native Board/ticket detail/planning and GroupPanel original member selection/identity UI concepts adapted to Compose/SwiftUI over existing Kada shared-room/work-item APIs; no React/Prisma/Auth/group execution runtime copied",
+    "Original native WorkItems uses open/parked/done planning states and existing deadlines/budgeted Pi runs; this port does not claim all six donor ticket states or host-only board creation/comment/column APIs were copied",
+    "Native SharedWorkCommand freezes computer/account/device/pairing/kind/resource/run/member/question/body/version/request and known API paths; existing encrypted draft and request-ID cache reused, explicit retry unchanged; acknowledgement releases only its own coalesced intent",
+    "src/shared-work-receipts.ts and existing WorkItems/RoomState/delegation/Goal submission/outbox metadata add own-input acknowledgement only, same original pairing-derived namespace; no new ledger or actual execution trigger",
+    "Readonly original receipt contains only request/resource identifiers and admission metadata, never task prompts/transcripts/project paths. Old role withdrawal cannot turn it into resource reading or execution permission; control observation still requires current controls and remains unknown proof",
+    "Server acknowledgements add original resource/run/request IDs; mobile snapshot edits/member revision/questions/control versions stay frozen and current permission/Goal/budget handled by native existing routes",
+    "Only deferred Node own-edit privacy/withdrawal and Kotlin/Swift original scope/control observation assertions saved; no tests/builds/checks/reviews/source-integrity/native framework/App/device/model/account/service/installation/deployment actions run"
+  ]
+}

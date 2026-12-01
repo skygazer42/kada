@@ -47,6 +47,7 @@ class DeviceStore(context: Context) {
         if(previous?.getOrNull(1) == text) return previous[0]
         return java.util.UUID.randomUUID().toString().also { write("send:$key", "$it\n$text".toByteArray()) }
     }
+    fun finishSendId(key:String,requestId:String){val saved=read("send:$key")?.decodeToString()?.split('\n',limit=2);if(saved?.firstOrNull()==requestId)write("send:$key",ByteArray(0))}
     fun notifications() = preferences.getBoolean("notifications", false)
     fun notifications(enabled: Boolean) { preferences.edit().putBoolean("notifications", enabled).apply() }
     fun lastNotice(id: String) = preferences.getString("notice:$id", null)

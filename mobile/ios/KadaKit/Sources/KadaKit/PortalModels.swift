@@ -85,6 +85,7 @@ public final class DeviceStore {
         if let bytes = try read("send:" + key), let value = try JSONSerialization.jsonObject(with: bytes) as? [String: String], value["text"] == text, let id = value["id"] { return id }
         let id = UUID().uuidString; try write(JSONSerialization.data(withJSONObject: ["id": id, "text": text]), "send:" + key); return id
     }
+    public func finishRequestID(_ key:String,requestId:String)throws{if let data=try read("send:"+key),let saved=try JSONSerialization.jsonObject(with:data) as? [String:String],saved["id"]==requestId{try write(Data("{}".utf8),"send:"+key)}}
     public func pushToken() throws -> String? { try read("apns-token").flatMap { String(data: $0, encoding: .utf8) } }
     public func pushToken(_ value: String) throws { try write(Data(value.utf8), "apns-token") }
 }
