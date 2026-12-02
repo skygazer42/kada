@@ -49,6 +49,7 @@ struct PetBubble: View {
     @State private var focusRequest = 0
     @State private var entered = false
     @State private var dropTarget = false
+    @State private var deliveryRevealed = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -83,8 +84,25 @@ struct PetBubble: View {
         .shadow(color: Palette.shadow.opacity(0.07), radius: 15, y: 8)
         .shadow(color: Palette.shadow.opacity(0.05), radius: 3, y: 1)
         .padding(12)
-        .onAppear { entered = true; focusInput() }
+        .onAppear {
+            entered = true
+            deliveryRevealed = model.mode == .delivered
+            focusInput()
+        }
         .onChange(of: model.task?.status) { _ in focusInput() }
+        .onChange(of: model.mode) { mode in
+            guard mode == .delivered else {
+                deliveryRevealed = false
+                return
+            }
+            guard !reduced else {
+                deliveryRevealed = true
+                return
+            }
+            withAnimation(.easeOut(duration: 0.26)) {
+                deliveryRevealed = true
+            }
+        }
         .onChange(of: model.editing) { _ in focusInput() }
         .onChange(of: model.showingMemory) { showing in if !showing { focusInput() } }
         .onExitCommand {
@@ -324,6 +342,7 @@ struct PetBubble: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     heading(model.taskTitle)
+                    deliveryMoment
                     if model.task?.delivery?.artifacts.isEmpty == true {
                         Text(model.task?.delivery?.summary ?? "").font(.system(size: 15)).lineSpacing(7).textSelection(.enabled)
                     }
@@ -348,6 +367,48 @@ struct PetBubble: View {
                 Text("本次估算 \(model.task?.budget.costText ?? "—")").foregroundColor(Palette.muted)
             }.font(.system(size: 13))
         }.padding([.horizontal, .bottom], 24).padding(.top, 10)
+    }
+    private var deliveryMoment: some View {
+        let artifactCount = model.task?.delivery?.artifacts.count ?? 0
+        return HStack(spacing: 12) {
+            Image(systemName: "checkmark")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(Palette.onBlue)
+                .frame(width: 38, height: 38)
+                .background(Palette.blue, in: Circle())
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text("完成了").font(.system(size: 14, weight: .semibold))
+                Text(artifactCount == 0 ? "成果已经整理好" : "\(artifactCount) 个文件已经就位")
+                    .font(.system(size: 12))
+                    .foregroundColor(Palette.muted)
+            }
+            Spacer(minLength: 6)
+            ShareLink(
+                item: deliveryShareText,
+                preview: SharePreview("Kada 成果", image: Image(systemName: "checkmark.circle.fill"))
+            ) {
+                Label("分享成果", systemImage: "square.and.arrow.up")
+            }
+            .buttonStyle(PetButton(primary: false))
+            .fixedSize()
+            .accessibilityLabel("分享成果摘要")
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.wash.opacity(0.56), in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Palette.line.opacity(0.65), lineWidth: 1))
+        .opacity(deliveryRevealed ? 1 : 0)
+        .scaleEffect(deliveryRevealed ? 1 : 0.975, anchor: .top)
+    }
+    private var deliveryShareText: String {
+        var lines = ["我用 \(model.appearance.name) 完成了一项工作。", model.taskTitle]
+        if let delivery = model.task?.delivery {
+            let count = delivery.artifacts.count
+            if count > 0 { lines.append("交付了 \(count) 个文件。") }
+            if !delivery.summary.isEmpty { lines.append(delivery.summary) }
+        }
+        return lines.joined(separator: "\n")
     }
     private var attention: some View {
         VStack(alignment: .leading, spacing: 18) {
