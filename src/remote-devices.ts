@@ -8,6 +8,7 @@ import { cloudDesktopGrantSchema,type SharedCloudDesktop } from './shared-cloud-
 import { cloudManagementGrantSchema,type SharedCloudManagementGrant } from './shared-cloud-management.js';
 import { systemDesktopGrantSchema,type SystemDesktopGrant } from './shared-system-desktops.js';
 import { workflowEditorGrantSchema } from './native-workflow-editors.js';
+import type { NativeRoutineOrigin } from './routines.js';
 
 export type SharedApproval = { taskId: string; approvalId: string; digest: string };
 const accountScopes = {
@@ -40,6 +41,7 @@ function organizationDevice(device: RemoteDevice, bindings: readonly Organizatio
     sharedWorkItemReplies: [...(device.sharedWorkItemReplies ?? []).filter(id => !ownedWorkItems.has(id)), ...allowedWork.filter(row => row.access!.role === 'participant').map(row => row.id)],
     sharedWorkItemControls: [...(device.sharedWorkItemControls ?? []).filter(id => !ownedWorkItems.has(id)), ...allowedWork.filter(row => row.access!.controls).map(row => row.id)],
     sharedWorkItemEdits: [...(device.sharedWorkItemEdits ?? []).filter(id => !ownedWorkItems.has(id)), ...allowedWork.filter(row => row.access!.edits).map(row => row.id)],
+    sharedWorkItemStarts: (device.sharedWorkItemStarts??[]).filter(id=>!ownedWorkItems.has(id)||allowedWork.some(row=>row.id===id&&row.access!.role==='participant'&&row.access!.controls)),
     sharedTemplates: bindings.filter(row => row.scope === 'shared-templates' && row.access).map(row => ({ slug: row.id, ...(row.access!.files ? { files: true as const } : {}) })),
     sharedPages:bindings.filter(row=>row.scope==='shared-pages'&&row.access).map(row=>({id:row.id,comment:row.access!.role==='participant',editData:row.access!.role==='participant'&&row.access!.edits,files:row.access!.files,firstVersion:row.access!.firstVersion})),
     sharedApprovals: device.sharedApprovals?.filter(grant => {
@@ -177,19 +179,25 @@ export class RemoteDevices {
     });
   }
 
-  async workflowEditorGrants(accountId:string,deviceId:string,purpose:'editor'|'runner'='editor'){this.validate(accountId,deviceId);return this.changes.run(async()=>{const device=(await this.credentials()).find(row=>row.accountId===accountId&&row.deviceId===deviceId);if(!device)throw Object.assign(new Error('Original paired device not found.'),{status:404});return ((purpose==='editor'?device.sharedWorkflowEditors:device.sharedWorkflowRunners)??[]).map(row=>workflowEditorGrantSchema.parse(row));});}
-  async setSharedWorkflowEditor(accountId:string,deviceId:string,raw:unknown,shared:boolean,purpose:'editor'|'runner'='editor'){
+  async workflowEditorGrants(accountId:string,deviceId:string,purpose:'editor'|'runner'|'schedule'='editor'){this.validate(accountId,deviceId);return this.changes.run(async()=>{const device=(await this.credentials()).find(row=>row.accountId===accountId&&row.deviceId===deviceId);if(!device)throw Object.assign(new Error('Original paired device not found.'),{status:404});return ((purpose==='editor'?device.sharedWorkflowEditors:purpose==='runner'?device.sharedWorkflowRunners:device.sharedWorkflowSchedules)??[]).map(row=>workflowEditorGrantSchema.parse(row));});}
+  async setSharedWorkflowEditor(accountId:string,deviceId:string,raw:unknown,shared:boolean,purpose:'editor'|'runner'|'schedule'='editor'){
     this.validate(accountId,deviceId);
     const input=workflowEditorGrantSchema.omit({grantId:true}).extend({grantId:workflowEditorGrantSchema.shape.grantId.optional()}).strict().parse(raw);
     if(shared&&(await Workspace.open(input.workspace,{create:false})).root!==input.workspace)throw Object.assign(new Error('Choose the original canonical workflow project.'),{status:409});
     return this.changes.run(async()=>{
       const devices=await this.credentials(),device=devices.find(row=>row.accountId===accountId&&row.deviceId===deviceId);if(!device)throw Object.assign(new Error('Original paired device not found.'),{status:404});
-      const field=purpose==='editor'?'sharedWorkflowEditors':'sharedWorkflowRunners',rows=device[field]??[],prior=rows.find(row=>row.roomId===input.roomId);
+      const field=purpose==='editor'?'sharedWorkflowEditors':purpose==='runner'?'sharedWorkflowRunners':'sharedWorkflowSchedules',rows=device[field]??[],prior=rows.find(row=>row.roomId===input.roomId);
       if(shared&&prior?.workspace===input.workspace&&prior.revision===input.revision)return {shared:true,grant:prior};
       if(prior&&input.grantId!==prior.grantId)throw Object.assign(new Error('Read the original editor grant before replacing or withdrawing it.'),{status:409});
       if(!shared){if(prior){device[field]=rows.filter(row=>row!==prior);await atomicJson(this.path,devices);}return {shared:false};}
       const grant={roomId:input.roomId,workspace:input.workspace,revision:input.revision,grantId:randomUUID()};device[field]=[...rows.filter(row=>row.roomId!==input.roomId),grant];await atomicJson(this.path,devices);return {shared:true,grant};
     });
+  }
+  async workflowScheduleAdmission(origin:NativeRoutineOrigin,workspace:string,revision:number,messageId?:string){
+    const saved=(await this.credentials()).find(row=>createHash('sha256').update('kada:browser-pairing:'+row.tokenHash).digest('hex')===origin.pairingId);
+    if(!saved)throw Object.assign(new Error('The original native scheduling pairing was withdrawn.'),{status:403});
+    const device=this.organizations?organizationDevice(saved,await this.organizations.bindingsSnapshot(saved.accountId)):saved;
+    if(!device.sharedWorkflowSchedules?.some(row=>row.roomId===origin.roomId&&row.grantId===origin.grantId&&row.workspace===workspace&&row.revision===revision)||device.organizationThreadIds?.includes(origin.roomId)&&!device.sharedThreads?.some(row=>row.taskId===origin.roomId&&row.replies)||messageId&&!device.sharedThreads?.some(row=>row.taskId===messageId&&row.replies))throw Object.assign(new Error('The original scheduling grant or message-source permission was withdrawn.'),{status:403});
   }
 
   async setSharedProjectSettings(accountId:string,deviceId:string,project:string,shared:boolean){
@@ -293,7 +301,7 @@ export class RemoteDevices {
     });
   }
 
-  async setSharedWorkItem(accountId: string, deviceId: string, id: string, shared: boolean, access: 'view' | 'replies' | 'controls' | 'edits' = 'view') {
+  async setSharedWorkItem(accountId: string, deviceId: string, id: string, shared: boolean, access: 'view' | 'replies' | 'controls' | 'edits' | 'starts' = 'view') {
     this.validate(accountId, deviceId);
     return this.changes.run(async () => {
       const devices = await this.credentials();
@@ -303,7 +311,7 @@ export class RemoteDevices {
         throw Object.assign(new Error('Share this work item for viewing before granting interaction access.'), { status: 409 });
       }
       const field = ({ view: 'sharedWorkItems', replies: 'sharedWorkItemReplies', controls: 'sharedWorkItemControls',
-        edits: 'sharedWorkItemEdits' } as const)[access];
+        edits: 'sharedWorkItemEdits',starts:'sharedWorkItemStarts' } as const)[access];
       const items = device[field] ?? [];
       if (items.includes(id) === shared) return { shared };
       device[field] = shared ? [...items, id] : items.filter(item => item !== id);
@@ -311,6 +319,7 @@ export class RemoteDevices {
         device.sharedWorkItemReplies = device.sharedWorkItemReplies?.filter(item => item !== id);
         device.sharedWorkItemControls = device.sharedWorkItemControls?.filter(item => item !== id);
         device.sharedWorkItemEdits = device.sharedWorkItemEdits?.filter(item => item !== id);
+        device.sharedWorkItemStarts = device.sharedWorkItemStarts?.filter(item => item !== id);
       }
       await atomicJson(this.path, devices);
       return { shared };

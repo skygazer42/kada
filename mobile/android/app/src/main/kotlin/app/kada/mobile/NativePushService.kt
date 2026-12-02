@@ -28,7 +28,7 @@ class NativePushService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         val store = DeviceStore(this); if(!store.notifications() || message.data["kind"] != "kada") return
         val computer = message.data["computerId"] ?: return; val conversation = message.data["conversationId"] ?: return
-        if(store.hosts().none { it.computer.id == computer } || !Regex("(?:assistant:)?[A-Za-z0-9_-]{1,100}").matches(conversation)) return
+        if(store.hosts().none { it.computer.id == computer } || !(Regex("(?:assistant:)?[A-Za-z0-9_-]{1,100}").matches(conversation)||NativeWorkflowTarget.parse(conversation)!=null)) return
         val manager = getSystemService(NotificationManager::class.java); manager.createNotificationChannel(NotificationChannel("kada-work", "Kada 工作提醒", NotificationManager.IMPORTANCE_DEFAULT))
         val intent = Intent(this, MainActivity::class.java).putExtra("computer", computer).putExtra("conversation", conversation)
         val pending = PendingIntent.getActivity(this, (computer + conversation).hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

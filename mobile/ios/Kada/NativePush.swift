@@ -36,6 +36,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let info = response.notification.request.content.userInfo, data = info["data"] as? [String: Any] ?? info.reduce(into: [String: Any]()) { if let key = $1.key as? String { $0[key] = $1.value } }
         guard let computer = data["computerId"] as? String ?? data["computer"] as? String, let conversation = data["conversationId"] as? String ?? data["conversation"] as? String else { return }
+        guard NativeWorkflowTarget.parse(conversation) != nil || conversation.range(of:"^(?:assistant:)?[A-Za-z0-9_-]{1,100}$",options:.regularExpression) != nil else{return}
         await MainActor.run { NativeNotices.shared.target = ["computer": computer, "conversation": conversation] }
     }
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions { [.banner, .sound, .badge] }

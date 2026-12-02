@@ -617,7 +617,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         }
         return send(405, { error: 'Method not allowed' });
       }
-      const workItem = /^\/v1\/work-items\/([a-f0-9-]{36})(?:\/(runs|(?:un)?share(?:-(?:replies|controls|edits))?))?$/.exec(url.pathname);
+      const workItem = /^\/v1\/work-items\/([a-f0-9-]{36})(?:\/(runs|(?:un)?share(?:-(?:replies|controls|edits|starts))?))?$/.exec(url.pathname);
       if (workItem) {
         const id = workItem[1]!;
         if (workItem[2] === 'runs') {
@@ -628,7 +628,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
           if (typeof accountId !== 'string' || typeof deviceId !== 'string') throw new Error('Provide accountId and deviceId.');
           const shared = workItem[2].startsWith('share');
           if (shared) await runtime.workItems.get(id);
-          const access = workItem[2].split('-')[1] as 'replies' | 'controls' | 'edits' | undefined;
+          const access = workItem[2].split('-')[1] as 'replies' | 'controls' | 'edits' | 'starts' | undefined;
           return send(200, await devices.setSharedWorkItem(accountId, deviceId, id, shared, access));
         } else if (!workItem[2] && req.method === 'PATCH') return send(200, await runtime.workItems.update(id, await body(req)));
       }
@@ -694,14 +694,14 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       }
       const projectSettingsShare=/^\/v1\/remote\/((?:un)?share)-project-settings$/.exec(url.pathname);
       const workPlanningShare=/^\/v1\/remote\/((?:un)?share)-work-planning$/.exec(url.pathname);
-      const workflowGrantList=/^\/v1\/remote\/workflow-(editor|runner)-grants$/.exec(url.pathname);
-      if(workflowGrantList&&req.method==='POST'){const input=await body(req);if(Object.keys(input).some(key=>!['accountId','deviceId'].includes(key))||typeof input.accountId!=='string'||typeof input.deviceId!=='string')throw new RoomError(400,'Choose the original paired account and device.');return send(200,await devices.workflowEditorGrants(input.accountId,input.deviceId,workflowGrantList[1] as 'editor'|'runner'));}
-      const workflowEditorShare=/^\/v1\/remote\/((?:un)?share)-workflow-(editor|runner)$/.exec(url.pathname);
+      const workflowGrantList=/^\/v1\/remote\/workflow-(editor|runner|schedule)-grants$/.exec(url.pathname);
+      if(workflowGrantList&&req.method==='POST'){const input=await body(req);if(Object.keys(input).some(key=>!['accountId','deviceId'].includes(key))||typeof input.accountId!=='string'||typeof input.deviceId!=='string')throw new RoomError(400,'Choose the original paired account and device.');return send(200,await devices.workflowEditorGrants(input.accountId,input.deviceId,workflowGrantList[1] as 'editor'|'runner'|'schedule'));}
+      const workflowEditorShare=/^\/v1\/remote\/((?:un)?share)-workflow-(editor|runner|schedule)$/.exec(url.pathname);
       if(workflowEditorShare&&req.method==='POST'){
         const {accountId,deviceId,...raw}=await body(req);if(typeof accountId!=='string'||typeof deviceId!=='string')throw new RoomError(400,'Choose the original paired account and device.');
         const input=workflowEditorGrantSchema.omit({grantId:true}).extend({grantId:workflowEditorGrantSchema.shape.grantId.optional()}).strict().parse(raw),shared=workflowEditorShare[1]==='share';
         if(shared){const meta=await runtime.metadata(input.roomId);if(!meta.room||meta.remotePolicy||meta.consultation||meta.thread?.archivedAt||meta.workspace!==input.workspace||(meta.roomRevision??1)!==input.revision)throw new RoomError(409,'Choose the original team, project and current revision for this editor.');}
-        return send(200,await devices.setSharedWorkflowEditor(accountId,deviceId,input,shared,workflowEditorShare[2] as 'editor'|'runner'));
+        return send(200,await devices.setSharedWorkflowEditor(accountId,deviceId,input,shared,workflowEditorShare[2] as 'editor'|'runner'|'schedule'));
       }
       if(workPlanningShare&&req.method==='POST'){
         const input=await body(req);
@@ -1148,6 +1148,7 @@ export async function serve(config: Config, options?: RuntimeOptions) {
     for(const entry of await cloudComputers.restoreDesktops())console.warn('Cloud desktop '+entry.profile+' is unavailable: '+entry.problem);
     const models = options?.models ?? cloudModels();
     runtime = new LocalRuntime(config, { ...options, models,pages:savedPages, extensions: [...extensions, ...(options?.extensions ?? [])],
+      nativeRoutineAdmission:(origin,workspace,revision,messageId)=>devices.workflowScheduleAdmission(origin,workspace,revision,messageId),
       remoteComputerRequest:async(peer,path,body,signal)=>{try{return await nativeComputerLinks.request(peer,path,body,signal)??await options?.remoteComputerRequest?.(peer,path,body,signal);}
         catch(error){if(error instanceof NativeComputerLinkError)throw new RemoteComputerError(error.status,error.message,error.kind);throw error;}},
       remoteComputerRouteInfo:async peer=>await nativeComputerLinks.routeInfo(peer)??await options?.remoteComputerRouteInfo?.(peer),

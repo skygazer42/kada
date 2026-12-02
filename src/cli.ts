@@ -83,13 +83,14 @@ try {
     console.log("\n记忆审阅与事件入口（npm run harness -- …）\n  memory capture|review [on|off] --workspace 路径\n  memory candidates|accept 候选ID|reject 候选ID --workspace 路径\n  routines event 规则ID event.json\n  routines github-sync 规则ID");
     console.log(`\n个人助手入口（npm run harness -- …）：\n  memory list|edit ID 内容|forget ID|used 任务ID\n  tasks --filter pending|running|delivered\n  inbox [read 通知ID]\n  files 任务ID | files open 任务ID 编号\n  model list [provider] [--workspace 路径] | model check provider modelId\n  model select provider modelId [--workspace 路径] | model clear --workspace 路径\n  skills list|enable 名称|disable 名称 --workspace 路径\n  skills rollback 名称 版本 | skills capture 任务ID 目录\n  mcp list|add 配置.json|test ID|enable ID revision 工具…|disable ID\n  routines list|history ID [--task-status]|add 规则.json|update ID 规则.json\n  routines run ID [请求ID] | routines pause|resume|cancel ID\n  remote list|pair 账户ID 设备ID|revoke 账户ID 设备ID\n  computer status|takeover|return\n\nrun --skills 名称,名称@版本 可固定所选方法。空字符串表示不选方法。`);
     console.log("\nMCP 动作审批与工作项（npm run harness -- …）\n  mcp approval 连接ID revision 工具名…\n  work-items list [--workspace 路径] | work-items add 文件.json\n  work-items edit 工作项ID 文件.json | work-items runs 工作项ID\n  work-items run 工作项ID 修订 [请求ID] [--yes]\n在 chat 中用 /approvals 查看动作，再用 /allow 动作ID 或 /deny 动作ID 答复。");
-    console.log("\n手机工作项权限（本机授权）\n  work-items share|unshare 工作项ID 账户ID 设备ID\n  work-items share-replies|unshare-replies 工作项ID 账户ID 设备ID\n  work-items share-controls|unshare-controls 工作项ID 账户ID 设备ID\n  work-items share-edits|unshare-edits 工作项ID 账户ID 设备ID\n先分享查看，再分别授予答复、控制或编辑权限。撤回查看会同时撤回这些权限。");
+    console.log("\n手机工作项权限（本机授权）\n  work-items share|unshare 工作项ID 账户ID 设备ID\n  work-items share-replies|unshare-replies 工作项ID 账户ID 设备ID\n  work-items share-controls|unshare-controls 工作项ID 账户ID 设备ID\n  work-items share-edits|unshare-edits 工作项ID 账户ID 设备ID\n  work-items share-starts|unshare-starts 工作项ID 账户ID 设备ID\n先分享查看，再分别授予答复、控制、编辑或启动权限；确认执行还需要控制权限。撤回查看会同时撤回这些权限。");
     console.log('  work-items accounts 工作项ID\n  work-items grant-account 工作项ID 账户ID viewer|participant [edits] [controls]\n  work-items revoke-account 工作项ID 账户ID');
     console.log("\n手机共享会话（本机授权）\n  remote share-thread|unshare-thread 会话ID 账户ID 设备ID\n  remote share-thread-replies|unshare-thread-replies 会话ID 账户ID 设备ID\n  remote share-thread-controls|unshare-thread-controls 会话ID 账户ID 设备ID\n  remote share-thread-queue|unshare-thread-queue 会话ID 账户ID 设备ID（编辑预算、排序、取消/重试和停止当前；执行确认需单独 controls）");
     console.log('  remote thread-accounts 会话ID\n  remote grant-thread-account 会话ID 账户ID viewer|participant [files] [controls]\n  remote revoke-thread-account 会话ID 账户ID\n  remote bind-assistant-chat 账户ID 设备ID 原具名会话ID\n  remote unbind-assistant-chat 账户ID 设备ID\n  remote share-thread-files|unshare-thread-files 会话ID 账户ID 设备ID');
     console.log('  remote share-assistant-settings|unshare-assistant-settings 项目绝对路径 账户ID 设备ID（管理该项目的助手配置）');
     console.log('  remote share-team-settings|unshare-team-settings 项目绝对路径 账户ID 设备ID（单独授权同项目团队定义；不授予消息、文件或派工）');
     console.log('  remote share-project-settings|unshare-project-settings 项目绝对路径 账户ID 设备ID（单独授权原默认模型和已启用 MCP 工具范围；不开放凭据、探测或连接启停）');
+    console.log('  remote workflow-schedule-grants 账户ID 设备ID\n  remote share-workflow-schedule|unshare-workflow-schedule 账户ID 设备ID TARGET.json\nTARGET 固定 roomId/workspace/revision，撤回或替换需原 grantId。手机 管理 → 流程自动运行 复用原定时任务和事件受理；启动、编辑和自动运行分别授权。接收流程提醒和回看结果仍需原 workflow-runner 授权，文件仍需独立 files 授权。');
     console.log('  remote cloud-desktop-grants 账户ID 设备ID\n  remote share-cloud-desktop|unshare-cloud-desktop 账户ID 设备ID TARGET.json\nTARGET 固定 workspace/provider/machineId/revision，撤回另含原 grantId。只分享已连接原云桌面接管，不授予云创建/启停/删除/文件/终端。手机“管理 → 云桌面接管”复用原 noVNC，画面需原 HTTPS/WebSocket 直达；原生请求可用中继，但画面没有透明中继。');
     console.log('  remote cloud-management-grants 账户ID 设备ID\n  remote share-cloud-management|unshare-cloud-management 账户ID 设备ID TARGET.json\nTARGET 固定 workspace/provider/capabilities（lifecycle、terminal、files、recovery 的明确子集），撤回需原 grantId。恢复需独立 recovery 权限，旧授权不自动扩展。管理与看屏独立授权；终端和文件沿原记录执行，不自动启用 Pi 工具或替换云电脑。');
     console.log('  remote system-desktop-grants 账户ID 设备ID\n  remote share-system-desktop|unshare-system-desktop 账户ID 设备ID TARGET.json\nTARGET 固定 profile（null为原默认桌面）、driverKey、deviceId、sessionId；撤回另含原grantId。只分享现有已连接Windows profile的手机截图与UI接管，不授予文件/shell/审批或启用新驱动。');
@@ -518,7 +519,7 @@ try {
         });
       } else if (action === 'revoke-account' && rest.length === 2) {
         result = await request(path + '/' + segment(rest[0]) + '/accounts/' + segment(rest[1]), 'DELETE');
-      } else if (/^(?:un)?share(?:-(?:replies|controls|edits))?$/.test(action)) {
+      } else if (/^(?:un)?share(?:-(?:replies|controls|edits|starts))?$/.test(action)) {
         const [id, accountId, deviceId] = rest;
         if (rest.length !== 3) throw new Error('Use work-items ' + action + ' <work-item-id> <account-id> <device-id>.');
         result = await request(path + '/' + segment(id) + '/' + action, 'POST', { accountId, deviceId });
@@ -653,6 +654,8 @@ try {
       else if(action==='system-desktop-grants'&&rest.length===2)result=await request('/v1/remote/system-desktop-grants','POST',{accountId:rest[0],deviceId:rest[1]});
       else if(action==='workflow-editor-grants'&&rest.length===2)result=await request('/v1/remote/workflow-editor-grants','POST',{accountId:rest[0],deviceId:rest[1]});
       else if(['share-workflow-editor','unshare-workflow-editor'].includes(action??'')&&rest.length===3)result=await request('/v1/remote/'+action,'POST',{...await json(rest[2]),accountId:rest[0],deviceId:rest[1]});
+      else if(action==='workflow-schedule-grants'&&rest.length===2)result=await request('/v1/remote/workflow-schedule-grants','POST',{accountId:rest[0],deviceId:rest[1]});
+      else if(['share-workflow-schedule','unshare-workflow-schedule'].includes(action??'')&&rest.length===3)result=await request('/v1/remote/'+action,'POST',{...await json(rest[2]),accountId:rest[0],deviceId:rest[1]});
       else if(action==='workflow-runner-grants'&&rest.length===2)result=await request('/v1/remote/workflow-runner-grants','POST',{accountId:rest[0],deviceId:rest[1]});
       else if(['share-workflow-runner','unshare-workflow-runner'].includes(action??'')&&rest.length===3)result=await request('/v1/remote/'+action,'POST',{...await json(rest[2]),accountId:rest[0],deviceId:rest[1]});
       else if(['share-cloud-desktop','unshare-cloud-desktop'].includes(action??'')&&rest.length===3)result=await request('/v1/remote/'+action,'POST',{...await json(rest[2]),accountId:rest[0],deviceId:rest[1]});
@@ -674,7 +677,7 @@ try {
         const route = action === 'share-approval' ? '/share' : '/unshare';
         result = await request('/v1/tasks/'+segment(taskId)+'/approvals/'+segment(approvalId)+route,'POST',{accountId,deviceId,digest});
       }
-      else throw new Error('Use remote list, pair, revoke, bind-assistant-chat, unbind-assistant-chat, share-approval, unshare-approval, share-assistant-settings, unshare-assistant-settings, share-team-settings, unshare-team-settings, share-project-settings, unshare-project-settings, share-work-planning, unshare-work-planning, workflow-editor-grants, share-workflow-editor, unshare-workflow-editor, workflow-runner-grants, share-workflow-runner, unshare-workflow-runner, cloud-desktop-grants, share-cloud-desktop, unshare-cloud-desktop, cloud-management-grants, share-cloud-management, unshare-cloud-management, or a share-thread command.');
+      else throw new Error('Use remote list, pair, revoke, bind-assistant-chat, unbind-assistant-chat, share-approval, unshare-approval, share-assistant-settings, unshare-assistant-settings, share-team-settings, unshare-team-settings, share-project-settings, unshare-project-settings, share-work-planning, unshare-work-planning, workflow-editor-grants, share-workflow-editor, unshare-workflow-editor, workflow-schedule-grants, share-workflow-schedule, unshare-workflow-schedule, workflow-runner-grants, share-workflow-runner, unshare-workflow-runner, cloud-desktop-grants, share-cloud-desktop, unshare-cloud-desktop, cloud-management-grants, share-cloud-management, unshare-cloud-management, or a share-thread command.');
     } else if (command === 'computer') {
       if ((browserProfile || action === 'profiles') && !await client.healthy('browser-profiles')) throw new Error('请重启到支持浏览器配置的后台版本。');
       if (action === 'profiles') result = await request('/v1/computer/profiles');

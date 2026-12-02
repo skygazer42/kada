@@ -33,6 +33,9 @@ import { nativeProjectSettingsState,pairedProjectInput,projectSettingsReceipt } 
 import { workflowEditorActionSchema,workflowEditorScope,workflowEditorDirectory,originalWorkflowDefinition,type WorkflowEditorGrant } from './native-workflow-editors.js';
 import { nativeWorkflowEditorPage } from './native-workflow-editor-page.js';
 import { workflowRunnerActionSchema,workflowRunnerMutationSchema,workflowRunReceipt,workflowRunRequest,performWorkflowRun } from './native-workflow-runners.js';
+import { nativeWorkflowAlerts } from './native-workflow-alerts.js';
+import { workflowScheduleActionSchema,workflowScheduleAction,nativeScheduleReceipt } from './native-workflow-schedules.js';
+import { nativeWorkflowSchedulesPage } from './native-workflow-schedules-page.js';
 import type { SharedCloudDesktop,SharedCloudDesktops } from './shared-cloud-desktops.js';
 import type { SharedCloudManagementGrant,SharedCloudManagement } from './shared-cloud-management.js';
 import type { SystemDesktopGrant,SharedSystemDesktops } from './shared-system-desktops.js';
@@ -72,12 +75,14 @@ export interface RemoteDevice {
   sharedWorkItemReplies?: string[];
   sharedWorkItemControls?: string[];
   sharedWorkItemEdits?: string[];
+  sharedWorkItemStarts?:string[];
   sharedWorkProjects?: string[];
   /** Computed by organizationDevice; project planning never overrides resource-level organization policy. */
   organizationWorkItemIds?: string[];
   organizationThreadIds?:string[];
   sharedWorkflowEditors?:WorkflowEditorGrant[];
   sharedWorkflowRunners?:WorkflowEditorGrant[];
+  sharedWorkflowSchedules?:WorkflowEditorGrant[];
   sharedThreads?: { taskId: string; replies?: true; controls?: true; files?: true; queue?:true }[];
   sharedAssistantProjects?:string[];
   sharedTeamProjects?:string[];
@@ -168,7 +173,7 @@ function sharedThreadBrief(status: TaskStatus) {
   return {
     revision: brief.revision, outcome: redactCredentials(brief.outcome),
     deliverables: brief.deliverables.map(redactCredentials), inputs: brief.inputs.map(redactCredentials),
-    scope: brief.scope.map(redactCredentials), assumptions: brief.assumptions.map(redactCredentials),
+    scope: brief.scope.map(redactCredentials), assumptions: brief.assumptions.map(redactCredentials),questions:brief.questions.map(redactCredentials),
     criteria: brief.criteria.map(({ text, method, verification }) => ({ text: redactCredentials(text), method,
       ...(verification ? { verification: { command: redactCredentials(verification.command), inputs: verification.inputs.map(redactCredentials),
         outputs: verification.outputs.map(redactCredentials) } } : {}),
@@ -530,6 +535,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
     if(options.sharedDevices){
       const original=(await pairedDevices()).find(device=>device.accountId===scope.accountId&&device.deviceId===scope.deviceId&&pairingIdFor(device)===scope.pairingId);
       if(original)await options.sharedDevices.withPairedDevice(original.tokenHash,async device=>{
+        events.push(...await nativeWorkflowAlerts(runtime,device,since,cursors));
         const id=device.assistantChatTaskId;if(!id||!device.sharedThreads?.some(grant=>grant.taskId===id&&grant.replies))return;
         const status=await runtime.status(id),messages=await runtime.conversationHistory(id,cursors[id] as EntryId|undefined),recent=messages?.messages.filter(message=>message.role==='assistant'&&message.timestamp>since).at(-1);
         if(recent&&['answered','completed','waiting_user','awaiting_confirmation','failed'].includes(status.status))events.push({taskId:id,conversationId:'assistant:'+id,sequence:recent.sequence});
@@ -872,7 +878,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       }
       const { pairingId, tokenHash, ...scope } = await authenticate(request);
       const actionApproval = /^\/remote\/api\/action-approvals\/([a-f0-9-]{36})\/(\d+)$/.exec(route);
-      const workItem = /^\/remote\/api\/work-items(?:\/([a-f0-9-]{36})(?:\/runs\/([a-f0-9-]{36})(?:\/(answers|child-answers|control))?)?)?$/.exec(route);
+      const workItem = /^\/remote\/api\/work-items(?:\/([a-f0-9-]{36})(?:\/(runs)(?:\/([a-f0-9-]{36})(?:\/(answers|child-answers|control|confirm))?)?)?)?$/.exec(route);
       const sharedThread = /^\/remote\/api\/shared-threads(?:\/([a-f0-9-]{36})(?:\/(answers|confirm|control|queue\/(?:initial|work-\d+)\/(?:cancel|retry|edit|up|down|stop)|artifacts\/[0-9]+\/[a-f0-9]{64}))?)?$/.exec(route);
       const sharedRoom = /^\/remote\/api\/shared-rooms(?:\/([a-f0-9-]{36})(?:\/(messages)|\/attachments\/(\d+)\/(\d+))?)?$/.exec(route);
       const assistantThread = /^\/remote\/api\/assistant-threads\/([a-f0-9-]{36})(?:\/(messages|uploads|confirm|question-answers|child-answers|attachments\/[A-Za-z0-9_-]{1,80}\/[a-f0-9-]{36}|artifacts\/[0-9]+\/[a-f0-9]{64}))?$/.exec(route);
@@ -885,6 +891,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       const workPlanning=/^\/remote\/api\/work-projects(?:\/([a-f0-9]{64})\/(items))?$/.exec(route);
       const workflowEditor=/^\/remote\/api\/workflow-editors(?:\/([a-f0-9-]{36})\/([a-f0-9-]{36}))?$/.exec(route);
       const workflowRunner=/^\/remote\/api\/workflow-runners(?:\/([a-f0-9-]{36})\/([a-f0-9-]{36}))?$/.exec(route);
+      const workflowSchedule=/^\/remote\/api\/workflow-schedules(?:\/([a-f0-9-]{36})\/([a-f0-9-]{36}))?$/.exec(route);
       const projectSettings=/^\/remote\/api\/settings-projects(?:\/([a-f0-9]{64})\/(state|model|mcp-tools|receipts))?$/.exec(route);
       const cloudDesktop=/^\/remote\/api\/cloud-desktops(?:\/([a-f0-9]{64})\/(viewers|receipts)(?:\/([A-Za-z0-9_-]{43})\/(close))?)?$/.exec(route);
       const cloudDesktopRelay=/^\/remote\/api\/cloud-desktops\/([a-f0-9]{64})\/viewers\/([A-Za-z0-9_-]{43})\/relay\/(page|state|open|read|write|close|assets\/([A-Za-z0-9_.\/-]+))$/.exec(route);
@@ -912,7 +919,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
           ...(runtime.config.realtimeVoice ? { realtimeVoice: true } : {}),
           ...(options.computers?.length ? { computers: options.computers.map(({name,origin})=>({name,origin})) } : {}),
           ...(options.organizations ? { organizations: true } : {}), ...(options.templates ? { sharedTemplates: true } : {}),...(options.templateRequests?{templateInstalls:true}:{}),...(options.pages?{sharedPages:true}:{}),computerDispatch:true,computerDispatchQueue:true,...(options.cloudDesktops?{cloudDesktops:true}:{}),...(options.cloudManagement?{cloudManagement:true}:{}),...(options.systemDesktops?{systemDesktops:true}:{}),
-          ...(options.sharedDevices ? { actionApprovals: true, workItems: true, workPlanning:true,workflowEditors:true,workflowRunners:true,sharedThreads: true, sharedRooms: true,teamSettings:true,projectSettings:true,...(options.assistantSettings?{assistantSettings:true}:{}) } : {}) });
+          ...(options.sharedDevices ? { actionApprovals: true, workItems: true, workPlanning:true,workflowEditors:true,workflowRunners:true,workflowSchedules:true,sharedThreads: true, sharedRooms: true,teamSettings:true,projectSettings:true,...(options.assistantSettings?{assistantSettings:true}:{}) } : {}) });
       } else if(options.systemDesktops&&systemDesktop){
         const [,scopeId,action,viewId,operation]=systemDesktop,actor={...scope,pairingId,tokenHash};
         if(!scopeId){if(method!=='GET')throw new HttpError(405,'The original system desktop directory is read-only.');send(response,200,await options.systemDesktops.list(actor));}
@@ -1197,6 +1204,22 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       } else if(options.sharedDevices&&route==='/remote/api/workflow-editor-page'&&method==='GET'){
         const paired=await options.sharedDevices.withPairedDevice(tokenHash,async()=>true,'identity');if(!paired)throw new HttpError(401,'The original native device is no longer paired.');
         const nonce=randomBytes(18).toString('base64url');response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});response.end(nativeWorkflowEditorPage(nonce));
+      } else if(options.sharedDevices&&route==='/remote/api/workflow-schedules-page'&&method==='GET'){
+        const paired=await options.sharedDevices.withPairedDevice(tokenHash,async()=>true,'identity');if(!paired)throw new HttpError(401,'The original native device is no longer paired.');
+        const nonce=randomBytes(18).toString('base64url');response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});response.end(nativeWorkflowSchedulesPage(nonce));
+      } else if(options.sharedDevices&&workflowSchedule){
+        const [,roomId,grantId]=workflowSchedule;
+        if(!roomId){if(method!=='GET')throw new HttpError(405,'Read the original workflow scheduling directory.');const rows=await options.sharedDevices.withPairedDevice(tokenHash,device=>workflowEditorDirectory(runtime,device,'schedule'),'shared-rooms');if(!rows)throw new HttpError(401,'This original device is no longer paired.');send(response,200,rows);}
+        else{
+          if(method!=='POST'||!grantId)throw new HttpError(405,'Use the original workflow scheduling action.');const parsed=workflowScheduleActionSchema.safeParse(await json(request,1024*1024));if(!parsed.success)throw new HttpError(400,'Keep the complete original workflow scheduling operation.');const query=parsed.data;
+          const result=await options.sharedDevices.withPairedDevice(tokenHash,async device=>{
+            if(query.action==='receipt')return {roomId,grantId,requestId:query.body.input.requestId,result:await nativeScheduleReceipt(runtime,roomId,grantId,pairingId,query.body.input)};
+            const {grant}=await workflowEditorScope(runtime,device,roomId,grantId,'schedule');return workflowScheduleAction(runtime,grant,pairingId,query,device);
+          },query.action==='receipt'?'identity':'shared-rooms');
+          if(!result)throw new HttpError(401,'This original device is no longer paired.');send(response,200,result);
+        }
+      } else if(options.sharedDevices&&route==='/remote/api/workflow-alerts'&&method==='GET'){
+        const rows=await options.sharedDevices.withPairedDevice(tokenHash,device=>nativeWorkflowAlerts(runtime,device,0,{}),'shared-rooms');if(!rows)throw new HttpError(401,'This original device is no longer paired.');send(response,200,{items:rows});
       } else if(options.sharedDevices&&workflowRunner){
         const [,roomId,grantId]=workflowRunner;
         if(!roomId){if(method!=='GET')throw new HttpError(405,'Read the original workflow runner directory.');const rows=await options.sharedDevices.withPairedDevice(tokenHash,device=>workflowEditorDirectory(runtime,device,'runner'),'shared-rooms');if(!rows)throw new HttpError(401,'This original device is no longer paired.');send(response,200,rows);}
@@ -1205,9 +1228,12 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
           const result=await options.sharedDevices.withPairedDevice(tokenHash,async device=>{
             if(query.action==='receipt'){const operation=workflowRunnerMutationSchema.safeParse({action:query.body.operation,body:query.body.input});if(!operation.success)throw new HttpError(400,'Retain the exact original operation body when reading its receipt.');return {roomId,grantId,operation:operation.data.action,requestId:operation.data.body.requestId,result:await workflowRunReceipt(runtime,roomId,grantId,pairingId,operation.data)};}
             const {grant}=await workflowEditorScope(runtime,device,roomId,grantId,'runner');
+            if(query.action==='history')return {items:(await runtime.workflowNativeRuns(roomId)).filter(row=>row.roomRevision===grant.revision)};
             if(query.action==='state'){const room=await runtime.roomDetails(roomId);return {roomId,grantId,title:redactCredentials(room.title),revision:room.revision,workspace:grant.workspace,control:room.control,members:room.members.map(({id,name,revision,workspace})=>({id,name:redactCredentials(name),revision,workspace:workspace??grant.workspace})),workflows:(await runtime.roomWorkflows(roomId)).map(flow=>({...flow,title:redactCredentials(flow.title),steps:flow.steps.map(step=>({...step,title:redactCredentials(step.title)}))}))};}
             if(query.action==='result'){
-              const run=await runtime.browserRoomWorkResult(roomId,workflowRunRequest(pairingId,roomId,grantId,'run',query.body.requestId)),files=device.sharedThreads?.some(row=>row.taskId===roomId&&row.files)?run.files.map(file=>({id:file.entryId+':'+file.id,name:file.name,bytes:file.bytes,...(file.sha256?{sha256:file.sha256,href:'/remote/api/shared-rooms/'+roomId+'/attachments/'+file.entryId+'/'+file.id}:{unavailable:true})})):[];
+              const run=await runtime.browserRoomWorkResult(roomId,query.body.turnId??workflowRunRequest(pairingId,roomId,grantId,'run',query.body.requestId!),query.body.turnId!==undefined);
+              if(!run.workflow||(await runtime.workflowNativeRuns(roomId,0,run.requestId)).find(row=>row.turnId===run.requestId)?.roomRevision!==grant.revision)throw new HttpError(404,'This original run does not belong to the granted team revision.');
+              const files=device.sharedThreads?.some(row=>row.taskId===roomId&&row.files)?run.files.map(file=>({id:file.entryId+':'+file.id,name:file.name,bytes:file.bytes,...(file.sha256?{sha256:file.sha256,href:'/remote/api/shared-rooms/'+roomId+'/attachments/'+file.entryId+'/'+file.id}:{unavailable:true})})):[];
               return JSON.parse(JSON.stringify({...run,files},(_key,value)=>typeof value==='string'?redactCredentials(value):value));
             }
             originalWorkflowDefinition(query.body);return {roomId,grantId,operation:query.action,requestId:query.body.requestId,result:await performWorkflowRun(runtime,grant,pairingId,query)};
@@ -1313,6 +1339,8 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
         const receipt=await options.sharedDevices.withPairedDevice(tokenHash,async device=>{
           let result:unknown;
           if(query.kind==='item-create')result=await runtime.workItems.creationReceipt(query.resourceId,digest(JSON.stringify(['shared-work-item-create',pairingId,query.resourceId,query.requestId])));
+          else if(query.kind==='item-run')result=await runtime.workItems.runReceipt(query.resourceId,{revision:query.revision,requestId:digest(JSON.stringify(['shared-work-item-run',pairingId,query.resourceId,query.requestId]))});
+          else if(query.kind==='run-confirm')result=await runtime.workItemConfirmationReceipt(query.resourceId,query.runId,query.revision,query.digest,digest(JSON.stringify(['shared-work-item-confirm',pairingId,query.resourceId,query.runId,query.requestId])));
           else if(query.kind==='room-message')result=await runtime.sharedRoomMessageReceipt(query.resourceId,digest(JSON.stringify(['shared-room',pairingId,query.requestId])));
           else if(query.kind==='item-edit')result=await runtime.workItems.operation(query.resourceId,digest(JSON.stringify(['shared-work-item-edit',pairingId,query.requestId])));
           else if(query.kind==='run-answer')result=await runtime.sharedWorkAnswerReceipt(query.resourceId,query.runId,'shared:'+pairingId+':'+query.requestId);
@@ -1467,10 +1495,11 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
         if (!result) throw new HttpError(401, 'Enter this device’s pairing token.');
         if (result !== true) send(response, 200, result);
       } else if (options.sharedDevices && workItem) {
-        const [, id, runId, action] = workItem;
-        const editing = method === 'PATCH' && id !== undefined && !runId;
-        if (!editing && method !== (action ? "POST" : "GET")) throw new HttpError(405, "This method is unavailable for shared work items.");
-        const input = action || editing ? await json(request) : undefined;
+        const [, id, runsPath,runId, action] = workItem;
+        const editing = method === 'PATCH' && id !== undefined && !runId&&!runsPath;
+        const starting=!!id&&!!runsPath&&!runId&&method==='POST';
+        if (!editing&&!starting && method !== (action ? "POST" : "GET")) throw new HttpError(405, "This method is unavailable for shared work items.");
+        const input = action || editing||starting ? await json(request) : undefined;
         const result = await options.sharedDevices.withPairedDevice(tokenHash, async device => {
           const planned=await workPlanningItems(runtime,device),planningIds=new Set(planned.map(item=>item.id));
           const grants = [...new Set([...(device.sharedWorkItems ?? []),...planningIds])];
@@ -1479,6 +1508,13 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
           }
           if (!grants.includes(id)) throw new HttpError(404, "Shared work item not found.");
           const canEdit = planningIds.has(id)||device.sharedWorkItemEdits?.includes(id);
+          const canStart=!!device.sharedWorkItemStarts?.includes(id);
+          if(starting&&input){
+            if(!canStart)throw new HttpError(403,'The owner has not shared preparation access for this work item.');
+            if(Object.keys(input).some(key=>!['revision','requestId'].includes(key))||!Number.isSafeInteger(input.revision)||Number(input.revision)<1||typeof input.requestId!=='string'||!idPattern.test(input.requestId))throw new HttpError(400,'Choose the exact original item revision and launch request.');
+            const task=await runtime.workItems.run(id,{revision:input.revision,requestId:digest(JSON.stringify(['shared-work-item-run',pairingId,id,input.requestId])),confirmed:false},false);
+            return {taskId:task.id,workItemId:id,requestId:input.requestId,revision:input.revision,preparing:true};
+          }
           if (editing && input) {
             if (!canEdit) throw new HttpError(403, 'The host has not shared editing access to this work item.');
             const { requestId, ...fields } = input;
@@ -1501,6 +1537,13 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
             const canReply = device.sharedWorkItemReplies?.includes(id);
             const canControl = device.sharedWorkItemControls?.includes(id);
             if (input) {
+              if(action==='confirm'){
+                if(!canControl||!canStart)throw new HttpError(403,'Current preparation and control permissions are required to confirm this plan.');
+                const {revision,digest:shownDigest,requestId}=input;
+                if(Object.keys(input).some(key=>!['revision','digest','requestId'].includes(key))||!Number.isSafeInteger(revision)||Number(revision)<1||typeof shownDigest!=='string'||!shaPattern.test(shownDigest)||typeof requestId!=='string'||!idPattern.test(requestId))throw new HttpError(400,'Review the exact plan revision, digest and stable confirmation request.');
+                await runtime.confirmWorkItem(id,runId,Number(revision),shownDigest,digest(JSON.stringify(['shared-work-item-confirm',pairingId,id,runId,requestId])));
+                return {taskId:runId,workItemId:id,requestId,confirmed:true,revision,digest:shownDigest};
+              }
               if (action === "control") {
                 if (!canControl) throw new HttpError(403, "The host has not shared control access to this work item.");
                 const { action: control, version } = input;
@@ -1540,6 +1583,8 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
               summary: run.status === "completed" ? run.goal?.candidate?.summary ?? null : null,
               steps: (run.goal?.plan ?? []).map(({ id, title, status }) => ({ id, title, status })),
               childQuestions,
+              brief:canStart&&canControl?sharedThreadBrief(run):null,briefDigest:canStart&&canControl?run.briefDigest:null,
+              canConfirm:!!canStart&&!!canControl&&run.status==='awaiting_confirmation'&&!run.goal?.brief?.questions.length,
               answerVersion: canReply && !run.userQuestion?.browserSignIn ? run.workItemAnswerVersion : null,
               controls: canControl ? run.remoteControls : [], controlVersion: canControl ? run.remoteControlVersion : null,
             };
@@ -1554,6 +1599,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
           }));
           runs.sort((a, b) => Number(b.pending) - Number(a.pending) || b.createdAt - a.createdAt || a.id.localeCompare(b.id));
           return { ...sharedWorkItem(item), objective: item.objective, ...(canEdit ? { canEdit: true } : {}),
+            canStart:canStart&&!item.archived&&item.status!=='done',
             ...(planningIds.has(id)?{canPlan:true,projectId:digest(item.project)}:{}),
             runs: runs.map(({ pending, createdAt, ...run }) => run) };
         }, 'shared-work-items');

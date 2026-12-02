@@ -448,10 +448,8 @@ export class Organizations {
   }
   withBindings<T>(accountId: string, action: (bindings: readonly OrganizationBinding[]) => Promise<T>) {
     return this.changes.run(async () => {
-      const store = await this.load(), bindings = store.organizations.flatMap(org => org.resources.map(resource => ({
-        organizationId: org.id, scope: resource.scope, id: resource.id, access: effectiveAccess(org, resource, accountId),
-      })));
-      return action(bindings);
+      return action(await this.bindingsSnapshot(accountId));
     });
   }
+  async bindingsSnapshot(accountId:string){const store=await this.load();return store.organizations.flatMap(org=>org.resources.map(resource=>({organizationId:org.id,scope:resource.scope,id:resource.id,access:effectiveAccess(org,resource,accountId)})));}
 }

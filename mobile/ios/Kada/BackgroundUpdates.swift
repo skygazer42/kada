@@ -20,6 +20,20 @@ enum BackgroundUpdates {
                 let content = UNMutableNotificationContent(); content.title = "Kada 有新进展"; content.body = "打开原会话查看结果或待处理事项。"; content.sound = .default; content.userInfo = ["computer": host.id, "conversation": id]
                 try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: key, content: content, trigger: nil)); UserDefaults.standard.set(cursor, forKey: key)
             } } catch { /* Retain the original cursor while this computer is offline. */ }
+            do {
+                let session=try await client.session()
+                if session["workflowRunners"] as? Bool==true {
+                    guard let response=try await client.request("/remote/api/workflow-alerts") as? [String:Any],let rows=response["items"] as? [[String:Any]] else{throw PortalError("原流程通知不可读。")}
+                    for row in rows {
+                        try Task.checkCancellation()
+                        guard let id=row["conversationId"] as? String,let target=NativeWorkflowTarget.parse(id),target.pairingId==session["pairingId"] as? String,let sequence=row["sequence"] as? Int else{continue}
+                        let key="kada.notice.\(host.id).\(id)",cursor=String(sequence)
+                        if UserDefaults.standard.string(forKey:key)==cursor{continue}
+                        let content=UNMutableNotificationContent();content.title="Kada 流程有新进展";content.body="打开原流程查看结果或待处理事项。";content.sound = .default;content.userInfo=["computer":host.id,"conversation":id]
+                        try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier:key,content:content,trigger:nil));UserDefaults.standard.set(cursor,forKey:key)
+                    }
+                }
+            }catch{ /* Retain workflow cursors until the original paired host responds. */ }
             await client.close()
         }
     }

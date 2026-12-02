@@ -399,7 +399,16 @@ export class WorkItems<T extends WorkItemRun> {
     return (await this.runtime.tasks()).filter(task => task.workItem?.id === id);
   }
 
-  async run(id: string, input: unknown): Promise<T> {
+  async runReceipt(id:string,input:{revision:number;requestId:string}){
+    const expected=revision(input.revision);
+    if(!/^[A-Za-z0-9_-]{1,120}$/.test(input.requestId))throw new WorkItemError(400,'Keep the original work-item launch request.');
+    const previous=await this.runtime.task(runId(id,input.requestId));
+    if(!previous)return null;
+    if(previous.workItem?.id!==id||previous.workItem.revision!==expected||!previous.preparation)throw new WorkItemError(409,'The original launch request has different content.');
+    return {recorded:true as const,taskId:previous.id,revision:expected,preparing:true as const};
+  }
+
+  async run(id: string, input: unknown,reopen=true): Promise<T> {
     const value = fields(input, ["revision", "requestId", "confirmed"]);
     const expected = revision(value.revision);
     if (typeof value.requestId !== "string" || !/^[A-Za-z0-9_-]{1,120}$/.test(value.requestId)) {
@@ -418,7 +427,7 @@ export class WorkItems<T extends WorkItemRun> {
         if (previous.workItem?.id !== id || previous.workItem.revision !== expected || wasConfirmed !== confirmed) {
           throw new WorkItemError(409, "This request ID already belongs to a different run.");
         }
-        await this.runtime.reopen(previous);
+        if(reopen)await this.runtime.reopen(previous);
         return previous;
       }
       if (item.revision !== expected) throw new WorkItemError(409, "The work item changed. Read its latest revision.");

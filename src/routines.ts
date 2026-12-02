@@ -33,6 +33,7 @@ export type RoutineWorkflowTarget = { id: string; revision: number; scope?: Assi
 export type RoutinePreviousRun={occurrenceId:string;completedAt:number;summary:string;truncated?:true;taskId?:string;room?:RoutineRoomRun};
 export type RoutineMessageWatch={taskId:string;keyword:string};
 export type RoutineMessageObservation={taskId:string;submissionId:number;text:string};
+export type NativeRoutineOrigin={pairingId:string;roomId:string;grantId:string;localId:string};
 export type EventIdentity = { source: string; type: string; eventId: string; issue?: GithubIssue; pullRequest?: GithubPullRequest;gmail?:{messageIds:string[]};calendar?:{events:Pick<CalendarReminder,'id'|'start'>[]};files?:RoutineFilesChange;mcp?:McpWatchChange;webhook?:{id:string;deliveryId:string;data:EventData};message?:RoutineMessageObservation&{sha256:string} };
 type EventData = Record<string, string | number | boolean | null>;
 type RoutineEvent = { source: string; type: string; equals: EventData };
@@ -47,6 +48,7 @@ export type RoutineInput = {
   room?: RoutineRoomTarget;
   workflow?: RoutineWorkflowTarget;
   originChat?: string;
+  originNative?:NativeRoutineOrigin;
   acceptance?: AcceptanceCheck[];
   schedule: RoutineSchedule;
   missedPolicy?: "run_once" | "skip";
@@ -418,6 +420,8 @@ function definition(input: RoutineInput): RoutineDefinition {
     input.acceptance?.length || input.notifyOnChange)) throw new RoutineError(400, 'A room routine requires a project, target, per-run budget and message up to 8000 characters, without task acceptance or change notifications.');
   if (input.originChat !== undefined && (input.action !== 'room' || typeof input.originChat !== 'string' ||
     !/^[a-f0-9-]{36}$/.test(input.originChat))) throw new RoutineError(400, 'Provide an original local chat for this room routine.');
+  const native=input.originNative;
+  if(native&&(input.action!=='room'||!room||Object.keys(native).some(key=>!['pairingId','roomId','grantId','localId'].includes(key))||!/^[a-f0-9]{64}$/.test(native.pairingId)||native.roomId!==room.id||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(native.grantId)||!/^[a-z][a-z0-9-]{0,47}$/.test(native.localId)))throw new RoutineError(400,'Keep the original native routine identity and scope.');
   const selectedWorkflow = input.workflow;
   let workflow: RoutineWorkflowTarget | undefined;
   if (selectedWorkflow !== undefined) {
@@ -540,6 +544,7 @@ function definition(input: RoutineInput): RoutineDefinition {
     ...(room ? { room: { id: room.id, revision: room.revision, memberId: room.memberId } } : {}),
     ...(workflow ? { workflow } : {}),
     ...(input.originChat ? { originChat: input.originChat } : {}),
+    ...(native?{originNative:{...native}}:{}),
     acceptance,
     schedule,
     missedPolicy,
@@ -596,6 +601,7 @@ function occurrenceFor(rule: StoredRoutine, at: number, requestKey?: string): Ro
     ...(rule.assistant ? { assistant: { ...rule.assistant } } : {}),
     ...(rule.reportTo ? { reportTo: rule.reportTo } : {}),
     ...(rule.originChat ? { originChat: rule.originChat } : {}),
+    ...(rule.originNative?{originNative:{...rule.originNative}}:{}),
     ...(rule.workflow ? { workflow: snapshot(rule.workflow) } : {}),
     ...(rule.continuity?{continuity:true}:{}),
     ...(budget ? { budget } : {}),
@@ -1160,7 +1166,8 @@ export class LocalRoutines {
     const fingerprint=createHash('sha256').update(JSON.stringify([definition(input),sourceFingerprint??null,initialStatus])).digest('hex'),{harness}=await this.open();
     return harness.commit(async tx=>{const receipt=(await tx.doc(routinesDoc)).creationReceipts?.[keyFor(id)];if(!receipt)return;if(receipt.fingerprint!==fingerprint)throw new RoutineError(409,'This original rule creation request already has different fields.');return snapshot(receipt.result);},context);
   }
-  async messageWatches(){const {harness}=await this.open();return harness.commit(async tx=>Object.values(snapshot((await tx.doc(routinesDoc)).rules)).filter(rule=>rule.message&&rule.status==='scheduled').map(rule=>({id:rule.id,revision:rule.revision,workspace:rule.workspace!,message:rule.message!,cursor:rule.messageCursor??0})),context);}
+  async messageWatches(){const {harness}=await this.open();return harness.commit(async tx=>Object.values(snapshot((await tx.doc(routinesDoc)).rules)).filter(rule=>rule.message&&rule.status==='scheduled').map(rule=>({id:rule.id,revision:rule.revision,workspace:rule.workspace!,message:rule.message!,cursor:rule.messageCursor??0,...(rule.originNative?{originNative:rule.originNative,roomRevision:rule.room!.revision}:{})})),context);}
+  async manualOperation(id:string,requestId:string,revision:number){inputId(id);inputId(requestId);const {harness,conversationId}=await this.open();return harness.commit(async tx=>{const row=await manualReceipt(tx,conversationId,id,'manual-'+createHash('sha256').update(requestId).digest('hex'));if(row&&row.revision!==revision)throw new RoutineError(409,'The original immediate-run request has a different rule revision.');return row;},context);}
   async updateOperation(id:string,requestId:string){inputId(id);inputId(requestId);const {harness,conversationId}=await this.open();return harness.commit(tx=>updateReceipt(tx,conversationId,id,requestId),context);}
   async retireOperation(id:string,requestId:string,creation=false){inputId(id);inputId(requestId);const {harness,conversationId}=await this.open();
     return harness.commit(async tx=>{const state=await tx.doc(routinesDoc),key=creation?keyFor(id):'update:'+id+':'+requestId;

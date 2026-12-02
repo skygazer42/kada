@@ -1104,6 +1104,23 @@ export function readRoomTurn(harness: Harness, requestId: string, context: Conte
         ...(turn.workflow.definition.maxVisits===undefined?{}:{maxVisits:turn.workflow.definition.maxVisits}),...(turn.workflow.limitReached?{limitReached:true}:{})}}:{}) };
   }, context);
 }
+/** Read original saved workflow events without creating a notification or run ledger. */
+export function readWorkflowNativeRuns(harness:Harness,since:number,context:Context,turnId?:string){return harness.commit(async tx=>{
+  const rows=[];
+  for(const [key,turn]of Object.entries((await tx.doc(RoomState)).turns)){
+    if(!turn.workflow||turnId!==undefined&&key!=='room:'+turnId)continue;
+    const original=await tx.entry(RoomMessage,turn.messageEntryId);if(!original)continue;
+    const actual=await turnStatus(tx,turn),approval=turn.workflow.pending?turn.workflow.approvals?.[turn.workflow.pending]:undefined;
+    const questions=Object.values(turn.questions??{}).filter(row=>!row.answer&&row.stage===(turn.stage??0));
+    const browsers=Object.values(turn.browserQuestions??{}).filter(row=>!row.answer&&row.stage===(turn.stage??0));
+    const waiting=actual==='running'&&!turn.stop&&(questions.length>0||browsers.length>0||approval?.status==='pending')&&Date.now()<(turn.deadlineAt??0);
+    const status=turn.budgetExhausted||turn.routine?.exhausted?'budget_limited':waiting?'waiting_user':actual;
+    const at=Math.max(original.data.at,turn.finishedAt??0,...questions.map(row=>row.createdAt),...browsers.map(row=>row.createdAt),approval?.status==='pending'?approval.createdAt:0);
+    if(at<since)continue;
+    rows.push({turnId:key.slice(5),roomRevision:turn.workflow.definition.roomRevision,workflowId:turn.workflow.definition.id,workflowRevision:turn.workflow.definition.revision,status,sequence:at,at});
+  }
+  return rows.sort((a,b)=>b.at-a.at).slice(0,100);
+},context);}
 /** Own-input acknowledgement only; no transcript, live outcome or grant is returned. */
 export type RoomTurnOperation={kind:'run';fingerprint:string}|{kind:'stop';requestId:string;version:string}|{kind:'answer';requestId:string;questionId:string;text:string}|{kind:'decision';approvalId:string;digest:string;decision:WorkflowDecision;notes?:string};
 export function readRoomTurnOperation(harness:Harness,turnId:string,operation:RoomTurnOperation,context:Context){return harness.commit(async tx=>{

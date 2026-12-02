@@ -87,7 +87,7 @@ import { AssistantPeers, AssistantPeerError, assistantWorkView, outstandingAssis
 import { assistantPeersExtension, restoreAssistantStopBoundaries, settleAssistantStops, stopAssistantWork } from './assistant-peers.js';
 import { answerAssistantWork, answerAssistantBrowserWork, assistantWorkAvailability, guideAssistantWork, sourceAssistantWork, type AssistantInputRequest, type AssistantPeerControlRunner } from './assistant-peer-inputs.js';
 import { RoomError, advanceRoomQueue, answerRoomBrowser, createRoomBrowsers, interruptRoomQueue, originalRoomBrowserRequest, pendingRoomTurn, readRoomAttachment,
-  readRoomTurn,readRoomTurnOperation,readRoomTurnFiles,type RoomTurnOperation, roomTurnBudgetExceeded, settleRoomRoutineBudgets, pendingRoomReports, acknowledgeRoomReport, authorizeRoomApplication, roomApplicationApproval,roomWorkflowApprovals,decideRoomWorkflow,
+  readRoomTurn,readWorkflowNativeRuns,readRoomTurnOperation,readRoomTurnFiles,type RoomTurnOperation, roomTurnBudgetExceeded, settleRoomRoutineBudgets, pendingRoomReports, acknowledgeRoomReport, authorizeRoomApplication, roomApplicationApproval,roomWorkflowApprovals,decideRoomWorkflow,
   roomBrowserQuestions,roomQuestions,answerRoomQuestion,requestRoomTurnStop,settleRoomTurnStops, roomMessageInput, roomTranscript, sendRoomMessage,readRoomMessageReceipt,roomHasPendingWork,roomImageInFlight,authorizeRoomMemory, type RoomBrowserRequest, type RoomBrowserScope } from './assistant-rooms.js';
 import { VoiceNoteError, VoiceNotes, readVoiceClip, saveVoiceReply, siliconFlowVoiceSynthesizer, siliconFlowVoiceTranscriber,
   transcriptionText, validateVoiceClip, verifyVoiceReply, voiceNoteKey, type VoiceSynthesizer, type VoiceTranscriber } from './voice-notes.js';
@@ -351,6 +351,7 @@ async function catalogStorageVersion(path: string) {
 export type ComputerRuntime = Pick<ComputerBridge, 'forTask' | 'release'> &
   Partial<Pick<ComputerBridge, 'status' | 'takeover' | 'returnControl' | 'browserKey' | 'browserSession' | 'savedLoginOrigin' | 'fillSavedLogin' | 'scopeWorkspace' | 'ownsControl' | 'registerControlViewer'>>;
 export interface RuntimeOptions { models: Models; extensions?: Extension[]; computer?: ComputerRuntime; browserProfiles?: ReadonlyMap<string, ComputerRuntime>;pages?:SavedPages;
+  nativeRoutineAdmission?:(origin:NonNullable<RoutineInput['originNative']>,workspace:string,revision:number,messageId?:string)=>Promise<void>;
   remoteComputerRequest?:(peer:RemoteComputerPeer,path:string,body:unknown,signal:AbortSignal)=>Promise<Response|undefined>;
   remoteComputerRouteInfo?:(peer:RemoteComputerPeer)=>Promise<RemoteComputerRouteInfo|undefined>;
   discovery?: DiscoveryOptions; routineClock?: Pick<LocalRoutineOptions, "now" | "setTimer">; routineHttp?: RoutineHttpNetwork; credentialNetwork?: CredentialNetwork; voiceTranscriber?: VoiceTranscriber; voiceSynthesizer?: VoiceSynthesizer; /** Compatibility fixtures only; never changes persisted tasks. */ legacyResources?: boolean }
@@ -450,6 +451,7 @@ export class LocalRuntime {
     },execute:async (occurrence,signal) => {
       signal.throwIfAborted();
       const requireRoutineAdmission = async () => {
+        if(occurrence.originNative){if(!this.options.nativeRoutineAdmission)throw new TaskConflictError('The original native schedule authority is unavailable.');await this.options.nativeRoutineAdmission(occurrence.originNative,occurrence.workspace!,occurrence.room!.revision,occurrence.message?.taskId);}
         if(occurrence.message)await this.requireWorkflowMessageSource(occurrence.workspace!,occurrence.message.taskId);
         if (occurrence.reportTo) await this.requireRoutineReportTarget(occurrence.workspace!, occurrence.reportTo,occurrence.continuity);
         if (occurrence.originChat) await this.requireRoutineReportTarget(occurrence.workspace!, occurrence.originChat,occurrence.continuity);
@@ -550,6 +552,7 @@ export class LocalRuntime {
     for(const watch of await this.routines.messageWatches()){
       let after=watch.cursor;
       try{
+        if(watch.originNative){if(!this.options.nativeRoutineAdmission)throw new TaskConflictError('The original native schedule authority is unavailable.');await this.options.nativeRoutineAdmission(watch.originNative,watch.workspace,watch.roomRevision!,watch.message.taskId);}
         const active=await this.requireWorkflowMessageSource(watch.workspace,watch.message.taskId),records:SubmissionRecord[]=[];
         let cursor:Cursor|undefined;
         do{const page=await active.storage.scanSubmissions({conversationId:active.root.id,order:'descending'},200,cursor,ctx);
@@ -1232,9 +1235,10 @@ export class LocalRuntime {
   }
 
   async browserRoomWorkReceipt(id:string,raw:Record<string,unknown>){return this.changes.run(async()=>{const meta=await this.metadata(id);if(!isRoom(meta)||meta.remotePolicy)throw new RoomError(404,'Original local workflow room not found.');const value=browserRoomWorkInput(meta.workspace,id,raw),active=await this.open(meta,false);return readRoomTurnOperation(active.harness,value.turnId,{kind:'run',fingerprint:value.fingerprint},ctx);});}
-  async browserRoomActionReceipt(id:string,runRequestId:string,operation:Exclude<RoomTurnOperation,{kind:'run'}>){return this.changes.run(async()=>{const meta=await this.metadata(id);if(!isRoom(meta)||meta.remotePolicy)throw new RoomError(404,'Original local workflow room not found.');const active=await this.open(meta,false);return readRoomTurnOperation(active.harness,browserRoomWorkId(meta.workspace,runRequestId),operation,ctx);});}
-  async browserRoomWorkResult(id:string,runRequestId:string){return this.changes.run(async()=>{
-    const meta=await this.metadata(id);if(!isRoom(meta)||meta.remotePolicy)throw new RoomError(404,'Original local workflow room not found.');const active=await this.open(meta,false),turnId=browserRoomWorkId(meta.workspace,runRequestId),turn=await readRoomTurn(active.harness,turnId,ctx);
+  async workflowNativeRuns(id:string,since=0,turnId?:string){return this.changes.run(async()=>{const meta=await this.metadata(id);if(!isRoom(meta)||meta.remotePolicy)throw new RoomError(404,'Original local workflow room not found.');return readWorkflowNativeRuns((await this.open(meta,false)).harness,since,ctx,turnId);});}
+  async browserRoomActionReceipt(id:string,runRequestId:string,operation:Exclude<RoomTurnOperation,{kind:'run'}>,exactTurn=false){return this.changes.run(async()=>{const meta=await this.metadata(id);if(!isRoom(meta)||meta.remotePolicy)throw new RoomError(404,'Original local workflow room not found.');const active=await this.open(meta,false);return readRoomTurnOperation(active.harness,exactTurn?runRequestId:browserRoomWorkId(meta.workspace,runRequestId),operation,ctx);});}
+  async browserRoomWorkResult(id:string,runRequestId:string,exactTurn=false){return this.changes.run(async()=>{
+    const meta=await this.metadata(id);if(!isRoom(meta)||meta.remotePolicy)throw new RoomError(404,'Original local workflow room not found.');const active=await this.open(meta,false),turnId=exactTurn?runRequestId:browserRoomWorkId(meta.workspace,runRequestId),turn=await readRoomTurn(active.harness,turnId,ctx);
     if(!turn)throw new RoomError(404,'The original workflow run was not found.');
     return {...turn,questions:(await roomQuestions(active.root,ctx)).filter(row=>row.turnId===turnId),files:await readRoomTurnFiles(active.harness,turnId,ctx),browserRequests:(await roomBrowserQuestions(active.root,ctx)).filter(row=>row.question.turnId===turnId).map(({question})=>({name:question.name,text:question.text,kind:question.browserSignIn}))};
   });}
@@ -4332,7 +4336,17 @@ export class LocalRuntime {
   async confirm(id: string, revision: number, digest: string): Promise<void> {
     await this.changes.run(()=>this.confirmTask(id,revision,digest));
   }
-  private async confirmTask(id:string,revision:number,digest:string):Promise<void>{
+  async confirmWorkItem(itemId:string,id:string,revision:number,digest:string,requestId:string){
+    if(!/^[a-f0-9]{64}$/.test(requestId))throw new TaskConflictError('Keep the original paired confirmation request.');
+    return this.changes.run(async()=>{const meta=await this.metadata(id);if(meta.remotePolicy||meta.workItem?.id!==itemId)throw new TaskConflictError('Original work-item run not found.');await this.confirmTask(id,revision,digest,{itemId,requestId});});
+  }
+  async workItemConfirmationReceipt(itemId:string,id:string,revision:number,digest:string,requestId:string){
+    return this.changes.run(async()=>{const meta=await this.metadata(id).catch(error=>{if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;});if(!meta)return null;if(meta.remotePolicy||meta.workItem?.id!==itemId)throw new TaskConflictError('Original work-item run not found.');
+      const confirmation=(await this.goalState(await this.open(meta,false)))?.confirmation;
+      if(!confirmation?.workItemRequest||confirmation.workItemRequest.itemId!==itemId||confirmation.workItemRequest.requestId!==requestId)return null;
+      if(confirmation.revision!==revision||confirmation.digest!==digest)throw new TaskConflictError('The original work-item confirmation has different fields.');return {recorded:true as const,confirmed:true as const,revision,digest};});
+  }
+  private async confirmTask(id:string,revision:number,digest:string,workItemRequest?:{itemId:string;requestId:string}):Promise<void>{
       const meta = await this.metadata(id);
       if (meta.thread?.archivedAt) throw new TaskConflictError('Restore the archived thread before confirming.');
       if (meta.control !== "active") throw new Error(`Task is ${meta.control}; resume it before confirmation`);
@@ -4340,6 +4354,7 @@ export class LocalRuntime {
       if (!meta.preparation || !goal?.brief) throw new Error("No task brief is ready for confirmation");
       if (goal.brief.revision !== revision || briefDigest(goal.brief) !== digest) throw new Error("任务说明已更新，请查看最新版本后再确认。");
       if (goal.confirmation) {
+        if(workItemRequest&&(goal.confirmation.workItemRequest?.itemId!==workItemRequest.itemId||goal.confirmation.workItemRequest.requestId!==workItemRequest.requestId))throw new TaskConflictError('This brief was confirmed by a different original request.');
         await this.configureStage(active);
         await this.dispatchOutbox(active);
         // Confirmation replay must not disable verification or a pending question report.
@@ -4363,7 +4378,7 @@ export class LocalRuntime {
         if(skills) state.skills=skills;
         const at = Date.now();
         state.confirmation = { revision, digest, at, deadlineAt: Math.min(at + brief.budget.maxDurationMs,meta.assistantDirectoryDeadline??Infinity), requestId: `confirm:${revision}`,
-          ...(Object.keys(verificationInputs).length ? { verificationInputs } : {}) };
+          ...(Object.keys(verificationInputs).length ? { verificationInputs } : {}),...(workItemRequest?{workItemRequest}:{}) };
         state.costLimit = costBase+brief.budget.maxEstimatedCostUsd;
         state.tokenLimit = brief.budget.maxTotalTokens===undefined?null:tokenBase+brief.budget.maxTotalTokens;
         for (const check of brief.checks) if (!state.checks.some(c => JSON.stringify(c.check) === JSON.stringify(check))) state.checks.push({ source: "user", check });

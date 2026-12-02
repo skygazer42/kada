@@ -5,7 +5,25 @@
   "activeGoal": "G01-G13 necessary complete product flows and useful adopted reference implementations, including Android/iOS and workflow canvas; no exhaustive provider expansion and no tests/builds/checks during current source phase",
   "scopeRule": "Latest clarification supersedes entry-exists stop: necessary Android/iOS/canvas flows and actual reference strengths still need implementation. Existing sandbox stops more vendor ports, not necessary same-capability user flows. Latest user reply says source only for now, no tests",
   "scopeConvergence": {"date": "2026-12-01", "additionalPortsDispatched": false, "threeImplementationTasksEnded": true, "productionEditsAfterCorrection": false, "recordedCoreSourceEntries": "G01-G13", "runtimeAcceptance": "Not performed; user explicitly prohibits all validation", "pendingWrittenBatch": "BR G07 code was already written before scope correction; preserve as optional source without expanding passwords/providers"},
-  "latestSourceBatch": "BV_G08_G11_native_workflow_execution_delivery",
+  "latestSourceBatch": "BW_G08_G11_native_work_continuity",
+  "batchBW_G08_G11_native_work_continuity": {
+    "date": "2026-12-01",
+    "previousCheckpoint": "4c28273",
+    "state": "Source written for both native work-item prepare/confirm, workflow notifications returning to original turns, and original Pi routine scheduling/event management; unverified",
+    "implementationBy": "Root implementation only; attempted child tasks produced no implementation",
+    "sourceMap": "third_party/Suparagent/NATIVE-WORKFLOW-CONTINUITY-SOURCES.json",
+    "sourceDeliverySpec": "docs/specs/2026-12-01-native-work-continuity.md",
+    "implementation": [
+      "Independent work-item starts grant, preparation only then explicit original plan/digest/budget confirmation, protected complete command and original task/Goal receipts",
+      "Workflow push and background cursors on original RoomState, exact computer/pairing/room/grant/turn navigation and original history, no replacement execution",
+      "Separate scheduling grants, existing Pi LocalRoutines and signed event/user-message watchers, finite shared native page bridge and separate pending journal",
+      "Original identity and scheduling permissions rechecked for future occurrences; old grants and encoded editor/runner commands preserved"
+    ],
+    "remainingSourceGaps": ["Complete native third-party account and connection setup", "Protected browser-login storage for non-Windows hosts", "Browser service-worker workflow navigation is outside this native notification batch"],
+    "testsRun": false, "newTestsWritten": false, "compilationRun": false, "checksRun": false, "automaticReviewRun": false,
+    "sourceIntegrityChecksRun": false, "gitStatusRun": false, "gitDiffRun": false, "nativeAppRun": false, "realModelsInvoked": false,
+    "realAccountsUsed": false, "realServicesInvoked": false, "dependencyInstallRun": false, "deploymentRun": false
+  },
   "batchBV_G08_G11_native_workflow_execution_delivery": {
     "date": "2026-12-01",
     "previousCheckpoint": "8e227d4",
@@ -134,7 +152,7 @@
     "unfinishedG02Development":["Remote hardware identity proof and explicit recovery UI for retained cross-process unknown release","Windows local desktop phone screen, additional cloud providers and cross-restart viewer adoption","Native large-file chunks/folders/batch, cross-device or host-origin request migration and native provider settings"],
     "testsRun":false,"compilationRun":false,"checksRun":false,"automaticReviewRun":false,"sourceIntegrityChecksRun":false,"browserRun":false,"nativeAppStarted":false,"realWindowsDriverInvoked":false,"realModelsInvoked":false,"realAccountsUsed":false,"realDevicesUsed":false,"realServicesInvoked":false,"systemPermissionsRequested":false,"dependencyInstallRun":false,"driverInstalled":false,"projectGenerationRun":false,"serverStarted":false,"serverRestarted":false,"deploymentRun":false
   },
-  "currentPriority": "Recent explicit native work-item/canvas/run-to-delivery source gaps are connected through db20644. No additional confirmed necessary port is identified in current continuation records; integrated verification is still prohibited and unperformed. Do not fabricate source backlog, expand providers, or declare whole goal achieved from records",
+  "currentPriority": "BW adds native work-item prepare/confirm, original workflow notifications/history, and native schedule/event management source after 4c28273. Remaining named source gaps: full native account/connection setup and non-Windows protected browser-login storage. Browser service-worker workflow routing remains outside this native increment. Integrated validation remains prohibited; source checkpoints are not runtime acceptance; no provider expansion or implicit goal creation",
   "testPolicy": "User changed development mode: bulk source/capability transplantation first, minimal Pi/protocol adaptation, optimize later. ALL testing, compilation, static checks, source integrity checks and review/verification commands are suspended until the user explicitly requests tests. Read source as needed to implement; do not claim current code compiles or works.",
   "batchBJ_G02_native_encrypted_desktop_relay": {
     "date":"2026-12-01",

@@ -1,0 +1,28 @@
+{
+  "repository": "https://github.com/Anil-matcha/suparagent",
+  "commit": "f2ae9d0f5cc40e9acca9133be1b7abe9cb9af4fc",
+  "license": "Apache-2.0; existing LICENSE and NOTICES retained",
+  "files": [
+    {"path": "backend/app/services/workflow_service.py", "saved": "workflow-source/backend/app/services/workflow_service.py", "implementation": "Existing port of start_run/get_run and original workflow checkpoints, now accessible by the exact saved browser/routine turn"},
+    {"path": "backend/app/schemas/workflow.py", "saved": "workflow-source/backend/app/schemas/workflow.py", "implementation": "Existing saved workflow revision, members and human decision contracts"},
+    {"path": "frontend/components/workflows/WorkflowCanvas.tsx", "saved": "workflow-source/frontend/components/workflows/WorkflowCanvas.tsx", "implementation": "Existing retained workflow definition/editor; native scheduling selects this same saved definition"}
+  ],
+  "additionalFixedSources": [
+    {"map": "../Codync/MOBILE-SOURCES.json", "repository": "https://github.com/leepokai/Codync", "commit": "9dae3e2bec9b91a4a42f85a943eb3983f95d0503", "license": "Apache-2.0", "implementation": "Existing paired native transport, protected command journal, generic push notification and return navigation; no donor relay or database copied"},
+    {"map": "../OpenMausBot/DIRECT-TRIGGER-SOURCES.json", "repository": "https://github.com/milind-soni/OpenMausBot", "commit": "3aec210054cdbafec0701100796335f0de1a5b8e", "license": "Apache-2.0", "implementation": "Existing signed application trigger ingestion and lifecycle port; mobile saves exact filters for these existing events"},
+    {"map": "../Rakazo/NATIVE-WORK-PLANNING-SOURCES.json", "repository": "https://github.com/elie222/rakazo", "commit": "e64d73292179c16b29e4282b4ce6255e6e05d8be", "license": "Apache-2.0", "implementation": "Existing Board/ticket planning port; native work-item preparation and confirmation reuse Kada WorkItems.run and Goal confirmation"}
+  ],
+  "existingAdaptersReused": ["src/team-routines.ts", "src/routines.ts LocalRoutines on Pi timers and original operation receipts", "src/native-workflow-editors.ts and both existing restricted native canvas bridges", "src/native-workflow-runners.ts and original Pi RoomState", "src/native-push.ts and paired native BackgroundUpdates"],
+  "ports": ["src/native-workflow-alerts.ts", "src/native-workflow-schedules.ts", "src/native-workflow-schedules-page.ts", "src/remote.ts", "mobile/android/app/src/main/kotlin/app/kada/mobile/NativeWorkflowRunners.kt", "mobile/android/app/src/main/kotlin/app/kada/mobile/NativeWorkflowEditors.kt", "mobile/ios/Kada/NativeWorkflowRunners.swift", "mobile/ios/Kada/NativeWorkflowEditors.swift"],
+  "adaptations": [
+    "Exact pairing, team, grant generation and original turn in opaque notification route; opening observes only, never starts a replacement run",
+    "Separate owner workflow scheduling grant and original Pi LocalRoutines; same once/daily/weekly/interval/cron/event scheduling, budget and overlap policies",
+    "Reuse existing original user-message watch and signed event admission; message sources need explicit sharing, and each future occurrence rechecks original pairing/grant",
+    "Native scheduling reuses the existing isolated page bridge with a finite action set and separate protected pending key; legacy editor commands still decode",
+    "Complete unchanged input before mutation, original rule/operation receipts on ambiguous delivery, no second operation store",
+    "Donor service/database/native APIs differ from Kada/Pi, so notification routing and native schedule form are thin new adapters over the previously ported implementations; they are not claimed byte-for-byte donor native code"
+  ],
+  "sourceSpec": "docs/specs/2026-12-01-native-work-continuity.md",
+  "testsRun": false, "newTestsWritten": false, "compilationRun": false, "checksRun": false, "automaticReviewRun": false,
+  "sourceIntegrityChecksRun": false, "nativeAppRun": false, "realModelsInvoked": false, "realAccountsUsed": false
+}

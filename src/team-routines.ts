@@ -81,8 +81,8 @@ export async function saveTeamRoutine(runtime:LocalRuntime,workspace:string,team
 }
 
 function preservedSettings(rule:Routine):Partial<RoutineInput> {
-  const {originChat,acceptance,missedPolicy,budgetPolicy,overlapPolicy,notifyOnChange,precheck,activity,accountBackoff,event,continuity,message}=rule;
-  return {originChat,acceptance,missedPolicy,budgetPolicy,overlapPolicy,notifyOnChange,precheck,activity,accountBackoff,event,continuity,message};
+  const {originChat,originNative,acceptance,missedPolicy,budgetPolicy,overlapPolicy,notifyOnChange,precheck,activity,accountBackoff,event,continuity,message}=rule;
+  return {originChat,originNative,acceptance,missedPolicy,budgetPolicy,overlapPolicy,notifyOnChange,precheck,activity,accountBackoff,event,continuity,message};
 }
 
 export async function controlTeamRoutine(runtime:LocalRuntime,workspace:string,teamId:string,id:string,action:string,raw:Record<string,unknown>) {

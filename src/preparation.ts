@@ -22,7 +22,7 @@ export type TaskBrief = {
   budget: TaskBudget;
 };
 export type Confirmation = { revision: number; digest: string; at: number; deadlineAt: number; requestId: string;
-  verificationInputs?: Record<string, PathSnapshot[]> };
+  verificationInputs?: Record<string, PathSnapshot[]>;workItemRequest?:{itemId:string;requestId:string} };
 
 export function briefDigest(brief: TaskBrief): string {
   return createHash("sha256").update(JSON.stringify(brief)).digest("hex");
