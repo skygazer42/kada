@@ -1,0 +1,57 @@
+{
+  "repository": "https://github.com/elie222/rakazo",
+  "commit": "e64d73292179c16b29e4282b4ce6255e6e05d8be",
+  "license": "Apache-2.0",
+  "licenseFiles": ["third_party/Rakazo/LICENSE", "third_party/Rakazo/NOTICE"],
+  "sources": [
+    {
+      "path": "packages/core/src/skills/teach-playbook.ts",
+      "snapshot": "third_party/Rakazo/teaching-source/packages/core/src/skills/teach-playbook.ts",
+      "symbols": ["sanitizeTeachRecordingEvent", "buildPlaybookFromRecording"]
+    },
+    {
+      "path": "packages/core/src/skills/teach-playbook.prompt.ts",
+      "snapshot": "third_party/Rakazo/teaching-source/packages/core/src/skills/teach-playbook.prompt.ts",
+      "symbols": ["playbook instructions"]
+    },
+    {
+      "path": "packages/core/src/skills/teach-recording.ts",
+      "snapshot": "third_party/Rakazo/teaching-source/packages/core/src/skills/teach-recording.ts",
+      "symbols": ["recording event contract"]
+    },
+    {
+      "path": "packages/adapters/src/bots/teaching-session.ts",
+      "snapshot": "third_party/Rakazo/teaching-source/packages/adapters/src/bots/teaching-session.ts",
+      "symbols": ["recordTeachingInputEvent", "applyTeachingDesktopInput"]
+    },
+    {
+      "path": "packages/db/src/bots/teaching-recordings.ts",
+      "snapshot": "third_party/Rakazo/teaching-source/packages/db/src/bots/teaching-recordings.ts",
+      "symbols": ["draftTeachingRecordingInTransaction"]
+    }
+  ],
+  "adaptedFiles": [
+    "src/ports/rakazo-teaching/teach-playbook.ts",
+    "src/ports/rakazo-teaching/teach-playbook.prompt.ts",
+    "src/teaching.ts",
+    "src/teaching-access.ts",
+    "src/teaching-page.ts",
+    "src/runtime.ts",
+    "src/server.ts",
+    "src/workbench-page.ts"
+  ],
+  "adaptations": [
+    "Reuse Kada's human-input desktop lease and existing SkillStore rather than copying Rakazo's database, account or desktop runtime.",
+    "Bind each recording to the original owner, project, profile, driver and request IDs; keep control time limited.",
+    "Redact sensitive text and keys, expose a reviewable draft, and save only after explicit confirmation.",
+    "Describe recorded coordinates as guidance that must be observed against the current display; do not claim verified automation."
+  ],
+  "testsRun": false,
+  "newTestsWritten": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "sourceIntegrityChecksRun": false,
+  "realModelsInvoked": false,
+  "realAccountsUsed": false,
+  "desktopDriverStarted": false
+}

@@ -1,0 +1,4 @@
+# Suparagent f2ae9d0f5cc40e9acca9133be1b7abe9cb9af4fc document reader dependencies.
+pypdf>=6.21.4
+python-docx>=1.2.0
+openpyxl>=3.1.5

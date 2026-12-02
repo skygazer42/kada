@@ -9,6 +9,7 @@ import { toolResultReader } from './tool-results.js';
 const controls = new Set(['task_prepare', 'task_plan', 'task_checkpoint', 'task_status', 'task_submit', 'task_blocked', 'ask_user', 'delegation_ask',toolResultReader]);
 export const assistantPolicyName = 'local_named_assistant';
 function permits(pin: AssistantPin, name: string): boolean {
+  if(name==='read_document')return pin.tools.includes('read')||pin.tools.includes('read_file')||pin.tools.includes(name);
   if (name === 'task_verify') return pin.tools.includes('bash');
   return controls.has(name) || pin.tools.includes(name);
 }

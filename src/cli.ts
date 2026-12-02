@@ -221,7 +221,7 @@ try {
   } else if (command === "models") {
     const models = cloudModels().getModels(id);
     console.log(models.map(m => `${m.provider}/${m.id}`).join("\n"));
-  } else if (['model','skills','mcp','routines','remote','inbox','files','computer','tasks','work-items','credentials','assistants','rooms','voice','snapshots','gmail','gmail-watches','calendar-watches','templates','organizations','logins','subscriptions','pages','computers'].includes(command)) {
+  } else if (['daily-budget','brief','teaching','model','skills','mcp','routines','remote','inbox','files','computer','tasks','work-items','credentials','assistants','rooms','voice','snapshots','gmail','gmail-watches','calendar-watches','templates','organizations','logins','subscriptions','pages','computers'].includes(command)) {
     const {ensureDaemon} = await import('./daemon.js');
     await ensureDaemon(config,args.values.config);
     const action = id ?? 'list';
@@ -235,7 +235,10 @@ try {
       return JSON.parse(await readFile(file,'utf8'));
     };
     let result:unknown;
-    if(command==='computers'){
+    if(command==='daily-budget'){if(action==='list'||action==='state')result=await request('/v1/settings/daily-budget');else if(action==='browser')result=await request('/v1/settings/daily-budget/link','POST',{});else if(action==='save'&&rest.length===1)result=await request('/v1/settings/daily-budget','PUT',await json(rest[0]));else throw new Error('Use daily-budget state, browser or save CONFIG.json.');}
+    else if(command==='brief'){const path='/v1/brief?workspace='+encodeURIComponent(workspace);if(action==='list'||action==='state')result=await request(path);else if(action==='save'&&rest.length===1)result=await request(path,'PUT',await json(rest[0]));else throw new Error('Use brief state or save CONFIG.json --workspace PATH.');}
+    else if(command==='teaching'){if(action!=='browser'||rest.length)throw new Error('Use teaching browser --workspace PATH.');result=await request('/v1/teaching/link','POST',{workspace});}
+    else if(command==='computers'){
       const query='?workspace='+encodeURIComponent(workspace);
       if(action==='list'&&!rest.length)result=await request('/v1/computers');
       else if(action==='cloud'&&!rest.length)result=await request('/v1/cloud-computers'+query);
@@ -562,7 +565,9 @@ try {
       } else if (action === 'clear') {
         if (!project) throw new Error('Provide --workspace to clear a project default.');
         result = await request(scopedPath, 'DELETE');
-      } else if (action === 'browser') {
+      } else if(action==='login-link'){if(rest.length>1)throw new Error('Use model login-link [PROVIDER].');result=await request('/v1/settings/models/login-link','POST',rest[0]?{provider:rest[0]}:{});
+      } else if(action==='login-link'){if(rest.length>1)throw new Error('Use model login-link [PROVIDER].');result=await request('/v1/settings/models/login-link','POST',rest[0]?{provider:rest[0]}:{});}
+      else if (action === 'browser') {
         if (!project) throw new Error('Provide --workspace for local project model settings.');
         if (!await client.healthy('project-model-page')) throw new Error('请重启到支持项目模型设置页的后台版本。');
         result = await request(modelsPath + '/link', 'POST', { workspace: project });

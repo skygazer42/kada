@@ -1,0 +1,39 @@
+{
+  "repository": "https://github.com/Crokily/pi-durable-bot",
+  "commit": "38486add7c1f8fbd017e7674fa366f61a672010c",
+  "license": "MIT",
+  "licenseFile": "third_party/Pots/UPSTREAM-LICENSE",
+  "sources": [
+    {
+      "path": "src/pages/login.ts",
+      "snapshot": "third_party/Pots/source/src/pages/login.ts",
+      "symbols": ["BotLogins", "literalKey", "models.login"]
+    },
+    {
+      "path": "src/cli/login-link.ts",
+      "snapshot": "third_party/Pots/source/src/cli/login-link.ts",
+      "symbols": ["loginLink"]
+    }
+  ],
+  "adaptedFiles": [
+    "src/model-login.ts",
+    "src/model-login-page.ts",
+    "src/models.ts",
+    "src/server.ts",
+    "src/cli.ts",
+    "src/workbench-page.ts"
+  ],
+  "adaptations": [
+    "Drive only the installed Pi models.login API and its AuthInteraction prompts; credentials remain in Pi's original store.",
+    "Use a one-time browser ticket, short-lived owner cookie and explicit confirmation of provider-wide credential replacement.",
+    "Do not copy the source project's tunnel, page server, database or private tokens.",
+    "Abort active login prompts when the owner ends the link or the host shuts down."
+  ],
+  "testsRun": false,
+  "newTestsWritten": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "sourceIntegrityChecksRun": false,
+  "realModelsInvoked": false,
+  "realAccountsUsed": false
+}

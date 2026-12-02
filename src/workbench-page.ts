@@ -195,6 +195,8 @@ export const workbenchPage = String.raw`<!doctype html>
     <div class="dialog-bar"><h2 id="settings-title">项目设置</h2><form method="dialog"><button class="icon-button" aria-label="关闭设置"><svg aria-hidden="true"><use href="#i-close"/></svg></button></form></div>
     <div class="settings">
       <button type="button" class="subtle" data-link="model">模型</button>
+      <button type="button" class="subtle" data-link="modelLogin">连接 Pi 模型账号（本机生效）</button>
+      <button type="button" class="subtle" data-link="dailyBudget">每日总预算</button>
       <button type="button" class="subtle" data-link="assistants">项目助手</button>
       <button type="button" class="subtle" data-link="teams">项目团队</button>
       <button type="button" class="subtle" data-link="mcp">MCP 工具</button>
@@ -206,6 +208,7 @@ export const workbenchPage = String.raw`<!doctype html>
         <button type="button" class="subtle" data-link="gmailWatches">Gmail 推送订阅</button>
         <button type="button" class="subtle" data-link="calendarWatches">日历推送订阅</button>
         <button type="button" class="subtle" data-link="logins">网页登录</button>
+        <button type="button" class="subtle" data-link="teaching">示范教助手</button>
     </div>
   </dialog>
   <dialog class="modal" id="reference-dialog" aria-labelledby="reference-title">
@@ -321,6 +324,17 @@ export const workbenchPage = String.raw`<!doctype html>
       byId('inbox').toggleAttribute('aria-current', view === 'inbox');
     }
     function renderInbox() {
+      const brief=directory.brief;
+      const card=element('section','','brief');card.append(element('h2',brief?.card?.day?'每日简报 · '+brief.card.day:'每日简报'));
+      if(brief?.enabled&&brief.card){
+        for(const row of brief.card.rows){const item=element('article','','inbox-row');const title=row.taskId?button(row.title,()=>select(row.taskId)):element('strong',row.title);item.append(title,element('span',row.detail,'status-text'));item.append(button('本日略过',async()=>{await api('/brief/dismiss',{key:row.key});await refreshDirectory();}));card.append(item);}
+        for(const reason of brief.card.unavailable)card.append(element('p',reason,'status-text'));
+        if(!brief.card.rows.length)card.append(element('p','当前没有需要汇总的新事项。','status-text'));
+      }else card.append(element('p','开启后汇总本项目原任务、待办、会议与已授权的重要邮件，不额外调用模型。','status-text'));
+      const form=document.createElement('form');const enabled=document.createElement('input');enabled.type='checkbox';enabled.checked=brief?.enabled===true;const enabledLabel=element('label','启用此项目每日简报 ');enabledLabel.append(enabled);
+      const zone=document.createElement('input');zone.value=brief?.settings?.timeZone||Intl.DateTimeFormat().resolvedOptions().timeZone;zone.required=true;zone.setAttribute('aria-label','简报 IANA 时区');
+      const time=document.createElement('input');time.type='time';time.value=brief?.settings?.morning||'08:00';time.required=true;time.setAttribute('aria-label','简报时间');const save=element('button','保存简报设置','subtle');save.type='submit';form.append(enabledLabel,zone,time,save);
+      form.addEventListener('submit',event=>{event.preventDefault();save.disabled=true;void api('/brief/settings',{enabled:enabled.checked,timeZone:zone.value,morning:time.value}).then(refreshDirectory).catch(failure=>error(failure.message)).finally(()=>save.disabled=false);});card.append(form);
       const entries = directory.inbox.map(event => {
         const thread = directory.threads.find(item => item.id === event.taskId);
         const title = thread?.title || '任务通知';
@@ -332,7 +346,7 @@ export const workbenchPage = String.raw`<!doctype html>
         node.append(element('strong', title), element('span', event.detail, 'status-text'));
         return node;
       });
-      byId('inbox-content').replaceChildren(...(entries.length ? entries : [element('p', '暂无通知', 'status-text')]));
+      byId('inbox-content').replaceChildren(card,...(entries.length ? entries : [element('p', '暂无通知', 'status-text')]));
     }
     async function refreshDirectory() {
       directory = await api('/threads');
@@ -737,6 +751,7 @@ export const workbenchPage = String.raw`<!doctype html>
       error();
       changeView('inbox');
       renderInbox();
+      void api('/brief').then(value=>{directory.brief=value;if(view==='inbox')renderInbox();}).catch(failure=>error(failure.message));
       void refresh();
     });
     byId('refresh').addEventListener('click', refresh);

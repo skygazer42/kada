@@ -3,6 +3,7 @@ import type { JsonObject } from "@earendil-works/pi-durable";
 import { builtinModels } from "@earendil-works/pi-ai/providers/all";
 import type { ModelRef } from "./config.js";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
+import { ModelRuntime } from '@earendil-works/pi-coding-agent';
 
 export const siliconFlowBaseUrl = 'https://api.siliconflow.cn/v1';
 const siliconFlowModel: Model<"openai-completions"> = {
@@ -36,6 +37,8 @@ export function cloudModels(): Models {
   }));
   return models;
 }
+/** Pi owns persistent login, credential locking and refresh; preserve Kada's existing custom provider. */
+export async function persistentCloudModels():Promise<Models>{const runtime=await ModelRuntime.create({allowModelNetwork:false,refreshOnCreate:false});const silicon=cloudModels().getProvider(siliconFlowModel.provider)!;runtime.registerNativeProvider(silicon);return runtime;}
 export function validateModel(models: Models, ref: ModelRef | undefined): ModelRef {
   if (!ref) throw new Error("No model configured. Set MODEL_PROVIDER and MODEL_ID, or create harness.config.json. Use the models command to list providers and model IDs.");
   if (!models.getModel(ref.provider, ref.modelId)) throw new Error(`Unknown model ${ref.provider}/${ref.modelId}. Use the models command to list the installed Pi catalog.`);

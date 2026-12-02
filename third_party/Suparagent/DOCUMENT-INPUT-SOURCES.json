@@ -1,0 +1,29 @@
+{
+  "repository": "https://github.com/Anil-matcha/suparagent",
+  "commit": "f2ae9d0f5cc40e9acca9133be1b7abe9cb9af4fc",
+  "license": "Apache-2.0",
+  "licenseFile": "third_party/Suparagent/LICENSE",
+  "sources": [
+    {
+      "path": "backend/app/services/attachments.py",
+      "snapshot": "third_party/Suparagent/document-source/backend/app/services/attachments.py",
+      "symbols": ["extract_document_text", "prompt_with_text_files"],
+      "adaptedTo": ["scripts/document-extract.py", "src/document-input.ts"]
+    }
+  ],
+  "integration": ["src/remote.ts", "src/workbench-access.ts", "src/runtime.ts"],
+  "adaptations": [
+    "Keep the original attachment bytes and digest; save extracted text as a derived workspace source.",
+    "Use the existing Pi document tool and attachment flow; preserve page, sheet and slide labels.",
+    "Mark extracted contents as untrusted data, enforce the existing size limits and retain originals on extraction failure.",
+    "Do not install extraction dependencies automatically; scripts/document-requirements.txt lists the optional Python reader dependencies.",
+    "Scanned PDF OCR is not included."
+  ],
+  "testsRun": false,
+  "newTestsWritten": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "sourceIntegrityChecksRun": false,
+  "realModelsInvoked": false,
+  "realAccountsUsed": false
+}

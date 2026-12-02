@@ -12,6 +12,7 @@ import { taskView } from './task-view.js';
 import { workbenchPage } from './workbench-page.js';
 import { Workspace } from './workspace.js';
 import { workQueuePage,type WorkQueueAction } from './task-threads.js';
+import { documentContext } from './document-input.js';
 
 const prefix = '/workbench';
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
@@ -31,7 +32,7 @@ async function taskMessage(input: Record<string, unknown>, project: string) {
   const workspace = await Workspace.open(project, { create: false });
   const file = await workspace.path(input.reference);
   if (!(await lstat(file)).isFile()) throw new Error('请选择工作区里的文件。');
-  return input.message + '\n\n工作区资料：' + relative(workspace.root, file);
+  return input.message + '\n\n工作区资料：' + relative(workspace.root, file)+await documentContext(workspace,[file]);
 }
 
 export function createWorkbenchAccess(runtime: LocalRuntime, origin: string,
@@ -80,11 +81,14 @@ export function createWorkbenchAccess(runtime: LocalRuntime, origin: string,
     const project = sessions.scope(req.headers.authorization);
     if (!project) return send(401, { error: '请从 Kada 打开工作台。' });
     if ((await Workspace.open(project, { create: false })).root !== project) return send(409, { error: '工作区位置已变化，请重新打开。' });
+    if(path===prefix+'/brief'&&req.method==='GET')return send(200,await runtime.dailyBrief.refresh(project,true));
+    if(path===prefix+'/brief/settings'&&req.method==='POST')return send(200,await runtime.dailyBrief.settings(project,await readBody(req)));
+    if(path===prefix+'/brief/dismiss'&&req.method==='POST'){const input=await readBody(req);if(Object.keys(input).length!==1||typeof input.key!=='string')return send(400,{error:'请选择原简报事项。'});return send(200,await runtime.dailyBrief.dismiss(project,input.key));}
 
     if (path === prefix + '/threads' && req.method === 'GET') {
       const rows = await runtime.list('all', project);
       const threads = rows.map(row => ({ id: row.id, title: row.thread?.title ?? row.objective, status: row.status, group: row.group, createdAt: row.createdAt }));
-      return send(200, { workspace: project, project:await memoryProject(project), threads, inbox: await runtime.notifications(project) });
+      return send(200, { workspace: project, project:await memoryProject(project), threads, inbox: await runtime.notifications(project),brief:await runtime.dailyBrief.refresh(project) });
     }
     if (path === prefix + '/threads' && req.method === 'POST') {
       const input = await readBody(req);

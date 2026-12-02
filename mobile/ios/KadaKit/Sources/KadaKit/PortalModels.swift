@@ -71,7 +71,7 @@ public final class DeviceStore {
     public init() {}
     private func read(_ name: String) throws -> Data? { try Keychain.read(service: "app.kada.mobile.private", account: name) }
     private func write(_ value: Data, _ name: String) throws {
-        let query: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: "app.kada.mobile.private", kSecAttrAccount: name, kSecAttrSynchronizable: false]
+        let query=Keychain.query(service:"app.kada.mobile.private",account:name)
         let status = SecItemUpdate(query as CFDictionary, [kSecValueData: value] as CFDictionary)
         if status == errSecItemNotFound { try Keychain.add(value, service: "app.kada.mobile.private", account: name) }
         else if status != errSecSuccess { throw PortalError("无法保存此设备的原配对或草稿（\(status)）。") }

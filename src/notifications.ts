@@ -4,7 +4,7 @@ import type { TaskStatus } from './client.js';
 import type { RoutineOccurrence } from './routines.js';
 import { atomicJson, readJson, SerialQueue } from './util.js';
 
-export type Notification = {id:string; taskId?:string; routineId?:string; revision:number; event:string; at:number; detail:string; readAt:number|null; changeGroup?:string; resultHash?:string};
+export type Notification = {id:string; taskId?:string; routineId?:string;workspace?:string; revision:number; event:string; at:number; detail:string; readAt:number|null; changeGroup?:string; resultHash?:string};
 type Inbox = {read:Record<string,number>; reminders:Notification[]};
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const visible = new Set(['completed','failed','waiting_user','blocked','needs_attention','clarifying','awaiting_confirmation','budget_limited']);
@@ -78,4 +78,5 @@ export class NotificationStore {
     });
   }
   async notified(occurrenceId: string) { return this.changes.run(async () => (await this.load()).reminders.some(item => item.id === hash(['routine', occurrenceId]))); }
+  async system(key:string,detail:string,workspace?:string){return this.changes.run(async()=>{const saved=await this.load(),id=hash(['system',key]);if(!saved.reminders.some(row=>row.id===id)){saved.reminders.push({id,revision:1,event:key.startsWith('brief:')?'brief':'budget_limited',at:Date.now(),detail,readAt:null,...(workspace?{workspace}:{})});await atomicJson(this.path,saved);}});}
 }

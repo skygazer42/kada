@@ -19,7 +19,7 @@ enum Keychain {
         return group
     }()
 
-    private static func query(service: String, account: String) -> [CFString: Any] {
+    static func query(service: String, account: String) -> [CFString: Any] {
         var q: [CFString: Any] = [
             kSecClass: kSecClassGenericPassword,
             kSecAttrService: service,
@@ -45,7 +45,16 @@ enum Keychain {
         var out: CFTypeRef?
         switch SecItemCopyMatching(q as CFDictionary, &out) {
         case errSecSuccess: return out as? Data
-        case errSecItemNotFound: return nil
+        case errSecItemNotFound:
+            guard accessGroup != nil,Bundle.main.bundleIdentifier=="app.kada.mobile" else{return nil}
+            q.removeValue(forKey:kSecAttrAccessGroup)
+            var legacy:CFTypeRef?
+            let status=SecItemCopyMatching(q as CFDictionary,&legacy)
+            if status==errSecItemNotFound{return nil}
+            guard status==errSecSuccess,let raw=legacy as? Data else{throw Failure(status:status)}
+            do{try add(raw,service:service,account:account)}catch let error as Failure where error.status==errSecDuplicateItem{}
+            SecItemDelete(q as CFDictionary)
+            return raw
         case let status: throw Failure(status: status)
         }
     }

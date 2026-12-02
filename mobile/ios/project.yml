@@ -25,6 +25,8 @@ targets:
         product: WebRTC
       - target: KadaWidgets
         embed: true
+      - target: KadaShare
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.kada.mobile
@@ -40,6 +42,22 @@ targets:
           KADA_APS_ENV: production
     info:
       path: Kada/Info.plist
+  KadaShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Share
+        excludes: [Info.plist, KadaShare.entitlements]
+    dependencies:
+      - package: KadaKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.kada.mobile.share
+        INFOPLIST_FILE: Share/Info.plist
+        SWIFT_VERSION: "5.9"
+        CODE_SIGN_STYLE: Automatic
+        APPLICATION_EXTENSION_API_ONLY: YES
+        CODE_SIGN_ENTITLEMENTS: Share/KadaShare.entitlements
   KadaWidgets:
     type: app-extension
     platform: iOS

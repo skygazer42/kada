@@ -17,6 +17,10 @@ import { acceptanceChecks, checkArtifacts, failedCheckFeedback, type AcceptanceC
 import { GoalDoc, Reviews, changeGoal, goalExtension, plain, readGoal, remoteProgressKind, remoteProgressLabel, reviewExtension, type GoalChange, type GoalState } from "./goal.js";
 import { localEnvironment, localExecution, taskCompaction } from "./execution.js";
 import { taskUsage } from "./budget.js";
+import { documentInputExtension } from './document-input.js';
+import { DailyBudget,DailyBudgetError,dailyBudgetModels,usageDay,DailyUsageDoc } from './daily-budget.js';
+import { DailyBrief,type BriefRow } from './daily-brief.js';
+import { Teaching } from './teaching.js';
 import { ToolResults,toolResultsExtension,toolResultReader } from './tool-results.js';
 import { needsWeb, WebUse, webExtension } from "./web.js";
 import { assistantBrowserOwner, roomBrowserOwner, type ComputerBridge,type BrowserPin } from "./computer.js";
@@ -349,7 +353,7 @@ async function catalogStorageVersion(path: string) {
   return database === undefined ? undefined : database + '/' + (wal ?? '');
 }
 export type ComputerRuntime = Pick<ComputerBridge, 'forTask' | 'release'> &
-  Partial<Pick<ComputerBridge, 'status' | 'takeover' | 'returnControl' | 'browserKey' | 'browserSession' | 'savedLoginOrigin' | 'fillSavedLogin' | 'scopeWorkspace' | 'ownsControl' | 'registerControlViewer'>>;
+  Partial<Pick<ComputerBridge, 'status' | 'takeover' | 'returnControl' | 'browserKey' | 'browserSession' | 'savedLoginOrigin' | 'fillSavedLogin' | 'scopeWorkspace' | 'ownsControl' | 'registerControlViewer'|'humanDesktop'>>;
 export interface RuntimeOptions { models: Models; extensions?: Extension[]; computer?: ComputerRuntime; browserProfiles?: ReadonlyMap<string, ComputerRuntime>;pages?:SavedPages;
   nativeRoutineAdmission?:(origin:NonNullable<RoutineInput['originNative']>,workspace:string,revision:number,messageId?:string)=>Promise<void>;
   remoteComputerRequest?:(peer:RemoteComputerPeer,path:string,body:unknown,signal:AbortSignal)=>Promise<Response|undefined>;
@@ -357,12 +361,16 @@ export interface RuntimeOptions { models: Models; extensions?: Extension[]; comp
   discovery?: DiscoveryOptions; routineClock?: Pick<LocalRoutineOptions, "now" | "setTimer">; routineHttp?: RoutineHttpNetwork; credentialNetwork?: CredentialNetwork; voiceTranscriber?: VoiceTranscriber; voiceSynthesizer?: VoiceSynthesizer; /** Compatibility fixtures only; never changes persisted tasks. */ legacyResources?: boolean }
 type BrowserHold = { taskId: string; questionId: string; scope?: { kind: 'assistant'; workId: string; conversationId: number } |
   { kind: 'room'; turnId: string; stage: number; conversationId: number } };
+function userOwnedInput(text:string){if(!text.startsWith('SYSTEM SHARE SOURCE DATA '))return text;const end=text.indexOf('\n');if(end<0)return '';try{const value=JSON.parse(text.slice('SYSTEM SHARE SOURCE DATA '.length,end)) as {pasted?:string[]};let own=text.slice(end+1);for(const part of value.pasted??[])own=own.split(part).join('[external shared source omitted]');return own;}catch{return '';}}
 const browserSignInRequest = (questionId: string) => 'browser-sign-in-' + questionId;
 const browserSignInCompleted = 'The user finished the requested browser step. Acquire a new lease and observe the browser before continuing.';
 const browserSignInDeclined = 'The user declined the requested browser step. Continue only if there is another authorized path.';
 
 /** Each top-level task owns a Pi session. The host, rather than the model, decides completion. */
 export class LocalRuntime {
+  readonly dailyBudget:DailyBudget;
+  readonly dailyBrief:DailyBrief;
+  readonly teaching:Teaching;
   readonly providers: ProviderSettings;
   readonly mcp: McpTools;
   readonly gmail: ProjectGmail;
@@ -394,11 +402,14 @@ export class LocalRuntime {
   private ticking = false;
   private appEventMaintenanceReady = false;
   private messageTriggerNextAt = 0;
+  private briefNextAt=0;
+  private briefRun?:Promise<void>;
   private timer: NodeJS.Timeout;
   private methodStore?: Promise<MethodStore>;
   private skillStore?: Promise<SkillStore>;
   private discovery: LocalDiscovery;
   constructor(readonly config: Config, private options: RuntimeOptions) {
+    this.dailyBudget=new DailyBudget(config.dataDir,(day,zone)=>this.dailyUsage(day,zone),(day,message)=>this.inbox.system('daily-budget:'+day,message));
     this.providers = new ProviderSettings(config.dataDir, options.models);
     this.mcp = new McpTools(config.dataDir);
     this.gmail = new ProjectGmail(config.dataDir, this.mcp);
@@ -425,7 +436,18 @@ export class LocalRuntime {
       }),
     }, this.assistants);
     this.inbox = new NotificationStore(config.dataDir);
+    this.dailyBrief=new DailyBrief(config.dataDir,(project,after)=>this.briefRows(project,after),(key,message,project)=>this.inbox.system(key,message,project));
+    const teachingBridge=(profile:string|null,driver:string,id:string)=>{const bridge=this.computerFor(profile??undefined);if(!bridge?.humanDesktop||bridge.browserKey?.()!==driver||!bridge.ownsControl?.(id))throw new Error('The original teaching desktop or human control changed.');return bridge;};
+    this.teaching=new Teaching(config.dataDir,{
+      profiles:project=>[{profile:null,bridge:this.computerFor(undefined,project)},...[...(this.options.browserProfiles??[])].map(([profile])=>({profile,bridge:this.computerFor(profile,project)}))].flatMap(({profile,bridge})=>{const status=bridge?.status?.(),driver=bridge?.browserKey?.();return status?.connected&&status.kind==='windows-desktop'&&bridge?.humanDesktop&&driver?[{profile,driver,title:profile??'原默认桌面'}]:[];}),
+      take:(profile,driver,id)=>this.computerControl('takeover',profile??undefined,driver,id),
+      release:async(profile,driver,id)=>{const bridge=this.computerFor(profile??undefined);if(!bridge?.ownsControl?.(id))return {released:false};return this.computerControl('return',profile??undefined,driver,id);},
+      frame:async(profile,driver,id)=>{const result=await teachingBridge(profile,driver,id).humanDesktop!(id,driver,{kind:'frame'});if(result.kind!=='frame')throw new Error('The original teaching frame is unavailable.');return result.frame;},
+      input:(profile,driver,id,frameId,input)=>teachingBridge(profile,driver,id).humanDesktop!(id,driver,{kind:'input',frameId,input}),
+      save:(project,path)=>this.importSkill(project,path),
+    });
     this.routines = new LocalRoutines({...options.routineClock,dataDir:config.dataDir,mcp:this.mcp,gmail:this.gmail,calendar:this.calendars,assistants:this.assistants,http:options.routineHttp,lastUserActivity:workspace => this.lastUserActivity(workspace),
+      deferExecutionUntil:async()=>{try{await this.dailyBudget.require();}catch(error){if(error instanceof DailyBudgetError)return Date.parse(error.resetsAt);throw error;}},
       validateReportTo: (workspace, id,continuity) => this.requireRoutineReportTarget(workspace, id,continuity),previousRun:occurrence=>this.previousRoutineRun(occurrence),
       validateWorkflow: async (workspace, room, workflow, originChat,binding) => { await this.requireRoutineWorkflow(workspace, room, workflow, originChat,binding); },
       validateMessageSource:async(workspace,id)=>{const active=await this.requireWorkflowMessageSource(workspace,id),page=await active.storage.scanSubmissions({conversationId:active.root.id,order:'descending'},1,undefined,ctx);return Number(page.items[0]?.id??0);},
@@ -451,6 +473,7 @@ export class LocalRuntime {
     },execute:async (occurrence,signal) => {
       signal.throwIfAborted();
       const requireRoutineAdmission = async () => {
+        await this.dailyBudget.require();
         if(occurrence.originNative){if(!this.options.nativeRoutineAdmission)throw new TaskConflictError('The original native schedule authority is unavailable.');await this.options.nativeRoutineAdmission(occurrence.originNative,occurrence.workspace!,occurrence.room!.revision,occurrence.message?.taskId);}
         if(occurrence.message)await this.requireWorkflowMessageSource(occurrence.workspace!,occurrence.message.taskId);
         if (occurrence.reportTo) await this.requireRoutineReportTarget(occurrence.workspace!, occurrence.reportTo,occurrence.continuity);
@@ -505,6 +528,7 @@ export class LocalRuntime {
       if(this.appEventMaintenanceReady)this.gmailWatches.tick();
       if(this.appEventMaintenanceReady)this.calendarWatches.tick();
       if(this.appEventMaintenanceReady)this.remoteComputerWork.tick();
+      if(this.appEventMaintenanceReady&&!this.briefRun&&Date.now()>=this.briefNextAt){this.briefNextAt=Date.now()+60_000;this.briefRun=Promise.all([this.dailyBrief.tick(),this.teaching.tick()]).then(()=>{}).catch(error=>console.error(errorText(error))).finally(()=>{this.briefRun=undefined;});}
       if (this.ticking) return;
       this.ticking = true;
       void this.changes.run(async () => {
@@ -539,6 +563,27 @@ export class LocalRuntime {
     return join(this.config.dataDir, "tasks", id);
   }
   private metaFile(id: string): string { return join(this.directory(id), "task.json"); }
+  private async briefRows(project:string,after:number){
+    const rows:BriefRow[]=[],unavailable:string[]=[];
+    for(const task of await this.list('all',project)){if(task.group==='pending')rows.push({key:'need:'+task.id,kind:'needs_you',title:task.thread?.title??task.objective,detail:task.status,taskId:task.id});else if(task.group==='delivered'){const status=await this.status(task.id);const at=status.goal?.verification?.completedAt??task.createdAt;if(at>=after)rows.push({key:'done:'+task.id,kind:'completed',title:task.thread?.title??task.objective,detail:status.goal?.candidate?.summary??task.status,taskId:task.id,at});}}
+    for(const item of await this.workItems.list(project))if(!item.archived&&item.status!=='done'&&item.updatedAt>=after)rows.push({key:'item:'+item.id,kind:'work_item',title:item.title,detail:(item.dueDate??item.dueAt??'')+' · '+item.priority,at:item.updatedAt});
+    for(const notice of (await this.notifications(project)).filter(item=>item.event==='reminder'&&item.at>=after))rows.push({key:notice.id,kind:'needs_you',title:'原提醒',detail:notice.detail,taskId:notice.taskId,at:notice.at});
+    const calendar=await this.calendars.assistantCalendar(project);if(calendar){try{const result=await this.calendars.range(project,undefined,undefined,{project,fingerprint:calendar.fingerprint});for(const event of result.events)rows.push({key:'meeting:'+event.id,kind:'meeting',title:event.title,detail:event.start});}catch{unavailable.push('原日历暂不可读或授权已变化。');}}
+    const mailbox=await this.gmail.assistantMailbox(project);if(mailbox){try{const result=await this.gmail.search(project,{query:'is:unread is:important newer_than:1d',limit:10},{fingerprint:mailbox.fingerprint});rows.push({key:'mail:'+createHash('sha256').update(result.text).digest('hex'),kind:'mail',title:'原邮箱的重要未读邮件',detail:result.text.slice(0,5000)});}catch{unavailable.push('原邮箱暂不可读或授权已变化。');}}
+    return {rows,unavailable};
+  }
+  private async dailyUsage(day:string,timeZone:string){
+    let cost=0,tokens=0,unknownPrice=false;
+    for(const meta of await this.metadataList(true)){
+      if(!meta.room)continue;
+      const current=this.active.get(meta.id),path=join(this.directory(meta.id),'session.sqlite');
+      if(!current){try{await access(path);}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')continue;throw error;}}
+      const storage=current?.storage??await openNodeSqliteStorage(path);const session=current?.harness??createSession(storage);
+      try{const dated=(await session.snapshot(DailyUsageDoc,ctx))?.requests??{};
+        for(const request of Object.values(dated))if(usageDay(new Date(request.at),timeZone)===day){cost+=request.cost;tokens+=request.tokens;unknownPrice||=!modelCostKnown({provider:request.provider,modelId:request.model});}
+      }finally{if(!current)await session.close(ctx);}
+    }return {cost,tokens,unknownPrice};
+  }
   private async requireWorkflowMessageSource(workspace:string,id:string){
     const meta=await this.metadata(id);
     if(this.closing||meta.initializationError||meta.workspace!==workspace||meta.entrypoint!=='chat'||meta.remotePolicy||meta.room||meta.consultation||meta.thread?.sourceTaskId||meta.thread?.archivedAt||meta.control!=='active'||(await Workspace.open(workspace,{create:false})).root!==workspace)throw new TaskConflictError('Choose an active original local chat in this exact project for message triggers.');
@@ -709,7 +754,7 @@ export class LocalRuntime {
     const notifications = await this.inbox.list(derived);
     if (workspace === undefined) return notifications;
     const ids = new Set(scoped.map(meta => meta.id));
-    return notifications.filter(notification => notification.taskId !== undefined && ids.has(notification.taskId));
+    return notifications.filter(notification => notification.workspace===workspace||notification.taskId !== undefined && ids.has(notification.taskId));
   }
   async readNotification(id:string) { return this.inbox.mark([id],await this.notifications()); }
   async readTaskNotifications(id:string) {
@@ -2757,14 +2802,15 @@ export class LocalRuntime {
       const credentialRequests = !remote && meta.credentialProject ? credentialExecution(this.credentials, meta.credentialProject, !!meta.preparation) : undefined;
       const assistantDirectory=meta.assistantDirectory?{scope:meta.assistantDirectory,count:meta.collaborators!.length}:undefined;
       const preparation = preparationExtension(workspace, async()=>(await this.goalState(this.active.get(meta.id)!))?.assignment?.budget??this.defaultBudget(meta), { remote,assistantDirectory });
-      const preparationExtensions = [...(localContext ? [preparation, readObserver, ...(memory ? [memory] : [])] : [preparation]),...posts,...(questions ? [questions] : []),...(credentialManagement ? [credentialManagement] : []),...(history ? [history] : []),...(recalled?[recalled]:[]),...(projectTasks ? [projectTasks] : []),...(memoryUse ? [memoryUse] : []),...(policy ? [policy] : []), ...(imagePolicy ? [imagePolicy] : []), ...(rolePolicy ? [rolePolicy] : [])];
+      const documents=documentInputExtension(workspace);
+      const preparationExtensions = [documents,...(localContext ? [preparation, readObserver, ...(memory ? [memory] : [])] : [preparation]),...posts,...(questions ? [questions] : []),...(credentialManagement ? [credentialManagement] : []),...(history ? [history] : []),...(recalled?[recalled]:[]),...(projectTasks ? [projectTasks] : []),...(memoryUse ? [memoryUse] : []),...(policy ? [policy] : []), ...(imagePolicy ? [imagePolicy] : []), ...(rolePolicy ? [rolePolicy] : [])];
       const conversation = preparationExtension(workspace, this.defaultBudget(meta), { remote,assistantDirectory, startGoal: async () => {
         const messages = await statements();
         return { objective: messages.at(-1) ?? meta.objective, userMessages: messages.slice(0, -1),
           tokenLimit: meta.chatBudget?.tokenLimit ?? meta.maxTotalTokens ?? null,
           costLimit: meta.chatBudget?.costLimit ?? meta.maxEstimatedCostUsd ?? 1 };
       } });
-      const chatExtensions = [conversation, ...posts, ...(!remote && meta.chatReminders ? [reminderExtension(this.routines, meta.workspace, meta.id, this.options.routineClock?.now, meta.chatReminders === 'managed')] : []), ...(memory ? [memory] : []),...(recalled?[recalled]:[]),
+      const chatExtensions = [conversation,documents, ...posts, ...(!remote && meta.chatReminders ? [reminderExtension(this.routines, meta.workspace, meta.id, this.options.routineClock?.now, meta.chatReminders === 'managed')] : []), ...(memory ? [memory] : []),...(recalled?[recalled]:[]),
         ...(!remote&&meta.chatPages&&this.options.pages?[chatPagesExtension({
           list:async caller=>{const {source,pages}=await this.pageSource(meta.id,caller);return pages.list(source.workspace);},
           read:async(id,version,caller)=>{const {source,pages}=await this.pageSource(meta.id,caller),page=await pages.inspect(source.workspace,id),binding=await pages.dataBinding(id,ownerPageActor,page.currentVersion,source.workspace);return {page,source:await pages.read(source.workspace,id,version),comments:await pages.comments(id,ownerPageActor,source.workspace),...(binding?{data:{...await pages.readData(id,page.currentVersion,binding.generation,ownerPageActor,source.workspace),version:page.currentVersion,generation:binding.generation}}:{})};},
@@ -2938,7 +2984,7 @@ export class LocalRuntime {
       }
       const coordinatorOnly = [goal, verification, ...posts, ...(snapshots ? [snapshots] : []), ...(questions ? [questions] : []), ...(credentialManagement ? [credentialManagement] : []), ...(credentialRequests ? [credentialRequests] : []), ...(history ? [history] : []),...(recalled?[recalled]:[]), ...(projectTasks ? [projectTasks] : []), ...(approvals ? [approvals] : []), ...(calendarWrites ? [calendarWrites] : []), ...(gmailWrites ? [gmailWrites] : []), ...(memory ? [memory] : []), ...(memoryUse ? [memoryUse] : []),...(learning ? [learning] : []), ...extra.filter(e => e.name === "local_computer")];
       const childAdmission = new SerialQueue();
-      const extensions = [remote ? remoteFileTools(workspace) : meta.schemaVersion === 3 ? localExecution() : workspaceExtension(workspace), delegationExtension(meta.workspace, meta.maxSubagents, meta.subagentModel, coordinatorOnly,
+      const extensions = [documents,remote ? remoteFileTools(workspace) : meta.schemaVersion === 3 ? localExecution() : workspaceExtension(workspace), delegationExtension(meta.workspace, meta.maxSubagents, meta.subagentModel, coordinatorOnly,
         meta.schemaVersion === 3 && meta.maxSubagents > 0 ? async tx => {
           const state = await tx.doc(GoalDoc);
           if (state.phase === "working" && (!meta.preparation || state.confirmation)) return { revision: state.revision, epoch: state.epoch };
@@ -3032,7 +3078,7 @@ export class LocalRuntime {
       const roomBrowsers = meta.room ? createRoomBrowsers({ taskId: meta.id, harness: () => this.active.get(meta.id)!.harness,
         appsFor: name => participantApps.get(name),
         memoryFor:name=>participantMemories.get(name),
-        ...(this.config.workflowImages||this.config.workflowFal?{images:{quote:(kind:'image'|'video'='image')=>{
+        ...(this.config.workflowImages||this.config.workflowFal?{images:{requireBudget:()=>this.dailyBudget.require(),quote:(kind:'image'|'video'='image')=>{
           if(kind==='image'&&this.config.workflowImages&&!this.config.workflowFal?.imageModel)return workflowImageQuote(this.config.workflowImages);
           if(this.config.workflowFal&&!(kind==='image'&&this.config.workflowImages))return workflowFalQuote(this.config.workflowFal,kind);
           throw new RoomError(409,'The original configured media provider is unavailable or ambiguous.');
@@ -3069,7 +3115,7 @@ export class LocalRuntime {
         const compaction = meta.schemaVersion === 3 ? taskCompaction(options.models,
           [meta.model, meta.subagentModel ?? meta.model, ...(team ?? meta.room ?? []).map(role => role.model)], trigger) : undefined;
         harness = await Harness.open(storage, {
-          models: this.options.models, registry,
+          models: dailyBudgetModels(this.options.models,this.dailyBudget,model=>modelCostKnown({provider:model.provider,modelId:model.id})), registry,
           env: ({ cwd }) => localEnvironment(cwd ?? meta.workspace),
           settings: { retry: { maxRetries: 2 }, stream: { timeoutMs: 120_000 }, toolExecution: "parallel",
             get compaction() {
@@ -3192,14 +3238,14 @@ export class LocalRuntime {
   }
   private async userStatements(active: Active): Promise<string[]> {
     const messages: string[] = [];
-    if(!active.meta.routineOccurrenceId&&!active.meta.thread?.sourceTaskId&&!active.meta.workItem)messages.push(redactCredentials(active.meta.objective));
+    if(!active.meta.routineOccurrenceId&&!active.meta.thread?.sourceTaskId&&!active.meta.workItem)messages.push(redactCredentials(userOwnedInput(active.meta.objective)));
     const questions=(await active.harness.snapshot(Questions,active.root.id,ctx))?.questions??{},protectedRequests=new Set(Object.values(questions).filter(question=>question.credential||question.browserSignIn).flatMap(question=>question.answer?[question.answer.requestId]:[]));
     let cursor: Cursor | undefined;
     do {
       const page = await active.storage.scanSubmissions({conversationId:active.root.id,order:'ascending'},200,cursor,ctx);
       for(const submission of page.items)if(submission.type==='input'&&submission.entry!==undefined&&submission.requestId?.startsWith('user:')&&!submission.requestId.startsWith('user:browser-sign-in-')&&!protectedRequests.has(submission.requestId)){
         const entry=await active.storage.entry(submission.entry,ctx);
-        if(entry&&UserEntry.is(entry))for(const message of entry.model??[])if(message.role==='user')messages.push(redactCredentials(typeof message.content==='string'?message.content:message.content.filter(block=>block.type==='text').map(block=>block.text).join('\n')));
+        if(entry&&UserEntry.is(entry))for(const message of entry.model??[])if(message.role==='user')messages.push(redactCredentials(userOwnedInput(typeof message.content==='string'?message.content:message.content.filter(block=>block.type==='text').map(block=>block.text).join('\n'))));
       }
       cursor = page.next;
     } while (cursor);
@@ -3652,6 +3698,7 @@ export class LocalRuntime {
   }
   private async supervise(active: Active): Promise<void> {
     if (active.meta.control !== "active") return;
+    const dailyReset=this.dailyBudget.blockedUntil();if(dailyReset){await this.inbox.system('daily-task:'+active.meta.id+':'+dailyReset,'原任务因每日总预算暂停，记录和计划已保留。重置后可明确继续。');await this.pauseTask(active.meta);return;}
     if (isRoom(active.meta)) {
       await settleRoomTurnStops(active.harness,ctx);
       const turn = await pendingRoomTurn(active.harness, ctx);
@@ -5185,6 +5232,7 @@ export class LocalRuntime {
   }
   async close(): Promise<void> {
     this.closing = true; clearInterval(this.timer);this.loginAbort.abort();this.browserLogins.linked.disconnect();await Promise.allSettled([...this.loginFills]);
+    await this.briefRun;await this.teaching.close();
     await this.remoteComputerWork.close();
     await this.appEventSubscriptions.close();
     await this.gmailWatches.close();

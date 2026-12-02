@@ -1,0 +1,52 @@
+{
+  "repository": "https://github.com/replit/amuse",
+  "commit": "a71da98873f05928bed217be1a48f9e0109ad1c4",
+  "license": "Apache-2.0",
+  "licenseFile": "third_party/Amuse/UPSTREAM-LICENSE",
+  "sources": [
+    {
+      "path": "apps/server/src/agent/usage.ts",
+      "snapshot": "third_party/Amuse/source/apps/server/src/agent/usage.ts",
+      "symbols": ["record", "getUsage", "assertWithinLimit", "pauseBackgroundJobs"]
+    },
+    {
+      "path": "apps/server/src/agent/robustness.ts",
+      "snapshot": "third_party/Amuse/source/apps/server/src/agent/robustness.ts",
+      "symbols": ["nextLocalMidnight"]
+    },
+    {
+      "path": "apps/server/src/agent/loop.ts",
+      "symbols": ["startRun"]
+    },
+    {
+      "path": "apps/server/src/agent/scheduler.ts",
+      "symbols": ["tick"]
+    }
+  ],
+  "adaptedFiles": [
+    "src/daily-budget.ts",
+    "src/daily-budget-access.ts",
+    "src/models.ts",
+    "src/assistant-rooms.ts",
+    "src/runtime.ts",
+    "src/routines.ts",
+    "src/notifications.ts",
+    "src/server.ts",
+    "src/workbench-page.ts",
+    "src/cli.ts"
+  ],
+  "adaptations": [
+    "Use Pi model response usage and Kada's original per-session Pi usage for accounting; do not import Amuse's units or database ledger.",
+    "Apply the configured IANA time zone to the local calendar day and next reset.",
+    "Gate new Pi requests and routine starts, preserve existing task/session data and resume only after the daily reset.",
+    "Report estimates, unpriced models and in-flight requests as limits rather than claiming a hard provider billing cap.",
+    "Do not pause reminders or notifications that do not start new model work."
+  ],
+  "testsRun": false,
+  "newTestsWritten": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "sourceIntegrityChecksRun": false,
+  "realModelsInvoked": false,
+  "realAccountsUsed": false
+}

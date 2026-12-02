@@ -1,0 +1,45 @@
+{
+  "repository": "https://github.com/milind-soni/OpenMausBot",
+  "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+  "license": "Apache-2.0 community source",
+  "licenseFile": "third_party/OpenMausBot/LICENSE",
+  "sources": [
+    {
+      "path": "server/host/brief.ts",
+      "snapshot": "third_party/OpenMausBot/daily-brief-source/server/host/brief.ts",
+      "symbols": ["createBrief", "render", "morning"]
+    },
+    {
+      "path": "server/host/brief-cards.ts",
+      "snapshot": "third_party/OpenMausBot/daily-brief-source/server/host/brief-cards.ts",
+      "symbols": ["brief card persistence and update rules"]
+    },
+    {
+      "path": "server/host/proactive.ts",
+      "snapshot": "third_party/OpenMausBot/daily-brief-source/server/host/proactive.ts",
+      "symbols": ["start", "tick"]
+    }
+  ],
+  "adaptedFiles": [
+    "src/daily-brief.ts",
+    "src/runtime.ts",
+    "src/notifications.ts",
+    "src/server.ts",
+    "src/workbench-access.ts",
+    "src/workbench-page.ts",
+    "src/cli.ts"
+  ],
+  "adaptations": [
+    "Keep one day-scoped card and update it in place with source-key deduplication and dismissal.",
+    "Aggregate only existing project work, reminders, calendar events and explicitly authorized mailbox results.",
+    "Reuse Kada's existing runtime tick, notification store and workbench; do not add a scheduler or model call.",
+    "Retain source availability notes and redact credentials in visible summary fields."
+  ],
+  "testsRun": false,
+  "newTestsWritten": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "sourceIntegrityChecksRun": false,
+  "realModelsInvoked": false,
+  "realAccountsUsed": false
+}

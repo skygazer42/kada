@@ -1,0 +1,69 @@
+{
+  "repository": "https://github.com/leepokai/Codync",
+  "commit": "9dae3e2bec9b91a4a42f85a943eb3983f95d0503",
+  "license": "Apache-2.0",
+  "licenseFiles": ["third_party/Codync/LICENSE", "third_party/Codync/SYSTEM-SHARE-UPSTREAM-LICENSE"],
+  "sources": [
+    {
+      "path": "apps/android/app/src/main/kotlin/com/codync/android/ShareActivity.kt",
+      "snapshot": "third_party/Codync/mobile-source/apps/android/app/src/main/kotlin/com/codync/android/ShareActivity.kt",
+      "symbols": ["ShareActivity"]
+    },
+    {
+      "path": "apps/android/app/src/main/kotlin/com/codync/android/SharedContent.kt",
+      "snapshot": "third_party/Codync/mobile-source/apps/android/app/src/main/kotlin/com/codync/android/SharedContent.kt",
+      "symbols": ["SharedContent"]
+    },
+    {
+      "path": "apps/android/app/src/main/kotlin/com/codync/android/ShareToBot.kt",
+      "snapshot": "third_party/Codync/mobile-source/apps/android/app/src/main/kotlin/com/codync/android/ShareToBot.kt",
+      "symbols": ["ShareToBot"]
+    },
+    {
+      "path": "apps/ios/Kit/Sources/CodyncKit/Models/IncomingShare.swift",
+      "snapshot": "third_party/Codync/mobile-source/apps/ios/Kit/Sources/CodyncKit/Models/IncomingShare.swift",
+      "symbols": ["IncomingShare"]
+    },
+    {
+      "path": "apps/ios/Share/SharedItems.swift",
+      "snapshot": "third_party/Codync/mobile-source/apps/ios/Share/SharedItems.swift",
+      "symbols": ["SharedItems"]
+    },
+    {
+      "path": "apps/ios/Share/ShareModel.swift",
+      "snapshot": "third_party/Codync/mobile-source/apps/ios/Share/ShareModel.swift",
+      "symbols": ["ShareModel"]
+    },
+    {
+      "path": "apps/ios/Share/ShareDelivery.swift",
+      "snapshot": "third_party/Codync/mobile-source/apps/ios/Share/ShareDelivery.swift",
+      "symbols": ["ShareDelivery"]
+    }
+  ],
+  "adaptedFiles": [
+    "mobile/android/app/src/main/AndroidManifest.xml",
+    "mobile/android/app/src/main/kotlin/app/kada/mobile/ShareActivity.kt",
+    "mobile/android/core/src/main/kotlin/app/kada/mobile/core/Portal.kt",
+    "mobile/ios/Share/ShareViewController.swift",
+    "mobile/ios/Share/Info.plist",
+    "mobile/ios/Share/KadaShare.entitlements",
+    "mobile/ios/Kada/Kada.entitlements",
+    "mobile/ios/KadaKit/Sources/KadaKit/Keychain.swift",
+    "mobile/ios/KadaKit/Sources/KadaKit/PortalClient.swift",
+    "mobile/ios/KadaKit/Sources/KadaKit/PortalModels.swift",
+    "mobile/ios/project.yml"
+  ],
+  "adaptations": [
+    "Use Kada's paired computer, device identity, PortalClient and original conversation delivery.",
+    "Require an explicit destination; preserve stable request IDs and uncertain-send state across retries.",
+    "Copy only system-granted content into the private app or extension directory and keep size limits.",
+    "Do not copy Codync account, relay or execution runtimes."
+  ],
+  "testsRun": false,
+  "newTestsWritten": false,
+  "compilationRun": false,
+  "checksRun": false,
+  "sourceIntegrityChecksRun": false,
+  "nativeAppRun": false,
+  "realAccountsUsed": false
+}

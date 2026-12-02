@@ -8,6 +8,7 @@ import { createEditTool, createReadTool, createWriteTool } from '@earendil-works
 import type { AssistantCollaboratorPin } from './assistants.js';
 import { copyAssistantFiles, prepareAssistantFiles, publishAssistantBytes, type AssistantFile } from './assistant-files.js';
 import { taskUsage } from './budget.js';
+import { DailyUsageDoc } from './daily-budget.js';
 import { conversationAnswer } from './conversation.js';
 import { nativeFileTools, scopedNativeFileArguments } from './remote-policy.js';
 import { Workspace } from './workspace.js';
@@ -56,7 +57,7 @@ type RoomBrowserOptions = {
   extensions: Map<string, Extension>;
   appsFor?(name: string): Extension | undefined;
   memoryFor?(name:string):Extension|undefined;
-  images?:{quote(kind?:'image'|'video'):WorkflowImageQuote;generate(quote:WorkflowImageQuote,prompt:string,signal:AbortSignal):Promise<GeneratedImage>;
+  images?:{requireBudget?():Promise<void>;quote(kind?:'image'|'video'):WorkflowImageQuote;generate(quote:WorkflowImageQuote,prompt:string,signal:AbortSignal):Promise<GeneratedImage>;
     submit?(quote:WorkflowImageQuote,prompt:string,signal:AbortSignal):Promise<FalMediaJob>;poll?(quote:WorkflowImageQuote,job:FalMediaJob,signal:AbortSignal):Promise<FalMediaPoll>};
 };
 type Attachment = { id: number; name: string; bytes: number };
@@ -473,6 +474,8 @@ function roomDelivery(options?: RoomBrowserOptions) { return defineTask<Delivery
     const selected=(await runtime.snapshot(RoomState,context))?.turns[input.key]?.workflow?.definition.steps[checkpoint.step];
     if(selected?.type==='image'||selected?.type==='video'){
       const kind=selected.type;
+      const savedAttempt=(await runtime.snapshot(RoomState,context))?.turns[input.key]?.workflow?.approvals?.['approval-'+checkpoint.stage]?.image;
+      if(!savedAttempt||savedAttempt.state==='ready')await options?.images?.requireBudget?.();
       let ready=false,prompt='',quote:WorkflowImageQuote|undefined,workId='',workspacePath='',approvalId='approval-'+checkpoint.stage,usageConversation:ConversationId|undefined,job:FalMediaJob|undefined;
       await runtime.commit(async tx=>{
         const state=await tx.doc(RoomState),turn=state.turns[input.key]!,flow=turn.workflow!;
@@ -519,6 +522,7 @@ function roomDelivery(options?: RoomBrowserOptions) { return defineTask<Delivery
         if(used.cost+quote.estimatedCostUsd>input.limits.costLimit){flow.stopReason='The remaining original budget cannot cover this media estimate.';await finishWorkflow(tx,input.key,runtime.now(),'unanswered');return {status:'terminal',outcome:{status:'completed',result:null}};}
         usageConversation=turn.current.target;const usage=await tx.doc(UsageDoc,usageConversation),bucket=usage.tools[kind==='video'?'workflow_generate_video':'workflow_generate_image']??={input:0,output:0,cacheRead:0,cacheWrite:0,totalTokens:0,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}};
         bucket.cost.total+=quote.estimatedCostUsd;bucket.cost.output+=quote.estimatedCostUsd;
+        (await tx.doc(DailyUsageDoc)).requests['media:'+input.key+':'+approvalId]??={at:runtime.now(),provider:quote.provider,model:quote.model,cost:quote.estimatedCostUsd,tokens:0};
         approval.image.state='dispatching';approval.image.usageConversation=usageConversation;workId=turn.fileWorkId;workspacePath=(await tx.doc(AgentDoc,ROOT_CONVERSATION_ID)).cwd;ready=true;
       },context);
       if(!ready)return;
@@ -573,7 +577,7 @@ function roomDelivery(options?: RoomBrowserOptions) { return defineTask<Delivery
           await runtime.commit(async tx=>{const turn=(await tx.doc(RoomState)).turns[input.key]!,flow=turn.workflow!,approval=flow.approvals?.[approvalId];
             if(approval?.image?.state==='dispatching'){
               const rejected=error instanceof MediaGenerationError&&!error.uncertain;approval.image.state=rejected?'failed':'uncertain';approval.image.problem=error instanceof MediaGenerationError?error.code:'original_result_unconfirmed';
-              if(rejected&&approval.image.usageConversation){const usage=await tx.doc(UsageDoc,approval.image.usageConversation),bucket=usage.tools[kind==='video'?'workflow_generate_video':'workflow_generate_image'];if(bucket){bucket.cost.total-=approval.image.quote.estimatedCostUsd;bucket.cost.output-=approval.image.quote.estimatedCostUsd;}}
+              if(rejected&&approval.image.usageConversation){const usage=await tx.doc(UsageDoc,approval.image.usageConversation),bucket=usage.tools[kind==='video'?'workflow_generate_video':'workflow_generate_image'];if(bucket){bucket.cost.total-=approval.image.quote.estimatedCostUsd;bucket.cost.output-=approval.image.quote.estimatedCostUsd;}delete (await tx.doc(DailyUsageDoc)).requests['media:'+input.key+':'+approvalId];}
             }
             flow.stopReason='The original media action did not produce a confirmed deliverable. No replacement request was sent.';await finishWorkflow(tx,input.key,runtime.now(),'unanswered');return {status:'terminal',outcome:{status:'completed',result:null}};
           },context);return;

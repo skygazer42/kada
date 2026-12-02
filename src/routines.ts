@@ -320,6 +320,7 @@ export interface LocalRoutineOptions {
   httpApplied?(pending: HttpPending): Promise<boolean>;
   lastUserActivity?(workspace: string): Promise<number | undefined>;
   previousRun?(occurrence:RoutineOccurrence):Promise<RoutinePreviousRun|null>;
+  deferExecutionUntil?():Promise<number|undefined>;
   now?: () => number;
   setTimer?: (callback: () => void, delayMs: number, options: { readonly background: boolean }) => (() => void) | undefined;
 }
@@ -757,6 +758,7 @@ function makeTimer(options: LocalRoutineOptions, openedAt: number) {
       deliver: async (task, runtime, ctx) => {
         const { routineId, revision, manual } = task.input;
         const key = keyFor(routineId);
+        if(options.deferExecutionUntil){const action=await runtime.commit(async tx=>(await tx.doc(routinesDoc)).rules[key]?.action,ctx);if(action&&action!=='notify'){const until=await options.deferExecutionUntil();if(until!==undefined&&until>runtime.now())return runtime.sleepUntil(until,{phase:'deliver',at:task.state.checkpoint.at},ctx);}}
         const current = (rule: StoredRoutine | undefined): rule is StoredRoutine => Boolean(rule && rule.revision === revision &&
           (manual ? rule.manual?.timerId === task.id : rule.timerId === task.id && rule.status === "scheduled"));
         const claimFor = (rule: StoredRoutine) => manual ? rule.manual?.claim : rule.claim;
