@@ -36,6 +36,9 @@ import { workflowRunnerActionSchema,workflowRunnerMutationSchema,workflowRunRece
 import { nativeWorkflowAlerts } from './native-workflow-alerts.js';
 import { workflowScheduleActionSchema,workflowScheduleAction,nativeScheduleReceipt } from './native-workflow-schedules.js';
 import { nativeWorkflowSchedulesPage } from './native-workflow-schedules-page.js';
+import { nativeConnectionActionSchema,nativeConnectionContext,nativeConnectionRequest,nativeConnectionScope,type NativeConnectionGrant } from './native-connections.js';
+import { McpAuthError } from './mcp-oauth.js';
+import { McpProposalError } from './mcp-tools.js';
 import type { SharedCloudDesktop,SharedCloudDesktops } from './shared-cloud-desktops.js';
 import type { SharedCloudManagementGrant,SharedCloudManagement } from './shared-cloud-management.js';
 import type { SystemDesktopGrant,SharedSystemDesktops } from './shared-system-desktops.js';
@@ -87,6 +90,7 @@ export interface RemoteDevice {
   sharedAssistantProjects?:string[];
   sharedTeamProjects?:string[];
   sharedProjectSettings?:string[];
+  sharedConnections?:NativeConnectionGrant[];
   sharedCloudDesktops?:SharedCloudDesktop[];
   sharedCloudManagement?:SharedCloudManagementGrant[];
   sharedSystemDesktops?:SystemDesktopGrant[];
@@ -835,7 +839,8 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       const templatesDocumentRequest=method==='GET'&&route==='/remote/templates'&&!!options.templateRequests;
       const organizationDocumentRequest=method==='GET'&&route==='/remote/organizations'&&!!options.organizations;
       const portalDocument = method === "GET" && (route === "/remote" || route === "/remote/" || assistantDocument||pagesDocumentRequest||templatesDocumentRequest||organizationDocumentRequest);
-      const topLevelNavigation = portalDocument && request.headers["sec-fetch-mode"] === "navigate" &&
+      const oauthCallback=method==='GET'&&route==='/remote/mcp-oauth/callback';
+      const topLevelNavigation = (portalDocument||oauthCallback) && request.headers["sec-fetch-mode"] === "navigate" &&
         request.headers["sec-fetch-dest"] === "document";
       if (url.origin !== origin.origin || request.headers.host?.toLowerCase() !== origin.host ||
         (request.headers["sec-fetch-site"] === "cross-site" && !topLevelNavigation) ||
@@ -846,6 +851,15 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
         response.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8" });
         response.end(remoteWorker);
         return true;
+      }
+      if(oauthCallback){
+        if(origin.protocol!=='https:')throw new HttpError(403,'Use the original HTTPS application authorization callback.');
+        const state=url.searchParams.get('state')??'',context=await runtime.mcp.nativeAuthorizationContext(state);if(!context)throw new HttpError(403,'The original mobile authorization scope is unavailable.');
+        const device=(await pairedDevices()).find(row=>pairingIdFor(row)===context.pairingId);if(!device)throw new HttpError(403,'The original device pairing was withdrawn.');
+        if(!options.sharedDevices)throw new HttpError(403,'The original native authorization is unavailable.');
+        const completed=await options.sharedDevices.withPairedDevice(device.tokenHash,async current=>{const grant=await nativeConnectionScope(runtime.mcp,current,context.connectionId,context.grantId);if(grant.binding!==context.binding)throw new HttpError(409,'The original application definition changed.');await runtime.mcp.finishLogin(state,url.searchParams.get('code')??'',url.searchParams.has('error'),context);return true;},'identity');
+        if(!completed)throw new HttpError(403,'The original mobile authorization was withdrawn.');
+        send(response,200,{message:'应用授权已保存。请回到 Kada 的原应用连接页刷新，再明确选择并启用工具。'});return true;
       }
       if (method === "GET" && route === "/remote/manifest.webmanifest") {
         response.writeHead(200, { "Content-Type": "application/manifest+json; charset=utf-8" });
@@ -892,6 +906,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
       const workflowEditor=/^\/remote\/api\/workflow-editors(?:\/([a-f0-9-]{36})\/([a-f0-9-]{36}))?$/.exec(route);
       const workflowRunner=/^\/remote\/api\/workflow-runners(?:\/([a-f0-9-]{36})\/([a-f0-9-]{36}))?$/.exec(route);
       const workflowSchedule=/^\/remote\/api\/workflow-schedules(?:\/([a-f0-9-]{36})\/([a-f0-9-]{36}))?$/.exec(route);
+      const nativeConnection=/^\/remote\/api\/app-connections(?:\/([a-z0-9][a-z0-9-]{0,31})\/([a-f0-9-]{36}))?$/.exec(route);
       const projectSettings=/^\/remote\/api\/settings-projects(?:\/([a-f0-9]{64})\/(state|model|mcp-tools|receipts))?$/.exec(route);
       const cloudDesktop=/^\/remote\/api\/cloud-desktops(?:\/([a-f0-9]{64})\/(viewers|receipts)(?:\/([A-Za-z0-9_-]{43})\/(close))?)?$/.exec(route);
       const cloudDesktopRelay=/^\/remote\/api\/cloud-desktops\/([a-f0-9]{64})\/viewers\/([A-Za-z0-9_-]{43})\/relay\/(page|state|open|read|write|close|assets\/([A-Za-z0-9_.\/-]+))$/.exec(route);
@@ -919,7 +934,28 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
           ...(runtime.config.realtimeVoice ? { realtimeVoice: true } : {}),
           ...(options.computers?.length ? { computers: options.computers.map(({name,origin})=>({name,origin})) } : {}),
           ...(options.organizations ? { organizations: true } : {}), ...(options.templates ? { sharedTemplates: true } : {}),...(options.templateRequests?{templateInstalls:true}:{}),...(options.pages?{sharedPages:true}:{}),computerDispatch:true,computerDispatchQueue:true,...(options.cloudDesktops?{cloudDesktops:true}:{}),...(options.cloudManagement?{cloudManagement:true}:{}),...(options.systemDesktops?{systemDesktops:true}:{}),
-          ...(options.sharedDevices ? { actionApprovals: true, workItems: true, workPlanning:true,workflowEditors:true,workflowRunners:true,workflowSchedules:true,sharedThreads: true, sharedRooms: true,teamSettings:true,projectSettings:true,...(options.assistantSettings?{assistantSettings:true}:{}) } : {}) });
+          ...(options.sharedDevices ? { actionApprovals: true, workItems: true, workPlanning:true,workflowEditors:true,workflowRunners:true,workflowSchedules:true,appConnections:true,sharedThreads: true, sharedRooms: true,teamSettings:true,projectSettings:true,...(options.assistantSettings?{assistantSettings:true}:{}) } : {}) });
+      } else if(options.sharedDevices&&nativeConnection){
+        const [,connectionId,grantId]=nativeConnection;
+        if(!connectionId){
+          if(method!=='GET')throw new HttpError(405,'Read the original application connection directory.');
+          const rows=await options.sharedDevices.withPairedDevice(tokenHash,async device=>Promise.all((device.sharedConnections??[]).map(async grant=>{try{await nativeConnectionScope(runtime.mcp,device,grant.connectionId,grant.grantId);return {connectionId:grant.connectionId,grantId:grant.grantId,available:true};}catch(error){if((error as {status?:number}).status===409)return {connectionId:grant.connectionId,grantId:grant.grantId,available:false};throw error;}})),'identity');
+          if(!rows)throw new HttpError(401,'The original device is no longer paired.');send(response,200,rows);
+        }else{
+          if(method!=='POST'||!grantId)throw new HttpError(405,'Use the original application connection action.');const parsed=nativeConnectionActionSchema.safeParse(await json(request,16384));if(!parsed.success)throw new HttpError(400,'Keep the complete original connection operation and version.');const query=parsed.data;
+          const result=await options.sharedDevices.withPairedDevice(tokenHash,async device=>{
+            if(query.action==='receipt'){
+              const context=nativeConnectionContext(pairingId,{connectionId,grantId,binding:query.body.binding},query.body.requestId);
+              return {connectionId,grantId,requestId:query.body.requestId,result:await runtime.mcp.nativeConnectionReceipt(context,nativeConnectionRequest(context),query.body)};
+            }
+            const grant=await nativeConnectionScope(runtime.mcp,device,connectionId,grantId);
+            if(query.action==='state')return {connectionId,grantId,oauthAvailable:origin.protocol==='https:',...await runtime.mcp.nativeConnectionState(connectionId,grant.tools)};
+            const context=nativeConnectionContext(pairingId,grant,query.body.requestId),requestId=nativeConnectionRequest(context);
+            if(query.action==='authorization'){if(query.body.operation!=='login'||!(await runtime.mcp.nativeConnectionReceipt(context,requestId,query.body)))throw new HttpError(404,'Read the original sign-in operation first.');return runtime.mcp.nativeConnectionAuthorization(context);}
+            return {connectionId,grantId,requestId:query.body.requestId,result:await runtime.mcp.nativeConnectionAction(context,requestId,query.body,grant.tools,origin.origin+'/remote/mcp-oauth/callback')};
+          },'identity');
+          if(!result)throw new HttpError(401,'The original paired device is unavailable.');send(response,200,result);
+        }
       } else if(options.systemDesktops&&systemDesktop){
         const [,scopeId,action,viewId,operation]=systemDesktop,actor={...scope,pairingId,tokenHash};
         if(!scopeId){if(method!=='GET')throw new HttpError(405,'The original system desktop directory is read-only.');send(response,200,await options.systemDesktops.list(actor));}
@@ -1750,6 +1786,7 @@ export function createRemoteHandler(runtime: LocalRuntime, options: RemoteOption
     } catch (error) {
       if (response.destroyed) return true;
       if (response.headersSent) response.destroy();
+      else if(error instanceof McpProposalError||error instanceof McpAuthError)send(response,error.status,{error:error.message});
       else if (error instanceof HttpError || error instanceof RemotePushError || error instanceof NativePushError || error instanceof DelegationInputError || error instanceof ApprovalError || error instanceof TaskConflictError || error instanceof QuestionError || error instanceof RoomError || error instanceof WorkItemError || error instanceof VoiceNoteError || error instanceof VoiceCallError || error instanceof AssistantError || error instanceof OrganizationError || error instanceof ShareError||error instanceof SavedPageError||error instanceof CloudComputerError) send(response, error.status, { error: error.message });
       else send(response, 500, { error: "The portal could not complete this request." });
     }

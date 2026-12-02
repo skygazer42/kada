@@ -90,6 +90,7 @@ try {
     console.log('  remote share-assistant-settings|unshare-assistant-settings 项目绝对路径 账户ID 设备ID（管理该项目的助手配置）');
     console.log('  remote share-team-settings|unshare-team-settings 项目绝对路径 账户ID 设备ID（单独授权同项目团队定义；不授予消息、文件或派工）');
     console.log('  remote share-project-settings|unshare-project-settings 项目绝对路径 账户ID 设备ID（单独授权原默认模型和已启用 MCP 工具范围；不开放凭据、探测或连接启停）');
+    console.log('  remote connection-grants 账户ID 设备ID\n  remote share-connection|unshare-connection 账户ID 设备ID TARGET.json\nTARGET 为 connectionId、tools 明确允许的工具名，替换或撤回另含原 grantId。仅分享原 HTTP/SSE 连接的 OAuth、读取目录和显式启用；tools:[] 只允许连接账号。手机授权回调需要原 HTTPS 门户；不会开放 stdio、连接定义、模型密钥或跳过写操作审批。');
     console.log('  remote workflow-schedule-grants 账户ID 设备ID\n  remote share-workflow-schedule|unshare-workflow-schedule 账户ID 设备ID TARGET.json\nTARGET 固定 roomId/workspace/revision，撤回或替换需原 grantId。手机 管理 → 流程自动运行 复用原定时任务和事件受理；启动、编辑和自动运行分别授权。接收流程提醒和回看结果仍需原 workflow-runner 授权，文件仍需独立 files 授权。');
     console.log('  remote cloud-desktop-grants 账户ID 设备ID\n  remote share-cloud-desktop|unshare-cloud-desktop 账户ID 设备ID TARGET.json\nTARGET 固定 workspace/provider/machineId/revision，撤回另含原 grantId。只分享已连接原云桌面接管，不授予云创建/启停/删除/文件/终端。手机“管理 → 云桌面接管”复用原 noVNC，画面需原 HTTPS/WebSocket 直达；原生请求可用中继，但画面没有透明中继。');
     console.log('  remote cloud-management-grants 账户ID 设备ID\n  remote share-cloud-management|unshare-cloud-management 账户ID 设备ID TARGET.json\nTARGET 固定 workspace/provider/capabilities（lifecycle、terminal、files、recovery 的明确子集），撤回需原 grantId。恢复需独立 recovery 权限，旧授权不自动扩展。管理与看屏独立授权；终端和文件沿原记录执行，不自动启用 Pi 工具或替换云电脑。');
@@ -654,6 +655,8 @@ try {
       else if(action==='system-desktop-grants'&&rest.length===2)result=await request('/v1/remote/system-desktop-grants','POST',{accountId:rest[0],deviceId:rest[1]});
       else if(action==='workflow-editor-grants'&&rest.length===2)result=await request('/v1/remote/workflow-editor-grants','POST',{accountId:rest[0],deviceId:rest[1]});
       else if(['share-workflow-editor','unshare-workflow-editor'].includes(action??'')&&rest.length===3)result=await request('/v1/remote/'+action,'POST',{...await json(rest[2]),accountId:rest[0],deviceId:rest[1]});
+      else if(action==='connection-grants'&&rest.length===2)result=await request('/v1/remote/connection-grants','POST',{accountId:rest[0],deviceId:rest[1]});
+      else if(['share-connection','unshare-connection'].includes(action??'')&&rest.length===3)result=await request('/v1/remote/'+action,'POST',{...await json(rest[2]),accountId:rest[0],deviceId:rest[1]});
       else if(action==='workflow-schedule-grants'&&rest.length===2)result=await request('/v1/remote/workflow-schedule-grants','POST',{accountId:rest[0],deviceId:rest[1]});
       else if(['share-workflow-schedule','unshare-workflow-schedule'].includes(action??'')&&rest.length===3)result=await request('/v1/remote/'+action,'POST',{...await json(rest[2]),accountId:rest[0],deviceId:rest[1]});
       else if(action==='workflow-runner-grants'&&rest.length===2)result=await request('/v1/remote/workflow-runner-grants','POST',{accountId:rest[0],deviceId:rest[1]});

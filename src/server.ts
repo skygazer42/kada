@@ -20,6 +20,7 @@ import { AssistantPeerError } from './assistant-peer-state.js';
 import { RoomError } from './assistant-rooms.js';
 import { WorkItemError } from './work-items.js';
 import { workflowEditorGrantSchema } from './native-workflow-editors.js';
+import { nativeConnectionGrantSchema } from './native-connections.js';
 import { cloudModels } from "./models.js";
 import { errorText } from "./util.js";
 import { taskView } from "./task-view.js";
@@ -694,6 +695,17 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       }
       const projectSettingsShare=/^\/v1\/remote\/((?:un)?share)-project-settings$/.exec(url.pathname);
       const workPlanningShare=/^\/v1\/remote\/((?:un)?share)-work-planning$/.exec(url.pathname);
+      if(url.pathname==='/v1/remote/connection-grants'&&req.method==='POST'){const input=await body(req);if(Object.keys(input).some(key=>!['accountId','deviceId'].includes(key))||typeof input.accountId!=='string'||typeof input.deviceId!=='string')throw new RoomError(400,'Choose the original paired account and device.');return send(200,await devices.connectionGrants(input.accountId,input.deviceId));}
+      const connectionShare=/^\/v1\/remote\/((?:un)?share)-connection$/.exec(url.pathname);
+      if(connectionShare&&req.method==='POST'){
+        const {accountId,deviceId,...raw}=await body(req);if(typeof accountId!=='string'||typeof deviceId!=='string')throw new RoomError(400,'Choose the original paired account and device.');
+        const input=nativeConnectionGrantSchema.omit({binding:true}).extend({grantId:nativeConnectionGrantSchema.shape.grantId.optional()}).strict().parse(raw),shared=connectionShare[1]==='share';
+        const prior=(await devices.connectionGrants(accountId,deviceId)).find(row=>row.connectionId===input.connectionId);
+        const current=shared?await runtime.mcp.nativeConnectionIdentity(input.connectionId):undefined;
+        if(shared&&(!current||input.tools.some(name=>!current.tools.includes(name))))throw new RoomError(409,'Choose an existing HTTP/SSE connection and only currently discovered tool names. An empty tool list permits account setup only.');
+        if(!shared&&!prior)return send(200,{shared:false});
+        return send(200,await devices.setSharedConnection(accountId,deviceId,{...input,binding:current?.binding??prior!.binding},shared));
+      }
       const workflowGrantList=/^\/v1\/remote\/workflow-(editor|runner|schedule)-grants$/.exec(url.pathname);
       if(workflowGrantList&&req.method==='POST'){const input=await body(req);if(Object.keys(input).some(key=>!['accountId','deviceId'].includes(key))||typeof input.accountId!=='string'||typeof input.deviceId!=='string')throw new RoomError(400,'Choose the original paired account and device.');return send(200,await devices.workflowEditorGrants(input.accountId,input.deviceId,workflowGrantList[1] as 'editor'|'runner'|'schedule'));}
       const workflowEditorShare=/^\/v1\/remote\/((?:un)?share)-workflow-(editor|runner|schedule)$/.exec(url.pathname);

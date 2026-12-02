@@ -8,4 +8,6 @@
 
 未采用：自动模型探测、启用／测试新 MCP、OAuth 或凭据表单、替正在执行的任务换范围。它们继续原宿主流程，原生完整宿主管理仍待开发。
 
+后续已有 HTTP／SSE 应用的账号登录、目录读取和显式启停以独立 connection grant 接入，见[手机账号授权增量](../architecture/2026-12-01-native-accounts-and-portable-secrets.md)。它不由本篇 project settings 授权继承，也不开放连接定义、模型密钥或自动测试；当前批次源码未运行。
+
 固定 OpenMaus 实际 UI 行为与原 Pi 原生设置适配见 NATIVE-PROJECT-SETTINGS-SOURCES.json。用户禁止所有测试／编译／检查／审查／来源校验，后置断言只保存源码；未产生任何真实模型、MCP、账号或设备效果。

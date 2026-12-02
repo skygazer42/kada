@@ -1,0 +1,27 @@
+{
+  "repository": "https://github.com/milind-soni/OpenMausBot",
+  "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+  "license": "Apache-2.0; existing LICENSE and NOTICE retained",
+  "files": [
+    {"path": "src/components/McpServersPanel.tsx", "saved": "native-project-settings-source/src/components/McpServersPanel.tsx", "symbols": ["toolsCheck", "signedInToolsCheck", "HostedCardsProps"], "implementation": "Existing configured app/MCP connection status, sign-in, tool discovery and enabled-tool selection flows"},
+    {"path": "src/components/ConnectionDetail.tsx", "saved": "native-project-settings-source/src/components/ConnectionDetail.tsx", "implementation": "Credential-free connection identity/status presentation"}
+  ],
+  "existingImplementationsReused": [
+    "Kada McpTools.configure/login/finishLogin/logout/test/enable/disable and installed MCP SDK PKCE/discovery/registration/refresh",
+    "Original paired device grant file and canonical binding, original McpTools configuration and operation queues",
+    "Codync@9dae3e2bec9b91a4a42f85a943eb3983f95d0503 existing native transport/fork/Keystore/Keychain journal, referenced in ../Codync/MOBILE-SOURCES.json"
+  ],
+  "ports": ["src/native-connections.ts", "src/mcp-tools.ts", "src/mcp-oauth.ts", "src/remote-devices.ts", "src/remote.ts", "src/server.ts", "src/cli.ts", "mobile/android/app/src/main/kotlin/app/kada/mobile/NativeConnections.kt", "mobile/ios/Kada/NativeConnections.swift"],
+  "adaptations": [
+    "Separate explicit owner grant names existing HTTP/SSE connection definition binding and permitted tool names; no stdio, definition editing or model-key delegation",
+    "Both native apps list granted connections, login/logout, discover tools and explicitly enable selected names; write tools retain per-action approvals",
+    "Original HTTPS portal callback uses SDK state/PKCE and exact original device pairing/grant/definition; account authorization does not automatically enable tools",
+    "Full public command persists in original protected native journal before effect; immutable unknown/result receipt retained in existing MCP configuration, no separate account runtime or database",
+    "Original OAuth authorization URL only crosses authenticated transport into app memory after explicit open action; credentials remain on original computer",
+    "Existing loopback owner OAuth flow remains; new native callback is distinct and cannot finish an owner attempt, nor can the old callback finish a native attempt",
+    "Source auto-enable after discovery is not adopted: Pi owner grant ceiling and explicit user choice remain authoritative"
+  ],
+  "spec": "docs/specs/2026-12-01-personal-assistant-source-freeze.md",
+  "testsRun": false, "newTestsWritten": false, "compilationRun": false, "checksRun": false, "automaticReviewRun": false,
+  "nativeAppRun": false, "realOAuthRun": false, "realMcpConnectionRun": false, "realModelsInvoked": false, "realAccountsUsed": false
+}

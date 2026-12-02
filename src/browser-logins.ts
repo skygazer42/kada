@@ -2,7 +2,7 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
 import { atomicJson, readJson, SerialQueue } from './util.js';
-import { WindowsCredentialProtection, type ProtectedCredentialFile } from './windows-credential-protection.js';
+import { CredentialProtection, type ProtectedCredentialFile } from './credential-protection.js';
 import { LOGIN_FIELD_MAX, loginPageCheck } from './ports/saved-login-origin.js';
 import { browserProfilePattern } from './config.js';
 import { BitwardenLoginProvider, bitwardenLoginReferenceSchema } from './ports/bitwarden-logins.js';
@@ -50,9 +50,9 @@ export class BrowserLogins {
   // OpenMausBot@3aec210054cdbafec0701100796335f0de1a5b8e provider port; keep Kada's protected store and durable receipts.
   readonly linked = new BitwardenLoginProvider();
   private changes = new SerialQueue();
-  private protection = new WindowsCredentialProtection('kada/browser-logins/v1');
+  private protection:CredentialProtection;
   private path: string;
-  constructor(dataDir: string) { this.path = join(dataDir, 'browser-logins', 'items.json'); }
+  constructor(dataDir: string) { this.path = join(dataDir, 'browser-logins', 'items.json');this.protection=new CredentialProtection(dataDir,'kada/browser-logins/v1'); }
   private async load(): Promise<Saved> {
     const file = await readJson<ProtectedCredentialFile>(this.path).catch(error => { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; });
     if (file === undefined) return { kind: 'kada-browser-logins', version: 1, salt: randomBytes(32).toString('hex'), items: [], operations: [], fills: [] };
@@ -67,7 +67,6 @@ export class BrowserLogins {
     } catch { throw new BrowserLoginError(409, 'The protected login store could not be opened. It was not changed.'); }
   }
   private async persist(saved: Saved) {
-    if (process.platform !== 'win32') throw new BrowserLoginError(501, 'Browser login storage requires the configured Windows user protection backend.');
     await atomicJson(this.path, await this.protection.seal(JSON.stringify(saved)));
   }
   list(project: string) {

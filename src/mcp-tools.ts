@@ -11,7 +11,8 @@ import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
 import type { CallToolResult, Tool as ServerTool } from '@modelcontextprotocol/sdk/types.js';
 import { memoryProject } from './memory-sources.js';
 import { atomicJson, readJson, redactCredentials, SerialQueue } from './util.js';
-import { McpOAuth, McpAuthError, loopback, oauthUrl, normalizeOAuth, type McpAuthSession, type McpOAuthSetting } from './mcp-oauth.js';
+import { McpOAuth, McpAuthError, loopback, oauthUrl, normalizeOAuth, type McpAuthSession, type McpOAuthSetting,type McpNativeOAuthContext } from './mcp-oauth.js';
+import type { NativeConnectionSave } from './native-connections.js';
 import { stableJson,changeFingerprint } from './routine-fingerprint.js';
 export { stableJson } from './routine-fingerprint.js';
 
@@ -43,7 +44,9 @@ export type McpConnectionProposal = { id: string; sourceTaskId: string; connecti
 export type McpProposalDecision = 'apply' | 'decline';
 type StoredMcpProposal = Omit<McpConnectionProposal, 'transport'> & { project: string; transport?: McpRemoteTransport };
 type TemplateMcpReceipt={requestId:string;fingerprint:string;result:McpConnection};
-type McpConfiguration = { connections: SavedConnection[]; proposals?: StoredMcpProposal[];templateEdits?:TemplateMcpReceipt[] };
+type NativeConnectionResult={connectionId:string;requestId:string;operation:NativeConnectionSave['operation'];recorded:true;state:'unknown'|'complete'|'failed';connection?:McpConnection;message?:string};
+type NativeConnectionOperation={requestId:string;fingerprint:string;result:NativeConnectionResult};
+type McpConfiguration = { connections: SavedConnection[]; proposals?: StoredMcpProposal[];templateEdits?:TemplateMcpReceipt[];nativeOperations?:NativeConnectionOperation[] };
 export type McpProjectToolProposal = { id: string; sourceTaskId: string; tools: ProjectMcpTool[] | null; previous: ProjectMcpTool[] | null;
   effective: ProjectMcpTool[]; state: 'pending' | 'applied' | 'declined'; createdAt: string; settledAt?: string };
 export type McpSettingsProposal = McpConnectionProposal | McpProjectToolProposal;
@@ -231,6 +234,7 @@ export class McpTools {
   private readonly active = new Set<{ id: string; controller: AbortController; done: Promise<unknown> }>();
   private closed = false;
   private readonly oauth: McpOAuth;
+  private readonly nativeChanges=new SerialQueue();
   private readonly oauthSessions = new Map<string, SerialQueue>();
 
   constructor(dataDir: string) {
@@ -255,6 +259,7 @@ export class McpTools {
       if (Array.isArray(data)) return { connections: data };
       if (!Array.isArray(data?.connections)) throw new Error('MCP connection configuration must contain a connection list.');
       if(data.templateEdits!==undefined&&(!Array.isArray(data.templateEdits)||data.templateEdits.length>256||data.templateEdits.some(row=>!row||typeof row.requestId!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(row.requestId)||typeof row.fingerprint!=='string'||!/^[a-f0-9]{64}$/.test(row.fingerprint)||!row.result||row.result.enabled!==false||!Array.isArray(row.result.allowedTools)||row.result.allowedTools.some(tool=>typeof tool!=='string')||!['http','sse'].includes(row.result.transport)||typeof row.result.id!=='string'||typeof row.result.revision!=='string')))throw new Error('The original MCP template version receipts are invalid; preserve this configuration.');
+      if(data.nativeOperations!==undefined&&(!Array.isArray(data.nativeOperations)||data.nativeOperations.some(row=>!row||typeof row.requestId!=='string'||!/^phone-connection-[a-f0-9]{64}$/.test(row.requestId)||typeof row.fingerprint!=='string'||!/^[a-f0-9]{64}$/.test(row.fingerprint)||!row.result||row.result.recorded!==true||!['unknown','complete','failed'].includes(row.result.state))))throw new Error('The original native connection receipts are unreadable; preserve this configuration.');
       return data;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { connections: [] };
@@ -265,7 +270,7 @@ export class McpTools {
   private async read(): Promise<SavedConnection[]> { return (await this.readConfiguration()).connections; }
 
   private async writeConfiguration(data: McpConfiguration) {
-    await atomicJson(this.path, data.proposals?.length||data.templateEdits?.length ? data : data.connections);
+    await atomicJson(this.path, data.proposals?.length||data.templateEdits?.length||data.nativeOperations?.length ? data : data.connections);
   }
 
   private async update(id: string, change: (old?: SavedConnection) => SavedConnection | Promise<SavedConnection>, after?: (next: SavedConnection, old?: SavedConnection) => Promise<void>): Promise<McpConnection> {
@@ -291,6 +296,40 @@ export class McpTools {
 
   async list(): Promise<McpConnection[]> {
     return Promise.all((await this.read()).sort((a, b) => a.definition.id.localeCompare(b.definition.id)).map(connection => this.summary(connection)));
+  }
+  private nativeVersion(connection:SavedConnection){return createHash('sha256').update(stableJson(connection)).digest('hex');}
+  async nativeConnectionIdentity(id:string){const saved=(await this.read()).find(row=>row.definition.id===id);if(!saved||saved.definition.transport==='stdio')return;return {binding:this.binding(saved.definition),tools:saved.test?.status==='ok'?saved.test.tools.map(row=>row.name):[]};}
+  async nativeConnectionState(id:string,ceiling:string[]){const saved=this.require((await this.read()).find(row=>row.definition.id===id));const connection=await this.summary(saved);return {...connection,binding:this.binding(saved.definition),version:this.nativeVersion(saved),allowedTools:connection.allowedTools.filter(name=>ceiling.includes(name)),test:connection.test?{...connection.test,tools:connection.test.tools?.filter(tool=>ceiling.includes(tool.name))}:undefined};}
+  private nativeFingerprint(context:McpNativeOAuthContext,body:NativeConnectionSave){return createHash('sha256').update(stableJson([context,body])).digest('hex');}
+  async nativeConnectionReceipt(context:McpNativeOAuthContext,requestId:string,body:NativeConnectionSave){
+    const row=(await this.readConfiguration()).nativeOperations?.find(row=>row.requestId===requestId);if(!row)return null;
+    if(row.fingerprint!==this.nativeFingerprint(context,body))throw new McpProposalError(409,'Keep the complete original application connection command.');const {connection:_connection,...receipt}=row.result;return receipt;
+  }
+  async nativeConnectionAuthorization(context:McpNativeOAuthContext){return this.oauth.nativeAuthorization(context.connectionId,context.binding,context);}
+  async nativeAuthorizationContext(state:string){return this.oauth.nativeContext(state);}
+  async nativeConnectionAction(context:McpNativeOAuthContext,requestId:string,body:NativeConnectionSave,ceiling:string[],redirectUrl:string){
+    return this.nativeChanges.run(async()=>{
+      const recorded=await this.nativeConnectionReceipt(context,requestId,body);if(recorded)return recorded;
+      await this.changes.run(async()=>{
+        const data=await this.readConfiguration(),saved=this.require(data.connections.find(row=>row.definition.id===context.connectionId));
+        if(saved.definition.transport==='stdio'||body.binding!==context.binding||this.binding(saved.definition)!==context.binding||this.nativeVersion(saved)!==body.version)throw new McpProposalError(409,'Read the original connection version before changing it.');
+        if(body.operation==='enable'&&body.tools.some(name=>!ceiling.includes(name)))throw new McpProposalError(403,'Choose only the tools explicitly granted by the original computer owner.');
+        if(body.operation==='login'&&(!saved.definition.oauth||new URL(redirectUrl).protocol!=='https:'))throw new McpProposalError(409,'OAuth needs the original configured HTTPS portal and an OAuth-enabled connection.');
+        const result:NativeConnectionResult={connectionId:context.connectionId,requestId:body.requestId,operation:body.operation,recorded:true,state:'unknown'};
+        data.nativeOperations??=[];data.nativeOperations.push({requestId,fingerprint:this.nativeFingerprint(context,body),result});await this.writeConfiguration(data);
+      });
+      let result:NativeConnectionResult;
+      try{
+        let connection:McpConnection;
+        if(body.operation==='login'){await this.login(context.connectionId,redirectUrl,{context,version:body.version});connection=await this.nativeConnectionState(context.connectionId,ceiling);}
+        else if(body.operation==='logout')connection=await this.logout(context.connectionId,body.version);
+        else if(body.operation==='disable')connection=await this.disable(context.connectionId,body.version);
+        else if(body.operation==='discover')connection=await this.test(context.connectionId,undefined,body.version);
+        else connection=await this.enable(context.connectionId,body.tools,undefined,{version:body.version,requireWriteApproval:true});
+        result={connectionId:context.connectionId,requestId:body.requestId,operation:body.operation,recorded:true,state:'complete',connection:{...connection,allowedTools:connection.allowedTools.filter(name=>ceiling.includes(name)),test:connection.test?{...connection.test,tools:connection.test.tools?.filter(tool=>ceiling.includes(tool.name))}:undefined}};
+      }catch{result={connectionId:context.connectionId,requestId:body.requestId,operation:body.operation,recorded:true,state:'unknown',message:'The original operation outcome remains unresolved. Read the connection status; the same request will not be sent again.'};}
+      await this.changes.run(async()=>{const data=await this.readConfiguration(),row=data.nativeOperations!.find(row=>row.requestId===requestId)!;row.result=result;await this.writeConfiguration(data);});return result;
+    });
   }
 
   async templateState(id:string):Promise<TemplateMcpState|undefined>{
@@ -399,17 +438,18 @@ export class McpTools {
     });
   }
 
-  async login(id: string, redirectUrl: string) {
+  async login(id: string, redirectUrl: string,native?:{context:McpNativeOAuthContext;version:string}) {
     let session: McpAuthSession | undefined;
     let definition: McpDefinition | undefined;
     const changed = await this.update(id, old => {
       const saved = this.require(old);
+      if(native&&this.nativeVersion(saved)!==native.version)throw new McpProposalError(409,'The original connection changed before sign-in.');
       if (saved.definition.transport === 'stdio' || !saved.definition.oauth) throw new McpAuthError(400, 'Enable OAuth for this HTTP MCP connection first.');
       definition = saved.definition;
       return { ...saved, revision: randomUUID(), enabled: false, allowedTools: [], test: undefined };
     }, async next => {
       const definition = next.definition as McpUrlDefinition;
-      session = await this.oauth.begin(id, this.binding(definition), redirectUrl, definition.url, definition.oauth);
+      session = await this.oauth.begin(id, this.binding(definition), redirectUrl, definition.url, definition.oauth,native?.context);
     });
     const attempt = session!;
     try {
@@ -425,7 +465,8 @@ export class McpTools {
     return { authorizationUrl: attempt.authorizationUrl, expiresAt: attempt.expiresAt };
   }
 
-  async finishLogin(state: string, code: string, denied = false) {
+  async finishLogin(state: string, code: string, denied = false,native?:McpNativeOAuthContext) {
+    const original=await this.oauth.nativeContext(state);if(stableJson(original??null)!==stableJson(native??null))throw new McpAuthError(400,'Keep the original authorized OAuth callback scope.');
     const match = /^([a-z0-9][a-z0-9-]{0,31})\.[A-Za-z0-9_-]{43}$/.exec(state);
     if (!match) throw new McpAuthError(400, 'Invalid MCP authorization callback.');
     const id = match[1]!, saved = this.require((await this.read()).find(connection => connection.definition.id === id));
@@ -449,13 +490,14 @@ export class McpTools {
     }, () => this.oauth.complete(id, binding, state));
   }
 
-  async logout(id: string) {
-    return this.update(id, old => ({ ...this.require(old), revision: randomUUID(), enabled: false, allowedTools: [], test: undefined }), () => this.oauth.clear(id));
+  async logout(id: string,version?:string) {
+    return this.update(id, old => {const saved=this.require(old);if(version!==undefined&&this.nativeVersion(saved)!==version)throw new McpProposalError(409,'The original connection changed.');return { ...saved, revision: randomUUID(), enabled: false, allowedTools: [], test: undefined };}, () => this.oauth.clear(id));
   }
 
-  async test(id: string, signal?: AbortSignal): Promise<McpConnection> {
+  async test(id: string, signal?: AbortSignal,version?:string): Promise<McpConnection> {
     signal?.throwIfAborted();
     const previous = this.require((await this.read()).find(connection => connection.definition.id === id));
+    if(version!==undefined&&this.nativeVersion(previous)!==version)throw new McpProposalError(409,'The original connection changed before discovery.');
     const checkedAt = new Date().toISOString();
     let test: McpTest;
     try {
@@ -481,22 +523,23 @@ export class McpTools {
     });
   }
 
-  enable(id: string, allowedTools: string[], expectedRevision?: string): Promise<McpConnection> {
+  enable(id: string, allowedTools: string[], expectedRevision?: string,native?:{version:string;requireWriteApproval:true}): Promise<McpConnection> {
     if (!Array.isArray(allowedTools) || allowedTools.length === 0 || allowedTools.some(name => typeof name !== 'string')) {
       throw new Error('Select one or more discovered MCP tools to enable.');
     }
     return this.update(id, old => {
       const connection = this.require(old);
+      if(native&&this.nativeVersion(connection)!==native.version)throw new McpProposalError(409,'The original connection changed before enabling tools.');
       if (expectedRevision !== undefined && expectedRevision !== connection.revision) throw new Error('MCP connection changed. Test the current revision.');
       if (connection.test?.status !== 'ok') throw new Error('Test the current MCP connection before enabling it.');
       const discovered = connection.test.tools;
       if (allowedTools.some(name => !discovered.some(tool => tool.name === name))) throw new Error('Only discovered MCP tools may be enabled.');
-      return { ...connection, enabled: true, allowedTools: [...new Set(allowedTools)].sort() };
+      return { ...connection, enabled: true, allowedTools: [...new Set(allowedTools)].sort(),...(native?{approvalTools:[...new Set([...(connection.approvalTools??[]),...allowedTools.filter(name=>!discovered.find(tool=>tool.name===name)?.readOnly)])].sort()}:{} ) };
     });
   }
 
-  disable(id: string): Promise<McpConnection> {
-    return this.update(id, old => ({ ...this.require(old), enabled: false }));
+  disable(id: string,version?:string): Promise<McpConnection> {
+    return this.update(id, old => {const saved=this.require(old);if(version!==undefined&&this.nativeVersion(saved)!==version)throw new McpProposalError(409,'The original connection changed.');return { ...saved, enabled: false };});
   }
 
   setApproval(id: string, tools: string[], expectedRevision: string): Promise<McpConnection> {

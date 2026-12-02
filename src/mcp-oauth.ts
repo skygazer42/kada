@@ -3,9 +3,11 @@ import { join } from 'node:path';
 import type { OAuthClientProvider, OAuthDiscoveryState } from '@modelcontextprotocol/sdk/client/auth.js';
 import { OAuthTokensSchema, type OAuthClientInformationMixed, type OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js';
 import { atomicJson, readJson, SerialQueue } from './util.js';
+import { CredentialProtection,type ProtectedCredentialFile } from './credential-protection.js';
 
 type Material = { redirectUrl: string; serverUrl: string; client?: OAuthClientInformationMixed; tokens?: OAuthTokens; discovery?: OAuthDiscoveryState; verifier?: string };
-type Pending = Material & { state: string; expiresAt: number; exchanging?: true };
+export type McpNativeOAuthContext={pairingId:string;grantId:string;connectionId:string;binding:string;requestId:string};
+type Pending = Material & { state: string; expiresAt: number; exchanging?: true;native?:McpNativeOAuthContext;authorizationUrl?:string };
 type Saved = { binding: string; generation: string; active?: Material; pending?: Pending };
 type Scope = { pending: string } | { generation: string };
 export type McpAuthSession = { provider: OAuthClientProvider; credentials: string[]; authorizationUrl?: string; state?: string; expiresAt?: number };
@@ -53,14 +55,25 @@ function registeredClient(config?: McpOAuthSetting): OAuthClientInformationMixed
 
 export class McpOAuth {
   private readonly changes = new SerialQueue();
-  constructor(private readonly dataDir: string) {}
+  private readonly protection:CredentialProtection;
+  constructor(private readonly dataDir: string) {this.protection=new CredentialProtection(dataDir,'kada/mcp-oauth/v1');}
   private path(id: string) { return join(this.dataDir, 'mcp-oauth', id + '.json'); }
   private async read(id: string): Promise<Saved | undefined> {
-    try { return await readJson<Saved>(this.path(id)); }
+    try {const file=await readJson<Saved|ProtectedCredentialFile>(this.path(id));return 'schema' in file&&file.schema===2?JSON.parse(await this.protection.open(file)) as Saved:file as Saved;}
     catch (error) {
       if (error instanceof SyntaxError) throw new McpAuthError(400, 'Stored MCP authorization could not be read. Check its local credentials file.');
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
+  }
+  private async write(id:string,saved:Saved){await atomicJson(this.path(id),await this.protection.seal(JSON.stringify(saved)));}
+  async nativeContext(state:string){
+    const match=/^([a-z0-9][a-z0-9-]{0,31})\.[A-Za-z0-9_-]{43}$/.exec(state);if(!match)throw new McpAuthError(400,'Invalid original OAuth callback.');
+    const saved=await this.read(match[1]!);if(!saved)throw new McpAuthError(400,'The original authorization is unavailable.');return this.pending(saved,saved.binding,state).native;
+  }
+  async nativeAuthorization(id:string,binding:string,context:McpNativeOAuthContext){
+    const saved=await this.read(id),pending=saved?.pending;
+    if(saved?.binding!==binding||!pending||pending.expiresAt<=Date.now()||!pending.native||Object.entries(context).some(([key,value])=>pending.native![key as keyof McpNativeOAuthContext]!==value)||!pending.authorizationUrl)throw new McpAuthError(409,'The original mobile authorization URL is unavailable or expired.');
+    return {authorizationUrl:pending.authorizationUrl,expiresAt:pending.expiresAt};
   }
   private pending(saved: Saved | undefined, binding: string, state: string): Pending {
     const expected = Buffer.from(saved?.pending?.state ?? ''), supplied = Buffer.from(state);
@@ -76,11 +89,11 @@ export class McpOAuth {
       authorizationPending: saved?.binding === binding && Boolean(saved.pending && saved.pending.expiresAt > Date.now()) };
   }
   async clear(id: string) {
-    await this.changes.run(() => atomicJson(this.path(id), { binding: '', generation: randomUUID() }));
+    await this.changes.run(() => this.write(id, { binding: '', generation: randomUUID() }));
   }
-  async begin(id: string, binding: string, redirectUrl: string, serverUrl: string, config?: McpOAuthSetting): Promise<McpAuthSession> {
+  async begin(id: string, binding: string, redirectUrl: string, serverUrl: string, config?: McpOAuthSetting,native?:McpNativeOAuthContext): Promise<McpAuthSession> {
     const redirect = new URL(redirectUrl);
-    if (redirect.protocol !== 'http:' || redirect.hostname !== '127.0.0.1' || redirect.username || redirect.password || redirect.search || redirect.hash) {
+    if ((native?redirect.protocol!=='https:'||redirect.pathname!=='/remote/mcp-oauth/callback':redirect.protocol !== 'http:' || redirect.hostname !== '127.0.0.1') || redirect.username || redirect.password || redirect.search || redirect.hash) {
       throw new McpAuthError(400, 'OAuth needs the local daemon callback URL.');
     }
     const state = id + '.' + randomBytes(32).toString('base64url');
@@ -90,9 +103,9 @@ export class McpOAuth {
       const prior = await this.read(id);
       const saved: Saved = prior?.binding === binding ? prior : { binding, generation: randomUUID() };
       const active = saved.active;
-      saved.pending = { state, expiresAt, redirectUrl, serverUrl, ...(active?.redirectUrl === redirectUrl ? { client: active.client } : {}),
+      saved.pending = { state, expiresAt, redirectUrl, serverUrl,...(native?{native}:{}), ...(active?.redirectUrl === redirectUrl ? { client: active.client } : {}),
         ...(active?.discovery ? { discovery: active.discovery } : {}) };
-      await atomicJson(this.path(id), saved);
+      await this.write(id, saved);
     });
     session.state = state; session.expiresAt = expiresAt;
     return session;
@@ -109,7 +122,7 @@ export class McpOAuth {
       if (pending.tokens) return { needsExchange: false, session };
       if (pending.exchanging) throw new McpAuthError(409, 'This authorization code was already submitted. Start sign-in again if its result is unknown.');
       pending.exchanging = true;
-      await atomicJson(this.path(id), saved);
+      await this.write(id, saved!);
       return { needsExchange: true, session };
     });
     return claimed;
@@ -118,9 +131,9 @@ export class McpOAuth {
     await this.changes.run(async () => {
       const saved = (await this.read(id))!, pending = this.pending(saved, binding, state);
       if (!pending.tokens) throw new McpAuthError(502, 'The MCP service did not save an authorization grant.');
-      const { state: _state, expiresAt: _expires, exchanging: _exchanging, verifier: _verifier, ...active } = pending;
+      const { state: _state, expiresAt: _expires, exchanging: _exchanging, verifier: _verifier,native:_native,authorizationUrl:_authorizationUrl, ...active } = pending;
       saved.active = active; saved.generation = randomUUID(); delete saved.pending;
-      await atomicJson(this.path(id), saved);
+      await this.write(id, saved);
     });
   }
   async ready(id: string, binding: string, state: string) {
@@ -132,7 +145,7 @@ export class McpOAuth {
       const saved = await this.read(id);
       if (saved?.binding !== binding || saved.pending?.state !== state) return;
       delete saved.pending;
-      await atomicJson(this.path(id), saved);
+      await this.write(id, saved);
     });
   }
   private session(id: string, binding: string, scope: Scope, initial: Material, config?: McpOAuthSetting): McpAuthSession {
@@ -145,7 +158,7 @@ export class McpOAuth {
     };
     const read = async () => material(await this.read(id));
     const write = (change: (value: Material) => void) => this.changes.run(async () => {
-      const saved = await this.read(id); change(material(saved)); await atomicJson(this.path(id), saved);
+      const saved = await this.read(id); change(material(saved)); await this.write(id, saved!);
     });
     const remember = (...values: (string | undefined)[]) => { for (const value of values) if (value && !credentials.includes(value)) credentials.push(value); };
     remember(initial.client?.client_secret, initial.tokens?.access_token, initial.tokens?.refresh_token, initial.tokens?.id_token);
@@ -187,6 +200,8 @@ export class McpOAuth {
         const valid = oauthUrl(url, loopback(new URL(serverUrl)));
         if (valid.href.length > 8192) throw new McpAuthError(400, 'The MCP authorization URL is too long.');
         session.authorizationUrl = valid.href;
+        const pendingState=scope.pending;
+        await this.changes.run(async()=>{const saved=await this.read(id),pending=this.pending(saved,binding,pendingState);pending.authorizationUrl=valid.href;await this.write(id,saved!);});
       },
     } };
     return session;

@@ -1,0 +1,21 @@
+{
+  "repository": "https://github.com/milind-soni/OpenMausBot",
+  "commit": "3aec210054cdbafec0701100796335f0de1a5b8e",
+  "license": "Apache-2.0; existing LICENSE and NOTICE retained",
+  "files": [
+    {"path": "server/vault-store.ts", "saved": "login-source/server/vault-store.ts", "symbols": ["VaultStore.key", "VaultStore.read", "VaultStore.write"], "implementation": "Independent random 32-byte Vault key, per-user 0600 key file and encrypted local records; no browser process key or environment secret"}
+  ],
+  "ports": ["src/credential-protection.ts", "src/browser-logins.ts", "src/application-credentials.ts", "src/mcp-oauth.ts"],
+  "adaptations": [
+    "Existing Node AES-256-GCM and per-store associated data reused; Windows DPAPI envelope unchanged",
+    "Linux/macOS separate 0700 key directory, 0600 randomly named original key, user ownership and no-follow checks at actual key read, original key reference retained in protected envelope",
+    "Missing/unreadable original keys and invalid authentication refuse access without replacing store or creating a new key for it",
+    "Existing private application credential and MCP OAuth JSON remain readable, seal on their next original explicit write; no eager migration or credential inspection was run",
+    "New original OAuth material is sealed through the same helper; no OS keychain, libsecret service, daemon, password manager or dependency added",
+    "Donor unreadable-store replacement is deliberately omitted to preserve original credentials and durable receipts"
+  ],
+  "securityBoundary": "POSIX protection is encrypted data plus a user-owned permission-protected key file, as in the donor. It is not hardware-bound encryption or a Keychain/libsecret integration; copying both key and ciphertext permits decryption.",
+  "sourceMethod": "Exact fixed-commit raw source retained; no integrity/blob/hash validation executed",
+  "testsRun": false, "newTestsWritten": false, "compilationRun": false, "checksRun": false, "sourceIntegrityChecksRun": false,
+  "realCredentialsRead": false, "realAccountsUsed": false, "keyMigrationRun": false, "dependencyInstallRun": false
+}

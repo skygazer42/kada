@@ -32,3 +32,5 @@ Status: implemented
 
 
 AO 的显式 HTTPS 配置、原成员/群组填充和精确原问题回执追加见[新 owner 填充记录](../feature/2026-11-30-scoped-member-browser-login.md)。它保留原本地默认与私有填充边界；新源码没有启用真实网站或扩大正在运行的驱动配置，全部未验证。
+
+Linux／macOS 的独立 0600 文件密钥保护及原存储兼容见[便携存储增量](2026-12-01-native-accounts-and-portable-secrets.md)；Windows 和原填充范围不变，Keychain／libsecret 仍属于未引入的可选后端。

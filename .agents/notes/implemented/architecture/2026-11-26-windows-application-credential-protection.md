@@ -17,3 +17,5 @@ Windows 用 AES-256-GCM 密封整份凭据记录，以 DPAPI 当前用户保护�
 ## Consequences
 
 旧格式在首次成功写入时迁移。解封或认证校验失败时原文件保留。备份恢复取决于 Windows 用户配置，类 Unix 平台仍需自己的密钥库接入。
+
+后续 Linux／macOS 独立文件密钥适配见[手机账号与便携存储](2026-12-01-native-accounts-and-portable-secrets.md)。该增量采用 OpenMaus 的 0600 密钥方式，并未实现系统 Keychain／libsecret，也不改变本篇 DPAPI 决定；新源码未验证。

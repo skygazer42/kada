@@ -8,7 +8,7 @@ import { lookup } from 'node:dns/promises';
 import { request as httpsRequest } from 'node:https';
 import type { LookupFunction } from 'node:net';
 import { atomicJson, readJson, SerialQueue } from './util.js';
-import { WindowsCredentialProtection, type ProtectedCredentialFile } from './windows-credential-protection.js';
+import { CredentialProtection, type ProtectedCredentialFile } from './credential-protection.js';
 
 export type CredentialAuth = { type: 'bearer' } | { type: 'header'; name: string } | { type: 'basic'; username: string };
 export type CredentialDestination = { name: string; origin: string; auth: CredentialAuth };
@@ -86,8 +86,8 @@ export class ApplicationCredentials {
   private readonly directory: string;
   private readonly path: string;
   private readonly queue = new SerialQueue();
-  private readonly protection = new WindowsCredentialProtection();
-  constructor(dataDir: string, private readonly network: CredentialNetwork = {}) { this.directory = join(dataDir, 'application-credentials'); this.path = join(this.directory, 'items.json'); }
+  private readonly protection:CredentialProtection;
+  constructor(dataDir: string, private readonly network: CredentialNetwork = {}) { this.directory = join(dataDir, 'application-credentials'); this.path = join(this.directory, 'items.json');this.protection=new CredentialProtection(dataDir); }
   private async exclusive<T>(action: () => Promise<T>) {
     return this.queue.run(async () => {
       await mkdir(this.directory, { recursive: true, mode: 0o700 });
@@ -123,10 +123,7 @@ export class ApplicationCredentials {
     return saved;
   }
   private async persist(saved: Saved) {
-    const file = process.platform === 'win32'
-      ? await this.protection.seal(JSON.stringify(saved))
-      : saved;
-    await atomicJson(this.path, file);
+    await atomicJson(this.path, await this.protection.seal(JSON.stringify(saved)));
   }
   async list(project: string): Promise<ApplicationCredential[]> {
     projectKey(project);

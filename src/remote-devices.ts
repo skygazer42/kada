@@ -8,6 +8,7 @@ import { cloudDesktopGrantSchema,type SharedCloudDesktop } from './shared-cloud-
 import { cloudManagementGrantSchema,type SharedCloudManagementGrant } from './shared-cloud-management.js';
 import { systemDesktopGrantSchema,type SystemDesktopGrant } from './shared-system-desktops.js';
 import { workflowEditorGrantSchema } from './native-workflow-editors.js';
+import { nativeConnectionGrantSchema,type NativeConnectionGrant } from './native-connections.js';
 import type { NativeRoutineOrigin } from './routines.js';
 
 export type SharedApproval = { taskId: string; approvalId: string; digest: string };
@@ -72,6 +73,18 @@ export class RemoteDevices {
     catch(error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []; throw error; }
   }
   async list() { return (await this.credentials()).map(({accountId,deviceId,assistantChatTaskId}) => ({accountId,deviceId,...(assistantChatTaskId?{assistantChatTaskId}:{})})); }
+  async connectionGrants(accountId:string,deviceId:string){this.validate(accountId,deviceId);const device=(await this.credentials()).find(row=>row.accountId===accountId&&row.deviceId===deviceId);if(!device)throw Object.assign(new Error('Original paired device not found.'),{status:404});return (device.sharedConnections??[]).map(row=>nativeConnectionGrantSchema.parse(row));}
+  async setSharedConnection(accountId:string,deviceId:string,input:Omit<NativeConnectionGrant,'grantId'>&{grantId?:string},shared:boolean){
+    this.validate(accountId,deviceId);nativeConnectionGrantSchema.extend({grantId:nativeConnectionGrantSchema.shape.grantId.optional()}).parse(input);
+    return this.changes.run(async()=>{
+      const devices=await this.credentials(),device=devices.find(row=>row.accountId===accountId&&row.deviceId===deviceId);if(!device)throw Object.assign(new Error('Original paired device not found.'),{status:404});
+      const rows=device.sharedConnections??[],prior=rows.find(row=>row.connectionId===input.connectionId);
+      if(prior&&prior.grantId!==input.grantId)throw Object.assign(new Error('Read the original connection grant before replacing or withdrawing it.'),{status:409});
+      if(!shared){device.sharedConnections=rows.filter(row=>row!==prior);await atomicJson(this.path,devices);return {shared:false};}
+      if(prior?.binding===input.binding&&JSON.stringify(prior.tools)===JSON.stringify(input.tools))return {shared:true,grant:prior};
+      const grant=nativeConnectionGrantSchema.parse({...input,grantId:randomUUID()});device.sharedConnections=[...rows.filter(row=>row!==prior),grant];await atomicJson(this.path,devices);return {shared:true,grant};
+    });
+  }
   async setSharedApproval(accountId: string, deviceId: string, approval: SharedApproval, shared: boolean) {
     this.validate(accountId, deviceId);
     return this.changes.run(async () => {
