@@ -78,5 +78,22 @@ export class NotificationStore {
     });
   }
   async notified(occurrenceId: string) { return this.changes.run(async () => (await this.load()).reminders.some(item => item.id === hash(['routine', occurrenceId]))); }
-  async system(key:string,detail:string,workspace?:string){return this.changes.run(async()=>{const saved=await this.load(),id=hash(['system',key]);if(!saved.reminders.some(row=>row.id===id)){saved.reminders.push({id,revision:1,event:key.startsWith('brief:')?'brief':'budget_limited',at:Date.now(),detail,readAt:null,...(workspace?{workspace}:{})});await atomicJson(this.path,saved);}});}
+  async system(key: string, detail: string, workspace?: string) {
+    return this.changes.run(async () => {
+      const saved = await this.load();
+      const id = hash(['system', key]);
+      if (saved.reminders.some(row => row.id === id)) return;
+
+      saved.reminders.push({
+        id,
+        revision: 1,
+        event: key.startsWith('brief:') ? 'brief' : 'budget_limited',
+        at: Date.now(),
+        detail,
+        readAt: null,
+        ...(workspace ? { workspace } : {}),
+      });
+      await atomicJson(this.path, saved);
+    });
+  }
 }

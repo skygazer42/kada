@@ -32,13 +32,21 @@ export function cloudModels(): Models {
     baseUrl: siliconFlowModel.baseUrl,
     auth: { apiKey: envApiKeyAuth("SiliconFlow API key", ["SILICONFLOW_API_KEY"]) },
     // shortcut: keep the conservative 32k window until provider model metadata is configured.
-    models: [siliconFlowModel,{...siliconFlowModel,id:'deepseek-ai/DeepSeek-V3.2',name:'DeepSeek V3.2'}],
+    models: [
+      siliconFlowModel,
+      { ...siliconFlowModel, id: "deepseek-ai/DeepSeek-V3.2", name: "DeepSeek V3.2" },
+    ],
     api: openAICompletionsApi(),
   }));
   return models;
 }
 /** Pi owns persistent login, credential locking and refresh; preserve Kada's existing custom provider. */
-export async function persistentCloudModels():Promise<Models>{const runtime=await ModelRuntime.create({allowModelNetwork:false,refreshOnCreate:false});const silicon=cloudModels().getProvider(siliconFlowModel.provider)!;runtime.registerNativeProvider(silicon);return runtime;}
+export async function persistentCloudModels(): Promise<Models> {
+  const runtime = await ModelRuntime.create({ allowModelNetwork: false, refreshOnCreate: false });
+  const silicon = cloudModels().getProvider(siliconFlowModel.provider)!;
+  runtime.registerNativeProvider(silicon);
+  return runtime;
+}
 export function validateModel(models: Models, ref: ModelRef | undefined): ModelRef {
   if (!ref) throw new Error("No model configured. Set MODEL_PROVIDER and MODEL_ID, or create harness.config.json. Use the models command to list providers and model IDs.");
   if (!models.getModel(ref.provider, ref.modelId)) throw new Error(`Unknown model ${ref.provider}/${ref.modelId}. Use the models command to list the installed Pi catalog.`);

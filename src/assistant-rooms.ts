@@ -522,7 +522,14 @@ function roomDelivery(options?: RoomBrowserOptions) { return defineTask<Delivery
         if(used.cost+quote.estimatedCostUsd>input.limits.costLimit){flow.stopReason='The remaining original budget cannot cover this media estimate.';await finishWorkflow(tx,input.key,runtime.now(),'unanswered');return {status:'terminal',outcome:{status:'completed',result:null}};}
         usageConversation=turn.current.target;const usage=await tx.doc(UsageDoc,usageConversation),bucket=usage.tools[kind==='video'?'workflow_generate_video':'workflow_generate_image']??={input:0,output:0,cacheRead:0,cacheWrite:0,totalTokens:0,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}};
         bucket.cost.total+=quote.estimatedCostUsd;bucket.cost.output+=quote.estimatedCostUsd;
-        (await tx.doc(DailyUsageDoc)).requests['media:'+input.key+':'+approvalId]??={at:runtime.now(),provider:quote.provider,model:quote.model,cost:quote.estimatedCostUsd,tokens:0};
+        const dailyUsage = await tx.doc(DailyUsageDoc);
+        dailyUsage.requests['media:' + input.key + ':' + approvalId] ??= {
+          at: runtime.now(),
+          provider: quote.provider,
+          model: quote.model,
+          cost: quote.estimatedCostUsd,
+          tokens: 0,
+        };
         approval.image.state='dispatching';approval.image.usageConversation=usageConversation;workId=turn.fileWorkId;workspacePath=(await tx.doc(AgentDoc,ROOT_CONVERSATION_ID)).cwd;ready=true;
       },context);
       if(!ready)return;
@@ -577,7 +584,15 @@ function roomDelivery(options?: RoomBrowserOptions) { return defineTask<Delivery
           await runtime.commit(async tx=>{const turn=(await tx.doc(RoomState)).turns[input.key]!,flow=turn.workflow!,approval=flow.approvals?.[approvalId];
             if(approval?.image?.state==='dispatching'){
               const rejected=error instanceof MediaGenerationError&&!error.uncertain;approval.image.state=rejected?'failed':'uncertain';approval.image.problem=error instanceof MediaGenerationError?error.code:'original_result_unconfirmed';
-              if(rejected&&approval.image.usageConversation){const usage=await tx.doc(UsageDoc,approval.image.usageConversation),bucket=usage.tools[kind==='video'?'workflow_generate_video':'workflow_generate_image'];if(bucket){bucket.cost.total-=approval.image.quote.estimatedCostUsd;bucket.cost.output-=approval.image.quote.estimatedCostUsd;}delete (await tx.doc(DailyUsageDoc)).requests['media:'+input.key+':'+approvalId];}
+              if (rejected && approval.image.usageConversation) {
+                const usage = await tx.doc(UsageDoc, approval.image.usageConversation);
+                const bucket = usage.tools[kind === 'video' ? 'workflow_generate_video' : 'workflow_generate_image'];
+                if (bucket) {
+                  bucket.cost.total -= approval.image.quote.estimatedCostUsd;
+                  bucket.cost.output -= approval.image.quote.estimatedCostUsd;
+                }
+                delete (await tx.doc(DailyUsageDoc)).requests['media:' + input.key + ':' + approvalId];
+              }
             }
             flow.stopReason='The original media action did not produce a confirmed deliverable. No replacement request was sent.';await finishWorkflow(tx,input.key,runtime.now(),'unanswered');return {status:'terminal',outcome:{status:'completed',result:null}};
           },context);return;

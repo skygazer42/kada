@@ -324,17 +324,60 @@ export const workbenchPage = String.raw`<!doctype html>
       byId('inbox').toggleAttribute('aria-current', view === 'inbox');
     }
     function renderInbox() {
-      const brief=directory.brief;
-      const card=element('section','','brief');card.append(element('h2',brief?.card?.day?'每日简报 · '+brief.card.day:'每日简报'));
-      if(brief?.enabled&&brief.card){
-        for(const row of brief.card.rows){const item=element('article','','inbox-row');const title=row.taskId?button(row.title,()=>select(row.taskId)):element('strong',row.title);item.append(title,element('span',row.detail,'status-text'));item.append(button('本日略过',async()=>{await api('/brief/dismiss',{key:row.key});await refreshDirectory();}));card.append(item);}
-        for(const reason of brief.card.unavailable)card.append(element('p',reason,'status-text'));
-        if(!brief.card.rows.length)card.append(element('p','当前没有需要汇总的新事项。','status-text'));
-      }else card.append(element('p','开启后汇总本项目原任务、待办、会议与已授权的重要邮件，不额外调用模型。','status-text'));
-      const form=document.createElement('form');const enabled=document.createElement('input');enabled.type='checkbox';enabled.checked=brief?.enabled===true;const enabledLabel=element('label','启用此项目每日简报 ');enabledLabel.append(enabled);
-      const zone=document.createElement('input');zone.value=brief?.settings?.timeZone||Intl.DateTimeFormat().resolvedOptions().timeZone;zone.required=true;zone.setAttribute('aria-label','简报 IANA 时区');
-      const time=document.createElement('input');time.type='time';time.value=brief?.settings?.morning||'08:00';time.required=true;time.setAttribute('aria-label','简报时间');const save=element('button','保存简报设置','subtle');save.type='submit';form.append(enabledLabel,zone,time,save);
-      form.addEventListener('submit',event=>{event.preventDefault();save.disabled=true;void api('/brief/settings',{enabled:enabled.checked,timeZone:zone.value,morning:time.value}).then(refreshDirectory).catch(failure=>error(failure.message)).finally(()=>save.disabled=false);});card.append(form);
+      const brief = directory.brief;
+      const card = element('section', '', 'brief');
+      card.append(element('h2', brief?.card?.day ? '每日简报 · ' + brief.card.day : '每日简报'));
+      if (brief?.enabled && brief.card) {
+        for (const row of brief.card.rows) {
+          const item = element('article', '', 'inbox-row');
+          const title = row.taskId
+            ? button(row.title, () => select(row.taskId))
+            : element('strong', row.title);
+          item.append(title, element('span', row.detail, 'status-text'));
+          item.append(button('本日略过', async () => {
+            await api('/brief/dismiss', { key: row.key });
+            await refreshDirectory();
+          }));
+          card.append(item);
+        }
+        for (const reason of brief.card.unavailable) card.append(element('p', reason, 'status-text'));
+        if (!brief.card.rows.length) card.append(element('p', '当前没有需要汇总的新事项。', 'status-text'));
+      } else {
+        card.append(element('p', '开启后汇总本项目原任务、待办、会议与已授权的重要邮件，不额外调用模型。', 'status-text'));
+      }
+
+      const form = document.createElement("form");
+      const enabled = document.createElement("input");
+      enabled.type = "checkbox";
+      enabled.checked = brief?.enabled === true;
+      const enabledLabel = element('label', '启用此项目每日简报 ');
+      enabledLabel.append(enabled);
+
+      const zone = document.createElement("input");
+      zone.value = brief?.settings?.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+      zone.required = true;
+      zone.setAttribute('aria-label', '简报 IANA 时区');
+      const time = document.createElement("input");
+      time.type = "time";
+      time.value = brief?.settings?.morning || '08:00';
+      time.required = true;
+      time.setAttribute('aria-label', '简报时间');
+      const save = element('button', '保存简报设置', 'subtle');
+      save.type = "submit";
+      form.append(enabledLabel, zone, time, save);
+      form.addEventListener("submit", event => {
+        event.preventDefault();
+        save.disabled = true;
+        void api('/brief/settings', {
+          enabled: enabled.checked,
+          timeZone: zone.value,
+          morning: time.value,
+        })
+          .then(refreshDirectory)
+          .catch(failure => error(failure.message))
+          .finally(() => save.disabled = false);
+      });
+      card.append(form);
       const entries = directory.inbox.map(event => {
         const thread = directory.threads.find(item => item.id === event.taskId);
         const title = thread?.title || '任务通知';

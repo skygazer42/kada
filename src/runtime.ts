@@ -1,12 +1,12 @@
 import { access, mkdir, readdir, stat } from "node:fs/promises";
-import { join, resolve,isAbsolute } from "node:path";
+import { join, resolve, isAbsolute } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import { Harness, LiveDoc, UserEntry, AssistantEntry, UsageDoc, ROOT_CONVERSATION_ID, configure, createRegistry, createSession, defineExtension, type Conversation, type ConversationRecord, type Cursor, type EntryId, type EntryRecord, type Extension, type GenerationHooks, type HookApi, type JsonObject, type SubmissionId, type SubmissionRecord, type TaskId, type ToolExecutionApi, type Tx } from "@earendil-works/pi-durable";
 import { estimateContextTokens } from "@earendil-works/pi-ai/utils/estimate";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { createToolSearchExtension } from '@earendil-works/pi-durable/tool-search';
+import { createToolSearchExtension } from "@earendil-works/pi-durable/tool-search";
 import { getSupportedThinkingLevels, type Models, type ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { browserProfilePattern, modelRef, thinkingLevel as parseThinkingLevel, type Config, type ModelRef } from "./config.js";
 import { ReadEvidence, TextFileError, Workspace, workspaceExtension } from "./workspace.js";
@@ -17,10 +17,10 @@ import { acceptanceChecks, checkArtifacts, failedCheckFeedback, type AcceptanceC
 import { GoalDoc, Reviews, changeGoal, goalExtension, plain, readGoal, remoteProgressKind, remoteProgressLabel, reviewExtension, type GoalChange, type GoalState } from "./goal.js";
 import { localEnvironment, localExecution, taskCompaction } from "./execution.js";
 import { taskUsage } from "./budget.js";
-import { documentInputExtension } from './document-input.js';
-import { DailyBudget,DailyBudgetError,dailyBudgetModels,usageDay,DailyUsageDoc } from './daily-budget.js';
-import { DailyBrief,type BriefRow } from './daily-brief.js';
-import { Teaching } from './teaching.js';
+import { documentInputExtension } from "./document-input.js";
+import { DailyBudget, DailyBudgetError, dailyBudgetModels, usageDay, DailyUsageDoc } from "./daily-budget.js";
+import { DailyBrief, type BriefRow } from "./daily-brief.js";
+import { Teaching } from "./teaching.js";
 import { ToolResults,toolResultsExtension,toolResultReader } from './tool-results.js';
 import { needsWeb, WebUse, webExtension } from "./web.js";
 import { assistantBrowserOwner, roomBrowserOwner, type ComputerBridge,type BrowserPin } from "./computer.js";
@@ -368,9 +368,9 @@ const browserSignInDeclined = 'The user declined the requested browser step. Con
 
 /** Each top-level task owns a Pi session. The host, rather than the model, decides completion. */
 export class LocalRuntime {
-  readonly dailyBudget:DailyBudget;
-  readonly dailyBrief:DailyBrief;
-  readonly teaching:Teaching;
+  readonly dailyBudget: DailyBudget;
+  readonly dailyBrief: DailyBrief;
+  readonly teaching: Teaching;
   readonly providers: ProviderSettings;
   readonly mcp: McpTools;
   readonly gmail: ProjectGmail;
@@ -402,14 +402,18 @@ export class LocalRuntime {
   private ticking = false;
   private appEventMaintenanceReady = false;
   private messageTriggerNextAt = 0;
-  private briefNextAt=0;
-  private briefRun?:Promise<void>;
+  private briefNextAt = 0;
+  private briefRun?: Promise<void>;
   private timer: NodeJS.Timeout;
   private methodStore?: Promise<MethodStore>;
   private skillStore?: Promise<SkillStore>;
   private discovery: LocalDiscovery;
   constructor(readonly config: Config, private options: RuntimeOptions) {
-    this.dailyBudget=new DailyBudget(config.dataDir,(day,zone)=>this.dailyUsage(day,zone),(day,message)=>this.inbox.system('daily-budget:'+day,message));
+    this.dailyBudget = new DailyBudget(
+      config.dataDir,
+      (day, zone) => this.dailyUsage(day, zone),
+      (day, message) => this.inbox.system("daily-budget:" + day, message),
+    );
     this.providers = new ProviderSettings(config.dataDir, options.models);
     this.mcp = new McpTools(config.dataDir);
     this.gmail = new ProjectGmail(config.dataDir, this.mcp);
@@ -436,18 +440,56 @@ export class LocalRuntime {
       }),
     }, this.assistants);
     this.inbox = new NotificationStore(config.dataDir);
-    this.dailyBrief=new DailyBrief(config.dataDir,(project,after)=>this.briefRows(project,after),(key,message,project)=>this.inbox.system(key,message,project));
-    const teachingBridge=(profile:string|null,driver:string,id:string)=>{const bridge=this.computerFor(profile??undefined);if(!bridge?.humanDesktop||bridge.browserKey?.()!==driver||!bridge.ownsControl?.(id))throw new Error('The original teaching desktop or human control changed.');return bridge;};
-    this.teaching=new Teaching(config.dataDir,{
-      profiles:project=>[{profile:null,bridge:this.computerFor(undefined,project)},...[...(this.options.browserProfiles??[])].map(([profile])=>({profile,bridge:this.computerFor(profile,project)}))].flatMap(({profile,bridge})=>{const status=bridge?.status?.(),driver=bridge?.browserKey?.();return status?.connected&&status.kind==='windows-desktop'&&bridge?.humanDesktop&&driver?[{profile,driver,title:profile??'原默认桌面'}]:[];}),
-      take:(profile,driver,id)=>this.computerControl('takeover',profile??undefined,driver,id),
-      release:async(profile,driver,id)=>{const bridge=this.computerFor(profile??undefined);if(!bridge?.ownsControl?.(id))return {released:false};return this.computerControl('return',profile??undefined,driver,id);},
-      frame:async(profile,driver,id)=>{const result=await teachingBridge(profile,driver,id).humanDesktop!(id,driver,{kind:'frame'});if(result.kind!=='frame')throw new Error('The original teaching frame is unavailable.');return result.frame;},
-      input:(profile,driver,id,frameId,input)=>teachingBridge(profile,driver,id).humanDesktop!(id,driver,{kind:'input',frameId,input}),
-      save:(project,path)=>this.importSkill(project,path),
+    this.dailyBrief = new DailyBrief(
+      config.dataDir,
+      (project, after) => this.briefRows(project, after),
+      (key, message, project) => this.inbox.system(key, message, project),
+    );
+    const teachingBridge = (profile: string | null, driver: string, id: string) => {
+      const bridge = this.computerFor(profile ?? undefined);
+      if (!bridge?.humanDesktop || bridge.browserKey?.() !== driver || !bridge.ownsControl?.(id)) {
+        throw new Error("The original teaching desktop or human control changed.");
+      }
+      return bridge;
+    };
+    this.teaching = new Teaching(config.dataDir, {
+      profiles: project => [
+        { profile: null, bridge: this.computerFor(undefined, project) },
+        ...[...(this.options.browserProfiles ?? [])].map(([profile]) => ({
+          profile,
+          bridge: this.computerFor(profile, project),
+        })),
+      ].flatMap(({ profile, bridge }) => {
+        const status = bridge?.status?.();
+        const driver = bridge?.browserKey?.();
+        return status?.connected && status.kind === "windows-desktop" && bridge?.humanDesktop && driver
+          ? [{ profile, driver, title: profile ?? "原默认桌面" }]
+          : [];
+      }),
+      take: (profile, driver, id) => this.computerControl("takeover", profile ?? undefined, driver, id),
+      release: async (profile, driver, id) => {
+        const bridge = this.computerFor(profile ?? undefined);
+        if (!bridge?.ownsControl?.(id)) return { released: false };
+        return this.computerControl("return", profile ?? undefined, driver, id);
+      },
+      frame: async (profile, driver, id) => {
+        const result = await teachingBridge(profile, driver, id).humanDesktop!(id, driver, { kind: "frame" });
+        if (result.kind !== "frame") throw new Error("The original teaching frame is unavailable.");
+        return result.frame;
+      },
+      input: (profile, driver, id, frameId, input) =>
+        teachingBridge(profile, driver, id).humanDesktop!(id, driver, { kind: "input", frameId, input }),
+      save: (project, path) => this.importSkill(project, path),
     });
     this.routines = new LocalRoutines({...options.routineClock,dataDir:config.dataDir,mcp:this.mcp,gmail:this.gmail,calendar:this.calendars,assistants:this.assistants,http:options.routineHttp,lastUserActivity:workspace => this.lastUserActivity(workspace),
-      deferExecutionUntil:async()=>{try{await this.dailyBudget.require();}catch(error){if(error instanceof DailyBudgetError)return Date.parse(error.resetsAt);throw error;}},
+      deferExecutionUntil: async () => {
+        try {
+          await this.dailyBudget.require();
+        } catch (error) {
+          if (error instanceof DailyBudgetError) return Date.parse(error.resetsAt);
+          throw error;
+        }
+      },
       validateReportTo: (workspace, id,continuity) => this.requireRoutineReportTarget(workspace, id,continuity),previousRun:occurrence=>this.previousRoutineRun(occurrence),
       validateWorkflow: async (workspace, room, workflow, originChat,binding) => { await this.requireRoutineWorkflow(workspace, room, workflow, originChat,binding); },
       validateMessageSource:async(workspace,id)=>{const active=await this.requireWorkflowMessageSource(workspace,id),page=await active.storage.scanSubmissions({conversationId:active.root.id,order:'descending'},1,undefined,ctx);return Number(page.items[0]?.id??0);},
@@ -528,7 +570,13 @@ export class LocalRuntime {
       if(this.appEventMaintenanceReady)this.gmailWatches.tick();
       if(this.appEventMaintenanceReady)this.calendarWatches.tick();
       if(this.appEventMaintenanceReady)this.remoteComputerWork.tick();
-      if(this.appEventMaintenanceReady&&!this.briefRun&&Date.now()>=this.briefNextAt){this.briefNextAt=Date.now()+60_000;this.briefRun=Promise.all([this.dailyBrief.tick(),this.teaching.tick()]).then(()=>{}).catch(error=>console.error(errorText(error))).finally(()=>{this.briefRun=undefined;});}
+      if (this.appEventMaintenanceReady && !this.briefRun && Date.now() >= this.briefNextAt) {
+        this.briefNextAt = Date.now() + 60_000;
+        this.briefRun = Promise.all([this.dailyBrief.tick(), this.teaching.tick()])
+          .then(() => {})
+          .catch(error => console.error(errorText(error)))
+          .finally(() => { this.briefRun = undefined; });
+      }
       if (this.ticking) return;
       this.ticking = true;
       void this.changes.run(async () => {
@@ -563,26 +611,133 @@ export class LocalRuntime {
     return join(this.config.dataDir, "tasks", id);
   }
   private metaFile(id: string): string { return join(this.directory(id), "task.json"); }
-  private async briefRows(project:string,after:number){
-    const rows:BriefRow[]=[],unavailable:string[]=[];
-    for(const task of await this.list('all',project)){if(task.group==='pending')rows.push({key:'need:'+task.id,kind:'needs_you',title:task.thread?.title??task.objective,detail:task.status,taskId:task.id});else if(task.group==='delivered'){const status=await this.status(task.id);const at=status.goal?.verification?.completedAt??task.createdAt;if(at>=after)rows.push({key:'done:'+task.id,kind:'completed',title:task.thread?.title??task.objective,detail:status.goal?.candidate?.summary??task.status,taskId:task.id,at});}}
-    for(const item of await this.workItems.list(project))if(!item.archived&&item.status!=='done'&&item.updatedAt>=after)rows.push({key:'item:'+item.id,kind:'work_item',title:item.title,detail:(item.dueDate??item.dueAt??'')+' · '+item.priority,at:item.updatedAt});
-    for(const notice of (await this.notifications(project)).filter(item=>item.event==='reminder'&&item.at>=after))rows.push({key:notice.id,kind:'needs_you',title:'原提醒',detail:notice.detail,taskId:notice.taskId,at:notice.at});
-    const calendar=await this.calendars.assistantCalendar(project);if(calendar){try{const result=await this.calendars.range(project,undefined,undefined,{project,fingerprint:calendar.fingerprint});for(const event of result.events)rows.push({key:'meeting:'+event.id,kind:'meeting',title:event.title,detail:event.start});}catch{unavailable.push('原日历暂不可读或授权已变化。');}}
-    const mailbox=await this.gmail.assistantMailbox(project);if(mailbox){try{const result=await this.gmail.search(project,{query:'is:unread is:important newer_than:1d',limit:10},{fingerprint:mailbox.fingerprint});rows.push({key:'mail:'+createHash('sha256').update(result.text).digest('hex'),kind:'mail',title:'原邮箱的重要未读邮件',detail:result.text.slice(0,5000)});}catch{unavailable.push('原邮箱暂不可读或授权已变化。');}}
-    return {rows,unavailable};
+  private async briefRows(project: string, after: number) {
+    const rows: BriefRow[] = [];
+    const unavailable: string[] = [];
+
+    for (const task of await this.list("all", project)) {
+      if (task.group === "pending") {
+        rows.push({
+          key: "need:" + task.id,
+          kind: "needs_you",
+          title: task.thread?.title ?? task.objective,
+          detail: task.status,
+          taskId: task.id,
+        });
+      } else if (task.group === "delivered") {
+        const status = await this.status(task.id);
+        const at = status.goal?.verification?.completedAt ?? task.createdAt;
+        if (at >= after) {
+          rows.push({
+            key: "done:" + task.id,
+            kind: "completed",
+            title: task.thread?.title ?? task.objective,
+            detail: status.goal?.candidate?.summary ?? task.status,
+            taskId: task.id,
+            at,
+          });
+        }
+      }
+    }
+
+    for (const item of await this.workItems.list(project)) {
+      if (item.archived || item.status === "done" || item.updatedAt < after) continue;
+      rows.push({
+        key: "item:" + item.id,
+        kind: "work_item",
+        title: item.title,
+        detail: (item.dueDate ?? item.dueAt ?? "") + " · " + item.priority,
+        at: item.updatedAt,
+      });
+    }
+    for (const notice of (await this.notifications(project)).filter(
+      item => item.event === "reminder" && item.at >= after,
+    )) {
+      rows.push({
+        key: notice.id,
+        kind: "needs_you",
+        title: "原提醒",
+        detail: notice.detail,
+        taskId: notice.taskId,
+        at: notice.at,
+      });
+    }
+
+    const calendar = await this.calendars.assistantCalendar(project);
+    if (calendar) {
+      try {
+        const result = await this.calendars.range(project, undefined, undefined, {
+          project,
+          fingerprint: calendar.fingerprint,
+        });
+        for (const event of result.events) {
+          rows.push({
+            key: "meeting:" + event.id,
+            kind: "meeting",
+            title: event.title,
+            detail: event.start,
+          });
+        }
+      } catch {
+        unavailable.push("原日历暂不可读或授权已变化。");
+      }
+    }
+
+    const mailbox = await this.gmail.assistantMailbox(project);
+    if (mailbox) {
+      try {
+        const result = await this.gmail.search(project, {
+          query: "is:unread is:important newer_than:1d",
+          limit: 10,
+        }, { fingerprint: mailbox.fingerprint });
+        rows.push({
+          key: "mail:" + createHash("sha256").update(result.text).digest("hex"),
+          kind: "mail",
+          title: "原邮箱的重要未读邮件",
+          detail: result.text.slice(0, 5000),
+        });
+      } catch {
+        unavailable.push("原邮箱暂不可读或授权已变化。");
+      }
+    }
+
+    return { rows, unavailable };
   }
-  private async dailyUsage(day:string,timeZone:string){
-    let cost=0,tokens=0,unknownPrice=false;
-    for(const meta of await this.metadataList(true)){
-      if(!meta.room)continue;
-      const current=this.active.get(meta.id),path=join(this.directory(meta.id),'session.sqlite');
-      if(!current){try{await access(path);}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')continue;throw error;}}
-      const storage=current?.storage??await openNodeSqliteStorage(path);const session=current?.harness??createSession(storage);
-      try{const dated=(await session.snapshot(DailyUsageDoc,ctx))?.requests??{};
-        for(const request of Object.values(dated))if(usageDay(new Date(request.at),timeZone)===day){cost+=request.cost;tokens+=request.tokens;unknownPrice||=!modelCostKnown({provider:request.provider,modelId:request.model});}
-      }finally{if(!current)await session.close(ctx);}
-    }return {cost,tokens,unknownPrice};
+  private async dailyUsage(day: string, timeZone: string) {
+    let cost = 0;
+    let tokens = 0;
+    let unknownPrice = false;
+
+    for (const meta of await this.metadataList(true)) {
+      if (!meta.room) continue;
+
+      const current = this.active.get(meta.id);
+      const path = join(this.directory(meta.id), "session.sqlite");
+      if (!current) {
+        try {
+          await access(path);
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+          throw error;
+        }
+      }
+
+      const storage = current?.storage ?? await openNodeSqliteStorage(path);
+      const session = current?.harness ?? createSession(storage);
+      try {
+        const dated = (await session.snapshot(DailyUsageDoc, ctx))?.requests ?? {};
+        for (const request of Object.values(dated)) {
+          if (usageDay(new Date(request.at), timeZone) !== day) continue;
+          cost += request.cost;
+          tokens += request.tokens;
+          unknownPrice ||= !modelCostKnown({ provider: request.provider, modelId: request.model });
+        }
+      } finally {
+        if (!current) await session.close(ctx);
+      }
+    }
+
+    return { cost, tokens, unknownPrice };
   }
   private async requireWorkflowMessageSource(workspace:string,id:string){
     const meta=await this.metadata(id);
@@ -2802,15 +2957,36 @@ export class LocalRuntime {
       const credentialRequests = !remote && meta.credentialProject ? credentialExecution(this.credentials, meta.credentialProject, !!meta.preparation) : undefined;
       const assistantDirectory=meta.assistantDirectory?{scope:meta.assistantDirectory,count:meta.collaborators!.length}:undefined;
       const preparation = preparationExtension(workspace, async()=>(await this.goalState(this.active.get(meta.id)!))?.assignment?.budget??this.defaultBudget(meta), { remote,assistantDirectory });
-      const documents=documentInputExtension(workspace);
-      const preparationExtensions = [documents,...(localContext ? [preparation, readObserver, ...(memory ? [memory] : [])] : [preparation]),...posts,...(questions ? [questions] : []),...(credentialManagement ? [credentialManagement] : []),...(history ? [history] : []),...(recalled?[recalled]:[]),...(projectTasks ? [projectTasks] : []),...(memoryUse ? [memoryUse] : []),...(policy ? [policy] : []), ...(imagePolicy ? [imagePolicy] : []), ...(rolePolicy ? [rolePolicy] : [])];
+      const documents = documentInputExtension(workspace);
+      const preparationExtensions = [
+        documents,
+        ...(localContext ? [preparation, readObserver, ...(memory ? [memory] : [])] : [preparation]),
+        ...posts,
+        ...(questions ? [questions] : []),
+        ...(credentialManagement ? [credentialManagement] : []),
+        ...(history ? [history] : []),
+        ...(recalled ? [recalled] : []),
+        ...(projectTasks ? [projectTasks] : []),
+        ...(memoryUse ? [memoryUse] : []),
+        ...(policy ? [policy] : []),
+        ...(imagePolicy ? [imagePolicy] : []),
+        ...(rolePolicy ? [rolePolicy] : []),
+      ];
       const conversation = preparationExtension(workspace, this.defaultBudget(meta), { remote,assistantDirectory, startGoal: async () => {
         const messages = await statements();
         return { objective: messages.at(-1) ?? meta.objective, userMessages: messages.slice(0, -1),
           tokenLimit: meta.chatBudget?.tokenLimit ?? meta.maxTotalTokens ?? null,
           costLimit: meta.chatBudget?.costLimit ?? meta.maxEstimatedCostUsd ?? 1 };
       } });
-      const chatExtensions = [conversation,documents, ...posts, ...(!remote && meta.chatReminders ? [reminderExtension(this.routines, meta.workspace, meta.id, this.options.routineClock?.now, meta.chatReminders === 'managed')] : []), ...(memory ? [memory] : []),...(recalled?[recalled]:[]),
+      const chatExtensions = [
+        conversation,
+        documents,
+        ...posts,
+        ...(!remote && meta.chatReminders
+          ? [reminderExtension(this.routines, meta.workspace, meta.id, this.options.routineClock?.now, meta.chatReminders === "managed")]
+          : []),
+        ...(memory ? [memory] : []),
+        ...(recalled ? [recalled] : []),
         ...(!remote&&meta.chatPages&&this.options.pages?[chatPagesExtension({
           list:async caller=>{const {source,pages}=await this.pageSource(meta.id,caller);return pages.list(source.workspace);},
           read:async(id,version,caller)=>{const {source,pages}=await this.pageSource(meta.id,caller),page=await pages.inspect(source.workspace,id),binding=await pages.dataBinding(id,ownerPageActor,page.currentVersion,source.workspace);return {page,source:await pages.read(source.workspace,id,version),comments:await pages.comments(id,ownerPageActor,source.workspace),...(binding?{data:{...await pages.readData(id,page.currentVersion,binding.generation,ownerPageActor,source.workspace),version:page.currentVersion,generation:binding.generation}}:{})};},
@@ -3115,7 +3291,12 @@ export class LocalRuntime {
         const compaction = meta.schemaVersion === 3 ? taskCompaction(options.models,
           [meta.model, meta.subagentModel ?? meta.model, ...(team ?? meta.room ?? []).map(role => role.model)], trigger) : undefined;
         harness = await Harness.open(storage, {
-          models: dailyBudgetModels(this.options.models,this.dailyBudget,model=>modelCostKnown({provider:model.provider,modelId:model.id})), registry,
+          models: dailyBudgetModels(
+            this.options.models,
+            this.dailyBudget,
+            model => modelCostKnown({ provider: model.provider, modelId: model.id }),
+          ),
+          registry,
           env: ({ cwd }) => localEnvironment(cwd ?? meta.workspace),
           settings: { retry: { maxRetries: 2 }, stream: { timeoutMs: 120_000 }, toolExecution: "parallel",
             get compaction() {
@@ -3698,7 +3879,15 @@ export class LocalRuntime {
   }
   private async supervise(active: Active): Promise<void> {
     if (active.meta.control !== "active") return;
-    const dailyReset=this.dailyBudget.blockedUntil();if(dailyReset){await this.inbox.system('daily-task:'+active.meta.id+':'+dailyReset,'原任务因每日总预算暂停，记录和计划已保留。重置后可明确继续。');await this.pauseTask(active.meta);return;}
+    const dailyReset = this.dailyBudget.blockedUntil();
+    if (dailyReset) {
+      await this.inbox.system(
+        "daily-task:" + active.meta.id + ":" + dailyReset,
+        "原任务因每日总预算暂停，记录和计划已保留。重置后可明确继续。",
+      );
+      await this.pauseTask(active.meta);
+      return;
+    }
     if (isRoom(active.meta)) {
       await settleRoomTurnStops(active.harness,ctx);
       const turn = await pendingRoomTurn(active.harness, ctx);

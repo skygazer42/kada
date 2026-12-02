@@ -320,7 +320,7 @@ export interface LocalRoutineOptions {
   httpApplied?(pending: HttpPending): Promise<boolean>;
   lastUserActivity?(workspace: string): Promise<number | undefined>;
   previousRun?(occurrence:RoutineOccurrence):Promise<RoutinePreviousRun|null>;
-  deferExecutionUntil?():Promise<number|undefined>;
+  deferExecutionUntil?(): Promise<number | undefined>;
   now?: () => number;
   setTimer?: (callback: () => void, delayMs: number, options: { readonly background: boolean }) => (() => void) | undefined;
 }

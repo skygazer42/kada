@@ -22,9 +22,9 @@ import { WorkItemError } from './work-items.js';
 import { workflowEditorGrantSchema } from './native-workflow-editors.js';
 import { nativeConnectionGrantSchema } from './native-connections.js';
 import { persistentCloudModels } from "./models.js";
-import { createModelLoginAccess } from './model-login.js';
-import { createDailyBudgetAccess } from './daily-budget-access.js';
-import { createTeachingAccess } from './teaching-access.js';
+import { createModelLoginAccess } from "./model-login.js";
+import { createDailyBudgetAccess } from "./daily-budget-access.js";
+import { createTeachingAccess } from "./teaching-access.js";
 import { errorText } from "./util.js";
 import { taskView } from "./task-view.js";
 import { MemoryMutationError } from "./user-memory.js";
@@ -144,9 +144,9 @@ export async function serve(config: Config, options?: RuntimeOptions) {
   let gmailWatchBrowser:ReturnType<typeof createGmailWatchAccess>;
   let calendarWatchBrowser:ReturnType<typeof createCalendarWatchAccess>;
   let browserLoginBrowser:ReturnType<typeof createBrowserLoginAccess>;
-  let modelLogins:ReturnType<typeof createModelLoginAccess>;
-  let dailyBudgetBrowser:ReturnType<typeof createDailyBudgetAccess>;
-  let teachingBrowser:ReturnType<typeof createTeachingAccess>;
+  let modelLogins: ReturnType<typeof createModelLoginAccess>;
+  let dailyBudgetBrowser: ReturnType<typeof createDailyBudgetAccess>;
+  let teachingBrowser: ReturnType<typeof createTeachingAccess>;
   let pushRun: Promise<void> | undefined;
   let pushTimer: NodeJS.Timeout | undefined;
   const githubAbort = new AbortController();
@@ -198,9 +198,9 @@ export async function serve(config: Config, options?: RuntimeOptions) {
       if(eventHook)return send(eventHook.status,eventHook.data);
       const hook = await githubWebhook(req, url.pathname, config.githubWebhooks ?? [], runtime.routines);
       if (hook) return send(hook.status, hook.data);
-      if(modelLogins&&await modelLogins.handle(req,res,url))return;
-      if(dailyBudgetBrowser&&await dailyBudgetBrowser.handle(req,res,url))return;
-      if(teachingBrowser&&await teachingBrowser.handle(req,res,url))return;
+      if (modelLogins && await modelLogins.handle(req, res, url)) return;
+      if (dailyBudgetBrowser && await dailyBudgetBrowser.handle(req, res, url)) return;
+      if (teachingBrowser && await teachingBrowser.handle(req, res, url)) return;
       if (await remote(req,res)) return;
       if (await workbench.handle(req, res, url)) return;
       if (await workboard.handle(req, res, url)) return;
@@ -496,11 +496,38 @@ export async function serve(config: Config, options?: RuntimeOptions) {
         return send(200, await runtime.changeMemory(decodeURIComponent(memory[1]!), { action: memory[2] === "forget" ? "forget" : "correct", expectedRevision: input.expectedRevision, requestId: input.requestId, ...(typeof input.text === "string" ? { text: input.text } : {}) }, url.searchParams.get("workspace") ?? undefined, url.searchParams.get("assistant") ?? undefined));
       }
       if (url.pathname === "/v1/environment/refresh" && req.method === "POST") return send(200, await runtime.localSetup(true));
-      if(url.pathname==='/v1/settings/models/login-link'&&req.method==='POST'){const input=await body(req);if(Object.keys(input).some(key=>key!=='provider')||input.provider!==undefined&&typeof input.provider!=='string')throw new Error('Choose only an original Pi provider.');return send(200,modelLogins.create(input.provider as string|undefined));}
-      if(url.pathname==='/v1/settings/daily-budget/link'&&req.method==='POST')return send(200,dailyBudgetBrowser.link());
-      if(url.pathname==='/v1/settings/daily-budget'){if(req.method==='GET')return send(200,await runtime.dailyBudget.state());if(req.method==='PUT')return send(200,await runtime.dailyBudget.save(await body(req)));}
-      if(url.pathname==='/v1/teaching/link'&&req.method==='POST'){const input=await body(req);if(typeof input.workspace!=='string'||Object.keys(input).some(key=>key!=='workspace'))throw new Error('Choose the original teaching project.');return send(200,await teachingBrowser.link(input.workspace));}
-      if(url.pathname==='/v1/brief'){const workspace=url.searchParams.get('workspace');if(!workspace)throw new Error('Choose the original project briefing.');const {Workspace}=await import('./workspace.js');const project=(await Workspace.open(workspace,{create:false})).root;if(req.method==='GET')return send(200,await runtime.dailyBrief.refresh(project,true));if(req.method==='PUT')return send(200,await runtime.dailyBrief.settings(project,await body(req)));}
+      if (url.pathname === "/v1/settings/models/login-link" && req.method === "POST") {
+        const input = await body(req);
+        if (
+          Object.keys(input).some(key => key !== "provider") ||
+          input.provider !== undefined && typeof input.provider !== "string"
+        ) {
+          throw new Error("Choose only an original Pi provider.");
+        }
+        return send(200, modelLogins.create(input.provider as string | undefined));
+      }
+      if (url.pathname === "/v1/settings/daily-budget/link" && req.method === "POST") {
+        return send(200, dailyBudgetBrowser.link());
+      }
+      if (url.pathname === "/v1/settings/daily-budget") {
+        if (req.method === "GET") return send(200, await runtime.dailyBudget.state());
+        if (req.method === "PUT") return send(200, await runtime.dailyBudget.save(await body(req)));
+      }
+      if (url.pathname === "/v1/teaching/link" && req.method === "POST") {
+        const input = await body(req);
+        if (typeof input.workspace !== "string" || Object.keys(input).some(key => key !== "workspace")) {
+          throw new Error("Choose the original teaching project.");
+        }
+        return send(200, await teachingBrowser.link(input.workspace));
+      }
+      if (url.pathname === "/v1/brief") {
+        const workspace = url.searchParams.get("workspace");
+        if (!workspace) throw new Error("Choose the original project briefing.");
+        const { Workspace } = await import("./workspace.js");
+        const project = (await Workspace.open(workspace, { create: false })).root;
+        if (req.method === "GET") return send(200, await runtime.dailyBrief.refresh(project, true));
+        if (req.method === "PUT") return send(200, await runtime.dailyBrief.settings(project, await body(req)));
+      }
       if (url.pathname === '/v1/settings/models/link' && req.method === 'POST') {
         const { workspace } = await body(req);
         if (typeof workspace !== 'string') return send(400, { error: 'Provide the project workspace.' });
@@ -1211,12 +1238,35 @@ export async function serve(config: Config, options?: RuntimeOptions) {
     gmailWatchBrowser=createGmailWatchAccess(runtime,`http://127.0.0.1:${config.port}`,body);
     calendarWatchBrowser=createCalendarWatchAccess(runtime,`http://127.0.0.1:${config.port}`,body);
     browserLoginBrowser=createBrowserLoginAccess(runtime,`http://127.0.0.1:${config.port}`,req=>body(req,16_384));
-    modelLogins=createModelLoginAccess(models,`http://127.0.0.1:${config.port}`,config.remoteOrigin,req=>body(req,16_384));
-    dailyBudgetBrowser=createDailyBudgetAccess(runtime.dailyBudget,`http://127.0.0.1:${config.port}`,body);
-    teachingBrowser=createTeachingAccess(runtime.teaching,`http://127.0.0.1:${config.port}`,req=>body(req,32_768));
+    modelLogins = createModelLoginAccess(
+      models,
+      `http://127.0.0.1:${config.port}`,
+      config.remoteOrigin,
+      req => body(req, 16_384),
+    );
+    dailyBudgetBrowser = createDailyBudgetAccess(runtime.dailyBudget, `http://127.0.0.1:${config.port}`, body);
+    teachingBrowser = createTeachingAccess(
+      runtime.teaching,
+      `http://127.0.0.1:${config.port}`,
+      req => body(req, 32_768),
+    );
     workbench = createWorkbenchAccess(runtime, `http://127.0.0.1:${config.port}`, body, {
-      workboard: workboard.link, model: projectModels.link,modelLogin:async()=>modelLogins.create(),dailyBudget:async()=>dailyBudgetBrowser.link(),teaching:teachingBrowser.link, assistants: projectAssistants.link,
-      teams: assistantTeams.link, mcp: projectMcp.link,pages:pagesBrowser.link,templates:templateBrowser.link,computers:computerWorkBrowser.link,organizations:organizationBrowser.link,subscriptions:subscriptionBrowser.link,gmailWatches:gmailWatchBrowser.link,calendarWatches:calendarWatchBrowser.link,logins:browserLoginBrowser.link,
+      workboard: workboard.link,
+      model: projectModels.link,
+      modelLogin: async () => modelLogins.create(),
+      dailyBudget: async () => dailyBudgetBrowser.link(),
+      teaching: teachingBrowser.link,
+      assistants: projectAssistants.link,
+      teams: assistantTeams.link,
+      mcp: projectMcp.link,
+      pages: pagesBrowser.link,
+      templates: templateBrowser.link,
+      computers: computerWorkBrowser.link,
+      organizations: organizationBrowser.link,
+      subscriptions: subscriptionBrowser.link,
+      gmailWatches: gmailWatchBrowser.link,
+      calendarWatches: calendarWatchBrowser.link,
+      logins: browserLoginBrowser.link,
     }, pagePreviews.issue);
     remote = createRemoteHandler(runtime,{directory:join(config.dataDir,'remote'),origin:config.remoteOrigin ?? `http://127.0.0.1:${config.port}`,
       computers:config.remoteComputers,devices:()=>devices.credentials(),sharedDevices:devices,nativeClients:nativeMobile,assistantSettings:projectAssistants.settings,organizations,templates,templateRequests,pages:savedPages,cloudDesktops:sharedCloudDesktops,cloudManagement:sharedCloudManagement,systemDesktops:sharedSystemDesktops,...(config.nativeMobile?.pushRelayOrigin?{nativePush:{relayOrigin:config.nativeMobile.pushRelayOrigin,computerId:String((await nativeMobile.status()).id)}}:{}),push:config.remotePush && Boolean(config.remoteOrigin)});

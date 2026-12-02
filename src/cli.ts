@@ -221,23 +221,47 @@ try {
   } else if (command === "models") {
     const models = cloudModels().getModels(id);
     console.log(models.map(m => `${m.provider}/${m.id}`).join("\n"));
-  } else if (['daily-budget','brief','teaching','model','skills','mcp','routines','remote','inbox','files','computer','tasks','work-items','credentials','assistants','rooms','voice','snapshots','gmail','gmail-watches','calendar-watches','templates','organizations','logins','subscriptions','pages','computers'].includes(command)) {
-    const {ensureDaemon} = await import('./daemon.js');
-    await ensureDaemon(config,args.values.config);
+  } else if ([
+    'daily-budget', 'brief', 'teaching', 'model', 'skills', 'mcp', 'routines', 'remote', 'inbox', 'files',
+    'computer', 'tasks', 'work-items', 'credentials', 'assistants', 'rooms', 'voice', 'snapshots', 'gmail',
+    'gmail-watches', 'calendar-watches', 'templates', 'organizations', 'logins', 'subscriptions', 'pages', 'computers',
+  ].includes(command)) {
+    const { ensureDaemon } = await import('./daemon.js');
+    await ensureDaemon(config, args.values.config);
     const action = id ?? 'list';
     const workspace = args.values.workspace ? resolve(args.values.workspace) : process.cwd();
-    const segment = (value:string|undefined) => {
+    const segment = (value: string | undefined) => {
       if (!value) throw new Error('Missing argument; run help for command syntax.');
       return encodeURIComponent(value);
     };
-    const json = async (file:string|undefined) => {
+    const json = async (file: string | undefined) => {
       if (!file) throw new Error('Provide a JSON configuration file.');
       return JSON.parse(await readFile(file,'utf8'));
     };
-    let result:unknown;
-    if(command==='daily-budget'){if(action==='list'||action==='state')result=await request('/v1/settings/daily-budget');else if(action==='browser')result=await request('/v1/settings/daily-budget/link','POST',{});else if(action==='save'&&rest.length===1)result=await request('/v1/settings/daily-budget','PUT',await json(rest[0]));else throw new Error('Use daily-budget state, browser or save CONFIG.json.');}
-    else if(command==='brief'){const path='/v1/brief?workspace='+encodeURIComponent(workspace);if(action==='list'||action==='state')result=await request(path);else if(action==='save'&&rest.length===1)result=await request(path,'PUT',await json(rest[0]));else throw new Error('Use brief state or save CONFIG.json --workspace PATH.');}
-    else if(command==='teaching'){if(action!=='browser'||rest.length)throw new Error('Use teaching browser --workspace PATH.');result=await request('/v1/teaching/link','POST',{workspace});}
+    let result: unknown;
+    if (command === 'daily-budget') {
+      if (action === 'list' || action === 'state') {
+        result = await request('/v1/settings/daily-budget');
+      } else if (action === 'browser') {
+        result = await request('/v1/settings/daily-budget/link', 'POST', {});
+      } else if (action === 'save' && rest.length === 1) {
+        result = await request('/v1/settings/daily-budget', 'PUT', await json(rest[0]));
+      } else {
+        throw new Error('Use daily-budget state, browser or save CONFIG.json.');
+      }
+    } else if (command === 'brief') {
+      const path = '/v1/brief?workspace=' + encodeURIComponent(workspace);
+      if (action === 'list' || action === 'state') {
+        result = await request(path);
+      } else if (action === 'save' && rest.length === 1) {
+        result = await request(path, 'PUT', await json(rest[0]));
+      } else {
+        throw new Error('Use brief state or save CONFIG.json --workspace PATH.');
+      }
+    } else if (command === 'teaching') {
+      if (action !== 'browser' || rest.length) throw new Error('Use teaching browser --workspace PATH.');
+      result = await request('/v1/teaching/link', 'POST', { workspace });
+    }
     else if(command==='computers'){
       const query='?workspace='+encodeURIComponent(workspace);
       if(action==='list'&&!rest.length)result=await request('/v1/computers');
